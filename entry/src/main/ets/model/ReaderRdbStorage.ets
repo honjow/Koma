@@ -11,11 +11,11 @@ import type { ReadingSessionRecord } from './ReadingStatistics'
 import type { SyncCaptureId, SyncReadingActionCapture, SyncReadingCapture, SyncReadingPositionId,
   SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import { syncReadingIdentity } from '../deviceSync/DeviceSyncData'
-import { booleanColumn, collectLocalRows, LocalDataReader } from './LocalDataRows'
+import { booleanColumn, collectLocalRows, LocalDataReader, usableLocalImage } from './LocalDataRows'
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
   RecentPositionKey, readReaderPositions, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
-import { outboxChunks, ReaderOutboxRows, readActionOutbox, readOutboxImage, readPositionOutbox, usableOutboxImage } from './ReaderOutboxRows'
+import { outboxChunks, ReaderOutboxRows, readActionOutbox, readOutboxImage, readPositionOutbox } from './ReaderOutboxRows'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 
@@ -38,8 +38,13 @@ export interface ReaderOutboxChunks {
   actions: string[]
 }
 
+export interface ReaderSyncImages {
+  outbox?: string[]
+  chapters?: string[]
+}
+
 export interface ReaderSyncInputChunks extends ReaderOutboxChunks {
-  outboxImage?: string[]
+  images: ReaderSyncImages
   progress: string[]
   chapters: string[]
   history: string[]
@@ -177,6 +182,34 @@ class ReadingScope {
 export interface ReaderSyncWorkScope {
   comicId: string
   chapterIds: string[]
+}
+
+function sameLocalImage(expected: string[], current?: string[]): boolean {
+  return current !== undefined && current.length === expected.length &&
+    current.every((block: string, i: number): boolean => block === expected[i])
+}
+
+/** @throws 任一批次读取失败时拒绝整个输入或复核结果。 */
+function visitSyncChapters(scope: ReaderSyncWorkScope[], visit: (batch: ReaderChapterKey[]) => boolean): boolean {
+  const batch: ReaderChapterKey[] = []
+  for (const work of scope) {
+    for (const chapterId of work.chapterIds) {
+      batch.push({ comicId: work.comicId, chapterId })
+      if (batch.length === 200) {
+        if (!visit(batch)) return false
+        batch.length = 0
+      }
+    }
+  }
+  return batch.length === 0 || visit(batch)
+}
+
+/** @throws 不完整的快照不得用作提交凭据。 */
+function syncChapterImage(reader: LocalDataReader, scope: ReaderSyncWorkScope[]): string[] | undefined {
+  const blocks: string[] = []
+  const available = visitSyncChapters(scope, (batch: ReaderChapterKey[]): boolean =>
+    readerChapterStates.appendImage(reader, batch, blocks))
+  return available ? blocks : undefined
 }
 
 // Sync compares the journal image in request order. A batched query returns
@@ -595,8 +628,10 @@ export class ReaderRdbStorage {
     try {
       const input = this.readSyncEdits(scope, snapshot)
       const largeQueue = (input.syncPositions?.length ?? 0) + (input.syncActions?.length ?? 0) > 128
-      const image = largeQueue ? readOutboxImage(snapshot) : undefined
-      return { outboxImage: image !== undefined && usableOutboxImage(image) ? image : undefined,
+      const outbox = largeQueue ? readOutboxImage(snapshot) : undefined
+      const chapters = input.chapters.length > 128 ? syncChapterImage(snapshot, scope) : undefined
+      return { images: { outbox: usableLocalImage(outbox) ? outbox : undefined,
+        chapters: usableLocalImage(chapters) ? chapters : undefined },
         progress: outboxChunks(input.progress), chapters: outboxChunks(input.chapters),
         history: outboxChunks(input.sourceHistory), positions: outboxChunks(input.syncPositions ?? []),
         actions: outboxChunks(input.syncActions ?? []) }
@@ -618,21 +653,22 @@ export class ReaderRdbStorage {
   /** The same logical comparison still decides any physical mismatch. Replaced
    * rows with identical content must not cause a spurious sync conflict.
    * @throws 复核时读取失败不得发布回执。 */
-  syncInputCurrent(scope: ReaderSyncWorkScope[], before: ReaderSessionDocumentSnapshot, image?: string[]): boolean {
-    if (image !== undefined) {
-      const live = readOutboxImage(this.store)
-      if (live !== undefined && live.length === image.length && live.every((block: string, i: number): boolean => block === image[i])) {
-        const work = this.readSyncWorks(scope, this.store)
-        return JSON.stringify(work.progress) === JSON.stringify(before.progress) &&
-          JSON.stringify(work.sourceHistory) === JSON.stringify(before.sourceHistory) &&
-          JSON.stringify(work.chapters) === JSON.stringify(before.chapters)
-      }
-    }
-    return JSON.stringify(this.readSyncEdits(scope)) === JSON.stringify(before)
+  syncInputCurrent(scope: ReaderSyncWorkScope[], before: ReaderSessionDocumentSnapshot, images?: ReaderSyncImages): boolean {
+    if (images === undefined) return JSON.stringify(this.readSyncEdits(scope)) === JSON.stringify(before)
+    const skipChapters = images.chapters !== undefined &&
+      sameLocalImage(images.chapters, syncChapterImage(this.store, scope))
+    const current = this.readSyncWorks(scope, this.store, skipChapters)
+    if (JSON.stringify(current.progress) !== JSON.stringify(before.progress) ||
+      JSON.stringify(current.sourceHistory) !== JSON.stringify(before.sourceHistory) ||
+      (!skipChapters && JSON.stringify(current.chapters) !== JSON.stringify(before.chapters))) return false
+    if (images.outbox !== undefined && sameLocalImage(images.outbox, readOutboxImage(this.store))) return true
+    return JSON.stringify(readPositionOutbox(this.store)) === JSON.stringify(before.syncPositions) &&
+      JSON.stringify(readActionOutbox(this.store)) === JSON.stringify(before.syncActions)
   }
 
   /** @throws 查询指定阅读范围失败时中止提交。 */
-  private readSyncWorks(scope: ReaderSyncWorkScope[], reader: LocalDataReader): ReaderSessionDocumentSnapshot {
+  private readSyncWorks(scope: ReaderSyncWorkScope[], reader: LocalDataReader,
+    checkedChapters: boolean = false): ReaderSessionDocumentSnapshot {
     const ids = scope.map((work: ReaderSyncWorkScope): string => work.comicId)
     const unique = Array.from(new Set(ids))
     const reading: ReaderSessionDocumentSnapshot = {
@@ -641,22 +677,14 @@ export class ReaderRdbStorage {
       sourceHistory: inSyncOrder(ids, readerSourceHistory.readWorks(reader, unique),
         (row: SourceReadHistoryEntry): string => row.comicId),
     }
-    const batch: ReaderChapterKey[] = []
-    const flush = (): void => {
-      if (batch.length === 0) return
+    if (checkedChapters) return reading
+    visitSyncChapters(scope, (batch: ReaderChapterKey[]): boolean => {
       const rows = readerChapterStates.readSelected(reader, batch)
       const keys = batch.map((row: ReaderChapterKey): string => JSON.stringify([row.comicId, row.chapterId]))
       reading.chapters.push(...inSyncOrder(keys, rows,
         (row: ChapterReadingState): string => JSON.stringify([row.comicId, row.chapterId])))
-      batch.length = 0
-    }
-    for (const work of scope) {
-      for (const chapterId of work.chapterIds) {
-        batch.push({ comicId: work.comicId, chapterId })
-        if (batch.length === 200) flush()
-      }
-    }
-    flush()
+      return true
+    })
     return reading
   }
 

@@ -288,3 +288,70 @@ export class LocalDataRows<T> {
     return (ordered ? this.orderedInsertPrefix : this.insertPrefix) + inserts.join(', ') + this.conflictClause
   }
 }
+
+/** Exact transient comparison for a synchronous commit. Include row identity,
+ * all decoded fields and storage order. An unsupported value uses the regular
+ * reader. Never treat decimal rounding as proof that a saved page is unchanged. */
+export class LocalRowBlocks {
+  private readonly select: string
+  private readonly grouping: string
+
+  constructor(table: string, columns: string[], order: string = 'rowid', ratio?: string) {
+    const valid: string[] = []
+    const values: string[] = [order]
+    for (const name of columns) {
+      if (name === ratio) {
+        const quoted = 'quote(' + name + ')'
+        valid.push('(' + name + " IS NULL OR (typeof(" + name + ") = 'real' AND CAST(" + quoted + ' AS REAL) = ' + name + '))')
+        values.push(quoted)
+      } else {
+        valid.push("typeof(" + name + ") NOT IN ('real','blob')")
+        values.push(name)
+      }
+    }
+    // Bound each result window. The merged chapter view can contain both
+    // the shared and local row with the same storage_order.
+    const row = 'json_array(' + values.join(', ') + ')'
+    this.select = 'SELECT json_group_array(CASE WHEN ' + valid.join(' AND ') + ' AND length(CAST(' +
+      row + ' AS BLOB)) <= 8192 THEN ' + row + ' END) FROM ' + table
+    const group = order + (order === 'rowid' ? ' / 64' : ' / 32')
+    this.grouping = ' GROUP BY ' + group + ' ORDER BY ' + group
+  }
+
+  /** @throws 短读、读取或关闭失败时中止复核，不用部分结果继续提交。 */
+  append(store: LocalDataReader, blocks: string[], filter?: string, args?: LocalColumnValue[]): boolean {
+    let rows: relationalStore.ResultSet
+    try {
+      const where = filter === undefined ? '' : ' WHERE ' + filter
+      rows = store.querySqlSync(this.select + where + this.grouping, args)
+    } catch (_error) {
+      // A store without JSON aggregation still has the ordinary row reader.
+      return false
+    }
+    const start = blocks.length
+    try {
+      while (rows.goToNextRow()) {
+        const block = rows.getString(0)
+        if (block.length === 0) throw new Error('incomplete_local_rows')
+        blocks.push(block)
+      }
+      if (blocks.length - start !== rows.rowCount) throw new Error('incomplete_local_rows')
+    } finally {
+      rows.close()
+    }
+    blocks.push('') // Separate tables, including empty ones.
+    return true
+  }
+}
+
+/** @throws 后台快照块损坏时拒绝本轮草稿。 */
+export function usableLocalImage(blocks?: string[]): boolean {
+  if (blocks === undefined) return false
+  for (const block of blocks) {
+    if (block.length === 0) continue
+    const rows = JSON.parse(block) as (LocalColumnValue[] | null)[]
+    if (!Array.isArray(rows) || rows.length === 0 ||
+      rows.some((row: LocalColumnValue[] | null): boolean => !Array.isArray(row))) return false
+  }
+  return true
+}

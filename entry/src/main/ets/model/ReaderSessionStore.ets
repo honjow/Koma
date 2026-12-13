@@ -40,7 +40,7 @@ import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } 
 import type { RecentPositionKey } from './ReaderDataRows'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, queryReaderOutbox, ReaderOutboxChunks, ReaderOutboxRequest,
-  ReaderRdbStorage, ReaderSyncInputChunks, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
+  ReaderRdbStorage, ReaderSyncImages, ReaderSyncInputChunks, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { openPreparedUserDataWriter, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
@@ -477,9 +477,9 @@ export async function prepareLiveReadingEdits(context: common.Context, scope: Re
   guard: () => void): Promise<ReaderSyncDraft> {
   const storage = liveReaderStorage.get(context.filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
-  const draftFor = (before: ReaderSessionDocumentSnapshot, image?: string[]): ReaderSyncDraft => ({
+  const draftFor = (before: ReaderSessionDocumentSnapshot, images?: ReaderSyncImages): ReaderSyncDraft => ({
     before,
-    current: (): boolean => liveReaderStorage.get(context.filesDir) === storage && storage.syncInputCurrent(scope, before, image),
+    current: (): boolean => liveReaderStorage.get(context.filesDir) === storage && storage.syncInputCurrent(scope, before, images),
   })
   if (!storage.largeSyncInput(scope)) return draftFor(storage.readSyncEdits(scope))
   const check = (): void => {
@@ -497,7 +497,7 @@ export async function prepareLiveReadingEdits(context: common.Context, scope: Re
     syncActions: await decodeSyncInput<SyncReadingActionCapture>(data.actions, budget),
   }
   check()
-  return draftFor(draft, data.outboxImage)
+  return draftFor(draft, data.images)
 }
 
 /** @throws 阅读记录数据库不可用或查询失败时向调用者传播。 */

@@ -1193,6 +1193,34 @@ test('a large reading draft still detects changes to child rows, queue order and
     assert.equal(large.current(), true)
     db.executeSync("UPDATE reader_outbox_action_edits SET edit_value = edit_value || '!' WHERE capture_id = 'id0'")
     assert.equal(large.current(), false)
+
+    const comicId = 's:book'
+    const chapters = Array.from({ length: 201 }, (_, i) => ({
+      comicId, chapterId: 'p' + i, isRead: false, updatedAt: i + 10,
+      sourceIdentity: { source: 's', work: 'book' },
+      position: { comicId, chapterId: 'p' + i, pageIndex: 1, totalPages: 2, progressRatio: 0.5,
+        completed: false, updatedAt: 7 },
+    }))
+    reader.saveActivityEdits({ progress: [], sourceHistory: [], chapters })
+    const selected = [{ comicId, chapterIds: [...chapters.map(row => row.chapterId), 'absent'] }]
+    const pages = await sessions.prepareLiveReadingEdits(context, selected, () => {})
+    db.executeSync("UPDATE reader_chapter_states_local SET is_read = 1 WHERE chapter_id = 'c'")
+    assert.equal(pages.current(), true, 'unselected chapter')
+    // A neighboring double can have the same brief decimal rendering. Check
+    // the last batch and both removal and insertion after the draft was read.
+    for (const change of [
+      "UPDATE reader_chapter_states SET progress_ratio = 0.5000000000000001 WHERE chapter_id = 'p200'",
+      "DELETE FROM reader_chapter_states WHERE chapter_id = 'p200'",
+      "UPDATE reader_chapter_states_local SET chapter_id = 'absent' WHERE chapter_id = 'c'",
+    ]) {
+      db.beginTransaction()
+      try {
+        db.executeSync(change)
+        assert.equal(pages.current(), false, change)
+      } finally {
+        db.rollBack()
+      }
+    }
   } finally {
     env.close()
   }

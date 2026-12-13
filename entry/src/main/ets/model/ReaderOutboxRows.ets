@@ -4,7 +4,7 @@ import type { SyncEditKind, SyncVersion } from '../deviceSync/DeviceSyncFacts'
 import type { SyncCaptureId, SyncCapturedReadingEdit, SyncReadingActionCapture, SyncReadingCapture,
   SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import type { ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
-import { booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, textColumn } from './LocalDataRows'
+import { booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, LocalRowBlocks, textColumn } from './LocalDataRows'
 
 export function outboxChunks<T>(rows: T[]): string[] {
   const chunks: string[] = []
@@ -51,48 +51,13 @@ interface ActionVersionRow extends SyncVersion {
 // full rows including order and parent keys from the draft's read transaction.
 // Rebuilding identical rows may change rowids, so a mismatch still needs
 // the original logical comparison.
-interface OutboxTableImage {
-  appendBlocks(store: LocalDataReader, blocks: string[]): boolean
-}
-
-class OutboxTable<T> extends LocalDataRows<T> implements OutboxTableImage {
-  private readonly blockSelect: string
+class OutboxTable<T> extends LocalDataRows<T> {
+  readonly image: LocalRowBlocks
 
   constructor(table: string, keys: string[], fields: string[], order: string,
     encode: (record: T) => LocalColumnValue[], decode: (row: relationalStore.ResultSet) => T) {
     super(table, keys, fields, order, encode, decode)
-    const names = keys.concat(fields)
-    // Don't use SQLite's decimal conversion as proof for REAL values. Bound
-    // the aggregate before returning it through the ArkData result window.
-    const valid = names.map((name: string): string =>
-      "typeof(" + name + ") NOT IN ('real','blob')").join(' AND ')
-    const row = 'json_array(rowid, ' + names.join(', ') + ')'
-    this.blockSelect = 'SELECT json_group_array(CASE WHEN ' + valid + ' AND length(CAST(' +
-      row + ' AS BLOB)) <= 8192 THEN ' + row + ' END) FROM ' + table + ' GROUP BY rowid / 64 ORDER BY rowid / 64'
-  }
-
-  /** @throws 短读、读取或关闭失败时中止复核，不用部分结果继续提交。 */
-  appendBlocks(store: LocalDataReader, blocks: string[]): boolean {
-    let rows: relationalStore.ResultSet
-    try {
-      rows = store.querySqlSync(this.blockSelect)
-    } catch (_error) {
-      // A store without JSON aggregation still has the ordinary row reader.
-      return false
-    }
-    const start = blocks.length
-    try {
-      while (rows.goToNextRow()) {
-        const block = rows.getString(0)
-        if (block.length === 0) throw new Error('incomplete_local_rows')
-        blocks.push(block)
-      }
-      if (blocks.length - start !== rows.rowCount) throw new Error('incomplete_local_rows')
-    } finally {
-      rows.close()
-    }
-    blocks.push('') // Separate tables, including empty ones.
-    return true
+    this.image = new LocalRowBlocks(table, keys.concat(fields))
   }
 }
 
@@ -170,8 +135,8 @@ const actionVersions = new OutboxTable<ActionVersionRow>('reader_outbox_action_v
     replica: row.getString(4), sequence: row.getLong(5),
   }))
 
-const OUTBOX_TABLES: OutboxTableImage[] = [positionCaptures, positionVersions, positionActions,
-  actionCaptures, actionEdits, actionVersions]
+const OUTBOX_TABLES: LocalRowBlocks[] = [positionCaptures.image, positionVersions.image, positionActions.image,
+  actionCaptures.image, actionEdits.image, actionVersions.image]
 
 /** An image exists only for one large commit. Nothing is cached on disk or
  * added to the recovery journal. NULL in place of a row requires the ordinary
@@ -180,20 +145,9 @@ const OUTBOX_TABLES: OutboxTableImage[] = [positionCaptures, positionVersions, p
 export function readOutboxImage(store: LocalDataReader): string[] | undefined {
   const blocks: string[] = []
   for (const table of OUTBOX_TABLES) {
-    if (!table.appendBlocks(store, blocks)) return undefined
+    if (!table.append(store, blocks)) return undefined
   }
   return blocks
-}
-
-/** @throws 后台快照块损坏时拒绝本轮草稿。 */
-export function usableOutboxImage(blocks: string[]): boolean {
-  for (const block of blocks) {
-    if (block.length === 0) continue
-    const rows = JSON.parse(block) as (LocalColumnValue[] | null)[]
-    if (!Array.isArray(rows) || rows.length === 0 ||
-      rows.some((row: LocalColumnValue[] | null): boolean => !Array.isArray(row))) return false
-  }
-  return true
 }
 
 function positionVector(row: SyncReadingCapture, field: string): SyncVersion[] {

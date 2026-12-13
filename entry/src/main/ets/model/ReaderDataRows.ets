@@ -5,7 +5,7 @@ import type { ChapterReadingState, ChapterStateLookup } from './ReaderSessionSto
 import type { ReadingSessionRecord } from './ReadingStatistics'
 import type { SourceReadHistoryEntry } from './SourceReaderSession'
 import type { RemoteHistoryKind, RemoteReadHistoryEntry } from './RemoteReaderSession'
-import { booleanColumn, booleanValue, collectLocalRows, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, realColumn,
+import { booleanColumn, booleanValue, collectLocalRows, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, LocalRowBlocks, realColumn,
   textColumn } from './LocalDataRows'
 
 const POSITION_FIELDS: string[] = ['page_id', 'page_index', 'total_pages', 'progress_ratio', 'completed', 'saved_at', 'column_mode']
@@ -188,11 +188,12 @@ export function readRecentReaderPositions(store: relationalStore.RdbStore, limit
     (row: relationalStore.ResultSet): RecentPositionKey => ({ comicId: row.getString(0), updatedAt: row.getLong(1) }))
 }
 
+const CHAPTER_KEYS: string[] = ['comic_id', 'chapter_id']
+const CHAPTER_FIELDS: string[] = ['is_read', 'bookmarked', 'updated_at', 'source_id', 'source_work_id', 'has_position',
+  'position_comic_id_override', 'position_chapter_id_override'].concat(POSITION_FIELDS)
+
 function chapterRows(table: string, order: string): LocalDataRows<ChapterReadingState> {
-  return new LocalDataRows<ChapterReadingState>(table, ['comic_id', 'chapter_id'],
-  ['is_read', 'bookmarked', 'updated_at', 'source_id', 'source_work_id', 'has_position', 'position_comic_id_override',
-    'position_chapter_id_override']
-    .concat(POSITION_FIELDS), order,
+  return new LocalDataRows<ChapterReadingState>(table, CHAPTER_KEYS, CHAPTER_FIELDS, order,
   (chapter: ChapterReadingState): LocalColumnValue[] => {
     const values: LocalColumnValue[] = [chapter.comicId, chapter.chapterId, booleanValue(chapter.isRead),
       booleanValue(chapter.bookmarked), chapter.updatedAt ?? null, chapter.sourceIdentity?.source ?? null,
@@ -272,6 +273,18 @@ class ChapterFilter {
 }
 
 class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
+  private blocks?: LocalRowBlocks
+
+  /** @throws 缺少任何请求批次都不能确认章节未变。 */
+  appendImage(store: LocalDataReader, keys: ChapterStateLookup[], blocks: string[]): boolean {
+    const filter = new ChapterFilter(keys)
+    if (this.blocks === undefined) {
+      this.blocks = new LocalRowBlocks(this.table + '_all', CHAPTER_KEYS.concat(CHAPTER_FIELDS),
+        'storage_order', 'progress_ratio')
+    }
+    return this.blocks.append(store, blocks, filter.where, filter.args)
+  }
+
   /** @throws 未完整读出全部目标时不允许缓存结果。 */
   readSelected(store: LocalDataReader, keys: ChapterStateLookup[]): ChapterReadingState[] {
     const states: ChapterReadingState[] = []
