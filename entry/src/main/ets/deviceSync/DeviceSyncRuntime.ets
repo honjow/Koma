@@ -960,6 +960,8 @@ class DeviceSyncRuntime {
     if (actions.length === 0 || engine === undefined || active === undefined || engine.readingScope() === '') return []
     const captured: SyncReadingActionCapture[] = []
     const sources = new Map<string, SyncReadingSource | undefined>()
+    const observed = actions.length < 8 ? (key: string): SyncVersion[] => engine.observed('reading', key) :
+      engine.batchObservations('reading')
     for (const action of actions) {
       let identity = action.identity
       if (identity === undefined) {
@@ -975,11 +977,14 @@ class DeviceSyncRuntime {
       const work = identity.work
       const edits: SyncCapturedReadingEdit[] = []
       const append = (key: string, kind: SyncEditKind, value: string): void => {
-        edits.push({ key, kind, value, observed: engine.observed('reading', key) })
+        edits.push({ key, kind, value, observed: observed(key) })
       }
       if (action.kind === 'remove-history' || action.kind === 'clear-history') {
         const key = syncKey(['recent', source, work])
-        if (engine.observed('reading', key).length > 0) append(key, action.kind === 'clear-history' ? 'clear-observed' : 'delete', '')
+        const seen = observed(key)
+        if (seen.length > 0) {
+          edits.push({ key, kind: action.kind === 'clear-history' ? 'clear-observed' : 'delete', value: '', observed: seen })
+        }
       } else if (action.chapterId !== '') {
         const suffix = [source, work, action.chapterId]
         if (action.kind === 'bookmark' || action.kind === 'unbookmark') {

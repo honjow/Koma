@@ -2537,6 +2537,23 @@ export class DeviceSyncEngine {
       .find((fact: SyncFact): boolean => fact.key === key)?.seen.slice() ?? []
   }
 
+  // One synchronous capture only. Local books can produce no sync keys at
+  // all. Leave the checkpoint deferred until the first eligible key, and
+  // never keep this index across a write, connection change or await.
+  batchObservations(group: SyncGroup): (key: string) => SyncVersion[] {
+    let index: Map<string, SyncFact> | undefined = undefined
+    return (key: string): SyncVersion[] => {
+      if (index === undefined) {
+        const facts = syncGroupFacts(this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group))
+        index = new Map<string, SyncFact>()
+        for (const item of facts) {
+          if (!index.has(item.key)) index.set(item.key, item)
+        }
+      }
+      return index.get(key)?.seen.slice() ?? []
+    }
+  }
+
   knownReadingValue(key: string): string | undefined {
     const fact = syncGroupFacts(this.active()?.groups.find((group: SyncGroupState): boolean => group.id === 'reading'))
       .find((item: SyncFact): boolean => item.key === key)
