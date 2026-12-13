@@ -46,8 +46,8 @@ export interface CoverViewport {
   leading?: number
   windowHeight?: number
   motion?: LibraryLayoutMotion
-  // For a presentation switch the key also names the actual mounted parts.
-  // Headers, footers and padding never participate in a card transition.
+  // Source grids set this for both a style switch (true) and a column
+  // change (false). Their keys identify real cover and title nodes.
   switchCards?: boolean
   caption?: () => ShelfCaption
   previousDensity?: string
@@ -193,6 +193,12 @@ function readParts(ui: UIContext, id: string, parts: Map<string, LayoutBox>, nam
   }
 }
 
+// Both kinds of shelf and source grids keep text, the native badge and
+// buttons at their own sizes. Only the settings preview has bare images.
+function usesCardParts(view: CoverViewport): boolean {
+  return view.previousDensity === undefined && (view.caption !== undefined || view.switchCards !== undefined)
+}
+
 // A native virtual list reports an empty rect outside its layout window.
 // Walk out from the anchor, never from the start of a large collection.
 function visibleItems(ui: UIContext, view: CoverViewport, pivot: number): LayoutItem[] {
@@ -210,7 +216,7 @@ function visibleItems(ui: UIContext, view: CoverViewport, pivot: number): Layout
         const id = view.comicIdAt(i)
         if (id === undefined) continue
         const parts = new Map<string, LayoutBox>()
-        if (view.switchCards) readParts(ui, id, parts, caption ? SHELF_PARTS : SOURCE_PARTS)
+        if (usesCardParts(view)) readParts(ui, id, parts, caption ? SHELF_PARTS : SOURCE_PARTS)
         items.push({ index: i, id, rect, parts, caption })
       } catch (_error) {
         // Some controllers throw at the end of a short section. Keep any
@@ -427,7 +433,7 @@ export class LibraryGridMotion {
     // more than eleven starts. Do not keep per-work state while scrolling.
     const steps = Array.from(sequence.items.values())
     const last = stagger ? Math.min(steps.length - 1, 10) : 0
-    if (sequence.cards.size > 0) {
+    if (sequence.cards.size > 0 && !sequence.showDetails) {
       // Keep adjacent HDS card backgrounds out of the way while the covers
       // and titles cross rows. Fields unique to the list come in with them.
       ui.animateTo({ delay: 145 + last * 11, duration: 160 }, (): void => { sequence.showDetails = true })
@@ -437,15 +443,14 @@ export class LibraryGridMotion {
       options.delay = rank * 22
       if (rank === last) {
         options.onFinish = (): void => {
-          if (this.sequence === sequence) {
-            if (this.extensionFor(sequence.scroller)) {
-              ui.animateTo({ duration: 0 }, (): void => {
-                this.sequence = undefined
-                this.releaseWindow()
-              })
-            } else this.sequence = undefined
+          if (this.sequence !== sequence && this.cardSequence !== sequence) return
+          const finish = (): void => {
+            this.sequence = undefined
+            this.cardSequence = undefined
+            this.releaseWindow()
           }
-          if (this.cardSequence === sequence) this.cardSequence = undefined
+          if (this.extensionFor(sequence.scroller)) ui.animateTo({ duration: 0 }, finish)
+          else finish()
         }
       }
       ui.animateTo(options, (): void => {
@@ -459,6 +464,7 @@ export class LibraryGridMotion {
     const origins = new Map<string, LayoutItem>()
     before.forEach((item: LayoutItem): void => { origins.set(item.id, item) })
     const sequence = new LayoutSequence(view.scroller)
+    sequence.showDetails = !view.switchCards
     const after = visibleItems(ui, view, pivot)
     const height = view.windowHeight ?? 0
     let movesWholeItems = false
@@ -474,10 +480,11 @@ export class LibraryGridMotion {
       const step = new LayoutStep()
       if (!start) {
         step.item = ENTER
-      } else if (view.switchCards) {
+      } else if (usesCardParts(view)) {
         cardStep(step, start, end)
         sequence.cards.set(end.id, step)
       } else {
+        // The column-width preview contains only an image.
         step.item = new LayoutPose(start.rect.x - end.rect.x, start.rect.y - end.rect.y,
           start.rect.width / end.rect.width)
       }
@@ -513,7 +520,7 @@ export class LibraryGridMotion {
     const pivot = anchor?.index ?? 0
     const stagger = pinch.motion === 'staggered'
     const disabled = pinch.motion === 'off'
-    let before = !disabled && (stagger || pinch.switchCards) ? visibleItems(ui, pinch, pivot) : []
+    let before = !disabled && (stagger || usesCardParts(pinch)) ? visibleItems(ui, pinch, pivot) : []
     const extra = columnWindow(pinch, before, anchor)
     const moreColumns = (pinch.nextColumns ?? 0) > (pinch.previousColumns ?? 0)
     if (moreColumns && extra) before = this.prepareOrigins(ui, pinch, before, extra, anchor)

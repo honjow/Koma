@@ -1934,6 +1934,15 @@ export struct LibraryPage {
     return mode === 'list' && this.layoutMode === 'simple' ? (this.canShowContinueReading() ? 3 : 2) : 0
   }
 
+  private shelfCaption(): ShelfCaption {
+    return {
+      onCover: this.viewMode === 'cover_grid',
+      titleSize: this.viewMode === 'cover_grid' ? COVER_TITLE_FONT_SIZE :
+        this.viewMode === 'list' ? ThemeConstants.FONT_SIZE_TITLE : ThemeConstants.FONT_SIZE_BODY,
+      chapterSize: this.viewMode === 'cover_grid' ? COVER_SUBTITLE_FONT_SIZE : ThemeConstants.FONT_SIZE_CAPTION,
+    }
+  }
+
   // A menu has no pinch point. Use the work in the middle of the viewport.
   // Reading a saved preference on launch never starts an animation.
   private changeCardLayout(apply: () => void, kind: 'swap' | 'caption' | 'density' | 'gap', oldEdge: number = 0): void {
@@ -1945,12 +1954,7 @@ export struct LibraryPage {
       windowHeight: this.layoutSafeArea.windowSizeVp.height,
       motion: this.coverLayout.layoutMotion,
       switchCards: kind === 'swap' || kind === 'caption',
-      caption: (): ShelfCaption => ({
-        onCover: this.viewMode === 'cover_grid',
-        titleSize: this.viewMode === 'cover_grid' ? COVER_TITLE_FONT_SIZE :
-          this.viewMode === 'list' ? ThemeConstants.FONT_SIZE_TITLE : ThemeConstants.FONT_SIZE_BODY,
-        chapterSize: this.viewMode === 'cover_grid' ? COVER_SUBTITLE_FONT_SIZE : ThemeConstants.FONT_SIZE_CAPTION,
-      }),
+      caption: (): ShelfCaption => this.shelfCaption(),
       previousDensity: kind === 'density' ? this.listDensity : undefined,
       listGroup: (): number => this.workGroup(this.viewMode),
       x: this.libraryViewportWidth() / 2, y: height / 2,
@@ -2453,14 +2457,17 @@ export struct LibraryPage {
         scroller,
         previousColumns: previous,
         nextColumns: next,
+        caption: (): ShelfCaption => this.shelfCaption(),
         windowHeight: pane === undefined ? this.containerHeight : this.modernPagerHeight,
         itemCount: pane === undefined ? this.displayedComics.length : pane.projection?.comics.length ?? 0,
         motion: this.coverLayout.layoutMotion,
         listGroup: (): number => 0,
         x, y,
         gap: this.libraryGridColumnGap(),
-        comicIdAt: (index: number): string | undefined => pane === undefined ?
-          this.simpleWorkId(index) : pane.projection?.comics[index]?.id,
+        comicIdAt: (index: number): string | undefined => {
+          const id = pane === undefined ? this.simpleWorkId(index) : pane.projection?.comics[index]?.id
+          return id === undefined ? undefined : this.detailCardId('layout', id, pane)
+        },
       }, this.libraryGridCoverDecodeEdge(), apply)
     })
   }

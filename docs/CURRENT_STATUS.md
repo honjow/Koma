@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T02:10:29+08:00",
+  "updatedAt": "2026-12-14T02:29:45+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -91,10 +91,10 @@
         "LIBRARY_COVER_GRID",
         "LIBRARY_LIST_GRID_DENSITY_DECOUPLE"
       ],
-      "updatedAt": "2026-12-14T02:10:29+08:00",
-      "status": "简洁和现代书架已接入按变列范围临时补行，继续复核普通构建与书源",
-      "result": "错峰为默认，支持同步和关闭。卡片、列表大小和网格间距跟随设置，现代与简洁书架切换时按用户确认的交叉淡化处理。简洁网格换用位置键 Repeat，保留分类分帧和隐藏第二行的交互限制。237 简洁书架临时对照包在中部、偏上、偏下连续往返各四次，参与范围无缺口，回位误差最多 1 px。正式代码已保留，普通 39 包构建通过。",
-      "remaining": "核对与工作区相同的动效源码在 237 的两列到三列、三列到四列，补书源网格边缘与长列表交错期间的标题检查。",
+      "updatedAt": "2026-12-14T02:29:45+08:00",
+      "status": "普通网格的角标、书名、总章节数和分类各自衔接，继续复核紧凑网格和书源",
+      "result": "错峰为默认，支持同步和关闭。卡片、列表大小和网格间距跟随设置，现代与简洁书架切换时按用户确认的交叉淡化处理。简洁网格换用位置键 Repeat，保留分类分帧和隐藏第二行的交互限制。237 简洁书架临时对照包在中部、偏上、偏下连续往返各四次，参与范围无缺口，回位误差最多 1 px。正式代码已保留，普通 39 包构建通过。 变列和调整间距与网格切列表共用各元素实测位置。237 普通网格测试中未读角标、书名、总章节数和分类徽标保持各自尺寸，卡片不再整体缩放。",
+      "remaining": "检查紧凑网格的封面内文字和右对齐分类徽标、书源网格边缘与长列表交错时的标题。",
       "evidence": [
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/modernRapid/modernDeep.mp4",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/simpleNormal/simpleDeepCompact.mp4",
@@ -117,7 +117,15 @@
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairODeep/logEdge.txt",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairOLow/logPerf3.txt",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/pairOHigh/logPerf3.txt",
-        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/shelfAdopt18b.log"
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/shelfAdopt18b.log",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/20-badge-title.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/20-full.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/21-grid-facts.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/checked18Hero/text-size.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/parts19Hero/text-size.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/parts19Modern/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/facts19Grid/tags-size.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/suiteAfterParts.txt"
       ]
     },
     {
@@ -13968,6 +13976,24 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "shelf-parts-237-20261214",
+      "at": "2026-12-14T02:29:45+08:00",
+      "itemId": "LIBRARY_GRID_REFLOW",
+      "kind": "verification",
+      "title": "变列和调间距按实测部件衔接",
+      "detail": "237 公开书架的 3→2→3→4→3 录屏。之前切回三列的起步帧，334 数字约为原宽的 1.55 倍。分层后同一数字 289 帧均为 1.00 倍。额外用只读测试偏好显示总章节数和分类。三四列往返中同一本书的书名、334 话和日漫一起移动约 158 px，间隔保持。中部九个可见条目往返后原位。紧凑网格和书源另计。",
+      "evidence": [
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/20-badge-title.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/20-full.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/21-grid-facts.gif",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/checked18Hero/text-size.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/parts19Hero/text-size.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/parts19Modern/run-metadata.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/facts19Grid/tags-size.json",
+        ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/suiteAfterParts.txt"
+      ]
+    },
     {
       "id": "shelf-adopt-window-237-20261214",
       "at": "2026-12-14T02:10:29+08:00",
