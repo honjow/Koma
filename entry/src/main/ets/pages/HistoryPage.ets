@@ -62,14 +62,18 @@ type HistoryGroupKey = 'today' | 'yesterday' | 'last_7_days' | 'older'
 
 interface HistorySection {
   key: HistoryGroupKey
-  title: string
   items: HistoryItem[]
+}
+
+interface HistorySectionLabel {
+  title: string
+  count: number
 }
 
 @ObservedV2
 class HistoryListRow {
   readonly key: string
-  @Trace section?: HistorySection = undefined
+  @Trace section?: HistorySectionLabel = undefined
   @Trace item?: HistoryItem = undefined
 
   constructor(key: string) {
@@ -121,6 +125,8 @@ export struct HistoryPage {
   private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
   private firstVisible: number = 0
   private displayedPrivacyScope: string = ''
+  private publishedDay?: number = undefined
+  private publishedLocale: string = ''
   private historyItems: HistoryItem[] = []
   @Local private historyRows: HistoryListRow[] = []
   @Local private historyReady: boolean = false
@@ -193,8 +199,9 @@ export struct HistoryPage {
     const categories = this.privateCategoryIds
     if (categories.size === 0 || items.length === 0) return items
     const missing = this.currentMissingBooks()
+    const library = this.libraryStore
     return items.filter((item: HistoryItem): boolean =>
-      showLibraryComic(this.libraryStore.getComicSummary(item.comicId, missing), categories, unlocked))
+      showLibraryComic(library.getComicSummary(item.comicId, missing), categories, unlocked))
   }
 
   private createReaderSessionStore(): ReaderSessionStore | undefined {
@@ -619,16 +626,14 @@ export struct HistoryPage {
     return s('history_group_older')
   }
 
-  private historySections(visible: HistoryItem[]): HistorySection[] {
+  private historySections(visible: HistoryItem[], todayStart: number): HistorySection[] {
     const sectionKeys: HistoryGroupKey[] = ['today', 'yesterday', 'last_7_days', 'older']
     const sections: HistorySection[] = sectionKeys.map((key: HistoryGroupKey): HistorySection => {
       return {
         key,
-        title: this.historyGroupTitle(key),
         items: [],
       }
     })
-    const todayStart = this.todayStartMs()
     visible.forEach((item: HistoryItem) => {
       const key = this.historyGroupKey(item.lastReadAt, todayStart)
       const section = sections.find((candidate: HistorySection): boolean => candidate.key === key)
@@ -646,10 +651,26 @@ export struct HistoryPage {
 
   @Monitor('languageState.effectiveLocale')
   private publishHistoryRows(): void {
-    this.updateHistoryRows(this.visibleHistory(this.historyItems))
+    // A tab return can reuse the rendered order, but must still recheck
+    // live memberships. A filtered subset is never proof of a complete list.
+    const visible = this.visibleHistory(this.historyItems)
+    const day = this.todayStartMs()
+    if (this.publishedDay === day && this.publishedLocale === this.languageState.effectiveLocale &&
+      this.displayedPrivacyScope === this.privacy.visibleCategoryId && visible.length === this.historyItems.length) return
+    this.updateHistoryRows(visible, day)
   }
 
-  private updateHistoryRows(visible: HistoryItem[]): void {
+  private updateHistoryRows(visible: HistoryItem[], day: number = this.todayStartMs()): void {
+    // A reorder scheduled for the next frame can be cancelled on leaving
+    // this tab. Only a committed list can skip work on the next activation.
+    this.publishedDay = undefined
+    const locale = this.languageState.effectiveLocale
+    const committed = (): void => {
+      if (visible.length === this.historyItems.length) {
+        this.publishedDay = day
+        this.publishedLocale = locale
+      }
+    }
     // A lock or unlock replaces visibility immediately. Never keep old
     // private rows alive for a frame to animate a change of scope.
     const scope = this.privacy.visibleCategoryId
@@ -658,11 +679,14 @@ export struct HistoryPage {
     const existing = new Map<string, HistoryListRow>()
     for (const row of this.historyRows) existing.set(row.key, row)
     const rows: HistoryListRow[] = []
-    this.historySections(visible).forEach((section: HistorySection): void => {
+    this.historySections(visible, day).forEach((section: HistorySection): void => {
       const key = `group:${section.key}`
       const header = existing.get(key) ?? new HistoryListRow(key)
-      if (header.section?.title !== section.title || header.section.items.length !== section.items.length) {
-        header.section = section
+      const title = this.historyGroupTitle(section.key)
+      const count = section.items.length
+      // A reused label must not retain the previous day's entire item array.
+      if (header.section?.title !== title || header.section.count !== count) {
+        header.section = { title, count }
       }
       rows.push(header)
       section.items.forEach((item: HistoryItem): void => {
@@ -684,6 +708,7 @@ export struct HistoryPage {
     }
     if (oldEnd === start && newEnd === start) {
       this.rowMotion.cancelReorder()
+      committed()
       return
     }
     const publish = (): number => {
@@ -692,6 +717,7 @@ export struct HistoryPage {
       } else {
         this.historyRows.splice(start, oldEnd - start, ...rows.slice(start, newEnd))
       }
+      committed()
       return HISTORY_FIRST_ROW + rows.length
     }
     if (!this.historyReady || !this.active || !this.rootNavigation.visible || scopeChanged || rows.length === 0) {
@@ -832,7 +858,7 @@ export struct HistoryPage {
         .fontWeight(FontWeight.Medium)
         .fontColor(ThemeConstants.TEXT_SECONDARY)
         .layoutWeight(1)
-      Text(s('library_count_books').replace('%s', `${row.item.section!.items.length}`))
+      Text(s('library_count_books').replace('%s', `${row.item.section!.count}`))
         .fontSize(ThemeConstants.FONT_SIZE_META)
         .fontColor(ThemeConstants.TEXT_SECONDARY)
     }
