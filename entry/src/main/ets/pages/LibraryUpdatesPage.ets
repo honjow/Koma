@@ -34,6 +34,7 @@ const UPDATE_SECTION_SPACE = ThemeConstants.SPACE_SM - 2
 // A chain of zero-delay timers ran 62 batches without a single vsync on
 // Mate 60 Pro. Both paging and selection must yield to drawing and input.
 const UPDATE_YIELD_MS = 1
+const UPDATE_SLICE_MS = 3
 
 interface ChapterDisplayRow {
   row: ChapterUpdateRow
@@ -233,7 +234,7 @@ export struct LibraryUpdatesPage {
   // Keep the first batch on screen while looking for the rest. Do not
   // republish the list for each skipped batch or briefly claim it is empty.
   private finishPage(list: LibraryChapterUpdateList, limit: number): void {
-    const deadline = Date.now() + 3
+    const deadline = Date.now() + UPDATE_SLICE_MS
     try {
       do {
         if (list.preparePage(limit)) {
@@ -281,7 +282,7 @@ export struct LibraryUpdatesPage {
 
   private toggleSelection(row: ChapterUpdateRow): void {
     if (this.chrome.busy) return
-    if (this.chrome.action === 'toggleAll') this.cancelPendingSelection()
+    if (this.chrome.action !== 'download') this.cancelPendingSelection()
     this.chrome.selecting = true
     const keys = new Set(this.chrome.selectedKeys)
     const key = updateRowKey(row)
@@ -308,11 +309,21 @@ export struct LibraryUpdatesPage {
     this.selectionTimer = -1
   }
 
-  // Do not enter the download queue's busy state. Scrolling can extend the
-  // same cursor. Back, a manual edit or a new command cancels the pending
-  // selection, and a new library/filter revision invalidates the old cursor.
+  // Neither Select All nor counting unread targets acquires the download
+  // queue's busy state. Scrolling extends the same cursor. Back, edits and a
+  // new command must never leave a late selection or a stale dialog behind.
+  private deferSelectionAction(list: LibraryChapterUpdateList, resume: () => void): void {
+    const revision = this.chrome.requestRevision
+    const keys = UIUtils.getTarget(this.chrome.selectedKeys)
+    this.selectionTimer = setTimeout((): void => {
+      this.selectionTimer = -1
+      if (this.chrome.selecting && !this.chrome.busy && this.chrome.requestRevision === revision &&
+        UIUtils.getTarget(this.chrome.selectedKeys) === keys && this.updateList === list) resume()
+    }, UPDATE_YIELD_MS)
+  }
+
   private selectAll(list: LibraryChapterUpdateList): void {
-    const deadline = Date.now() + 3
+    const deadline = Date.now() + UPDATE_SLICE_MS
     try {
       do {
         const keys = list.nextSelectionKeys(updateRowKey)
@@ -325,10 +336,7 @@ export struct LibraryUpdatesPage {
       DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
       return
     }
-    this.selectionTimer = setTimeout((): void => {
-      this.selectionTimer = -1
-      if (this.chrome.selecting && !this.chrome.busy && this.updateList === list) this.selectAll(list)
-    }, UPDATE_YIELD_MS)
+    this.deferSelectionAction(list, (): void => this.selectAll(list))
   }
 
   @Monitor('chrome.requestRevision')
@@ -347,17 +355,42 @@ export struct LibraryUpdatesPage {
       return
     }
     let selected: ChapterUpdateRow[]
-    const downloading = this.chrome.action === 'download'
+    const list = this.updateList
     try {
-      selected = this.updateList.selectedRows(UIUtils.getTarget(this.chrome.selectedKeys), updateRowKey)
-      if (selected.length === 0) return
-      if (!downloading) this.readerSessionStore?.prepareUpdateChapterStates(selected)
+      selected = list.selectedRows(UIUtils.getTarget(this.chrome.selectedKeys), updateRowKey)
     } catch (error) {
       DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
       return
     }
-    const targets = downloading ? selected.filter(canDownloadUpdate) : selected.filter((row: ChapterUpdateRow): boolean =>
-      !this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId))
+    if (selected.length === 0) return
+    if (this.chrome.action === 'download') this.confirmTargets(true, selected.filter(canDownloadUpdate))
+    else this.prepareMarkRead(list, selected, 0, [])
+  }
+
+  // Publish one exact count. Confirmation still rechecks the current catalog
+  // and reading state before committing any changes.
+  private prepareMarkRead(list: LibraryChapterUpdateList, selected: ChapterUpdateRow[], offset: number,
+    targets: ChapterUpdateRow[]): void {
+    const deadline = Date.now() + UPDATE_SLICE_MS
+    let next = offset
+    try {
+      do {
+        const batch = selected.slice(next, next + 100)
+        this.readerSessionStore?.prepareUpdateChapterStates(batch)
+        for (const row of batch) {
+          if (!this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId)) targets.push(row)
+        }
+        next += batch.length
+      } while (next < selected.length && Date.now() < deadline)
+    } catch (error) {
+      DiagnosticLogger.exception('library_updates', 'chapter_rows_failed', error as Error)
+      return
+    }
+    if (next === selected.length) this.confirmTargets(false, targets)
+    else this.deferSelectionAction(list, (): void => this.prepareMarkRead(list, selected, next, targets))
+  }
+
+  private confirmTargets(downloading: boolean, targets: ChapterUpdateRow[]): void {
     if (targets.length === 0) {
       this.toast(downloading ? 'manga_detail_no_matching_chapters' : 'manga_detail_no_markable_chapters')
       return
