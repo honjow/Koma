@@ -29,6 +29,9 @@ export class LibraryChapterUpdateList {
   private offset: number = 0
   private readonly matches: LibraryChapterUpdateRow[] = []
   private readonly liveTitles = new Map<Comic, Map<string, string>>()
+  // An old discovery can outlive its book by thousands of entries. Only
+  // remember a confirmed miss for this shelf revision and this cursor.
+  private readonly missingBooks = new Set<string>()
   private readonly records: LibraryChapterUpdate[]
   private readonly library: LibraryStore
   private readonly reader?: ReaderSessionStore
@@ -47,7 +50,7 @@ export class LibraryChapterUpdateList {
   /** @throws 查询失败时不越过本批，保留重试位置。 */
   private readNext(): void {
     const batch = this.records.slice(this.offset, this.offset + 100)
-    const rows = this.library.chapterUpdateRows(batch, this.visible, this.liveTitles)
+    const rows = this.library.chapterUpdateRows(batch, this.visible, this.liveTitles, this.missingBooks)
     this.reader?.prepareUpdateChapterStates(rows)
     const accepted = this.unreadOnly ? rows.filter((row: LibraryChapterUpdateRow): boolean =>
       !this.reader?.isChapterRead(row.comicId, row.chapterId)) : rows

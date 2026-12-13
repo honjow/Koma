@@ -137,7 +137,7 @@ export interface LibraryStore {
   getComicSummary(comicId: ComicId): Comic | undefined
   matchingMembershipIds(ids: ComicId[], matches: (categories: string[] | undefined) => boolean): Set<ComicId>
   chapterUpdateRows(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean,
-    live?: Map<Comic, Map<ChapterId, string>>): LibraryChapterUpdateRow[]
+    live?: Map<Comic, Map<ChapterId, string>>, missingBooks?: Set<ComicId>): LibraryChapterUpdateRow[]
   resumeShelfScope(visible?: (categories: string[] | undefined) => boolean): ResumeShelfScope
   listComicSummaries(sortByTitle?: boolean): Comic[]
   listShelfSummaries(category: LibraryCategoryFilter): Comic[]
@@ -397,11 +397,13 @@ export class InMemoryLibraryStore implements LibraryStore {
     return selected
   }
 
-  private updateSummaries(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean): Map<ComicId, Comic> {
+  private updateSummaries(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean,
+    missingBooks?: Set<ComicId>): Map<ComicId, Comic> {
     const ids = Array.from(new Set(records.map((record: LibraryChapterUpdate): ComicId => record.comicId)))
     const reader = this.workSummaries?.works
     if (reader !== undefined) {
-      const missing = ids.filter((id: ComicId): boolean => !this.comics.has(id) && !this.removedSummaries.has(id))
+      const missing = ids.filter((id: ComicId): boolean =>
+        !this.comics.has(id) && !this.removedSummaries.has(id) && !missingBooks?.has(id))
       if (missing.length > 0) {
         const fetched = new Map<ComicId, Comic>()
         for (const comic of reader(missing)) fetched.set(comic.id, comic)
@@ -409,6 +411,7 @@ export class InMemoryLibraryStore implements LibraryStore {
         for (const id of missing) {
           const comic = fetched.get(id)
           if (comic !== undefined) this.comics.set(id, comic)
+          else missingBooks?.add(id)
         }
       }
     }
@@ -424,8 +427,9 @@ export class InMemoryLibraryStore implements LibraryStore {
    * authoritative and leave page loading to opening or downloading the book.
    * @throws 书目或章节读取失败时不缓存残缺列表。 */
   chapterUpdateRows(records: LibraryChapterUpdate[], visible: (comic: Comic) => boolean,
-    live: Map<Comic, Map<ChapterId, string>> = new Map<Comic, Map<ChapterId, string>>()): LibraryChapterUpdateRow[] {
-    const comics = this.updateSummaries(records, visible)
+    live: Map<Comic, Map<ChapterId, string>> = new Map<Comic, Map<ChapterId, string>>(),
+    missingBooks?: Set<ComicId>): LibraryChapterUpdateRow[] {
+    const comics = this.updateSummaries(records, visible, missingBooks)
     const local = new Set<ComicId>()
     const deferred: LibraryChapterUpdate[] = []
     const catalog = this.catalog

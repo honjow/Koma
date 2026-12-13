@@ -553,8 +553,14 @@ export class LibraryRdbStorage {
       const works: PersistedComic[] = []
       for (let start = 0; start < ids.length; start += 200) {
         const batch = ids.slice(start, start + 200)
-        const slots = batch.map((): string => '?').join(', ')
-        works.push(...readWorks(this.store, undefined, false, { where: 'comic_id IN (' + slots + ')', args: batch }))
+        const where = 'comic_id IN (' + batch.map((): string => '?').join(', ') + ')'
+        // The updates cursor remembers absent IDs. A truncated result must
+        // never suppress a book or lose the membership that makes it private.
+        const found = shelfWorks.readComplete(this.store, where, batch)
+        if (found.length === 0) continue
+        works.push(...assembleShelfWorks(found, shelfMembershipsAll.readComplete(this.store, where, batch),
+          shelfMetadataLists.readComplete(this.store, where, batch),
+          shelfSharedChaptersAll.readComplete(this.store, where, batch)))
       }
       return works
     })

@@ -1371,7 +1371,12 @@ test('unread updates resume after a failed next page and select all eligible dis
   ]))
   try {
     const database = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/unread-updates' })
-    const library = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(database)
+    let interruptedShelf = false
+    const library = new (env.load('LibraryRdbStorage').LibraryRdbStorage)({ ...database, querySqlSync(sql, args) {
+      const cursor = database.querySqlSync(sql, args)
+      if (interruptedShelf) cursor.goToNextRow = () => false
+      return cursor
+    } })
     let interrupted = false
     const reading = new (env.load('ReaderRdbStorage').ReaderRdbStorage)({ ...database, querySqlSync(sql, args) {
       const cursor = database.querySqlSync(sql, args)
@@ -1402,6 +1407,11 @@ test('unread updates resume after a failed next page and select all eligible dis
     const list = new (env.load('LibraryChapterUpdates').LibraryChapterUpdateList)([
       { ...records[0], comicId: 'hidden' }, { ...records[0], chapterId: 'removed' }, ...records,
     ], shelf, sessions, comic => comic.id !== 'hidden', true)
+    // A short read is not evidence that the work was removed. Retrying the
+    // same cursor must find its chapters without rebuilding the shelf.
+    interruptedShelf = true
+    assert.throws(() => list.take(80), /incomplete_local_rows/)
+    interruptedShelf = false
     const first = list.take(80)
     assert.equal(first[0].chapterTitle, 'Updated')
     unavailable = true
