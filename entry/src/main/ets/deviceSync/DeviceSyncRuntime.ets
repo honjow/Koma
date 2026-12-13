@@ -179,7 +179,7 @@ class DeviceSyncRuntime {
       (committed: boolean, catalogMerge: boolean): Promise<void> => this.finishRestore(committed, catalogMerge))
     connectDeviceSyncProgress((progress: ReadingProgress): boolean => this.allowProgress(progress))
     connectDeviceSyncReadingCapture((rows: ReadingProgress[]): SyncReadingCapture[] => this.stagePositions(rows),
-      (capture: SyncReadingCapture): boolean => owners.readingAcknowledged(capture),
+      (capture: SyncReadingPositionId): boolean => owners.readingAcknowledged(capture),
       (actions: SyncReadingSignal[]): SyncReadingActionCapture[] => this.stageReaderActions(actions),
       (capture: SyncReadingActionCapture): boolean => owners.readingActionAcknowledged(capture))
     connectDeviceSyncOwnerEdits((actions: SyncLibrarySignal[]): void => { this.recordLibrary(actions) },

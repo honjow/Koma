@@ -1367,6 +1367,45 @@ test('page turns atomically update the current and chapter positions with the co
   }
 })
 
+test('a cold turn keeps unrelated pending positions and their children across rollback and deferred loading', async () => {
+  const env = fixture()
+  try {
+    const context = { filesDir: '/turn-outbox' }
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const reader = new (env.load('ReaderRdbStorage').ReaderRdbStorage)(db)
+    const positions = Array.from({ length: 40 }, (_, i) => ({
+      space: i % 2 ? 'b' : 'a', id: 'p' + (i >> 1), source: 's', work: 'w', comicId: 'book', chapterId: 'c' + (i >> 1),
+      page: 1, total: 10, date: i + 10, complete: false, observedActions: ['prior', 'prior'],
+      positionSeen: [{ replica: 'r', sequence: i + 1 }], recentSeen: [], recentCleared: [], readSeen: [],
+    }))
+    await reader.migrate({ progress: [], sourceHistory: [], chapters: [], syncPositions: positions })
+    const api = env.load('ReaderSessionStore')
+    await api.prepareLiveReaderStorage(context, false)
+    const adapter = new api.AppFilesReaderSessionPersistenceAdapter(context.filesDir)
+    const session = new api.PersistentReaderSessionStore(adapter)
+    const next = { ...positions[8], id: 'new', page: 4, date: 200, observedActions: ['prior'] }
+    env.load('../deviceSync/DeviceSyncSignals').connectDeviceSyncReadingCapture(() => [next],
+      row => row.space === 'b' && row.id === 'p14', () => [], () => false)
+    session.saveProgress({ comicId: 'book', chapterId: 'c4', pageIndex: 4, totalPages: 10,
+      progressRatio: 0.5, completed: false, updatedAt: 200 })
+    env.failNextCommit()
+    assert.equal(session.flush(), false)
+    assert.deepEqual(plain(reader.readPendingPositions()), positions)
+    const stage = adapter.saveSnapshotAsync.bind(adapter)
+    adapter.saveSnapshotAsync = async (...args) => {
+      const token = await stage(...args)
+      await session.prepareDeviceSyncOutbox(() => {})
+      return token
+    }
+    assert.equal(await session.flushAsync(), true)
+    const expected = positions.filter((_, i) => i !== 8 && i !== 29).concat(next)
+    assert.deepEqual(plain(session.pendingDeviceSyncPositions()), expected)
+    assert.deepEqual(plain(reader.readPendingPositions()), expected)
+  } finally {
+    env.close()
+  }
+})
+
 test('chapter actions and one history deletion preserve other works and the sync outbox', async () => {
   const env = fixture()
   try {

@@ -2,7 +2,7 @@ import type { relationalStore } from '@kit.ArkData'
 import type { SyncRecentValue } from '../deviceSync/DeviceSyncData'
 import type { SyncEditKind, SyncVersion } from '../deviceSync/DeviceSyncFacts'
 import type { SyncCaptureId, SyncCapturedReadingEdit, SyncReadingActionCapture, SyncReadingCapture,
-  SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
+  SyncReadingPositionId, SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import type { ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
 import { booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, LocalRowBlocks, textColumn } from './LocalDataRows'
 
@@ -203,6 +203,56 @@ function pruneVerified<T extends SyncCaptureId, E, V>(store: relationalStore.Rdb
   return true
 }
 
+interface RemovedPosition extends SyncCaptureId {
+  order: number
+}
+
+/** A scoped turn only supersedes its own chapter in the same space and
+ * consumes receipts by capture ID. No position payload or action vector is
+ * needed to decide which older captures survive. Full saves still replace. */
+export class ReaderPositionEdits {
+  readonly removed: RemovedPosition[] = []
+  retained: number = 0
+
+  /** Reflect a queue that may have finished loading while this turn was staged.
+   * Never publish the suffix alone as a complete in-memory queue. */
+  merge(previous: SyncReadingCapture[], appended: SyncReadingCapture[]): SyncReadingCapture[] | undefined {
+    if (this.retained === 0) return appended
+    if (previous.length !== this.retained + this.removed.length) return undefined
+    let next = 0
+    const result: SyncReadingCapture[] = []
+    for (let i = 0; i < previous.length; i++) {
+      const row = this.removed[next]
+      if (row !== undefined && i === row.order) {
+        if (row.space !== previous[i].space || row.id !== previous[i].id) return undefined
+        next++
+      } else {
+        result.push(previous[i])
+      }
+    }
+    return result.concat(appended)
+  }
+
+  /** @throws 任何一列或一条关联数据写入失败时一起回滚。 */
+  remove(store: relationalStore.RdbStore): void {
+    // Move each retained range at most once, left to right. Keep dense order
+    // even after a middle removal and leave all retained children untouched.
+    let offset = 0
+    for (const row of this.removed) {
+      const key = [row.space, row.id]
+      positionVersions.removeByColumn(store, 'space', row.space, 'capture_id = ?', [row.id])
+      positionActions.removeByColumn(store, 'space', row.space, 'capture_id = ?', [row.id])
+      positionCaptures.remove(store, key)
+      offset++
+      const end = this.removed[offset]?.order ?? this.retained + this.removed.length
+      if (row.order + 1 < end) {
+        store.executeSync('UPDATE reader_outbox_positions SET list_order = list_order - ? ' +
+          'WHERE list_order > ? AND list_order < ?', [offset, row.order, end])
+      }
+    }
+  }
+}
+
 export class ReaderOutboxRows {
   private readonly positions: OrderedCapture<SyncReadingCapture>[]
   private readonly actions: OrderedCapture<SyncReadingActionCapture>[]
@@ -260,10 +310,18 @@ export class ReaderOutboxRows {
   }
 
   /** @throws 待同步阅读数据替换失败时向调用者传播。 */
-  replace(store: relationalStore.RdbStore): void {
-    positionCaptures.replace(store, this.positions)
-    positionVersions.replace(store, this.positionVersions)
-    positionActions.replace(store, this.positionActions)
+  replace(store: relationalStore.RdbStore, turn?: ReaderPositionEdits): void {
+    if (turn === undefined || turn.retained === 0) {
+      positionCaptures.replace(store, this.positions)
+      positionVersions.replace(store, this.positionVersions)
+      positionActions.replace(store, this.positionActions)
+    } else {
+      turn.remove(store)
+      positionCaptures.putMany(store, this.positions.map((row: OrderedCapture<SyncReadingCapture>):
+        OrderedCapture<SyncReadingCapture> => ({ order: row.order + turn.retained, capture: row.capture })))
+      positionVersions.putMany(store, this.positionVersions)
+      positionActions.putMany(store, this.positionActions)
+    }
     if (this.keepActions) return
     actionCaptures.replace(store, this.actions)
     actionEdits.replace(store, this.actionEdits)

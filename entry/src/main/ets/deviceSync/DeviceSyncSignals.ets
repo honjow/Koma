@@ -107,12 +107,12 @@ export function deviceSyncActionCaptureKey(capture: SyncCaptureId): string {
 }
 
 let captureReading: ((rows: ReadingProgress[]) => SyncReadingCapture[]) | undefined
-let capturedReading: ((capture: SyncReadingCapture) => boolean) | undefined
+let capturedReading: ((capture: SyncReadingPositionId) => boolean) | undefined
 let captureActions: ((actions: SyncReadingSignal[]) => SyncReadingActionCapture[]) | undefined
 let capturedAction: ((capture: SyncReadingActionCapture) => boolean) | undefined
 
 export function connectDeviceSyncReadingCapture(stage: (rows: ReadingProgress[]) => SyncReadingCapture[],
-  acknowledged: (capture: SyncReadingCapture) => boolean,
+  acknowledged: (capture: SyncReadingPositionId) => boolean,
   stageActions: (actions: SyncReadingSignal[]) => SyncReadingActionCapture[],
   actionAcknowledged: (capture: SyncReadingActionCapture) => boolean): void {
   captureReading = stage
@@ -125,7 +125,7 @@ export function stageDeviceSyncReading(rows: ReadingProgress[]): SyncReadingCapt
   return captureReading?.(rows) ?? []
 }
 
-export function deviceSyncReadingAcknowledged(capture: SyncReadingCapture): boolean {
+export function deviceSyncReadingAcknowledged(capture: SyncReadingPositionId): boolean {
   return capturedReading?.(capture) ?? false
 }
 

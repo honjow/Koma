@@ -15,7 +15,7 @@ import { booleanColumn, collectLocalRows, LocalDataReader, usableLocalImage } fr
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
   RecentPositionKey, readReaderPositions, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
-import { outboxChunks, ReaderOutboxRows, readActionOutbox, readOutboxImage, readPositionOutbox } from './ReaderOutboxRows'
+import { outboxChunks, ReaderOutboxRows, ReaderPositionEdits, readActionOutbox, readOutboxImage, readPositionOutbox } from './ReaderOutboxRows'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 
@@ -901,8 +901,47 @@ export class ReaderRdbStorage {
     })
   }
 
+  /** Only the scoped turn adapter appends to a live queue. A non-canonical
+   * legacy order or a reused capture ID still uses full reconciliation.
+   * @throws 读取或关闭失败时不允许按不完整的标识列表提交。 */
+  planPositionEdits(staged: SyncReadingCapture[], acknowledged: (row: SyncReadingPositionId) => boolean):
+    ReaderPositionEdits | undefined {
+    const edits = new ReaderPositionEdits()
+    const rows = this.store.querySqlSync('SELECT space, capture_id, comic_id, chapter_id, list_order ' +
+      'FROM reader_outbox_positions ORDER BY list_order')
+    try {
+      let order = 0
+      while (rows.goToNextRow()) {
+        if (rows.getDouble(4) !== order) return undefined
+        const row: SyncReadingPositionId = {
+          space: rows.getString(0), id: rows.getString(1), comicId: rows.getString(2), chapterId: rows.getString(3),
+        }
+        let remove = acknowledged(row)
+        for (const capture of staged) {
+          if (row.space !== capture.space) continue
+          if (row.id === capture.id) return undefined
+          if (row.comicId === capture.comicId && row.chapterId === capture.chapterId) remove = true
+        }
+        if (remove) {
+          edits.removed.push({ space: row.space, id: row.id, order })
+          // A mass acknowledgement is a queue replacement, not a sequence
+          // of individual SQL deletes on the foreground thread.
+          if (edits.removed.length > 16) return undefined
+        } else {
+          edits.retained++
+        }
+        order++
+      }
+      if (order !== rows.rowCount) throw new Error('incomplete_local_rows')
+    } finally {
+      rows.close()
+    }
+    return edits
+  }
+
   /** @throws 阅读快照事务失败时向保存或恢复流程传播。 */
-  save(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false): void {
+  save(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false,
+    turn?: ReaderPositionEdits): void {
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(snapshot, pageTurns)
       if (pageTurns === undefined) {
@@ -925,7 +964,7 @@ export class ReaderRdbStorage {
         appendReaderSessions(this.store, snapshot.readingSessions ?? [])
       }
       new ReaderOutboxRows(snapshot.syncPositions ?? [], snapshot.syncActions ?? [],
-        pageTurns !== undefined && keepActions).replace(this.store)
+        pageTurns !== undefined && keepActions).replace(this.store, pageTurns === undefined ? undefined : turn)
     })
   }
 

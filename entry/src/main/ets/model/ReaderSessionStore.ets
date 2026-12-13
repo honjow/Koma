@@ -42,6 +42,7 @@ import type { RecentPositionKey } from './ReaderDataRows'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, queryReaderOutbox, ReaderOutboxChunks, ReaderOutboxRequest,
   ReaderRdbStorage, ReaderSyncImages, ReaderSyncInputChunks, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
+import type { ReaderPositionEdits } from './ReaderOutboxRows'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { openPreparedUserDataWriter, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
@@ -294,10 +295,12 @@ export interface ReaderSessionPersistenceAdapter {
   loadRemoteHistory?(): RemoteReadHistoryEntry[]
   saveRemoteHistory?(history: RemoteReadHistoryEntry[]): void
   loadSnapshot?(): ReaderSessionDocumentSnapshot
-  saveSnapshot?(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions?: boolean): void
+  saveSnapshot?(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions?: boolean,
+    turn?: ReaderPositionEdits): void
   /** Serialize and stage a complete sibling off the UI thread; commit stays atomic. */
   saveSnapshotAsync?(snapshot: ReaderSessionDocumentSnapshot, token: number,
-    pageTurns?: ChapterReadingState[], keepActions?: boolean): Promise<string>
+    pageTurns?: ChapterReadingState[], keepActions?: boolean,
+    turn?: ReaderPositionEdits): Promise<string>
   commitSnapshotAsync?(token: string): void
   discardSnapshotAsync?(token: string): void
   /** Legacy data is readable while its normalized document still awaits commit. */
@@ -314,6 +317,7 @@ interface ReaderSessionPersistPlan {
   syncPositions: SyncReadingCapture[]
   syncActions: SyncReadingActionCapture[]
   keepActions: boolean
+  turn?: ReaderPositionEdits
   capturedPageTurns: boolean
 }
 
@@ -741,8 +745,9 @@ export class AppFilesReaderSessionPersistenceAdapter implements ReaderSessionPer
   }
 
   /** @throws 阅读快照保存失败时向调用方传播。 */
-  saveSnapshot(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false): void {
-    this.saveDocument(snapshot, pageTurns, keepActions)
+  saveSnapshot(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false,
+    turn?: ReaderPositionEdits): void {
+    this.saveDocument(snapshot, pageTurns, keepActions, turn)
   }
 
   supportsPageTurnWrites(): boolean {
@@ -754,10 +759,11 @@ export class AppFilesReaderSessionPersistenceAdapter implements ReaderSessionPer
   }
 
   async saveSnapshotAsync(snapshot: ReaderSessionDocumentSnapshot, token: number,
-    pageTurns?: ChapterReadingState[], keepActions: boolean = false): Promise<string> {
+    pageTurns?: ChapterReadingState[], keepActions: boolean = false,
+    turn?: ReaderPositionEdits): Promise<string> {
     if (usesReaderDatabase(this.filesDir)) {
       const key = 'rdb:' + token
-      this.stagedDatabaseWrite = { key, snapshot, pageTurns, keepActions }
+      this.stagedDatabaseWrite = { key, snapshot, pageTurns, keepActions, turn }
       return key
     }
     throw new Error('reader_database_unavailable')
@@ -773,7 +779,7 @@ export class AppFilesReaderSessionPersistenceAdapter implements ReaderSessionPer
       if (staged?.key === token) {
         const database = liveReaderStorage.get(this.filesDir)
         if (database === undefined) throw new Error('reader_database_unavailable')
-        database.save(staged.snapshot, staged.pageTurns, staged.keepActions)
+        database.save(staged.snapshot, staged.pageTurns, staged.keepActions, staged.turn)
         this.stagedDatabaseWrite = undefined
         return
       }
@@ -853,13 +859,14 @@ export class AppFilesReaderSessionPersistenceAdapter implements ReaderSessionPer
   }
 
   /** @throws 阅读快照数据库不可用或写入失败时向调用方传播。 */
-  private saveDocument(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false): void {
+  private saveDocument(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false,
+    turn?: ReaderPositionEdits): void {
     if (BackupRestoreActivity.hasPendingRecovery()) {
       throw new Error('sync_local_busy')
     }
     const database = liveReaderStorage.get(this.filesDir)
     if (database === undefined) throw new Error('reader_database_unavailable')
-    database.save(snapshot, pageTurns, keepActions)
+    database.save(snapshot, pageTurns, keepActions, turn)
     this.migrationPending = false
     this.hasSnapshotBase = true
   }
@@ -870,6 +877,7 @@ interface ReaderDatabaseWrite {
   snapshot: ReaderSessionDocumentSnapshot
   pageTurns?: ChapterReadingState[]
   keepActions: boolean
+  turn?: ReaderPositionEdits
 }
 
 /** Complete in-memory reading state, used to seed or restore a session store. */
@@ -2643,10 +2651,10 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return true
   }
 
-  private retainedActions(positions: SyncReadingCapture[], additions: SyncReadingActionCapture[] = []): SyncReadingActionCapture[] {
+  private retainedActions(hasPositions: boolean, additions: SyncReadingActionCapture[] = []): SyncReadingActionCapture[] {
     const pending = additions.length === 0 ? this.syncActions : this.syncActions.concat(additions)
     // Pending positions can still refer to acknowledged actions. Keep their causal order.
-    if (positions.length > 0) return pending
+    if (hasPositions) return pending
     const retained = pending.filter((row: SyncReadingActionCapture): boolean => !deviceSyncReadingActionAcknowledged(row))
     return retained.length === pending.length ? pending : retained
   }
@@ -2656,7 +2664,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.prepareSyncActions()
     const staged = stageDeviceSyncReadingActions(actions)
     const positions = this.syncPositions.filter((row: SyncReadingCapture): boolean => !deviceSyncReadingAcknowledged(row))
-    const retained = this.retainedActions(positions, staged)
+    const retained = this.retainedActions(positions.length > 0, staged)
     reading.syncActions = retained
     reading.syncPositions = positions
     return retained.length > 0 && retained === this.persistedActions
@@ -2859,7 +2867,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       }
       // The regular page-turn path gives the worker only the changed rows.
       // User edits and imports commit through their scoped RDB owners.
-      const staged = await this.adapter.saveSnapshotAsync(plan.snapshot, barrier, pageTurns, plan.keepActions)
+      const staged = await this.adapter.saveSnapshotAsync(plan.snapshot, barrier, pageTurns, plan.keepActions, plan.turn)
       if (barrier !== this.persistBarrier) {
         this.adapter.discardSnapshotAsync(staged)
         return
@@ -2902,7 +2910,6 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
 
   private buildPersistPlan(pageTurns?: ChapterReadingState[]): ReaderSessionPersistPlan | undefined {
     if (this.adapter.saveSnapshot === undefined) return undefined
-    this.prepareSyncPositions()
     const rows: ReadingProgress[] = pageTurns === undefined ? this.listProgress() : []
     const chapters = pageTurns ?? this.listChapterStates()
     const history: SourceReadHistoryEntry[] = pageTurns === undefined ? this.listSourceHistory() : []
@@ -2924,16 +2931,25 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     // this flush. Match captures against the positions being saved per chapter.
     const staged = stageDeviceSyncReading(chapters.flatMap((chapter: ChapterReadingState): ReadingProgress[] =>
       chapter.position === undefined ? [] : [chapter.position]))
-    const syncPositions = this.syncPositions.filter((item: SyncReadingCapture): boolean =>
-      !deviceSyncReadingAcknowledged(item) && !staged.some((capture: SyncReadingCapture): boolean =>
-        item.comicId === capture.comicId && item.chapterId === capture.chapterId && item.space === capture.space))
+    // Only this adapter commits scoped rows and their outbox together. A
+    // full snapshot, restore or other adapter still owns the entire queue.
+    const database = pageTurns !== undefined && this.adapter instanceof AppFilesReaderSessionPersistenceAdapter ?
+      this.deferredReadingDatabase : undefined
+    const turn = database !== undefined && (!this.syncPositionsComplete || this.syncPositions.length > 16) ?
+      readReaderRecords('sync_outbox', () => database.planPositionEdits(staged, deviceSyncReadingAcknowledged)) : undefined
+    if (turn === undefined) this.prepareSyncPositions()
+    const syncPositions: SyncReadingCapture[] = turn !== undefined ? [] :
+      this.syncPositions.filter((item: SyncReadingCapture): boolean =>
+        !deviceSyncReadingAcknowledged(item) && !staged.some((capture: SyncReadingCapture): boolean =>
+          item.comicId === capture.comicId && item.chapterId === capture.chapterId && item.space === capture.space))
     syncPositions.push(...staged)
     // With pending positions the entire action table must survive. Only the
     // scoped RDB adapter can preserve it without a materialized snapshot.
-    const deferActions = !this.syncActionsComplete && pageTurns !== undefined && syncPositions.length > 0 &&
+    const hasPositions = syncPositions.length > 0 || (turn?.retained ?? 0) > 0
+    const deferActions = !this.syncActionsComplete && pageTurns !== undefined && hasPositions &&
       this.adapter instanceof AppFilesReaderSessionPersistenceAdapter
     if (!deferActions) this.prepareSyncActions()
-    const syncActions = this.retainedActions(syncPositions)
+    const syncActions = this.retainedActions(hasPositions)
     // A scoped RDB write can also contain an explicit chapter edit or an
     // uncaptured history update. Only advertise page turns when the outbox
     // covers every changed chapter and history row in this commit.
@@ -2950,13 +2966,16 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
         syncActions: syncActions.length > 0 ? syncActions : undefined },
       syncPositions: syncPositions,
       syncActions: syncActions,
+      turn,
       keepActions: deferActions || (pageTurns !== undefined && syncActions.length > 0 && syncActions === this.persistedActions),
       capturedPageTurns,
     }
   }
 
   private acceptPersistPlan(plan: ReaderSessionPersistPlan): void {
-    this.syncPositions = plan.syncPositions
+    const positions = plan.turn === undefined ? plan.syncPositions : plan.turn.merge(this.syncPositions, plan.syncPositions)
+    this.syncPositions = positions ?? []
+    this.syncPositionsComplete = positions !== undefined
     // A turn that kept the action table never owns it. In particular it
     // cannot replace a just-loaded queue with its deferred empty placeholder.
     if (plan.keepActions) return
@@ -2968,7 +2987,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const pageTurns = this.adapter.supportsPageTurnWrites?.() === true ? this.pendingTurns() : undefined
     const plan = this.buildPersistPlan(pageTurns)
     if (plan !== undefined) {
-      this.adapter.saveSnapshot!(plan.snapshot, pageTurns, plan.keepActions)
+      this.adapter.saveSnapshot!(plan.snapshot, pageTurns, plan.keepActions, plan.turn)
       this.acceptPersistPlan(plan)
       signalDeviceSyncChange('reading', plan.capturedPageTurns)
       return
