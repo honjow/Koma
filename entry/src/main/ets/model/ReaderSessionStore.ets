@@ -1876,6 +1876,13 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   /** @throws 云端阅读记录读取或合并失败时向同步流程传播。 */
   applyCloudReading(storage: ReaderRdbStorage, scope: ReaderSyncWorkScope[]): void {
     const before: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
+    // A late native change may arrive without a complete pre-sync snapshot.
+    // Fill only cache misses. A pending page turn or a known deletion wins.
+    const comicIds = scope.map((item: ReaderSyncWorkScope): string => item.comicId)
+    if (comicIds.length > 1) {
+      this.preparePositions(comicIds)
+      this.prepareSourceEntries(comicIds)
+    }
     for (const item of scope) {
       const progress = this.getProgress(item.comicId)
       const history = this.getSourceHistory(item.comicId)
@@ -1896,7 +1903,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
         this.missingChapters.delete(key)
       }
     }
-    this.applyCommittedReadingRows(scope.map((work: ReaderSyncWorkScope): string => work.comicId), received)
+    this.applyCommittedReadingRows(comicIds, received)
     if (!this.persistPending) return
     // Retire a staged write made before the cloud commit. Preserve pending
     // turns in other chapters without making them the current position again.

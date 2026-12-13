@@ -218,6 +218,21 @@ function syncChapterImage(reader: LocalDataReader, scope: ReaderSyncWorkScope[],
   return available ? blocks : undefined
 }
 
+// Preserve Array.find on the prior snapshot and the first storage-order
+// match in the combined shared/local view, including older duplicate rows.
+function firstReadingRows<T>(rows: T[], identity: (row: T) => string): Map<string, T> {
+  const result = new Map<string, T>()
+  for (const row of rows) {
+    const key = identity(row)
+    if (!result.has(key)) result.set(key, row)
+  }
+  return result
+}
+
+function chapterIdentity(row: ReaderChapterKey): string {
+  return JSON.stringify([row.comicId, row.chapterId])
+}
+
 // Sync compares the journal image in request order. A batched query returns
 // storage order and each matching row only once, even for repeated keys.
 function inSyncOrder<T>(keys: string[], rows: T[], identity: (row: T) => string): T[] {
@@ -702,9 +717,7 @@ export class ReaderRdbStorage {
     if (checkedChapters) return reading
     visitSyncChapters(scope, (batch: ReaderChapterKey[]): boolean => {
       const rows = readerChapterStates.readSelected(reader, batch)
-      const keys = batch.map((row: ReaderChapterKey): string => JSON.stringify([row.comicId, row.chapterId]))
-      reading.chapters.push(...inSyncOrder(keys, rows,
-        (row: ChapterReadingState): string => JSON.stringify([row.comicId, row.chapterId])))
+      reading.chapters.push(...inSyncOrder<ChapterReadingState>(batch.map(chapterIdentity), rows, chapterIdentity))
       return true
     })
     return reading
@@ -714,57 +727,89 @@ export class ReaderRdbStorage {
   applyCloudReading(scope: ReaderSyncWorkScope[], before: ReaderSessionDocumentSnapshot): ReaderSessionDocumentSnapshot {
     const reading: ReaderSessionDocumentSnapshot = { progress: [], chapters: [], sourceHistory: [] }
     const local = new ReadingScope(before)
+    const progress = firstReadingRows(before.progress, (row: ReadingProgress): string => row.comicId)
+    const histories = firstReadingRows(before.sourceHistory, (row: SourceReadHistoryEntry): string => row.comicId)
+    const priorChapters = firstReadingRows<ChapterReadingState>(before.chapters, chapterIdentity)
     writeUserRecords(this.store, (): void => {
-      for (const work of scope) {
-        const id = work.comicId
-        const recent = readerPositions.read(this.store, 'comic_id = ?', [id])[0]
-        const old = before.progress.find((row: ReadingProgress): boolean => row.comicId === id)
-        let history = readerSourceHistory.read(this.store, 'comic_id = ?', [id])[0]
-        const retained = recent !== undefined && old !== undefined && old.updatedAt >= recent.updatedAt &&
-          (old.chapterId !== recent.chapterId || old.pageIndex !== recent.pageIndex)
-        if (retained) {
-          this.putPosition(old, local)
-          const priorHistory = before.sourceHistory.find((row: SourceReadHistoryEntry): boolean => row.comicId === id)
-          // The page conflict only decides the position. An absent history
-          // row is already deleted, so retaining the page cannot restore it.
-          if (history !== undefined && priorHistory !== undefined) {
-            readerSourceHistory.put(this.store, priorHistory, sharedHistory(priorHistory))
-            history = priorHistory
-          }
-          reading.progress.push(old)
-        } else {
-          if (recent !== undefined) {
-            // ArkData updates the portable position and leaves the local page ID
-            // in the row. It belongs to the previous position on this device.
-            if (cloudMovedReadingPosition(recent, old)) {
-              this.store.executeSync('UPDATE reader_current_positions SET page_id = NULL WHERE comic_id = ?', [id])
-              recent.pageId = undefined
+      // ArkData emits one set per work. End a batch at any repeated work
+      // so a subsequent occurrence still sees writes from the first.
+      for (let start = 0; start < scope.length;) {
+        const ids = new Set<string>()
+        let end = start
+        while (end < scope.length && ids.size < 200 && !ids.has(scope[end].comicId)) {
+          ids.add(scope[end++].comicId)
+        }
+        const works = Array.from(ids)
+        const positions = firstReadingRows(readerPositions.readWorks(this.store, works),
+          (row: ReadingProgress): string => row.comicId)
+        const historyRows = firstReadingRows(readerSourceHistory.readWorks(this.store, works),
+          (row: SourceReadHistoryEntry): string => row.comicId)
+        const selected: ReaderSyncWorkScope[] = []
+        for (let index = start; index < end; index++) {
+          const work = scope[index]
+          const id = work.comicId
+          const recent = positions.get(id)
+          const old = progress.get(id)
+          let history = historyRows.get(id)
+          const retained = recent !== undefined && old !== undefined && old.updatedAt >= recent.updatedAt &&
+            (old.chapterId !== recent.chapterId || old.pageIndex !== recent.pageIndex)
+          if (retained) {
+            this.putPosition(old, local)
+            const priorHistory = histories.get(id)
+            // The page conflict only decides the position. An absent history
+            // row is already deleted, so retaining the page cannot restore it.
+            if (history !== undefined && priorHistory !== undefined) {
+              readerSourceHistory.put(this.store, priorHistory, sharedHistory(priorHistory))
+              history = priorHistory
             }
-            reading.progress.push(recent)
+            reading.progress.push(old)
+          } else {
+            if (recent !== undefined) {
+              // ArkData updates the portable position and leaves the local page ID
+              // in the row. It belongs to the previous position on this device.
+              if (cloudMovedReadingPosition(recent, old)) {
+                this.store.executeSync('UPDATE reader_current_positions SET page_id = NULL WHERE comic_id = ?', [id])
+                recent.pageId = undefined
+              }
+              reading.progress.push(recent)
+            }
           }
+          if (history !== undefined) reading.sourceHistory.push(history)
+          const chapters = new Set(work.chapterIds)
+          if (recent !== undefined) chapters.add(recent.chapterId)
+          if (old !== undefined && retained) chapters.add(old.chapterId)
+          selected.push({ comicId: id, chapterIds: Array.from(chapters) })
         }
-        if (history !== undefined) reading.sourceHistory.push(history)
-        const chapters = new Set(work.chapterIds)
-        if (recent !== undefined) chapters.add(recent.chapterId)
-        if (old !== undefined && retained) chapters.add(old.chapterId)
-        for (const chapterId of chapters) {
-          const row = readerChapterStates.read(this.store, 'comic_id = ? AND chapter_id = ?', [id, chapterId])[0]
-          if (row === undefined) continue
-          const prior = before.chapters.find((entry: ChapterReadingState): boolean => entry.comicId === id && entry.chapterId === chapterId)
-          if (row.position !== undefined && prior?.position !== undefined &&
-            prior.position.updatedAt >= row.position.updatedAt && prior.position.pageIndex !== row.position.pageIndex) {
-            row.position = prior.position
-            this.putChapter(row, local)
-          } else if (row.position !== undefined && cloudMovedReadingPosition(row.position, prior?.position)) {
-            this.store.executeSync('UPDATE reader_chapter_states SET page_id = NULL WHERE comic_id = ? AND chapter_id = ?',
-              [id, chapterId])
-            row.position.pageId = undefined
-          }
-          reading.chapters.push(row)
-        }
+        visitSyncChapters(selected, (keys: ReaderChapterKey[]): boolean => {
+          this.mergeCloudChapters(keys, priorChapters, local, reading.chapters)
+          return true
+        })
+        start = end
       }
     })
     return reading
+  }
+
+  /** @throws 读取或修正任一章节失败时回滚本轮全部变更。 */
+  private mergeCloudChapters(keys: ReaderChapterKey[], priorChapters: Map<string, ChapterReadingState>,
+    local: ReadingScope, received: ChapterReadingState[]): void {
+    const states = firstReadingRows<ChapterReadingState>(readerChapterStates.readSelected(this.store, keys), chapterIdentity)
+    for (const key of keys) {
+      const identity = chapterIdentity(key)
+      const row = states.get(identity)
+      if (row === undefined) continue
+      const prior = priorChapters.get(identity)
+      if (row.position !== undefined && prior?.position !== undefined &&
+        prior.position.updatedAt >= row.position.updatedAt && prior.position.pageIndex !== row.position.pageIndex) {
+        row.position = prior.position
+        this.putChapter(row, local)
+      } else if (row.position !== undefined && cloudMovedReadingPosition(row.position, prior?.position)) {
+        this.store.executeSync('UPDATE reader_chapter_states SET page_id = NULL WHERE comic_id = ? AND chapter_id = ?',
+          [key.comicId, key.chapterId])
+        row.position.pageId = undefined
+      }
+      received.push(row)
+    }
   }
 
   /** @throws 阅读记录同步事务失败时向提交或恢复流程传播。 */
