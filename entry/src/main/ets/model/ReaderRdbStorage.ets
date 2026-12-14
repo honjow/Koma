@@ -15,8 +15,8 @@ import { booleanColumn, collectLocalRows, LocalDataReader, usableLocalImage } fr
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
   RecentPositionKey, readReaderPositions, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
-import { outboxChunks, ReaderOutboxRows, ReaderCaptureEdits, ReaderTurnEdits, readActionOutbox, readOutboxImage,
-  readPositionOutbox } from './ReaderOutboxRows'
+import { orderedActionCount, outboxChunks, ReaderOutboxRows, ReaderCaptureEdits, ReaderTurnEdits, readActionOutbox,
+  readOutboxImage, readPositionOutbox } from './ReaderOutboxRows'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 
@@ -949,14 +949,9 @@ export class ReaderRdbStorage {
     if (edits.removed.length === 0) return edits
     if (filter !== '') {
       // Indexed matches do not establish continuity of the retained rows.
-      const counts = collectLocalRows(this.store.querySqlSync(
-        "SELECT CASE WHEN min(list_order) = 0 AND max(list_order) = count(*) - 1 " +
-        "AND count(DISTINCT CASE WHEN typeof(list_order) = 'integer' THEN list_order END) = count(*) " +
-        "THEN count(*) ELSE -1 END FROM reader_outbox_actions"),
-        (row: relationalStore.ResultSet): number => row.getLong(0), true)
-      if (counts.length !== 1) throw new Error('incomplete_local_rows')
-      if (counts[0] < edits.removed.length) return undefined
-      edits.retained = counts[0] - edits.removed.length
+      const count = orderedActionCount(this.store)
+      if (count < edits.removed.length) return undefined
+      edits.retained = count - edits.removed.length
     }
     return edits
   }

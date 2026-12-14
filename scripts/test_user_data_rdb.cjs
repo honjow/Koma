@@ -1372,6 +1372,23 @@ test('a large reading draft still detects changes to child rows, queue order and
     } finally {
       local.close()
     }
+
+    // The two spaces reuse IDs. A partial receipt must keep the other
+    // space's children and leave a dense queue for the next page turn.
+    for (const legacy of [false, true]) {
+      if (legacy) db.executeSync('UPDATE reader_outbox_actions SET list_order = list_order + 7')
+      const before = reader.readSyncEdits([])
+      const kept = before.syncActions.filter((_, i) => i % 4 !== 0)
+      const after = { ...before, syncPositions: [], syncActions: kept }
+      if (!legacy) {
+        env.failNextCommit()
+        assert.throws(() => reader.writeSyncEdits([], after, before), /interrupted write/)
+        assert.deepEqual(reader.readSyncEdits([]), before)
+      }
+      reader.writeSyncEdits([], after, before)
+      assert.deepEqual(reader.readSyncEdits([]), after)
+      assert.equal(reader.planActionEdits(undefined, () => false)?.retained, kept.length)
+    }
   } finally {
     env.close()
   }

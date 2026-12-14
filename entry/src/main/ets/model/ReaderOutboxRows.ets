@@ -4,7 +4,8 @@ import type { SyncEditKind, SyncVersion } from '../deviceSync/DeviceSyncFacts'
 import type { SyncCaptureId, SyncCapturedReadingEdit, SyncReadingActionCapture, SyncReadingCapture,
   SyncReadingPositionId, SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import type { ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
-import { booleanValue, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, LocalRowBlocks, textColumn } from './LocalDataRows'
+import { booleanValue, collectLocalRows, integerColumn, LocalColumnValue, LocalDataReader, LocalDataRows, LocalRowBlocks,
+  textColumn } from './LocalDataRows'
 
 export function outboxChunks<T>(rows: T[]): string[] {
   const chunks: string[] = []
@@ -182,11 +183,72 @@ function deleteCaptures<T extends SyncCaptureId, E, V>(store: relationalStore.Rd
   })
 }
 
+// A decoded legacy row can change on write (a nonzero boolean, a partial
+// recent value or a number outside the range of an exact ArkTS integer).
+// Such rows still go through the original capture encoder.
+const SAFE_INTEGER = ' BETWEEN -9007199254740991 AND 9007199254740991'
+const POSITION_SHAPE = 'completed IN (0, 1) AND page_index' + SAFE_INTEGER + ' AND total_pages' + SAFE_INTEGER +
+  ' AND saved_at' + SAFE_INTEGER + ' AND ((recent_chapter_id IS NULL AND coalesce(recent_chapter_title, ' +
+  'recent_title, recent_source_name, recent_source_version, recent_saved_at, recent_page_index, recent_work_url) ' +
+  'IS NULL) OR (recent_chapter_id IS NOT NULL AND recent_chapter_title IS NOT NULL AND recent_title IS NOT NULL ' +
+  'AND recent_source_name IS NOT NULL AND recent_saved_at' + SAFE_INTEGER +
+  ' AND (recent_page_index IS NULL OR recent_page_index' + SAFE_INTEGER + ')))'
+
+const ORDER_BATCH = 128
+
+/** @throws 重排失败时与删除一起回滚。 */
+function shiftOrders(store: relationalStore.RdbStore, table: string, count: number, orders: number[]): void {
+  // Shift retained ranges left once, from low to high orders. Consecutive
+  // receipts share one range. Batch scattered gaps to bound the number
+  // of statements and parameters without rebuilding unrelated children.
+  let i = 0
+  while (i < orders.length) {
+    const start = orders[i]
+    const cases: string[] = []
+    const args: number[] = []
+    let offset = 0
+    let end = start
+    while (i < orders.length && cases.length < ORDER_BATCH) {
+      const removed = orders[i++]
+      const next = orders[i] ?? count
+      if (removed + 1 === next) continue
+      if (offset > 0) {
+        cases.push('WHEN list_order < ? THEN ?')
+        args.push(end, offset)
+      }
+      offset = i
+      end = next
+    }
+    if (offset === 0) continue
+    const shift = cases.length === 0 ? '?' : 'CASE ' + cases.join(' ') + ' ELSE ? END'
+    args.push(offset, start, end)
+    store.executeSync('UPDATE ' + table + ' SET list_order = list_order - ' + shift +
+      ' WHERE list_order > ? AND list_order < ?', args)
+  }
+}
+
+/** A sparse or duplicate order must be rewritten from the verified snapshot.
+ * @throws 不完整结果不能作为调整队列顺序的依据。 */
+function orderedCount(store: relationalStore.RdbStore, table: string, valid: string): number {
+  const counts = collectLocalRows(store.querySqlSync(
+    'SELECT CASE WHEN min(list_order) = 0 AND max(list_order) = count(*) - 1 ' +
+    'AND count(DISTINCT CASE WHEN ' + valid + ' THEN list_order END) = count(*) ' +
+    'THEN count(*) ELSE -1 END FROM ' + table),
+    (row: relationalStore.ResultSet): number => row.getLong(0), true)
+  if (counts.length !== 1) throw new Error('incomplete_local_rows')
+  return counts[0]
+}
+
+/** @throws 读取顺序失败时不得发布当次修改。 */
+export function orderedActionCount(store: relationalStore.RdbStore): number {
+  return orderedCount(store, ACTION_TABLE, "typeof(list_order) = 'integer'")
+}
+
 /** Only a filter of the exact immutable input may reuse the child rows.
  * If an item was edited, inserted or reordered, replace the snapshot instead.
  * @throws 删除或重排失败时由调用方回滚同步事务。 */
 function pruneVerified<T extends SyncCaptureId, E, V>(store: relationalStore.RdbStore, before: T[], after: T[],
-  captures: LocalDataRows<OrderedCapture<T>>, edits: LocalDataRows<E>, versions: LocalDataRows<V>): boolean {
+  table: string, captures: OutboxTable<OrderedCapture<T>>, edits: LocalDataRows<E>, versions: LocalDataRows<V>): boolean {
   if (before === after) return true
   if (after.length === 0) {
     versions.replace(store, [])
@@ -194,9 +256,15 @@ function pruneVerified<T extends SyncCaptureId, E, V>(store: relationalStore.Rdb
     captures.replace(store, [])
     return true
   }
+  // Do not collect a second copy of a long list of deleted captures.
+  // Once the gaps would need more than eight scans, upsert the survivors.
   const removed = new Map<string, string[]>()
+  const orders: number[] = []
+  let gaps = 0
   let retained = 0
-  for (const row of before) {
+  let canShift = after.length >= 2 * (before.length - after.length)
+  for (let i = 0; i < before.length; i++) {
+    const row = before[i]
     if (row === after[retained]) {
       retained++
       continue
@@ -204,10 +272,22 @@ function pruneVerified<T extends SyncCaptureId, E, V>(store: relationalStore.Rdb
     const ids = removed.get(row.space)
     if (ids === undefined) removed.set(row.space, [row.id])
     else ids.push(row.id)
+    if (canShift) {
+      if (orders[orders.length - 1] !== i - 1) gaps++
+      if (gaps > 8 * ORDER_BATCH) canShift = false
+      else orders.push(i)
+    }
   }
   if (retained !== after.length) return false
   if (removed.size === 0) return true
+  const valid = table === POSITION_TABLE ? captures.image.validTypes + ' AND ' + POSITION_SHAPE :
+    captures.image.validTypes
+  const shift = canShift && orderedCount(store, table, valid) === before.length
   deleteCaptures(store, removed, captures, edits, versions)
+  if (shift) {
+    shiftOrders(store, table, before.length, orders)
+    return true
+  }
   captures.putMany(store, after.map((capture: T, order: number): OrderedCapture<T> => ({ order, capture })))
   return true
 }
@@ -251,40 +331,15 @@ export class ReaderCaptureEdits {
   remove<T extends SyncCaptureId, E, V>(store: relationalStore.RdbStore, table: string,
     captures: LocalDataRows<OrderedCapture<T>>, edits: LocalDataRows<E>, versions: LocalDataRows<V>): void {
     const ids = new Map<string, string[]>()
+    const orders: number[] = []
     for (const row of this.removed) {
+      orders.push(row.order)
       const group = ids.get(row.space)
       if (group === undefined) ids.set(row.space, [row.id])
       else group.push(row.id)
     }
     deleteCaptures(store, ids, captures, edits, versions)
-    // Shift retained ranges left once, from low to high orders. Consecutive
-    // receipts share one range. Batch scattered gaps to bound the number
-    // of statements and parameters without rebuilding unrelated children.
-    let i = 0
-    const count = this.retained + this.removed.length
-    while (i < this.removed.length) {
-      const start = this.removed[i].order
-      const cases: string[] = []
-      const args: number[] = []
-      let offset = 0
-      let end = start
-      while (i < this.removed.length && cases.length < 128) {
-        const removed = this.removed[i++]
-        const next = this.removed[i]?.order ?? count
-        if (removed.order + 1 === next) continue
-        if (offset > 0) {
-          cases.push('WHEN list_order < ? THEN ?')
-          args.push(end, offset)
-        }
-        offset = i
-        end = next
-      }
-      if (offset === 0) continue
-      const shift = cases.length === 0 ? '?' : 'CASE ' + cases.join(' ') + ' ELSE ? END'
-      args.push(offset, start, end)
-      store.executeSync('UPDATE ' + table + ' SET list_order = list_order - ' + shift +
-        ' WHERE list_order > ? AND list_order < ?', args)
-    }
+    shiftOrders(store, table, this.retained + orders.length, orders)
   }
 }
 
@@ -304,8 +359,10 @@ export class ReaderOutboxRows {
     after: ReaderSessionDocumentSnapshot): boolean {
     if (before.syncPositions === undefined || before.syncActions === undefined ||
       after.syncPositions === undefined || after.syncActions === undefined) return false
-    return pruneVerified(store, before.syncPositions, after.syncPositions, positionCaptures, positionActions, positionVersions) &&
-      pruneVerified(store, before.syncActions, after.syncActions, actionCaptures, actionEdits, actionVersions)
+    return pruneVerified(store, before.syncPositions, after.syncPositions, POSITION_TABLE,
+      positionCaptures, positionActions, positionVersions) &&
+      pruneVerified(store, before.syncActions, after.syncActions, ACTION_TABLE,
+        actionCaptures, actionEdits, actionVersions)
   }
 
   constructor(positions: SyncReadingCapture[], actions: SyncReadingActionCapture[], keepActions: boolean = false) {

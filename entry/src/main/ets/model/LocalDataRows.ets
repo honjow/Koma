@@ -306,6 +306,7 @@ interface LocalImageFields {
  * all decoded fields and storage order. An unsupported value uses the regular
  * reader. Never treat decimal rounding as proof that a saved page is unchanged. */
 export class LocalRowBlocks {
+  readonly validTypes: string
   private readonly select: string
   private readonly grouping: string
   private readonly byRowId?: string
@@ -327,9 +328,10 @@ export class LocalRowBlocks {
         values.push(name)
       }
     }
+    this.validTypes = valid.join(' AND ')
     const encoded = 'json_array(' + values.join(', ') + ')'
     const tail = fields.nullTailFrom === undefined ? -1 : columns.indexOf(fields.nullTailFrom)
-    let row = 'CASE WHEN ' + valid.join(' AND ') + ' THEN ' + encoded + ' END'
+    let row = 'CASE WHEN ' + this.validTypes + ' THEN ' + encoded + ' END'
     if (tail > 0) {
       // The short form is unambiguous by length. Do not trust has_position
       // alone: even an unused non-null field must participate in the proof.
