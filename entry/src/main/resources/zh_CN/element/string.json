@@ -1021,6 +1021,7 @@
     { "name": "library_category_partial_selection", "value": "部分选中" },
     { "name": "library_action_categories", "value": "分类" },
     { "name": "library_count_books", "value": "%s 本" },
+    { "name": "library_count_works", "value": "%s 部" },
     { "name": "library_progress_finished", "value": "已读完" },
     { "name": "library_progress_continue_generic", "value": "继续阅读" },
     { "name": "library_progress_continue_chapter", "value": "继续阅读 %s" },

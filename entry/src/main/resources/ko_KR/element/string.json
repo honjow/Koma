@@ -3793,6 +3793,10 @@
       "value": "%s 권"
     },
     {
+      "name": "library_count_works",
+      "value": "%s 편"
+    },
+    {
       "name": "library_progress_finished",
       "value": "완료됨"
     },

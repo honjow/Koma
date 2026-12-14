@@ -3793,6 +3793,10 @@
       "value": "%s冊の本"
     },
     {
+      "name": "library_count_works",
+      "value": "%s 作品"
+    },
+    {
       "name": "library_progress_finished",
       "value": "完了"
     },

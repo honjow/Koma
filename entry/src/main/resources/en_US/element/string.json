@@ -1019,6 +1019,7 @@
     { "name": "library_category_partial_selection", "value": "Some selected" },
     { "name": "library_action_categories", "value": "Categories" },
     { "name": "library_count_books", "value": "%s books" },
+    { "name": "library_count_works", "value": "%s titles" },
     { "name": "library_progress_finished", "value": "Finished" },
     { "name": "library_progress_continue_generic", "value": "Continue reading" },
     { "name": "library_progress_continue_chapter", "value": "Continue %s" },
