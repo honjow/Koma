@@ -69,16 +69,24 @@ function normalizeSearchQuery(value: string): string {
   return value.trim().replace(/\s+/g, ' ')
 }
 
-function searchHistoryRange(scope?: SearchHistoryScope, query: string = ''): 'all' | 'local' | 'private' {
+export type SearchHistoryRange = 'all' | 'local' | 'private'
+
+export function searchHistoryRange(scope?: SearchHistoryScope, query: string = ''): SearchHistoryRange {
   if (scope?.librarySource !== undefined || scope?.sourceFilter === 'local') return 'local'
   // Legacy history may lack a saved scope. Recognize explicit shelf syntax.
   if (scope?.sourceFilter === undefined && query.length > 0 && parseLibrarySearchQuery(query).libraryOnly) return 'local'
   return scope?.sourceFilter === 'private' ? 'private' : 'all'
 }
 
-function recentSearchHistoryKey(query: string, scope?: SearchHistoryScope): string {
-  const librarySourceKey = query.length === 0 ? scope?.librarySource?.key ?? '' : ''
-  return JSON.stringify([syncSearchIdentity(query), searchHistoryRange(scope, query), librarySourceKey])
+// Only for grouping in-memory chips. Keep the range and kind before the
+// unescaped word, so a named shortcut cannot collide with a literal keyword.
+export function recentSearchPrefix(range: SearchHistoryRange): string {
+  return range + ':'
+}
+
+export function recentSearchHistoryKey(query: string, scope?: SearchHistoryScope): string {
+  const prefix = recentSearchPrefix(searchHistoryRange(scope, query))
+  return prefix + (query.length === 0 ? 'source:' + (scope?.librarySource?.key ?? '') : 'word:' + syncSearchIdentity(query))
 }
 
 /** Entries are already newest first. A word can be reused across online
@@ -113,7 +121,8 @@ export function normalizeSearchSourceFilter(value: string | undefined): CrossSea
   return 'all'
 }
 
-export function normalizeSearchHistoryEntries(input: SearchHistoryRecord[], now: number = Date.now()): SearchHistoryEntry[] {
+export function normalizeSearchHistoryEntries(input: SearchHistoryRecord[], now: number = Date.now(),
+  entryKeys?: Map<SearchHistoryEntry, string>): SearchHistoryEntry[] {
   const entries: SearchHistoryEntry[] = []
   // Preserve the locale-sensitive query and scope identity used by the search UI.
   const byKey = new Map<string, SearchHistoryEntry>()
@@ -135,6 +144,9 @@ export function normalizeSearchHistoryEntries(input: SearchHistoryRecord[], now:
       copyHistoryScope(entry, scope)
       entries.push(entry)
       byKey.set(key, entry)
+      // The worker can reuse the exact locale-aware key after sorting. Do
+      // not store this transient index in returned entries or sync data.
+      entryKeys?.set(entry, key)
       return
     }
     if (updatedAt > existing.updatedAt) {
@@ -148,17 +160,18 @@ export function normalizeSearchHistoryEntries(input: SearchHistoryRecord[], now:
   })
 }
 
-export function addSearchHistoryEntry(entries: SearchHistoryEntry[], query: string, updatedAt: number = Date.now(), scope?: SearchHistoryScope): SearchHistoryEntry[] {
+export function addSearchHistoryEntry(entries: SearchHistoryEntry[], query: string, updatedAt: number = Date.now(),
+  scope?: SearchHistoryScope, entryKeys?: Map<SearchHistoryEntry, string>): SearchHistoryEntry[] {
   const normalizedQuery = normalizeSearchQuery(query)
   if (normalizedQuery.length === 0 && scope?.librarySource === undefined) {
-    return normalizeSearchHistoryEntries(entries)
+    return normalizeSearchHistoryEntries(entries, Date.now(), entryKeys)
   }
   const key = searchHistoryEntryKey(normalizedQuery, scope)
   const next = entries.filter((entry: SearchHistoryEntry): boolean => searchHistoryEntryKey(entry.query, entry) !== key)
   const entry: SearchHistoryEntry = { query: normalizedQuery, updatedAt: normalizeSearchHistoryTimestamp(updatedAt, Date.now()) }
   if (scope !== undefined) copyHistoryScope(entry, scope)
   next.unshift(entry)
-  return normalizeSearchHistoryEntries(next)
+  return normalizeSearchHistoryEntries(next, Date.now(), entryKeys)
 }
 
 export function removeSearchHistoryEntry(entries: SearchHistoryEntry[], query: string, scope?: SearchHistoryScope): SearchHistoryEntry[] {

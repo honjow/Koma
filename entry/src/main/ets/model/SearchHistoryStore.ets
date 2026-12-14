@@ -6,6 +6,7 @@ import { preferences, relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
 import { CrossSearchSourceFilter } from './CrossSearchService'
 import { copyLibrarySearchSource } from './LibrarySearchQuery'
+import { packRecentSearches, RecentSearchBlock, RecentSearchHistory } from './RecentSearchHistory'
 import { DEFAULT_SEARCH_MATCH_MODE, normalizeSearchMatchMode, SearchMatchMode } from './SearchMatchMode'
 import { hasUserDataMigration, markUserDataMigration, openUserDataDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
@@ -33,7 +34,7 @@ const HISTORY_MIGRATION = 'search-history-from-preferences-v1'
 const SHARED_HISTORY_MIGRATION = 'search-history-shared-terms-v1'
 
 interface SearchHistoryMutation {
-  entries: SearchHistoryEntry[]
+  blocks: RecentSearchBlock[]
   changes?: SearchHistoryChanges
   termRemoved?: boolean
 }
@@ -48,9 +49,12 @@ async function prepareHistoryMigration(context: common.UIAbilityContext, legacy?
 
 /** @throws 读取失败时向搜索页传播，不以空历史代替。 */
 @Concurrent
-async function loadSearchEntries(context: common.UIAbilityContext): Promise<SearchHistoryEntry[]> {
+async function loadSearchEntries(context: common.UIAbilityContext): Promise<RecentSearchBlock[]> {
   const rows = await readHistoryForEdit(context)
-  return normalizeSearchHistoryEntries(rows.map((row: StoredSearchHistoryEntry): SearchHistoryEntry => row.value))
+  const keys = new Map<SearchHistoryEntry, string>()
+  const entries = normalizeSearchHistoryEntries(rows.map((row: StoredSearchHistoryEntry): SearchHistoryEntry => row.value),
+    Date.now(), keys)
+  return packRecentSearches(entries, keys)
 }
 
 /** @throws 读取或整理失败时不发布变更。 */
@@ -58,9 +62,10 @@ async function loadSearchEntries(context: common.UIAbilityContext): Promise<Sear
 async function prepareHistoryRecord(context: common.UIAbilityContext, query: string,
   scope?: SearchHistoryScope): Promise<SearchHistoryMutation> {
   const previous = await readHistoryForEdit(context)
+  const keys = new Map<SearchHistoryEntry, string>()
   const entries = addSearchHistoryEntry(previous.map((row: StoredSearchHistoryEntry): SearchHistoryEntry => row.value),
-    query, Date.now(), scope)
-  return { entries, changes: planSearchHistoryChanges(previous, entries) }
+    query, Date.now(), scope, keys)
+  return { blocks: packRecentSearches(entries, keys), changes: planSearchHistoryChanges(previous, entries) }
 }
 
 /** @throws 读取或整理失败时不发布删除。 */
@@ -78,7 +83,9 @@ async function prepareHistoryRemoval(context: common.UIAbilityContext, query: st
   // Removing a term can change its representative, but owns no other term.
   const kept = removeSearchHistoryEntry(matching.map(row => row.value), query, scope)
   const changes = matching.length > 0 ? planSearchHistoryChanges(matching, kept) : undefined
-  return { entries: normalizeSearchHistoryEntries(others.concat(kept)), changes, termRemoved: kept.length === 0 }
+  const keys = new Map<SearchHistoryEntry, string>()
+  const blocks = packRecentSearches(normalizeSearchHistoryEntries(others.concat(kept), Date.now(), keys), keys)
+  return { blocks, changes, termRemoved: kept.length === 0 }
 }
 
 /** @throws 写入和回滚均须按当前完整的两张表计算差异，读取失败时中止。 */
@@ -117,9 +124,14 @@ export class SearchHistoryStore {
   }
 
   async load(): Promise<SearchHistoryEntry[]> {
-    return this.ordered(async (): Promise<SearchHistoryEntry[]> => {
+    return (await this.loadRecent()).all()
+  }
+
+  async loadRecent(): Promise<RecentSearchHistory> {
+    return this.ordered(async (): Promise<RecentSearchHistory> => {
       await this.historyStore()
-      return taskpool.execute(loadSearchEntries, this.context) as Promise<SearchHistoryEntry[]>
+      const blocks = await taskpool.execute(loadSearchEntries, this.context) as RecentSearchBlock[]
+      return new RecentSearchHistory(blocks)
     })
   }
 
@@ -167,15 +179,23 @@ export class SearchHistoryStore {
   }
 
   async record(query: string, scope?: SearchHistoryScope): Promise<SearchHistoryEntry[]> {
-    return this.changeTerm(query, scope, false)
+    return (await this.recordRecent(query, scope)).all()
   }
 
   async remove(query: string, scope?: SearchHistoryScope): Promise<SearchHistoryEntry[]> {
+    return (await this.removeRecent(query, scope)).all()
+  }
+
+  recordRecent(query: string, scope?: SearchHistoryScope): Promise<RecentSearchHistory> {
+    return this.changeTerm(query, scope, false)
+  }
+
+  removeRecent(query: string, scope?: SearchHistoryScope): Promise<RecentSearchHistory> {
     return this.changeTerm(query, scope, true)
   }
 
-  private changeTerm(query: string, scope: SearchHistoryScope | undefined, removing: boolean): Promise<SearchHistoryEntry[]> {
-    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<SearchHistoryEntry[]> => {
+  private changeTerm(query: string, scope: SearchHistoryScope | undefined, removing: boolean): Promise<RecentSearchHistory> {
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<RecentSearchHistory> => {
       const store = await this.historyStore()
       const prepare = removing ? prepareHistoryRemoval : prepareHistoryRecord
       const input: SearchHistoryScope | undefined = scope === undefined ? undefined : {
@@ -185,7 +205,7 @@ export class SearchHistoryStore {
       if (result.changes !== undefined) this.writeHistory(store, result.changes)
       if (!removing) signalDeviceSyncChange('search-history')
       else if (result.termRemoved) signalDeviceSyncSearchRemoved(query)
-      return result.entries
+      return new RecentSearchHistory(result.blocks)
     }))
   }
 

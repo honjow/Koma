@@ -42,13 +42,10 @@ import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } fr
 import { LibrarySearchSource, copyLibrarySearchSource, parseLibrarySearchQuery } from '../model/LibrarySearchQuery'
 import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
+import { RecentSearchHistory, recentSearchRowKey, visibleSearchEntry } from '../model/RecentSearchHistory'
 import {
-  addSearchHistoryEntry,
-  recentSearchHistoryEntries,
-  removeSearchHistoryEntry,
   SearchHistoryEntry,
   SearchHistoryScope,
-  searchHistoryEntryKey,
   SearchHistoryStore,
 } from '../model/SearchHistoryStore'
 import { safeSearchDiagnostic, searchStateUserText } from '../model/SearchStateMapper'
@@ -122,10 +119,11 @@ export struct SearchPage {
       })
   }
 
-  @Local private history: SearchHistoryEntry[] = []
+  @Local private history: RecentSearchHistory = new RecentSearchHistory()
   @Computed
   private get recentHistory(): SearchHistoryEntry[] {
-    return recentSearchHistoryEntries(this.history, this.effectiveSourceFilter())
+    // One extra entry keeps the existing tail visibility trigger intact.
+    return this.history.recent(this.effectiveSourceFilter(), this.visibleHistoryCount + 1)
   }
 
   @Local private visibleHistoryCount: number = SEARCH_HISTORY_PAGE_SIZE
@@ -564,7 +562,7 @@ export struct SearchPage {
       }
       return
     }
-    void store.load().then((entries: SearchHistoryEntry[]) => {
+    void store.loadRecent().then((entries: RecentSearchHistory) => {
       if (!this.ownsRoute(routeEpoch) || mutationEpoch !== this.historyMutationEpoch) {
         return
       }
@@ -593,14 +591,14 @@ export struct SearchPage {
     this.historyMutationEpoch = mutationEpoch
     const scope: SearchHistoryScope = { sourceFilter: this.effectiveSourceFilter(query),
       librarySource: copyLibrarySearchSource(this.librarySource) }
-    this.history = addSearchHistoryEntry(this.history, query, Date.now(), scope)
+    this.history = this.history.record(query, Date.now(), scope)
     DiagnosticLogger.info('search', 'history_prepared', `durationMs=${Date.now() - startedAt} entries=${this.history.length}`)
     this.historyLoadState = SearchHistoryLoadState.READY
     if (store === undefined) {
       return
     }
     this.enqueueHistoryMutation(mutationEpoch, 'history_record', () => {
-      return store.record(query, scope)
+      return store.recordRecent(query, scope)
     })
   }
 
@@ -611,14 +609,14 @@ export struct SearchPage {
     const store = this.historyStore
     const mutationEpoch = this.historyMutationEpoch + 1
     this.historyMutationEpoch = mutationEpoch
-    this.history = []
+    this.history = new RecentSearchHistory()
     this.historyLoadState = SearchHistoryLoadState.LOADING
     if (store === undefined) {
       this.historyLoadState = SearchHistoryLoadState.READY
       return
     }
     this.enqueueHistoryMutation(mutationEpoch, 'history_clear', () => {
-      return store.clear().then((): SearchHistoryEntry[] | undefined => {
+      return store.clear().then((): RecentSearchHistory | undefined => {
         return undefined
       })
     })
@@ -627,7 +625,7 @@ export struct SearchPage {
   private enqueueHistoryMutation(
     mutationEpoch: number,
     step: string,
-    operation: () => Promise<SearchHistoryEntry[] | undefined>,
+    operation: () => Promise<RecentSearchHistory | undefined>,
   ): void {
     const routeEpoch = this.routeEpoch
     const queued = this.historyWriteTail.then(operation, operation)
@@ -635,7 +633,7 @@ export struct SearchPage {
       (): void => {},
       (): void => {},
     )
-    void queued.then((entries: SearchHistoryEntry[] | undefined) => {
+    void queued.then((entries: RecentSearchHistory | undefined) => {
       if (!this.ownsRoute(routeEpoch) || mutationEpoch !== this.historyMutationEpoch) {
         return
       }
@@ -710,25 +708,27 @@ export struct SearchPage {
     })
   }
 
-  private removeHistoryEntry(entry: SearchHistoryEntry): void {
-    if (!this.ownsRoute(this.routeEpoch)) {
-      return
-    }
+  private removeHistoryEntry(observed: SearchHistoryEntry): void {
+    if (!this.ownsRoute(this.routeEpoch)) return
+    const entry = visibleSearchEntry(this.recentHistory, this.visibleHistoryCount, observed)
+    if (entry === undefined) return
     const store = this.historyStore
     const mutationEpoch = this.historyMutationEpoch + 1
     this.historyMutationEpoch = mutationEpoch
-    this.history = removeSearchHistoryEntry(this.history, entry.query, entry)
+    this.history = this.history.remove(entry)
     this.historyLoadState = SearchHistoryLoadState.READY
     if (store === undefined) {
       return
     }
     this.enqueueHistoryMutation(mutationEpoch, 'history_remove', () => {
-      return store.remove(entry.query, entry)
+      return store.removeRecent(entry.query, entry)
     })
   }
 
-  private runHistoryQuery(entry: SearchHistoryEntry): void {
-    if (!this.recentHistory.includes(entry)) return
+  private runHistoryQuery(observed: SearchHistoryEntry): void {
+    if (!this.ownsRoute(this.routeEpoch)) return
+    const entry = visibleSearchEntry(this.recentHistory, this.visibleHistoryCount, observed)
+    if (entry === undefined) return
     DiagnosticLogger.info('search', 'history_submit', 'recent_query')
     // A chip without a keyword explicitly names its shelf source.
     if (entry.query.length === 0) this.librarySource = copyLibrarySearchSource(entry.librarySource)
@@ -1202,11 +1202,11 @@ export struct SearchPage {
               .onVisibleAreaChange([0.01], (visible: boolean) => {
                 if (!visible || this.recentHistory.length <= this.visibleHistoryCount) return
                 const tail = this.recentHistory[this.visibleHistoryCount - 1]
-                if (searchHistoryEntryKey(entry.query, entry) === searchHistoryEntryKey(tail.query, tail)) {
+                if (recentSearchRowKey(entry) === recentSearchRowKey(tail)) {
                   this.visibleHistoryCount += SEARCH_HISTORY_PAGE_SIZE
                 }
               })
-            }, (entry: SearchHistoryEntry) => `${searchHistoryEntryKey(entry.query, entry)}:${entry.updatedAt}`)
+            }, (entry: SearchHistoryEntry) => recentSearchRowKey(entry))
           }
         }
         .width('100%')
