@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-15T00:02:28+08:00",
+  "updatedAt": "2026-12-15T00:19:12+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -3564,7 +3564,7 @@
       "reportedAt": null,
       "reportedDate": "2026-11-30",
       "reportedAtSource": "用户确认保留 #374 后要求接入书架，允许切回原布局。",
-      "result": "按用户最新要求，未保存选项时默认使用现代模式，「书架分类徽标」默认关闭。显式保存的模式与徽标开关继续生效；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。主书架和独立隐私书架在分类下方共用随分类吸顶的工具栏。左侧只显示当前作品数，筛选时显示命中数和总数；点击循环三种卡片样式，图标原位衔接，右上角保留直接选择。右侧排序与筛选随背景反色，按容器宽度依次收起筛选文字、使用排序短名，方向与条件数保留。列表不再挪动续读区和分类。 智能分类的统计按当前规则过滤后的可见作品计算。作品数按数位翻滚，图标不移，增减位数与胶囊宽度同步，跟随应用速度及布局动效开关。 现代书架以外层滚动的实际终点确认吸顶，布局取整少一个像素时，分类和工具栏也能一起切换玻璃效果。在正文中回拉可重新展开标题和操作按钮，续读卡留在原处。",
+      "result": "按用户最新要求，未保存选项时默认使用现代模式，「书架分类徽标」默认关闭。显式保存的模式与徽标开关继续生效；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。主书架和独立隐私书架在分类下方共用随分类吸顶的工具栏。左侧只显示当前作品数，筛选时显示命中数和总数；点击循环三种卡片样式，图标原位衔接，右上角保留直接选择。右侧排序与筛选随背景反色，按容器宽度依次收起筛选文字、使用排序短名，方向与条件数保留。列表不再挪动续读区和分类。 智能分类的统计按当前规则过滤后的可见作品计算。作品数按数位翻滚，图标不移，增减位数与胶囊宽度同步，跟随应用速度及布局动效开关。 现代书架以外层滚动的实际终点确认吸顶，布局取整少一个像素时，分类和工具栏也能一起切换玻璃效果。在正文中回拉可重新展开标题和操作按钮，续读卡留在原处。 发布前检查已加入两台真机遇到的取整情形，同时保留仍可滚动时的普通底色。",
       "remaining": "核对正式书架分类切换时的选中颜色过渡、胶囊自动到可见位置以及点击和横滑各自的收起时序。吸顶后连续横滑并轻触或竖滑，检查正文是否贴住胶囊、轮播是否跳回。复测轮播展开时横滑到另一分类再点全部的迟滞和抖动，以及切换根标签、从续读返回书架时的胶囊叠层。197 现代模式切到日漫仍有约 52 毫秒的应用帧。隐私分类向两侧切换和少分类居中已有候选，仍待真机验证。本轮独立隐私书架工具栏用内存分类和作品核对，未验个人分类认证。",
       "relatedItems": ["COLLAPSING_CATEGORIES_LAB", "LIBRARY_MODERN_SCROLL_JANK", "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH", "WIDE_STACKED_SUBMENU_POSITION", "MODERN_LIBRARY_ROTATION_HANDOFF", "MODERN_LIBRARY_RESUME_INITIAL_ALIGNMENT"],
       "boundaries": [
@@ -3623,9 +3623,15 @@
         ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/fixed197/flow.mp4",
         ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/before103/flow.mp4",
         ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/fixed103/flow.mp4",
-        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/category197/flow.mp4"
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/category197/flow.mp4",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/dock-197-compare.mp4",
+        "scripts/test_library_modern_dock.cjs",
+        "scripts/check_release_preflight.sh",
+        ".hvigor/outputs/shelf-dock-1214/baseline-host.log",
+        ".hvigor/outputs/shelf-dock-1214/dock-preflight.log",
+        ".hvigor/outputs/shelf-dock-1214/audit-recheck.txt"
       ],
-      "updatedAt": "2026-12-14T23:50:34+08:00"
+      "updatedAt": "2026-12-15T00:19:12+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -14656,6 +14662,22 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-outer-dock-regression-20261215",
+      "at": "2026-12-15T00:19:12+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "verification",
+      "title": "发布前自动复查现代书架的吸顶和回拉展开",
+      "detail": "用 197 和 103 遇到的滚动距离重放旧版逻辑，两组都漏掉吸顶。修复后到达实际终点才吸顶，正文回拉时只展开标题栏，再上滑可收起。两台设备的安装记录均与当时验过的修复包一致。本地复验完成，发布另行安排。",
+      "evidence": [
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/dock-197-compare.mp4",
+        "scripts/test_library_modern_dock.cjs",
+        "scripts/check_release_preflight.sh",
+        ".hvigor/outputs/shelf-dock-1214/baseline-host.log",
+        ".hvigor/outputs/shelf-dock-1214/dock-preflight.log",
+        ".hvigor/outputs/shelf-dock-1214/audit-recheck.txt"
+      ]
+    },
     {
       "id": "library-update-notice-async-motion-237-20261215",
       "at": "2026-12-15T00:02:28+08:00",
