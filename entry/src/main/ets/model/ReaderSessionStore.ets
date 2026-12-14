@@ -42,7 +42,7 @@ import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } 
 import type { RecentPositionKey } from './ReaderDataRows'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, queryReaderOutbox, ReaderOutboxChunks, ReaderOutboxRequest,
-  ReaderRdbStorage, ReaderSyncImages, ReaderSyncInputChunks, ReaderSyncWorkScope, RECENT_SHELF_PAGE_SIZE,
+  ReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncImages, ReaderSyncInputChunks, ReaderSyncWorkScope, RECENT_SHELF_PAGE_SIZE,
   ShelfChapterFacts } from './ReaderRdbStorage'
 import type { ReaderTurnEdits } from './ReaderOutboxRows'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
@@ -1576,8 +1576,20 @@ export type StartupPositionReceiver = (works: Comic[], rows: ReadingProgress[], 
 // resident row. Keep insertion order for snapshots, and a separate newest
 // view only for resume. Membership and chapter checks always run live.
 class ResidentPositions {
-  private readonly rows = new Map<ComicId, ReadingProgress>()
+  private rows = new Map<ComicId, ReadingProgress>()
   private newestRows?: ResumeProgressOrder
+
+  // Storage order breaks timestamp ties. Keep each live edit in the old
+  // slot, append new turns, and never restore a position removed mid-read.
+  mergeStored(stored: ReadingProgress[], queried: Set<ComicId>): void {
+    const ordered = new Map<ComicId, ReadingProgress>()
+    for (const row of stored) {
+      if (!queried.has(row.comicId) || this.rows.has(row.comicId)) ordered.set(row.comicId, row)
+    }
+    this.rows.forEach((row: ReadingProgress, id: ComicId): void => { ordered.set(id, row) })
+    this.rows = ordered
+    this.newestRows = undefined
+  }
 
   get(id: ComicId): ReadingProgress | undefined {
     return this.rows.get(id)
@@ -1746,17 +1758,39 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (database === undefined || (this.positionsComplete && this.sourceHistoryComplete && this.remoteHistoryComplete)) {
       return undefined
     }
-    const barrier = this.persistBarrier
-    const changed = new Set<ComicId>()
-    this.pendingRemoteReads.add(changed)
-    return loadReaderHistorySnapshot(context).then((snapshot): void => {
-      if (this.deferredReadingDatabase !== database || this.persistBarrier !== barrier) return
-      // The normal merge preserves positions and history edits made while the
-      // query was in flight. Completed scopes no longer consume the snapshot.
-      this.prepareAllPositions(snapshot.progress)
-      this.prepareSourceHistory(snapshot.sourceHistory)
-      this.prepareRemoteHistory(snapshot.remoteHistory, changed)
-    }).finally((): void => { this.pendingRemoteReads.delete(changed) })
+    return this.prepareMissingHistory(context, database)
+  }
+
+  /** A flush may invalidate an in-flight snapshot without hydrating the
+   * other tables. Retry once off the UI thread, only for still missing data.
+   * @throws 重读仍失败时沿用页面现有的读取失败处理。 */
+  private async prepareMissingHistory(context: common.UIAbilityContext, database: ReaderRdbStorage): Promise<void> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (this.deferredReadingDatabase !== database) return
+      const positions = !this.positionsComplete
+      const sources = !this.sourceHistoryComplete
+      const remotes = !this.remoteHistoryComplete
+      if (!positions && !sources && !remotes) return
+      const barrier = this.persistBarrier
+      const changed = new Set<ComicId>()
+      if (remotes) this.pendingRemoteReads.add(changed)
+      let snapshot: ReaderHistorySnapshot
+      try {
+        snapshot = await loadReaderHistorySnapshot(context, positions, sources, remotes)
+      } catch (error) {
+        if (attempt > 0) throw error as Error
+        DiagnosticLogger.warn('reader_session_store', 'read_failed', '[ReaderProgress] step=retry_history_snapshot')
+        continue
+      } finally {
+        this.pendingRemoteReads.delete(changed)
+      }
+      if (this.deferredReadingDatabase !== database) return
+      if (this.persistBarrier !== barrier) continue
+      if (positions) this.prepareAllPositions(snapshot.progress)
+      if (sources) this.prepareSourceHistory(snapshot.sourceHistory)
+      if (remotes) this.prepareRemoteHistory(snapshot.remoteHistory, changed)
+      return
+    }
   }
 
   protected shelfChapterFacts(comicId: ComicId): ShelfChapterFacts | undefined {
@@ -2225,15 +2259,8 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   private prepareAllPositions(snapshot?: ReadingProgress[]): void {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.positionsComplete) return
-    const ordered = new Map<ComicId, ReadingProgress>()
-    for (const row of snapshot ?? readReaderRecords('all_positions', () => database.readPositions())) {
-      const cached = this.progressByComicId.get(row.comicId)
-      if (cached !== undefined) ordered.set(row.comicId, cached)
-      else if (!this.queriedPositions.has(row.comicId)) ordered.set(row.comicId, row)
-    }
-    this.progressByComicId.forEach((row: ReadingProgress, id: ComicId): void => { ordered.set(id, row) })
-    this.progressByComicId.clear()
-    ordered.forEach((row: ReadingProgress, id: ComicId): void => { this.progressByComicId.set(id, row) })
+    const rows = snapshot ?? readReaderRecords('all_positions', () => database.readPositions())
+    this.progressByComicId.mergeStored(rows, this.queriedPositions)
     this.queriedPositions = new Set<ComicId>()
     this.positionsComplete = true
   }

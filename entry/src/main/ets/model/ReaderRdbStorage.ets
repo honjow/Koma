@@ -91,13 +91,14 @@ export interface ReaderHistorySnapshot {
 
 /** @throws 快照打开、查询或关闭失败时向历史记录加载流程传播。 */
 @Concurrent
-async function queryReaderHistory(context: common.UIAbilityContext): Promise<ReaderHistorySnapshot> {
+async function queryReaderHistory(context: common.UIAbilityContext, positions: boolean,
+  sources: boolean, remotes: boolean): Promise<ReaderHistorySnapshot> {
   const store = await openUserDataSnapshotDatabase(context)
   try {
     return {
-      progress: readerPositions.read(store),
-      sourceHistory: readerSourceHistory.read(store),
-      remoteHistory: readRemoteHistory(store),
+      progress: positions ? readerPositions.readComplete(store) : [],
+      sourceHistory: sources ? readerSourceHistory.readComplete(store) : [],
+      remoteHistory: remotes ? readRemoteHistory(store, undefined, true) : [],
     }
   } finally {
     await store.close()
@@ -105,8 +106,9 @@ async function queryReaderHistory(context: common.UIAbilityContext): Promise<Rea
 }
 
 /** @throws 历史快照任务失败时向页面加载流程传播。 */
-export async function loadReaderHistorySnapshot(context: common.UIAbilityContext): Promise<ReaderHistorySnapshot> {
-  return await taskpool.execute(queryReaderHistory, context) as ReaderHistorySnapshot
+export async function loadReaderHistorySnapshot(context: common.UIAbilityContext, positions: boolean,
+  sources: boolean, remotes: boolean): Promise<ReaderHistorySnapshot> {
+  return await taskpool.execute(queryReaderHistory, context, positions, sources, remotes) as ReaderHistorySnapshot
 }
 
 interface CloudReadingSnapshot {
