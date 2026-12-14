@@ -34,11 +34,7 @@ async function until(predicate) {
 
 // Compile real production summary helpers, persistence models, coordinator and bridge.
 // Only network/provider execution and platform IO are mocked.
-const serviceFile = ts.createSourceFile('LibraryUpdateService.ts', source('model/LibraryUpdateService'),
-  ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-const helperNames = ['countLibraryUpdateNewChapters', 'summarizeLibraryUpdateProviders', 'safeLibraryUpdateFailureCode', 'summarizeResults']
-const helpers = compile(serviceFile.statements.filter((node) => helperNames.includes(node.name?.text))
-  .map((node) => node.getText(serviceFile)).join('\n'), {})
+const helpers = compile(source('model/LibraryUpdateReport'), {})
 function summary(statuses) {
   const results = statuses.map((status, index) => ({ comicId: `comic-${index}`, providerKind: 'source_runtime',
     sourceKey: 'source:fixture', status, previousChapterCount: 1, newChapterCount: status === 'updated' ? 2 : 1,
@@ -96,7 +92,7 @@ async function environment(autoCheckEnabled = true) {
     './LibraryUpdateReportRows': loadRdb('model/LibraryUpdateReportRows'),
     './UserKeyedRecords': loadRdb('model/UserKeyedRecords'),
     './LibraryChapterUpdates': chapterUpdates,
-    './LibraryUpdateService': helpers, './LibraryUpdatePreferencesStore': preferences,
+    './LibraryUpdateReport': helpers, './LibraryUpdatePreferencesStore': preferences,
     '../common/Constants': {}, '../i18n/AppStrings': strings,
   })
   const settings = compile(source('model/LibraryUpdateSettingsStatus'), {

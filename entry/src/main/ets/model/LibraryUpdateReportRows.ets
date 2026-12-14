@@ -2,7 +2,7 @@ import type { LibraryChapterUpdate, LibraryChapterUpdateTime } from './LibraryCh
 import type { relationalStore } from '@kit.ArkData'
 import type { LibraryUpdateJobState, PersistedLibraryUpdateJobSnapshot, PersistedLibraryUpdateProviderSummary,
   PersistedLibraryUpdateResult, PersistedLibraryUpdateSummary } from './LibraryUpdateResultStore'
-import type { LibraryUpdateProviderKind, LibraryUpdateResultStatus } from './LibraryUpdateService'
+import type { LibraryUpdateProviderKind, LibraryUpdateResultStatus } from './LibraryUpdateReport'
 import { collectLocalRows, integerColumn, LocalColumnValue, LocalRecord, textColumn } from './LocalDataRows'
 
 export const REPORT_RESULT_KEY = 'libraryUpdate.latestResultJson'

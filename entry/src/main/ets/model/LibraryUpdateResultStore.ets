@@ -22,7 +22,7 @@ import {
   LibraryUpdateTotals,
   countLibraryUpdateNewChapters,
   summarizeLibraryUpdateProviders,
-} from './LibraryUpdateService'
+} from './LibraryUpdateReport'
 import {
   LibraryUpdateNotificationStatus,
   isLibraryUpdateNotificationDeliveryEnabled,

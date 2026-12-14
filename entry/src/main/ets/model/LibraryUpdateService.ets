@@ -54,50 +54,12 @@ import {
   LocalLibraryRefreshService,
 } from './LocalLibraryRefreshService'
 
+import { countLibraryUpdateNewChapters, LibraryUpdateComicResult, LibraryUpdateProviderKind,
+  LibraryUpdateSummary, safeLibraryUpdateFailureCode, summarizeResults } from './LibraryUpdateReport'
+
 export { enrichSourceChapterMetadata } from './SourceChapterMetadata'
-
-export type LibraryUpdateResultStatus = 'unchanged' | 'updated' | 'skipped' | 'failed'
-export type LibraryUpdateProviderKind = 'source_runtime' | 'local' | 'komga' | 'kavita' | 'opds' | 'webdav' | 'private_library' | 'unsupported'
-
-export interface LibraryUpdateComicResult {
-  comicId: string
-  providerKind: LibraryUpdateProviderKind
-  sourceKey: string
-  status: LibraryUpdateResultStatus
-  previousChapterCount: number
-  newChapterCount: number
-  addedChapterCount?: number
-  /** Newly saved chapter IDs, populated by the foreground batch after commit. */
-  addedChapterIds?: string[]
-  message: string
-  metadataChanged?: boolean
-}
-
-export interface LibraryUpdateProviderSummary {
-  providerKind: LibraryUpdateProviderKind
-  sourceKey: string
-  totalCount: number
-  updatedCount: number
-  unchangedCount: number
-  skippedCount: number
-  failedCount: number
-  newChapterCount: number
-  failureCodes: string[]
-}
-
-export interface LibraryUpdateTotals {
-  checkedAt: number
-  totalCount: number
-  updatedCount: number
-  unchangedCount: number
-  skippedCount: number
-  failedCount: number
-}
-
-export interface LibraryUpdateSummary extends LibraryUpdateTotals {
-  providerSummaries: LibraryUpdateProviderSummary[]
-  results: LibraryUpdateComicResult[]
-}
+export { countLibraryUpdateNewChapters, LibraryUpdateComicResult, LibraryUpdateProviderKind, LibraryUpdateProviderSummary,
+  LibraryUpdateResultStatus, LibraryUpdateSummary, LibraryUpdateTotals, summarizeLibraryUpdateProviders, summarizeResults } from './LibraryUpdateReport'
 
 // Leave capacity in the shared source worker pool for interactive requests.
 const LIBRARY_UPDATE_PROVIDER_CONCURRENCY: number = 5
@@ -350,73 +312,6 @@ function updatedComicWithOnlyCoverUri(comic: Comic, coverUri: string, now: numbe
   return nextComic
 }
 
-export function summarizeResults(checkedAt: number, results: LibraryUpdateComicResult[]): LibraryUpdateSummary {
-  const providerSummaries = summarizeLibraryUpdateProviders(results)
-  return {
-    checkedAt,
-    totalCount: results.length,
-    updatedCount: results.filter((result: LibraryUpdateComicResult): boolean => result.status === 'updated').length,
-    unchangedCount: results.filter((result: LibraryUpdateComicResult): boolean => result.status === 'unchanged').length,
-    skippedCount: results.filter((result: LibraryUpdateComicResult): boolean => result.status === 'skipped').length,
-    failedCount: results.filter((result: LibraryUpdateComicResult): boolean => result.status === 'failed').length,
-    providerSummaries,
-    results,
-  }
-}
-
-export function countLibraryUpdateNewChapters(summary: LibraryUpdateSummary): number {
-  return summary.results.reduce((total: number, result: LibraryUpdateComicResult): number => {
-    if (result.status !== 'updated') {
-      return total
-    }
-    const added = result.addedChapterCount
-    return total + (added !== undefined && Number.isFinite(added) && added >= 0
-      ? Math.floor(added)
-      : Math.max(result.newChapterCount - result.previousChapterCount, 0))
-  }, 0)
-}
-
-export function summarizeLibraryUpdateProviders(results: LibraryUpdateComicResult[]): LibraryUpdateProviderSummary[] {
-  const summaries: LibraryUpdateProviderSummary[] = []
-  results.forEach((result: LibraryUpdateComicResult) => {
-    let summary = summaries.find((item: LibraryUpdateProviderSummary): boolean =>
-      item.providerKind === result.providerKind && item.sourceKey === result.sourceKey)
-    if (summary === undefined) {
-      summary = {
-        providerKind: result.providerKind,
-        sourceKey: result.sourceKey,
-        totalCount: 0,
-        updatedCount: 0,
-        unchangedCount: 0,
-        skippedCount: 0,
-        failedCount: 0,
-        newChapterCount: 0,
-        failureCodes: [],
-      }
-      summaries.push(summary)
-    }
-    summary.totalCount += 1
-    if (result.status === 'updated') {
-      summary.updatedCount += 1
-      const added = result.addedChapterCount
-      summary.newChapterCount += added !== undefined && Number.isFinite(added) && added >= 0
-        ? Math.floor(added)
-        : Math.max(result.newChapterCount - result.previousChapterCount, 0)
-    } else if (result.status === 'unchanged') {
-      summary.unchangedCount += 1
-    } else if (result.status === 'skipped') {
-      summary.skippedCount += 1
-    } else {
-      summary.failedCount += 1
-      const code = safeLibraryUpdateFailureCode(result.message)
-      if (!summary.failureCodes.includes(code)) {
-        summary.failureCodes.push(code)
-      }
-    }
-  })
-  return summaries
-}
-
 export function formatLibraryUpdateSummary(summary?: LibraryUpdateSummary): string {
   if (summary === undefined) {
     return AppStrings.get('library_update_not_checked')
@@ -426,32 +321,6 @@ export function formatLibraryUpdateSummary(summary?: LibraryUpdateSummary): stri
     `${summary.updatedCount} ${AppStrings.get('library_unit_updated')} · ` +
     `${summary.skippedCount} ${AppStrings.get('library_unit_skipped')} · ` +
     `${summary.failedCount} ${AppStrings.get('library_unit_failed')}`
-}
-
-function safeLibraryUpdateFailureCode(value: string | undefined): string {
-  if (value === undefined) {
-    return 'source_runtime_error'
-  }
-  const trimmed = value.trim().toLocaleLowerCase()
-  if (trimmed.length === 0) {
-    return 'source_runtime_error'
-  }
-  if (/timeout|timed\s*out|deadline|etimedout/.test(trimmed)) {
-    return 'timeout'
-  }
-  if (/storage|database|disk|quota|file|cache|path|directory|(^|\s)\/[^\s]+|(^|\s)[a-z]:[\\/]|enoent|eacces/.test(trimmed)) {
-    return 'storage_error'
-  }
-  if (/auth|unauthori[sz]ed|forbidden|permission|login|credential|tok(?:en)?|api[_\s-]?key|secret|401|403/.test(trimmed)) {
-    return 'auth_error'
-  }
-  if (/network|fetch|http|https|dns|socket|connection|econn|enotfound|eai_again|ssl|tls|remote/.test(trimmed)) {
-    return 'network_error'
-  }
-  if (/source|runtime|wasm|provider|plugin|script|exception|unavailable/.test(trimmed)) {
-    return 'source_runtime_error'
-  }
-  return 'unknown'
 }
 
 function safeLibraryUpdateSourceKey(value: string | undefined): string {

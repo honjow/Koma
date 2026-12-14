@@ -21,6 +21,7 @@ function compile(text, dependencies) {
 
 const serviceFile = ts.createSourceFile('LibraryUpdateService.ts', source('LibraryUpdateService'),
   ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+const report = compile(source('LibraryUpdateReport'), {})
 const strings = { AppStrings: { get: key => key } }
 const automationPolicy = compile(source('LibraryAutomationPolicy'), {
   './ReaderChapterSequence': compile(source('ReaderChapterSequence'), {
@@ -35,17 +36,17 @@ test('library updates overlap sources, preserve writeback, and drain failures', 
   const serviceClass = serviceFile.statements.find(node => node.name?.text === 'LibraryUpdateService')
   const methods = serviceClass.members.filter(node => ['checkLibraryUpdates', 'skippedResult'].includes(node.name?.text))
   const helpers = serviceFile.statements.filter(node => [
-    'summarizeResults', 'summarizeLibraryUpdateProviders', 'providerKindForComic',
-    'sourceKeyForComic', 'safeLibraryUpdateSourceKey', 'safeLibraryUpdateFailureCode', 'applyPreparedLibraryUpdate',
+    'providerKindForComic',
+    'sourceKeyForComic', 'safeLibraryUpdateSourceKey', 'applyPreparedLibraryUpdate',
   ].includes(node.name?.text))
   const settings = serviceFile.statements.filter(node => ts.isVariableStatement(node))
   const { ParallelCheck } = compile(`
     const { AppStrings, BackupRestoreActivity, ComicSourceKind, sameComicIdentity, copyComicShell, assignComicSourceCover,
-      newlyAddedChapterIds } = require('fixture')
+      newlyAddedChapterIds, summarizeResults } = require('fixture')
     ${helpers.map(node => node.getText(serviceFile)).join('\n')}
     ${settings.map(node => node.getText(serviceFile)).join('\n')}
     export class ParallelCheck { ${methods.map(node => node.getText(serviceFile)).join('\n')} }
-  `, { fixture: { ...strings, ...models, ...backup, ...automationPolicy } })
+  `, { fixture: { ...strings, ...report, ...models, ...backup, ...automationPolicy } })
 
   const comics = ['b1', 'c1', 'd1', 'e1', 'f1', 'a1', 'a2', 'a3', 'b2'].map(id => ({
     id, sourceRuntimeId: id[0], chapterCount: 1, chapters: [{ id: 'existing' }],
@@ -137,7 +138,6 @@ test('library checks reuse fresh chapter context and only skip a confirmed recen
   ].includes(node.name?.text))
   const helpers = serviceFile.statements.filter(node => ts.isVariableStatement(node) || [
     'sourceMangaIdFromComic', 'sourceKeyForComic', 'safeLibraryUpdateSourceKey', 'providerKindForComic',
-    'safeLibraryUpdateFailureCode',
   ].includes(node.name?.text))
   const events = []
   let date = 1_000
@@ -149,10 +149,10 @@ test('library checks reuse fresh chapter context and only skip a confirmed recen
     sourceMetadata: { status: 'ongoing' } }
   const { UpdateCheck } = compile(`
     const { AppStrings, Date, DiagnosticLogger, MangaStatus, appSourceSettingsStore, sourceRuntimeEntryEnabled,
-      fetchSourceMangaDetail, resolveSourceChapterList } = require('fixture')
+      fetchSourceMangaDetail, resolveSourceChapterList, safeLibraryUpdateFailureCode } = require('fixture')
     ${helpers.map(node => node.getText(serviceFile)).join('\n')}
     export class UpdateCheck { ${methods.map(node => node.getText(serviceFile)).join('\n')} }
-  `, { fixture: { ...strings, Date: { now: () => date }, DiagnosticLogger: { debug() {} },
+  `, { fixture: { ...strings, ...report, Date: { now: () => date }, DiagnosticLogger: { debug() {} },
     MangaStatus: { UNKNOWN: 'unknown' }, sourceRuntimeEntryEnabled: source => source.enabled,
     appSourceSettingsStore: { revisionForSource: () => revision, loadForSource: () => ({}) },
     fetchSourceMangaDetail: async () => {

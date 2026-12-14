@@ -80,9 +80,7 @@ import {
   libraryLayoutModeLabelKey,
   libraryViewModeLabelKey,
 } from '../model/LibraryFilterStore'
-import {
-  LibraryUpdateTotals,
-} from '../model/LibraryUpdateService'
+import type { LibraryUpdateTotals } from '../model/LibraryUpdateReport'
 import { LibraryUpdateSettingsStatus, loadLibraryUpdateSettingsStatus } from '../model/LibraryUpdateSettingsStatus'
 import {
   LocalLibraryFolderRescanActionResult,

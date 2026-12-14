@@ -1,5 +1,5 @@
 import { Comic } from './ComicModels'
-import { LibraryUpdateSummary } from './LibraryUpdateService'
+import type { LibraryUpdateSummary } from './LibraryUpdateReport'
 import { newlyAddedChapterIds } from './LibraryAutomationPolicy'
 import type { LibraryStore } from './LibraryStore'
 import type { ReaderSessionStore } from './ReaderSessionStore'

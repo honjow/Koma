@@ -48,11 +48,7 @@ function compile(text, dependencies) {
 // Compile the actual service helpers without loading platform network providers.
 const serviceFile = ts.createSourceFile('LibraryUpdateService.ts', source('LibraryUpdateService'),
   ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-const helperNames = ['countLibraryUpdateNewChapters', 'summarizeLibraryUpdateProviders', 'safeLibraryUpdateFailureCode']
-const helperNodes = serviceFile.statements.filter((node) => helperNames.includes(node.name?.text))
-assert.equal(helperNodes.length, helperNames.length)
-const service = compile(helperNodes.map((node) => node.getText(serviceFile)).join('\n') +
-  '\nexport { safeLibraryUpdateFailureCode }', {})
+const service = compile(source('LibraryUpdateReport'), {})
 const strings = { AppStrings: { get: (key) => key, format: (key,...args) => key+':'+args.join(',') } }
 const prefs = compile(source('LibraryUpdatePreferencesStore'), {
   '@kit.ArkData': arkData, '../i18n/AppStrings': strings,
@@ -92,7 +88,7 @@ const result = compile(source('LibraryUpdateResultStore'), {
   '@kit.AbilityKit': { wantAgent: { getWantAgent:async options=>options,OperationType:{START_ABILITY:0},WantAgentFlags:{UPDATE_PRESENT_FLAG:0} } }, '@kit.ArkData': arkData,
   '@kit.NotificationKit': {notificationManager:{isNotificationEnabled:async()=>true,SlotType:{CONTENT_INFORMATION:0},ContentType:{NOTIFICATION_CONTENT_BASIC_TEXT:0},publish:async request=>{publishedNotifications.push(request)}}},
   './LibraryChapterUpdates': chapterUpdates,
-  './LibraryUpdateService': service, './LibraryUpdatePreferencesStore': prefs,
+  './LibraryUpdateReport': service, './LibraryUpdatePreferencesStore': prefs,
   '../common/Constants': constants, '../i18n/AppStrings': strings,
 })
 

@@ -5,7 +5,7 @@ import { openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { readLibraryUpdateJobRow, readLibraryUpdateSummaryRow } from './LibraryUpdateReportRows'
 import { LibraryUpdateJobStatus, LibraryUpdateResultStore, hydrateLibraryUpdateJobSnapshotObject,
   hydrateLibraryUpdateSummaryObject, libraryUpdateTotals } from './LibraryUpdateResultStore'
-import type { LibraryUpdateTotals } from './LibraryUpdateService'
+import type { LibraryUpdateTotals } from './LibraryUpdateReport'
 
 export interface LibraryUpdateSettingsStatus {
   job?: LibraryUpdateJobStatus
