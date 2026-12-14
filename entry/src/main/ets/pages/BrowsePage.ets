@@ -67,6 +67,11 @@ interface PrivateBrowseSourceEntry {
   needsRepair: boolean
 }
 
+interface BrowseCatalogOrder {
+  sources: SourceRuntimeCatalogItem[]
+  displayNames: Map<string, string>
+}
+
 interface BrowseLanguageRow {
   key: string
   language: string
@@ -134,7 +139,11 @@ export struct BrowsePage {
   }
 
   private runtimeSourceSignature(source: SourceRuntimeCatalogItem): string[] {
-    return [source.sourceId, source.version, sourceDisplayName(source.sourceId, source.displayName)]
+    // The app registry supplied the exact names used to sort these rows.
+    // An injected registry still uses the live app label, as SourceListItem does.
+    const name = this.sourceRegistry === appSourceRuntimeRegistry ?
+      this.orderedCatalog.displayNames.get(source.sourceId) : undefined
+    return [source.sourceId, source.version, name ?? sourceDisplayName(source.sourceId, source.displayName)]
   }
 
   private privateSourceSignature(entry: PrivateBrowseSourceEntry): string[] {
@@ -404,26 +413,35 @@ export struct BrowsePage {
   // Rows, their dividers and the heading share one derived order. Sorting in
   // each row's builder repeats the whole list's work during every refresh.
   @Computed
-  private get enabledRuntimeSources(): SourceRuntimeCatalogItem[] {
+  private get orderedCatalog(): BrowseCatalogOrder {
     const locale = this.languageState.effectiveLocale
     const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
     const sources = this.installedSources.filter((source: SourceRuntimeCatalogItem): boolean => source.enabled &&
       sourceMatchesCatalogFilters(source.language, source.nsfw, source.contentRating, filters))
-    // A package update also invalidates this retained Browse projection. Resolve
-    // names once per source, as in the manager's single-row refresh, rather than
-    // revalidating localized metadata in every sort comparison. Keep this map
-    // local so a locale or source change always computes the original order.
+    // Name resolution and collation depend on the installed revision, locale
+    // and catalog filters. Typing a search or opening a group changes none of
+    // those. Keep the order on this page only and never sort the owner array.
     const displayNames = new Map<string, string>()
     sources.forEach((source: SourceRuntimeCatalogItem): void => {
       displayNames.set(source.sourceId, resolveSourceLocalizedName(source.displayName, source.localizedNames, locale, source.presentation))
     })
-    const collator = new Intl.Collator('zh-CN')
-    return sources.filter((source: SourceRuntimeCatalogItem): boolean =>
-      sourceMatchesCatalogSearch(this.chrome.search.query, displayNames.get(source.sourceId) ?? source.displayName,
+    if (sources.length > 1) {
+      const collator = new Intl.Collator('zh-CN')
+      sources.sort((left: SourceRuntimeCatalogItem, right: SourceRuntimeCatalogItem): number =>
+        compareSourceNames(displayNames.get(left.sourceId) ?? left.displayName, left.sourceId,
+          displayNames.get(right.sourceId) ?? right.displayName, right.sourceId, collator))
+    }
+    return { sources, displayNames }
+  }
+
+  @Computed
+  private get enabledRuntimeSources(): SourceRuntimeCatalogItem[] {
+    const order = this.orderedCatalog
+    const query = this.chrome.search.query
+    if (query.trim().length === 0) return order.sources
+    return order.sources.filter((source: SourceRuntimeCatalogItem): boolean =>
+      sourceMatchesCatalogSearch(query, order.displayNames.get(source.sourceId) ?? source.displayName,
         source.displayName, source.localizedNames, source.sourceId, source.presentation))
-      .sort((left: SourceRuntimeCatalogItem, right: SourceRuntimeCatalogItem): number =>
-      compareSourceNames(displayNames.get(left.sourceId) ?? left.displayName, left.sourceId,
-        displayNames.get(right.sourceId) ?? right.displayName, right.sourceId, collator))
   }
 
   @Builder

@@ -728,9 +728,8 @@ test('browse ordering resolves each enabled name once while preserving locale or
   const source=fs.readFileSync(path.join(root,'pages/BrowsePage.ets'),'utf8')
   const tree=ts.createSourceFile('browse',source.replace('export struct BrowsePage','export class BrowsePage'),ts.ScriptTarget.Latest,true)
   const owner=tree.statements.find(n=>ts.isClassDeclaration(n)&&n.name?.text==='BrowsePage')
-  const getter=owner.members.find(n=>ts.isGetAccessor(n)&&n.name.getText(tree)==='enabledRuntimeSources')
-  assert.ok(getter)
-  const code=ts.transpileModule('class Browse {'+getter.getText(tree)+'} exports.Browse=Browse',{
+  const getters=owner.members.filter(n=>ts.isGetAccessor(n)&&['orderedCatalog','enabledRuntimeSources'].includes(n.name.getText(tree)))
+  const code=ts.transpileModule('class Browse {'+getters.map(n=>n.getText(tree)).join('\n')+'} exports.Browse=Browse',{
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText
   let calls=0
   const exports={};new Function('exports','compareSourceNames','resolveSourceLocalizedName',
