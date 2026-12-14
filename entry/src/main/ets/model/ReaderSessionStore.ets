@@ -1623,6 +1623,9 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   private positionsComplete: boolean = true
   private sourceHistoryComplete: boolean = true
   private remoteHistoryComplete: boolean = true
+  // Track edits only for the lifetime of each background read. An empty
+  // live slot can mean a committed deletion, not a gap to fill from disk.
+  private readonly pendingRemoteReads = new Set<Set<ComicId>>()
   private readingSessionsComplete: boolean = true
   private syncPositionsComplete: boolean = true
   private syncActionsComplete: boolean = true
@@ -1744,14 +1747,16 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       return undefined
     }
     const barrier = this.persistBarrier
+    const changed = new Set<ComicId>()
+    this.pendingRemoteReads.add(changed)
     return loadReaderHistorySnapshot(context).then((snapshot): void => {
       if (this.deferredReadingDatabase !== database || this.persistBarrier !== barrier) return
       // The normal merge preserves positions and history edits made while the
       // query was in flight. Completed scopes no longer consume the snapshot.
       this.prepareAllPositions(snapshot.progress)
       this.prepareSourceHistory(snapshot.sourceHistory)
-      this.prepareRemoteHistory(snapshot.remoteHistory)
-    })
+      this.prepareRemoteHistory(snapshot.remoteHistory, changed)
+    }).finally((): void => { this.pendingRemoteReads.delete(changed) })
   }
 
   protected shelfChapterFacts(comicId: ComicId): ShelfChapterFacts | undefined {
@@ -2245,10 +2250,15 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.sourceHistoryComplete = true
   }
 
-  protected prepareRemoteHistory(snapshot?: RemoteReadHistoryEntry[]): void {
+  private remoteEntryCommitted(id: ComicId): void {
+    for (const changed of this.pendingRemoteReads) changed.add(id)
+  }
+
+  protected prepareRemoteHistory(snapshot?: RemoteReadHistoryEntry[], changed?: Set<ComicId>): void {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.remoteHistoryComplete) return
     for (const entry of snapshot ?? readReaderRecords('remote_history', () => database.readRemoteHistory())) {
+      if (changed?.has(entry.comicId)) continue
       const copied = copyRemoteReadHistoryEntry(entry)
       if (copied !== undefined) this.remoteHistoryByComicId.set(copied.comicId, copied)
     }
@@ -2550,6 +2560,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.progressByComicId.delete(id)
       this.sourceHistoryByComicId.delete(id)
       this.remoteHistoryByComicId.delete(id)
+      this.remoteEntryCommitted(id)
     }
     for (const chapter of chapters) this.chapterStates.set(chapterStateKey(chapter.comicId, chapter.chapterId), chapter)
     this.removeReadingSessions(affected)
@@ -2616,6 +2627,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       throw error as Error
     }
     this.remoteHistoryByComicId.set(copied.comicId, copied)
+    this.remoteEntryCommitted(copied.comicId)
     signalDeviceSyncChange('reading')
   }
 
@@ -2630,6 +2642,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       throw error as Error
     }
     this.remoteHistoryByComicId.delete(comicId)
+    this.remoteEntryCommitted(comicId)
     signalDeviceSyncChange('reading')
   }
 

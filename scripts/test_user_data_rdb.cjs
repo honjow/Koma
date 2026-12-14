@@ -341,7 +341,10 @@ test('a queued history snapshot keeps positions and deletions made while loading
     const comicId = 'book'
     const position = { comicId, chapterId: 'c1', pageIndex: 1, totalPages: 8, progressRatio: 0.25, completed: false, updatedAt: 100 }
     const entry = { comicId, sourceId: 'test.koma', mangaId: '/book', title: 'Book', chapterId: 'c1' }
-    await reader.migrate({ progress: [position], chapters: [], sourceHistory: [entry] })
+    const remote = i => ({ kind: 'webdav', serverId: 's', comicId: 'webdav:s:book' + i,
+      chapterId: 'webdav:s:chapter' + i, resourceId: 'book' + i, title: 'Old', pathSegments: ['folder', 'book' + i] })
+    const updated = { ...remote(2), title: 'New', pathSegments: ['new'] }
+    await reader.migrate({ progress: [position], chapters: [], sourceHistory: [entry], remoteHistory: [remote(1), remote(2)] })
     const session = new PersistentReaderSessionStore({
       load: () => { assert.fail('RDB must retain its own history') },
       activityDatabase: () => reader,
@@ -353,10 +356,14 @@ test('a queued history snapshot keeps positions and deletions made while loading
     await Promise.race([captured, preparation])
     session.saveProgress({ ...position, pageIndex: 5, updatedAt: 200 })
     session.removeSourceHistory(comicId)
+    session.removeRemoteHistory(remote(1).comicId)
+    session.saveRemoteHistory(updated)
     releaseSnapshot()
     await preparation
     assert.equal(session.listProgress()[0].pageIndex, 5)
     assert.deepEqual(session.listSourceHistory(), [])
+    assert.deepEqual(reader.readRemoteHistory().map(row => row.title), ['New'])
+    assert.deepEqual(session.listRemoteHistory(), [updated])
     assert.equal(session.prepareHistory(context), undefined)
     session.flush()
   } finally {
