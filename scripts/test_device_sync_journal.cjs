@@ -1111,6 +1111,40 @@ function shelfComic(source, work, categoryIds = [], url = 'https://works.example
     createdAt: 1, updatedAt: 1, lastImportedAt: 1 }
 }
 
+test('bulk history removal preserves source priority, action order and atomic retry', async () => {
+  const d = await readingDevice(engineFixture(), A, new Map())
+  const source = 'org.example.books'
+  const ids = ['a', 'b', 'c', 'd', 'offline'].map(id => source + ':' + id)
+  const shelf = d.coldShelf()
+  for (const id of ['a', 'b']) {
+    d.persistence.upsertComicAndPersistLibraryStore(shelf.shelf, shelf.service, shelfComic(source, id))
+  }
+  const chapter = (comicId, chapterId, work) => ({
+    comicId, chapterId, sourceIdentity: { source, work }, isRead: true, updatedAt: 100,
+  })
+  d.reader.adapter.activityDatabase().save({
+    progress: ids.map(comicId => ({ comicId, chapterId: '1', pageIndex: 1, totalPages: 10,
+      progressRatio: 0.2, completed: false, updatedAt: 100 })),
+    sourceHistory: [{ comicId: ids[0], sourceId: source, mangaId: 'old-a', title: 'A', chapterId: '1' }],
+    chapters: [chapter(ids[1], '1', ids[1]), chapter(ids[2], '1', 'wrong'), chapter(ids[2], '2', ids[2]),
+      chapter(ids[2], '3', 'c')],
+  })
+  d.owner.readingFacts = () => ['c', 'd'].map(work => ({ key: data.syncKey(['recent', source, work]), value: '' }))
+  Object.assign(d.engine, { active: () => ({ space: 'library' }), readingScope: () => 'reading',
+    observed: () => [{ replica: A, sequence: 1 }] })
+  const session = d.coldReader()
+  const order = [ids[3], ids[1], ids[2], ids[4], ids[0]]
+  d.rdb.failNextCommit()
+  assert.equal(session.removeHistoryEntries(order, true), false)
+  assert.equal(d.coldReader().listAllHistoryComicIds().length, ids.length)
+  assert.deepEqual(d.coldReader().pendingDeviceSyncActions(), [])
+  assert.equal(session.removeHistoryEntries(order, true), true)
+  assert.deepEqual(d.coldReader().listAllHistoryComicIds(), [])
+  const actions = d.coldReader().pendingDeviceSyncActions()
+  assert.deepEqual(actions.map(row => row.work), ['d', 'b', ids[2], 'old-a'])
+  assert.ok(actions.every(row => row.edits[0].kind === 'clear-observed'))
+})
+
 test('automatic first merge persists a shared chapter directory and unread count with no source installed', async () => {
   const transport = transportFixture()
   const fixture = engineFixture(transport.WriterWebDav)

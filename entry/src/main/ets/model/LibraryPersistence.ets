@@ -258,6 +258,13 @@ export function readLibraryBackupDocument(filesDir: string): PersistedLibrarySto
   return fs.accessSync(path) ? parseValidatedLibraryStoreDocument(fs.readTextSync(path, { encoding: 'utf-8' })) : undefined
 }
 
+/** @throws 读取书架来源失败时不得用旧记录推断来源。 */
+export function liveReadingSources(filesDir: string, comicIds: string[]): LibraryReadingMetadata[] {
+  const storage = liveLibraryStorage.get(filesDir)
+  if (storage === undefined) throw new Error('reading_shelf_database_unavailable')
+  return storage.readReadingSources(comicIds)
+}
+
 export function liveReadingMetadata(filesDir: string, comicId?: string, chapterId?: string): LibraryReadingMetadata[] {
   const storage = liveLibraryStorage.get(filesDir)
   if (storage === undefined) throw new Error('reading_shelf_database_unavailable')

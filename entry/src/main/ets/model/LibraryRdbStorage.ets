@@ -1301,6 +1301,22 @@ export class LibraryRdbStorage {
     return { comicIds, unchangedCatalogs: comicIds, before: { present: true, works: [] }, after }
   }
 
+  /** @throws 待发操作只需书源和作品标识。未读完整时不能继续用旧章节推断来源。 */
+  readReadingSources(comicIds: string[]): LibraryReadingMetadata[] {
+    const sources: LibraryReadingMetadata[] = []
+    for (let index = 0; index < comicIds.length; index += 200) {
+      const ids = comicIds.slice(index, index + 200)
+      const slots = ids.map((): string => '?').join(', ')
+      const rows = this.store.querySqlSync('SELECT comic_id, source_runtime_id, remote_resource_id FROM shelf_works_all ' +
+        'WHERE comic_id IN (' + slots + ') AND source_runtime_id IS NOT NULL AND remote_resource_id IS NOT NULL ' +
+        'ORDER BY comic_id', ids)
+      sources.push(...collectLocalRows(rows, (row: relationalStore.ResultSet): LibraryReadingMetadata => ({
+        comicId: row.getString(0), source: row.getString(1), work: row.getString(2),
+      }), true))
+    }
+    return sources
+  }
+
   /** Reading sync joins only its work identifiers and the saved chapter's label.
    * Opening the reader or recording progress must never reconstruct the shelf. */
   /** @throws 阅读元数据查询或关闭游标失败时向调用者传播。 */

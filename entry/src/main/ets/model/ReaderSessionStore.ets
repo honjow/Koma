@@ -462,10 +462,17 @@ export function usesReaderDatabase(filesDir: string): boolean {
 }
 
 /** @throws 阅读记录数据库不可用或读取失败时向同步流程传播。 */
-export function readLiveReadingWork(filesDir: string, comicId: string): ReaderSessionDocumentSnapshot {
+export function readLiveSourceHistory(filesDir: string, comicIds: string[]): SourceReadHistoryEntry[] {
   const storage = liveReaderStorage.get(filesDir)
   if (storage === undefined) throw new Error('reader_database_unavailable')
-  return storage.readWorkForSync(comicId)
+  return storage.readSourceHistory(comicIds)
+}
+
+/** @throws 章节来源读取失败时不得生成不完整的待发操作。 */
+export function readLiveChapterSources(filesDir: string, comicIds: string[]): Map<string, SyncReadingSource> {
+  const storage = liveReaderStorage.get(filesDir)
+  if (storage === undefined) throw new Error('reader_database_unavailable')
+  return storage.readChapterSources(comicIds)
 }
 
 export interface ReaderSyncDraft {

@@ -632,13 +632,36 @@ export class ReaderRdbStorage {
       (row: ChapterReadingState): string => row.comicId)
   }
 
-  /** @throws 读取作品同步数据失败时向调用者传播。 */
-  readWorkForSync(comicId: string): ReaderSessionDocumentSnapshot {
-    return {
-      progress: [],
-      sourceHistory: readerSourceHistory.read(this.store, 'comic_id = ?', [comicId]),
-      chapters: readerChapterStates.read(this.store, 'comic_id = ?', [comicId]),
+  // 旧记录可仅在部分章节保留来源。同一作品按原存储顺序取首个通过校验的来源，
+  // 不为一次书签、删除历史或设置修改还原每章的进度和标记。
+  /** @throws 章节来源读取不完整时不能将缺失当成本地作品。 */
+  readChapterSources(comicIds: string[]): Map<string, SyncReadingSource> {
+    const result = new Map<string, SyncReadingSource>()
+    for (let index = 0; index < comicIds.length; index += 200) {
+      const ids = comicIds.slice(index, index + 200)
+      const slots = ids.map((): string => '?').join(', ')
+      const rows = this.store.querySqlSync('SELECT comic_id, source_id, source_work_id FROM reader_chapter_states_all ' +
+        'WHERE comic_id IN (' + slots + ') AND source_id IS NOT NULL ORDER BY storage_order, comic_id', ids)
+      let scanned = 0
+      let missing = ids.length
+      try {
+        while (rows.goToNextRow()) {
+          scanned++
+          const id = rows.getString(0)
+          if (result.has(id)) continue
+          const source = rows.getString(1)
+          const work = rows.getString(2)
+          if (!sameSourceWork(id, source, work)) continue
+          result.set(id, { source, work })
+          missing--
+          if (missing === 0) break
+        }
+        if (missing > 0 && scanned !== rows.rowCount) throw new Error('incomplete_local_rows')
+      } finally {
+        rows.close()
+      }
     }
+    return result
   }
 
   /** @throws 读取目录关联的阅读数据失败时向调用者传播。 */

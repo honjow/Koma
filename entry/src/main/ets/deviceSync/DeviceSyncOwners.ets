@@ -7,7 +7,7 @@ import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { readReadingSyncDatabaseInput, readShelfSyncDatabaseInput, ReadingSyncDatabaseInput, ShelfSyncDatabaseInput, readShelfWorksForRecovery } from '../model/UserDataSnapshot'
 import {
   LIBRARY_STORE_PERSISTENCE_FILE_NAME, PersistedComic, PersistedLibraryCategory, PersistedLibraryStoreDocument,
-  PersistedChapter, liveLibraryWriteRevision, liveReadingMetadata, readLibraryStoreDocument,
+  PersistedChapter, liveLibraryWriteRevision, liveReadingMetadata, liveReadingSources, readLibraryStoreDocument,
   liveShelfCategoryAliases, readLiveShelfSync, readLiveShelfSyncWork, usesLibraryDatabase,
   writeLiveLibrarySnapshot, writeLiveLibrarySyncEdits,
 } from '../model/LibraryPersistence'
@@ -15,7 +15,8 @@ import type { LibraryShelfSyncDocument, LibraryShelfSyncEdits } from '../model/L
 import {
   AppFilesReaderSessionPersistenceAdapter, ChapterReadingState, ReaderSessionDocumentSnapshot,
   READER_PROGRESS_PERSISTENCE_FILE_NAME, appReaderSessionStore,
-  prepareLiveReadingEdits, readLiveReadingWork, usesReaderDatabase, writeLiveReaderSnapshot, writeLiveReadingEdits,
+  prepareLiveReadingEdits, readLiveSourceHistory, readLiveChapterSources, usesReaderDatabase,
+  writeLiveReaderSnapshot, writeLiveReadingEdits,
 } from '../model/ReaderSessionStore'
 import type { ReaderSyncWorkScope } from '../model/ReaderRdbStorage'
 import {
@@ -41,7 +42,7 @@ import { DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncGroupState, Sy
   SyncReadingRestoreCandidate, SyncRestoreEdit, prepareSyncGroup, prepareSyncOwnerJournal, syncArchiveGroups, syncGroupFacts,
   writeSyncParts } from './DeviceSyncStorage'
 import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCaptureId, SyncReadingActionCapture,
-  SyncReadingCapture, SyncReadingPositionId, SyncReadingActionScope, SyncLocalShelfMove } from './DeviceSyncSignals'
+  SyncReadingCapture, SyncReadingPositionId, SyncReadingActionScope, SyncReadingSource, SyncLocalShelfMove } from './DeviceSyncSignals'
 import { syncDigest } from './DeviceSyncWire'
 import { packInputRows } from './DeviceSyncPlanner'
 import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
@@ -620,34 +621,73 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   readingIdentity(comicId: string, chapterId?: string): SyncLocalReadingWork | undefined {
+    return this.readingWorks([comicId], comicId, chapterId).get(comicId)
+  }
+
+  // 待发动作只认本次操作开始时的来源。第一条历史优先于书架，再取首个有效的章节来源，
+  // 最后才查同步记录。只有补写旧页位的标题时，即使已有历史也需要书架的元数据。
+  private readingWorks(ids: string[], labelId?: string, chapterId?: string): Map<string, SyncLocalReadingWork> {
     const result = new Map<string, SyncLocalReadingWork>()
-    const dir = this.context.filesDir
-    let reading: ReaderSessionDocumentSnapshot
+    const missing = new Set<string>(ids)
     try {
-      reading = usesReaderDatabase(dir) ? readLiveReadingWork(dir, comicId) : this.reading()
+      this.localReadingWorks(result, missing, labelId, chapterId)
     } catch (error) {
       console.warn('[DeviceSync] reading_identity_read_failed')
       throw error as Error
     }
-    if (usesLibraryDatabase(dir)) {
-      const shelf = liveReadingMetadata(dir, comicId, chapterId)[0]
-      if (shelf !== undefined) rememberReadingMetadata(result, shelf)
-    } else {
-      const comic = this.library().comics.find((row: PersistedComic): boolean => row.id === comicId)
-      if (comic !== undefined) rememberLibraryIdentity(result, comic)
+    if (missing.size > 0) {
+      for (const fact of this.readingFacts()) {
+        const parts = syncKeyParts(fact.key)
+        const id = sourceLibraryComicId(parts[1], parts[2])
+        if (missing.delete(id)) result.set(id, { source: parts[1], work: parts[2] })
+        if (missing.size === 0) break
+      }
     }
-    reading.chapters.forEach((chapter: ChapterReadingState): void => {
-      if (chapter.comicId === comicId) rememberChapterIdentity(result, chapter)
-    })
-    const history = reading.sourceHistory.find((entry: SourceReadHistoryEntry): boolean => entry.comicId === comicId)
-    if (history !== undefined) rememberHistoryIdentity(result, history)
-    if (result.has(comicId)) return result.get(comicId)
-    const fact = this.readingFacts().find((candidate: SyncFact): boolean => {
-      const parts = syncKeyParts(candidate.key)
-      return sourceLibraryComicId(parts[1], parts[2]) === comicId
-    })
-    if (fact !== undefined) rememberFactIdentity(result, fact)
-    return result.get(comicId)
+    return result
+  }
+
+  /** @throws 本机来源查询失败时终止本次待发操作，不能当成无来源跳过。 */
+  private localReadingWorks(result: Map<string, SyncLocalReadingWork>, missing: Set<string>,
+    labelId?: string, chapterId?: string): void {
+    const dir = this.context.filesDir
+    const reading = usesReaderDatabase(dir) ? undefined : this.reading()
+    const history = reading?.sourceHistory ?? readLiveSourceHistory(dir, Array.from(missing))
+    const shelfDatabase = usesLibraryDatabase(dir)
+    if (labelId !== undefined && shelfDatabase) {
+      const shelf = liveReadingMetadata(dir, labelId, chapterId)[0]
+      if (shelf !== undefined) rememberReadingMetadata(result, shelf)
+    }
+    if (!shelfDatabase) {
+      const seen = new Set<string>()
+      for (const comic of this.library().comics) {
+        if (!missing.has(comic.id) || seen.has(comic.id)) continue
+        seen.add(comic.id)
+        rememberLibraryIdentity(result, comic)
+        if (seen.size === missing.size) break
+      }
+    }
+    for (const entry of history) {
+      if (missing.delete(entry.comicId)) rememberHistoryIdentity(result, entry)
+    }
+    for (const id of result.keys()) missing.delete(id)
+    if (missing.size > 0 && shelfDatabase && labelId === undefined) {
+      for (const shelf of liveReadingSources(dir, Array.from(missing))) {
+        if (missing.delete(shelf.comicId)) rememberReadingMetadata(result, shelf)
+      }
+    }
+    if (missing.size > 0 && reading === undefined) {
+      readLiveChapterSources(dir, Array.from(missing)).forEach((source: SyncReadingSource, id: string): void => {
+        result.set(id, { source: source.source, work: source.work })
+        missing.delete(id)
+      })
+    } else if (missing.size > 0 && reading !== undefined) {
+      for (const chapter of reading.chapters) {
+        if (!missing.has(chapter.comicId)) continue
+        rememberChapterIdentity(result, chapter)
+        if (result.has(chapter.comicId)) missing.delete(chapter.comicId)
+        if (missing.size === 0) break
+      }
+    }
   }
 
   /** @throws 尚未落库或快照发生变化时不继续生成或确认设置计划。 */
@@ -1897,8 +1937,17 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   }
 
   sourceIdentity(comicId: string): SyncSourceIdentity | undefined {
-    const identity = this.readingIdentity(comicId)
+    const identity = this.readingWorks([comicId]).get(comicId)
     return knownWork(identity?.source, identity?.work)
+  }
+
+  sourceIdentities(comicIds: string[]): Map<string, SyncSourceIdentity> {
+    const result = new Map<string, SyncSourceIdentity>()
+    this.readingWorks(comicIds).forEach((row: SyncLocalReadingWork, id: string): void => {
+      const identity = knownWork(row.source, row.work)
+      if (identity !== undefined) result.set(id, identity)
+    })
+    return result
   }
 
   sharedCategory(id: string): string | undefined {

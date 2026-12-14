@@ -1020,19 +1020,17 @@ class DeviceSyncRuntime {
     const active = engine?.active()
     if (actions.length === 0 || engine === undefined || active === undefined || engine.readingScope() === '') return []
     const captured: SyncReadingActionCapture[] = []
-    const sources = new Map<string, SyncReadingSource | undefined>()
+    const requested = new Set<string>()
+    for (const action of actions) {
+      if (action.identity === undefined) requested.add(action.comicId)
+    }
+    const ids = Array.from(requested)
+    const single = ids.length === 1 ? this.owners?.sourceIdentity(ids[0]) : undefined
+    const sources = ids.length > 1 ? this.owners?.sourceIdentities(ids) : undefined
     const observed = actions.length < 8 ? (key: string): SyncVersion[] => engine.observed('reading', key) :
       engine.batchObservations('reading')
     for (const action of actions) {
-      let identity = action.identity
-      if (identity === undefined) {
-        if (!sources.has(action.comicId)) {
-          const found = this.owners?.sourceIdentity(action.comicId)
-          const source: SyncReadingSource | undefined = found === undefined ? undefined : { source: found.source, work: found.work }
-          sources.set(action.comicId, source)
-        }
-        identity = sources.get(action.comicId)
-      }
+      const identity = action.identity ?? (sources === undefined ? single : sources.get(action.comicId))
       if (identity === undefined || !syncReadingIdentity(identity.source, identity.work, action.chapterId || undefined)) continue
       const source = identity.source
       const work = identity.work
