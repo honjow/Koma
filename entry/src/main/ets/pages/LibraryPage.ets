@@ -9,8 +9,8 @@ import {
   BADGE_INSET, LIBRARY_UNREAD_BADGE_FROSTING_ENABLED, libraryUnreadBadgeBackdrop, libraryUnreadBadgeOptions,
 } from '../components/LibraryUnreadBadge'
 import { LibrarySortMenuItems, librarySortGroups, librarySortLabel, librarySortSummary } from '../components/LibrarySortMenu'
-import { LIBRARY_CHIP_ROW_HEIGHT, LibraryModernCategory, LibraryModernHeaderState,
-  LibraryModernResumeCarousel, PRIVATE_SHELF_MODERN_MORE_BUTTON, PRIVATE_SHELF_MORE_BUTTON } from '../components/LibraryModernHeader'
+import { LIBRARY_CHIP_ROW_HEIGHT, LIBRARY_RAIL_HEIGHT, LibraryModernCategory, LibraryModernHeaderState,
+  LibraryModernResumeCarousel, PRIVATE_SHELF_MODERN_MORE_BUTTON, PRIVATE_SHELF_MORE_BUTTON, ShelfTool } from '../components/LibraryModernHeader'
 import { cachedLibraryChapterUpdateTimes } from '../model/LibraryChapterUpdates'
 import { createLibraryListDetails, LibraryListDetails } from '../model/LibraryListPresentation'
 import { MangaStatusBadge } from '../components/MangaStatusBadge'
@@ -638,6 +638,27 @@ export struct LibraryPage {
       () => this.titleMenuGroups(key), () => { this.showToast(s('common_unavailable')) })
   }
 
+  @Monitor('layoutMode', 'viewMode', 'sortBy', 'sortDirection', 'filterSource', 'filterReadState', 'filterAvailability',
+    'filterMetadataStatus', 'languageState.effectiveLocale', 'displayedRevision', 'filterCategory', 'projectionState',
+    'privacy.unlocked', 'privacy.presenting', 'privacy.categoryId')
+  private syncModernActions(): void {
+    if (this.layoutMode !== 'modern') return
+    this.modernHeader.viewMode = this.viewMode
+    this.modernHeader.viewDescription = s('settings_row_library_view_mode_title') + ' · ' + s(libraryViewModeLabelKey(this.viewMode))
+    this.modernHeader.sortLabel = librarySortLabel(this.sortBy) + (this.sortDirection === 'asc' ? ' ↑' : ' ↓')
+    this.modernHeader.sortDescription = librarySortSummary(this.sortBy, this.sortDirection)
+    this.modernHeader.filterLabel = this.filtersButtonLabel()
+    this.modernHeader.filtered = this.hasActiveFilters()
+    // Both lengths come from the same privacy-checked category projection.
+    // Never expose a previous category's size or count the entire store.
+    const ready = this.displayedCategory === this.filterCategory && !this.isProjectionPending() && !this.lockedCategoryWorks()
+    const count = this.displayedComics.length
+    this.modernHeader.countRatio = ready && this.modernHeader.filtered ?
+      `${count}/${this.displayedCategoryComics.length}` : ''
+    this.modernHeader.countLabel = ready ? AppStrings.format('library_count_works', this.modernHeader.filtered ?
+      `${count} / ${this.displayedCategoryComics.length}` : count) : '—'
+  }
+
   @Monitor('layoutMode', 'libraryRevision', 'filterCategory', 'showContinueReadingCard', 'viewMode', 'displayedRevision',
     'showLibraryUncategorized', 'independentPrivateShelf', 'languageState.effectiveLocale',
     'modernContinueReadingCards', 'layoutSafeArea.topAvoidHeight')
@@ -648,6 +669,22 @@ export struct LibraryPage {
     if (!this.modernHeaderReady) {
       this.modernHeader.chooseCategory = (id: string): void => { this.chooseModernCategory(id) }
       this.modernHeader.moveFeed = (delta: number): void => { this.moveModernFeed(delta) }
+      this.modernHeader.activateTool = (tool: ShelfTool, anchor: string): void => {
+        if (tool === 'layout') {
+          // The counter advances one step in the shared menu order. More
+          // remains the direct picker on both modern shelves.
+          const next = (LIBRARY_VIEW_MODES.indexOf(this.viewMode) + 1) % LIBRARY_VIEW_MODES.length
+          this.setViewMode(LIBRARY_VIEW_MODES[next])
+          return
+        }
+        if (tool === 'filters') {
+          this.filtersShown = true
+          return
+        }
+        this.titleMenu.open(this.getUIContext(), anchor, () => this.sortMenuGroups(),
+          () => { this.showToast(s('common_unavailable')) })
+      }
+      this.syncModernActions()
     }
     const categories: LibraryModernCategory[] = []
     if (!this.privateShelf) {
@@ -670,21 +707,32 @@ export struct LibraryPage {
         return category.id !== previous.id || category.name !== previous.name || category.locked !== previous.locked
       })) this.modernHeader.categories = categories
     this.syncModernPanes(categories)
-    const hasCards = this.showContinueReadingCard && this.modernContinueReadingCards.length > 0
-    const listGap = this.viewMode === 'list' ? ThemeConstants.SPACE_SM : 0
+    this.syncModernSpacing(this.showContinueReadingCard && this.modernContinueReadingCards.length > 0, this.viewMode)
+  }
+
+  private syncModernSpacing(hasCards: boolean, mode: LibraryViewMode): void {
+    const listGap = mode === 'list' ? ThemeConstants.SPACE_SM : 0
     if (hasCards !== this.modernHeroPresent || !this.modernHeaderReady || this.modernListGap !== listGap) {
+      const keepDocked = this.modernHeaderReady && this.modernOuterMounted && this.modernHeader.docked &&
+        hasCards === this.modernHeroPresent && this.modernListGap !== listGap
       this.modernHeroPresent = hasCards
       this.modernHeaderReady = true
       this.modernListGap = listGap
-      this.modernHeader.setHeader(hasCards, this.modernOuterOffset,
-        this.shelfStatusInset(), listGap)
+      this.modernHeader.setHeader(hasCards, this.modernOuterOffset, this.shelfStatusInset(), listGap,
+        LIBRARY_CHIP_ROW_HEIGHT, keepDocked)
+      // Keep the already consumed inset consumed. An animated scroll to the
+      // end would briefly release both chip rows and their glass material.
+      if (keepDocked) {
+        this.modernOuterOffset = this.modernHeader.dockTarget()
+        this.modernOuterScroller.scrollTo({ xOffset: 0, yOffset: this.modernOuterOffset, animation: false })
+      }
       this.updateModernPaneSeparation()
     }
   }
 
   private modernHeroPresent: boolean = false
   private modernHeaderReady: boolean = false
-  private modernListGap: number = 0
+  @Local private modernListGap: number = 0
   private centerModernAfterDock: boolean = false
   @Local private modernPanes: LibraryCategoryPane[] = []
   @Local private activeModernPane?: LibraryCategoryPane = undefined
@@ -1391,8 +1439,7 @@ export struct LibraryPage {
       motion: this.coverLayout.layoutMotion,
       listGroup: (): number => this.workGroup(this.viewMode),
       comicIdAt: (index: number): string | undefined => this.displayedComics[index]?.id,
-      removeRetained: target && target.length < this.displayedComics.length ?
-        removeRetainedKeys(target, (comic: Comic): string => comic.id) : undefined,
+      removeRetained: target ? removeRetainedKeys(target, (comic: Comic): string => comic.id) : undefined,
     }, pane?.firstVisible ?? this.firstVisible, (): number => {
       publish()
       return this.displayedComics.length
@@ -2072,7 +2119,17 @@ export struct LibraryPage {
     // bitmap immediately. Its own target resolution follows the layout.
     const edge = this.viewMode === 'list' ? coverDecodeEdgeForDisplay(this.getUIContext(), this.libraryListCoverHeight()) :
       this.libraryGridCoverDecodeEdge()
-    this.changeCardLayout((): void => { this.viewMode = viewMode }, swap ? 'swap' : 'caption', swap ? edge : 0)
+    this.changeCardLayout((): void => {
+      if (this.layoutMode === 'modern' && this.coverLayout.layoutMotion !== 'off') {
+        // The expanded carousel and both rows share the list's extra inset.
+        // Keep them in the same native transaction as the symbol replacement.
+        this.getUIContext().animateTo({ duration: appMotion().duration(170), curve: Curve.EaseInOut }, (): void => {
+          this.modernHeader.viewMode = viewMode
+          if (!this.modernHeader.docked) this.syncModernSpacing(this.modernHeroPresent, viewMode)
+        })
+      }
+      this.viewMode = viewMode
+    }, swap ? 'swap' : 'caption', swap ? edge : 0)
     this.saveFilterPreferences({ viewMode })
   }
 
@@ -3470,6 +3527,14 @@ export struct LibraryPage {
       .onClick(() => { void this.setCategoryFilter(categoryId) })
   }
 
+  private sortMenuGroups(): KomaMenuGroup[] {
+    return librarySortGroups(this.sortBy, this.sortDirection,
+      (sortBy: LibrarySortBy, direction: LibrarySortDirection): void => { this.setSortBy(sortBy, direction) },
+      this.filterCategory === 'all' ? undefined : (): void => {
+        if (!this.followsDefaultSort) this.saveCategorySort(this.sortBy, this.sortDirection, true)
+      }, this.followsDefaultSort)
+  }
+
   private titleMenuGroups(key: string): KomaMenuGroup[] {
     if (key !== 'more') return [{ id: key, items: this.titleMenuItems(key) }]
     // Keep sorting and filtering closest to the modern shelf, and retain
@@ -3479,10 +3544,13 @@ export struct LibraryPage {
         action: () => { this.beginSelectionMode() } },
     ]
     const groups: KomaMenuGroup[] = []
+    const cardStyle: LibraryTitleMenuItem = {
+      label: s('settings_row_library_view_mode_title'), children: this.titleMenuItems('layout'), action: () => {},
+    }
     if (!this.privateShelf) groups.push(
       { id: 'appearance', items: [
         { label: s('library_layout_title'), children: this.titleMenuItems('shelf-layout'), action: () => {} },
-        { label: s('settings_row_library_view_mode_title'), children: this.titleMenuItems('layout'), action: () => {} },
+        cardStyle,
         { label: s(this.viewMode === 'list' ? 'settings_row_list_density_title' : 'settings_row_grid_spacing_title'),
           children: this.titleMenuItems('card-density'), action: () => {} },
       ] },
@@ -3491,6 +3559,9 @@ export struct LibraryPage {
         { label: s('route_downloads_title'), action: () => { this.onOpenDownloadsRequested() } },
       ] },
     )
+    if (this.privateShelf && this.layoutMode === 'modern') {
+      groups.push({ id: 'appearance', items: [cardStyle] })
+    }
     groups.push({ id: 'management', items: selectionItems })
     if (!this.privateShelf && this.independentPrivateShelf && this.privateCategoryIds.size > 0) {
       groups.unshift({ id: 'privacy', items: [
@@ -3499,11 +3570,7 @@ export struct LibraryPage {
     }
     if (this.layoutMode === 'modern') {
       groups.unshift({ id: 'sort-and-filter', items: [
-        { label: s('library_layout_sort'), childGroups: librarySortGroups(this.sortBy, this.sortDirection,
-          (sortBy: LibrarySortBy, direction: LibrarySortDirection): void => { this.setSortBy(sortBy, direction) },
-          this.filterCategory === 'all' ? undefined : (): void => {
-            if (!this.followsDefaultSort) this.saveCategorySort(this.sortBy, this.sortDirection, true)
-          }, this.followsDefaultSort), action: () => {} },
+        { label: s('library_layout_sort'), childGroups: this.sortMenuGroups(), action: () => {} },
         { label: this.filtersButtonLabel(), action: () => { this.filtersShown = true } },
       ] })
       if (!this.privateShelf) selectionItems.push({ label: s('settings_row_library_categories_title'),
@@ -3739,7 +3806,7 @@ export struct LibraryPage {
 
   private modernEmptyHeight(): number {
     // Center within the content below the current category rail.
-    return Math.max(0, this.shelfViewportHeight() - this.shelfStatusInset() - LIBRARY_CHIP_ROW_HEIGHT -
+    return Math.max(0, this.shelfViewportHeight() - this.shelfStatusInset() - LIBRARY_RAIL_HEIGHT -
       this.modernBodyGap() - this.modernHeader.railDrop)
   }
 
@@ -4802,10 +4869,9 @@ export struct LibraryPage {
   private ModernSharedFeed() {
     Scroll(this.modernOuterScroller) {
       Column() {
-        Blank().width('100%').height(this.shelfTitleInset() +
-          (this.viewMode === 'list' ? ThemeConstants.SPACE_SM : 0))
+        Blank().width('100%').height(this.shelfTitleInset() + this.modernListGap)
         this.ModernCarousel()
-        Blank().width('100%').height(LIBRARY_CHIP_ROW_HEIGHT + this.modernBodyGap())
+        Blank().width('100%').height(LIBRARY_RAIL_HEIGHT + this.modernBodyGap(this.modernListGap > 0))
         this.ModernPagerContent()
       }.width('100%')
     }
@@ -4830,14 +4896,14 @@ export struct LibraryPage {
     .onScrollStop((): void => { this.onModernOuterScrollStop() })
   }
 
-  private modernBodyGap(): number {
-    return this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG
+  private modernBodyGap(list: boolean = this.viewMode === 'list'): number {
+    return list ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG
   }
 
   private modernPaneHeadroom(): number {
-    // Both presentations scroll through their leading space behind the title
-    // bar. Move the viewport up by the same amount to preserve the first row.
-    return this.shelfTitleInset() + this.modernBodyGap()
+    // Cancel the full lead space on the pager itself. The two rows are
+    // floating controls and must not add another stop to the outer scroll.
+    return this.shelfStatusInset() + LIBRARY_RAIL_HEIGHT + this.modernBodyGap()
   }
 
   private refreshCurrentCategory(): Promise<void> {

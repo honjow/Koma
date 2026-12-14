@@ -5,6 +5,7 @@ import { BlurStrategy, HdsNavigation, HdsNavigationMenuItemOptions, HdsNavigatio
   HdsNavigationTitleMode, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { ContinueReadingCardViewModel } from '../model/MockLibraryData'
+import type { LibraryViewMode } from '../model/LibraryFilterStore'
 import { coverMainColor } from '../model/CoverMainColor'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
@@ -15,6 +16,8 @@ import { categoryRailInset, INITIAL_CATEGORY_RAIL_INSET } from './ui/CategoryRai
 import { usesWideTwoColumnLayout } from './ui/WideTwoColumn'
 
 export const LIBRARY_CHIP_ROW_HEIGHT = ThemeConstants.TITLE_BAR_HEIGHT
+// The title can reveal one row. Both chip rows stay together underneath it.
+export const LIBRARY_RAIL_HEIGHT = LIBRARY_CHIP_ROW_HEIGHT + 36
 export const PRIVATE_SHELF_MORE_BUTTON = 'private-shelf-more'
 export const PRIVATE_SHELF_MODERN_MORE_BUTTON = 'private-shelf-modern-more'
 const CARD_HEIGHT = 176
@@ -47,6 +50,8 @@ export interface LibraryModernCategory {
   locked: boolean
 }
 
+export type ShelfTool = 'layout' | 'sort' | 'filters'
+
 @ObservedV2
 export class LibraryModernHeaderState {
   @Trace shelfScroller?: Scroller = undefined
@@ -54,6 +59,15 @@ export class LibraryModernHeaderState {
   @Trace continueReadingEnabled: boolean = true
   @Trace categories: LibraryModernCategory[] = []
   @Trace categoryId: string = 'all'
+  @Trace viewMode: LibraryViewMode = 'grid'
+  @Trace viewDescription: string = ''
+  @Trace countLabel: string = ''
+  @Trace countRatio: string = ''
+  @Trace sortLabel: string = ''
+  @Trace sortDescription: string = ''
+  @Trace filterLabel: string = ''
+  @Trace filtered: boolean = false
+  activateTool: (tool: ShelfTool, anchor: string) => void = (_tool: ShelfTool, _anchor: string) => {}
   @Trace railDrop: number = LIBRARY_CHIP_ROW_HEIGHT
   @Trace titleOpacity: number = 1
   @Trace expandedActions: number = 1
@@ -79,11 +93,11 @@ export class LibraryModernHeaderState {
   }
 
   setHeader(hasCards: boolean, offset: number, statusInset: number, listGap: number,
-    titleHeight: number = LIBRARY_CHIP_ROW_HEIGHT): void {
+    titleHeight: number = LIBRARY_CHIP_ROW_HEIGHT, keepDocked: boolean = false): void {
     this.inlineTitle = titleHeight > 0
     this.dockOffset = titleHeight + listGap + (hasCards ? LIBRARY_RESUME_CAROUSEL_HEIGHT : 0)
-    this.feedOffset = offset
-    this.revealDrop = 0
+    this.feedOffset = keepDocked ? this.dockOffset : offset
+    if (!keepDocked) this.revealDrop = 0
     this.update(statusInset)
   }
 
@@ -146,6 +160,20 @@ class LibraryCategoryChipAppearance {
   }
 }
 
+// Chip's prefixSymbol ignores SymbolEffect. Use the same native capsule
+// material on a Button whose glyphs can blend without remounting its label.
+class ShelfCountMaterial implements AttributeModifier<ButtonAttribute> {
+  private readonly material?: uiMaterial.Material
+
+  constructor(material?: uiMaterial.Material) {
+    this.material = material
+  }
+
+  applyNormalAttribute(button: ButtonAttribute): void {
+    if (deviceInfo.apiAvailable('26.0.0')) button.systemMaterial(this.material)
+  }
+}
+
 @ComponentV2
 export struct LibraryModernHeader {
   @Param shelfScroller: Scroller = new Scroller()
@@ -170,6 +198,9 @@ export struct LibraryModernHeader {
   private chipRailMirrored: boolean = false
   private railViewportWidth: number = 0
   private railDrag: number = 0
+  private categoryArea?: Area
+  private readonly toolAreas = new Map<ShelfTool, Area>()
+  @Local private compactCount: boolean = false
 
   aboutToAppear(): void {
     this.setActiveCategory(this.state.categoryId)
@@ -325,6 +356,8 @@ export struct LibraryModernHeader {
 
   private readonly glassChip = this.chipMaterial(false)
   private readonly emptyMaterial = this.emptyChipMaterial()
+  private readonly countGlass = new ShelfCountMaterial(this.glassChip)
+  private readonly countPlain = new ShelfCountMaterial(this.emptyMaterial)
 
   @Computed
   private get selectedChip(): uiMaterial.ImmersiveMaterial | undefined {
@@ -420,16 +453,138 @@ export struct LibraryModernHeader {
       this.updateChipAppearances(this.chipRailOffset())
       this.centerIfInitial()
     })
-    .parallelGesture(
-      PanGesture({ direction: PanDirection.Vertical })
-        .onActionStart((): void => { this.railDrag = 0 })
-        .onActionUpdate((event: GestureEvent): void => {
-          this.state.moveFeed(this.railDrag - event.offsetY)
-          this.railDrag = event.offsetY
-        })
-        .onActionEnd((): void => { this.state.settle(this.getUIContext(), this.topInset) })
-        .onActionCancel((): void => { this.state.settle(this.getUIContext(), this.topInset) })
-    )
+  }
+
+  private toolId(name: ShelfTool): string {
+    return (this.showBackButton ? 'private-shelf-modern-' : 'library-modern-') + name
+  }
+
+  private toolForeground(): ResourceColor {
+    // Let the same material invert both glyph and label over a cover.
+    return this.state.docked && this.glassChip !== undefined ? $r('sys.color.font_primary') : ThemeConstants.TEXT_PRIMARY
+  }
+
+  @Builder
+  private LayoutGlyph(mode: LibraryViewMode, symbol: Resource) {
+    SymbolGlyph(symbol).fontSize(16).fontColor([this.toolForeground()])
+      .opacity(this.state.viewMode === mode ? 1 : 0)
+      .accessibilityLevel('no')
+  }
+
+  @Builder
+  private LayoutButton() {
+    Button({ type: ButtonType.Capsule }) {
+      Flex({ alignItems: ItemAlign.Center, space: { main: LengthMetrics.vp(4) } }) {
+        Stack() {
+          this.LayoutGlyph('grid', $r('sys.symbol.square_grid_2x2'))
+          this.LayoutGlyph('cover_grid', $r('sys.symbol.square_fill_grid_2x2'))
+          this.LayoutGlyph('list', $r('sys.symbol.list_bullet'))
+        }
+        .flexShrink(0)
+        Text(this.compactCount && this.state.countRatio ? this.state.countRatio : this.state.countLabel)
+          .minFontSize(11).maxFontSize(14).fontColor(this.toolForeground())
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+      }
+      .width('auto')
+    }
+    .id(this.toolId('layout'))
+    .onAreaChange((_old: Area, area: Area): void => { this.toolAreas.set('layout', area) })
+    .height(28).padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+    .buttonStyle(ButtonStyleMode.NORMAL)
+    .backgroundColor(this.state.docked && this.glassChip !== undefined ? Color.Transparent :
+      $r('app.color.koma_library_category_chip_fill'))
+    .attributeModifier(this.state.docked ? this.countGlass : this.countPlain)
+    .accessibilityText(this.state.countLabel)
+    .accessibilityDescription(this.state.viewDescription)
+    .onClick((): void => {
+      if (!this.selecting) this.state.activateTool('layout', this.toolId('layout'))
+    })
+  }
+
+  @Builder
+  private ShelfAction(tool: 'sort' | 'filters') {
+    Row() {
+      Chip({
+        size: ChipSize.SMALL, allowClose: false,
+        label: {
+          text: tool === 'sort' ? this.state.sortLabel : this.state.filterLabel,
+          fontColor: this.toolForeground(),
+        },
+        accessibilityDescription: tool === 'sort' ? this.state.sortDescription : undefined,
+        prefixSymbol: tool === 'sort' ? undefined : {
+          normal: new SymbolGlyphModifier($r('sys.symbol.funnel')).fontColor([this.toolForeground()]),
+          activated: new SymbolGlyphModifier($r('sys.symbol.funnel'))
+            .fontColor([$r('sys.color.ohos_id_color_text_primary_contrary')]),
+        },
+        activated: tool === 'filters' && this.state.filtered,
+        backgroundColor: this.state.docked ?
+          (this.glassChip === undefined ? undefined : Color.Transparent) : $r('app.color.koma_library_category_chip_fill'),
+        activatedBackgroundColor: this.selectedChip === undefined ? ThemeConstants.BRAND_PRIMARY : Color.Transparent,
+        backgroundSystemMaterial: this.state.docked ? this.glassChip : this.emptyMaterial,
+        activatedBackgroundSystemMaterial: this.selectedChip,
+        onClicked: (): void => {
+          if (!this.selecting) this.state.activateTool(tool, this.toolId(tool))
+        },
+      })
+    }
+    .id(this.toolId(tool))
+    .onAreaChange((_old: Area, area: Area): void => { this.toolAreas.set(tool, area) })
+  }
+
+  @Builder
+  private ShelfChips() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      // Only the category rail has to yield to the back and search buttons.
+      Stack() {
+        this.Chips()
+      }
+      .width(this.railWidth())
+      .height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
+      .clip(true)
+      .margin({ left: !this.showBackButton ? 0 :
+        this.backReserve * this.state.edgeProgress - this.railLeftPaintRoom() })
+      .onAreaChange((_old: Area, area: Area): void => { this.categoryArea = area })
+      if (!this.selecting) {
+        Row({ space: CHIP_GAP }) {
+          Row() {
+            this.LayoutButton()
+          }
+          .layoutWeight(1)
+          // The other tools can grow with the locale, sort and active
+          // filters. Use the remaining slot, never the device width.
+          .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+            this.compactCount = Number(size.width) < 112
+          })
+          this.ShelfAction('sort')
+          this.ShelfAction('filters')
+        }
+        .width('100%')
+        .height(LIBRARY_RAIL_HEIGHT - LIBRARY_CHIP_ROW_HEIGHT)
+        .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+        .position({ x: 0, y: LIBRARY_CHIP_ROW_HEIGHT })
+      }
+    }
+    .width('100%').height(LIBRARY_RAIL_HEIGHT + PAINT_ROOM)
+  }
+
+  // The title surface includes space for glass shadows. Only intercept the
+  // actual controls so books under the empty part of row two are reachable.
+  private railHitTest(event: TouchEvent): HitTestMode {
+    const point = event.touches[0]
+    if (point === undefined || point.y < 0 || point.y >= LIBRARY_RAIL_HEIGHT) return HitTestMode.None
+    if (point.y < LIBRARY_CHIP_ROW_HEIGHT) {
+      if (!this.categoryArea) return HitTestMode.None
+      const left = Number(this.categoryArea.position.x)
+      return point.x >= left + this.railLeftPaintRoom() && point.x < left + Number(this.categoryArea.width) ?
+        HitTestMode.Default : HitTestMode.None
+    }
+    if (!this.selecting) {
+      for (const area of this.toolAreas.values()) {
+        const left = Number(area.globalPosition.x)
+        if (point.windowX >= left && point.windowX < left + Number(area.width)) return HitTestMode.Default
+      }
+    }
+    return HitTestMode.None
   }
 
   private centeredInitially: boolean = false
@@ -568,25 +723,28 @@ export struct LibraryModernHeader {
         // Rendering the same rail directly preserves its bounds but loses
         // the glass and selected fill on device (work item #376).
         Navigation() {}
-          .title({ builder: this.Chips, height: LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM }, {
+          .title({ builder: this.ShelfChips, height: LIBRARY_RAIL_HEIGHT + PAINT_ROOM }, {
             backgroundColor: Color.Transparent, systemMaterial: this.emptyMaterial,
           })
           .mode(NavigationMode.Stack).hideBackButton(true).hideToolBar(true)
           .titleMode(NavigationTitleMode.Mini)
-          .width('100%').height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
+          .width('100%').height(LIBRARY_RAIL_HEIGHT + PAINT_ROOM)
           .backgroundColor(Color.Transparent)
       }
-      .width(this.railWidth())
-      .height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
+      .width('100%')
+      .height(LIBRARY_RAIL_HEIGHT + PAINT_ROOM)
       .clip(true)
-      .responseRegion({ x: this.railLeftPaintRoom(), y: 0, width: '100%', height: LIBRARY_CHIP_ROW_HEIGHT })
-      .onTouchIntercept((event: TouchEvent): HitTestMode => {
-        const point = event.touches[0]
-        return point !== undefined && (point.x < this.railLeftPaintRoom() || point.y < 0 || point.y >= LIBRARY_CHIP_ROW_HEIGHT) ?
-          HitTestMode.None : HitTestMode.Default
-      })
-      .margin({ left: !this.showBackButton ? 0 :
-        this.backReserve * this.state.edgeProgress - this.railLeftPaintRoom() })
+      .onTouchIntercept((event: TouchEvent): HitTestMode => this.railHitTest(event))
+      .parallelGesture(
+        PanGesture({ direction: PanDirection.Vertical })
+          .onActionStart((): void => { this.railDrag = 0 })
+          .onActionUpdate((event: GestureEvent): void => {
+            this.state.moveFeed(this.railDrag - event.offsetY)
+            this.railDrag = event.offsetY
+          })
+          .onActionEnd((): void => { this.state.settle(this.getUIContext(), this.topInset) })
+          .onActionCancel((): void => { this.state.settle(this.getUIContext(), this.topInset) })
+      )
       .translate({ y: this.topInset + this.state.pullOffset +
         Math.max(this.selecting ? LIBRARY_CHIP_ROW_HEIGHT : 0, this.state.railDrop) })
     }
