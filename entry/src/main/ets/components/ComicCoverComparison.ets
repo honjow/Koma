@@ -77,11 +77,15 @@ export struct ComicCoverComparison {
     if (event.type !== TouchType.Down && this.coverSelection === undefined) return
     const width = this.fittedWidth()
     const touch = event.touches[0]
-    const x = touch.x - (this.previewWidth - width) / 2
-    if (event.type === TouchType.Down && (x < 0 || x > width ||
+    const center = this.previewWidth / 2
+    const dx = touch.x - center
+    if (event.type === TouchType.Down && (Math.abs(dx) > width / 2 ||
       Math.abs(touch.y - this.previewHeight / 2) > this.fittedHeight() / 2)) return
-    this.split = Math.max(0, Math.min(1, x / width))
-    this.coverSelection = this.split === 0.5 ? this.showingEnhanced : this.split > 0.5
+    // Both images share the preview center. Allow only native float precision
+    // there, so a tie keeps the selection even with fractional image margins.
+    const tied = Math.abs(dx) <= center * (2 ** -23)
+    this.split = tied ? 0.5 : Math.max(0, Math.min(1, 0.5 + dx / width))
+    this.coverSelection = tied ? this.showingEnhanced : dx > 0
   }
 
   // Observe only. Native segment selection owns taps, drag settlement and cancellation.

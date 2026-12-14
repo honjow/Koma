@@ -56,7 +56,29 @@ function load(file) {
     } })
   return exports
 }
+function checkCoverChoice() {
+  const file = fs.readFileSync(path.join(root, 'components/ComicCoverComparison.ets'), 'utf8')
+  const tree = ts.createSourceFile('cover.ts', file.replace(/\bstruct\b/g, 'class'), ts.ScriptTarget.Latest, true)
+  const cover = tree.statements.find(node => ts.isClassDeclaration(node) && node.name.text === 'ComicCoverComparison')
+  const methods = ['touchCover', 'comparisonReady', 'fittedWidth', 'fittedHeight', 'endComparison']
+    .map(name => cover.members.find(node => node.name?.text === name).getText(tree))
+  const TouchType = { Down: 0, Move: 1, Up: 2, Cancel: 3 }
+  const js = ts.transpileModule('class Compare { ' + methods.join('\n') + ' }\nnew Compare()', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const preview = vm.runInNewContext(js, { TouchType })
+  const choices = []
+  Object.assign(preview, { previewWidth: 352, previewHeight: 112, active: true, showingEnhanced: true,
+    originalRatio: 2 / 3, candidateRatio: 2 / 3, candidate: 'ready', readyEnhancedUri: 'ready',
+    onSelect: value => choices.push(value) })
+  for (const px of [418, 417, 419]) {
+    preview.touchCover({ type: TouchType.Down, touches: [{ x: px / 2.375, y: 56 }] })
+    preview.touchCover({ type: TouchType.Up, touches: [] })
+  }
+  assert.deepEqual(choices, [true, false, true], 'a tie keeps the choice, a pixel on either side selects the larger half')
+}
 async function main() {
+  checkCoverChoice()
   const model = load('model/ComicModels'), { InMemoryLibraryStore } = load('model/LibraryStore')
   const backupExport = load('model/BusinessBackupExport'), persistence = load('model/LibraryPersistence'), personal = load('model/ComicPersonalization')
   const { readComicCoversForBackup } = load('model/ComicCoverBackupExport')
