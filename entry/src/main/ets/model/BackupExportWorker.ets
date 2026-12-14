@@ -1,3 +1,4 @@
+import { needsReadingSnapshot, needsShelfSnapshot, projectBackup } from './BackupSelection'
 import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
@@ -30,26 +31,30 @@ export async function exportBackupTask(context: common.UIAbilityContext, content
   try {
     const snapshot = await database.createTransaction({ transactionType: relationalStore.TransactionType.DEFERRED })
     try {
-      const library = new LibraryRdbStorage(database)
-      const reader = new ReaderRdbStorage(database)
-      if (library.migrated(snapshot)) {
-        const shelf = library.read(snapshot)
-        if (shelf !== undefined) {
-          // Pending replacements belong to the current sync space, as in the legacy file export.
-          shelf.syncShelfMoves = undefined
-          document.libraryStore = JSON.stringify(shelf)
+      if (needsShelfSnapshot(document.parts)) {
+        const library = new LibraryRdbStorage(database)
+        if (library.migrated(snapshot)) {
+          const shelf = library.read(snapshot)
+          if (shelf !== undefined) {
+            // Pending replacements belong to the current sync space, as in the legacy file export.
+            shelf.syncShelfMoves = undefined
+            document.libraryStore = JSON.stringify(shelf)
+          }
+        } else {
+          document.libraryStore = libraryStoreBackupPayload(exportLibraryBackup(context.filesDir) ?? document.libraryStore)
         }
-      } else {
-        document.libraryStore = libraryStoreBackupPayload(exportLibraryBackup(context.filesDir) ?? document.libraryStore)
       }
-      const readingJson = reader.migrated(snapshot) ? serializeReaderSessionForBackup(reader.readForBackup(snapshot)) :
-        exportReaderBackup(context.filesDir)
-      document.readingProgress = normalizeReaderSessionBackupPayload(readingJson ?? document.readingProgress)
+      if (needsReadingSnapshot(document.parts)) {
+        const reader = new ReaderRdbStorage(database)
+        const readingJson = reader.migrated(snapshot) ? serializeReaderSessionForBackup(reader.readForBackup(snapshot)) :
+          exportReaderBackup(context.filesDir)
+        document.readingProgress = normalizeReaderSessionBackupPayload(readingJson ?? document.readingProgress)
+      }
       if (document.downloadQueue !== undefined) {
         const queue = exportOfflineQueueSnapshot(database, snapshot, context.filesDir, contentBase)
         document.downloadQueue = queue ? normalizeBackupDownloadQueuePayload(queue) : undefined
       }
-      sourceMetadata = readSourceRegistrySnapshot(snapshot, metadataPath)
+      if (!document.parts || document.parts.includes('packages')) sourceMetadata = readSourceRegistrySnapshot(snapshot, metadataPath)
     } finally {
       await snapshot.rollback()
     }
@@ -57,12 +62,17 @@ export async function exportBackupTask(context: common.UIAbilityContext, content
     await database.close()
   }
   const shelf = JSON.parse(document.libraryStore) as PersistedLibraryStoreDocument
-  document.customCovers = readComicCoversForBackup(context.filesDir, shelf.comics, false)
-  document.enhancedCovers = readComicCoversForBackup(context.filesDir, shelf.comics, true)
-  const sourceRegistry = SourceRuntimeRegistry.reloadFromMetadata(metadataPath, sourceMetadata)
-  if (!sourceRegistry.ok && sourceRegistry.reasonCode !== 'metadata_missing') throw new Error('backup_source_snapshot_unavailable')
-  document.sourcePackages = exportSourcePackageSnapshot(sourceRegistry.registry.list())
-  document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore)
+  if (!document.parts || document.parts.includes('covers')) document.customCovers = readComicCoversForBackup(context.filesDir, shelf.comics, false)
+  if (!document.parts || document.parts.includes('enhanced')) document.enhancedCovers = readComicCoversForBackup(context.filesDir, shelf.comics, true)
+  if (!document.parts || document.parts.includes('packages')) {
+    const sourceRegistry = SourceRuntimeRegistry.reloadFromMetadata(metadataPath, sourceMetadata)
+    if (!sourceRegistry.ok && sourceRegistry.reasonCode !== 'metadata_missing') throw new Error('backup_source_snapshot_unavailable')
+    document.sourcePackages = exportSourcePackageSnapshot(sourceRegistry.registry.list())
+  }
+  if (!document.parts || document.parts.includes('shelf')) {
+    document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore)
+  }
+  if (document.parts) projectBackup(document, shelf)
   // From here on the worker owns all rows and asset bytes. Restore can
   // replace live files while this snapshot is being compressed or encrypted.
   if (reportSnapshotReady) taskpool.Task.sendData('snapshot_ready')

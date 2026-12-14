@@ -402,7 +402,7 @@
     },
     {
       "name": "backup_shared_content_description",
-      "value": "これらの設定は、手動と自動バックアップに適用されます"
+      "value": "自動と手動のバックアップに使用します。作成時の変更は今回のみ適用されます。"
     },
     {
       "name": "backup_try_again",
@@ -6748,7 +6748,7 @@
     },
     {
       "name": "backup_fixed_content_description",
-      "value": "ライブラリ、カテゴリ、読み込み進行状況、リモートライブラリ、インストール済みソースは常に含まれます"
+      "value": "標準では再開ミニバーと閲覧開始ページを除外します。認証情報は暗号化時のみ出力します。"
     },
     {
       "name": "backup_domain_reader_preferences",
@@ -10926,6 +10926,51 @@
     {"name": "membership_period_day", "value": "%s 日"},
     {"name": "membership_period_week", "value": "%s 週間"},
     {"name": "membership_period_month", "value": "%s か月"},
-    {"name": "membership_period_year", "value": "%s 年"}
+    {"name": "membership_period_year", "value": "%s 年"},
+    { "name": "backup_part_shelf", "value": "本棚とカテゴリ" },
+    { "name": "backup_part_progress", "value": "読書の進捗と既読状態" },
+    { "name": "backup_part_history", "value": "ソースとリモートの閲覧履歴" },
+    { "name": "backup_part_sessions", "value": "読書時間" },
+    { "name": "backup_part_bookmarks", "value": "章のしおり" },
+    { "name": "backup_part_notes", "value": "作品メモ" },
+    { "name": "backup_part_covers", "value": "カスタム表紙（他のソースを含む）" },
+    { "name": "backup_part_enhanced", "value": "高画質化した表紙" },
+    { "name": "backup_part_books", "value": "作品別の読書設定" },
+    { "name": "backup_part_crop", "value": "手動トリミング" },
+    { "name": "backup_part_chapters", "value": "章一覧の設定" },
+    { "name": "backup_part_banners", "value": "バナーフィルター" },
+    { "name": "backup_part_packages", "value": "インストール済みソース" },
+    { "name": "backup_part_sources", "value": "ソース設定" },
+    { "name": "backup_part_filters", "value": "ソースフィルター" },
+    { "name": "backup_part_subscriptions", "value": "購読先" },
+    { "name": "backup_part_plugins", "value": "画像ルール" },
+    { "name": "backup_part_app", "value": "アプリ設定" },
+    { "name": "backup_part_reader", "value": "リーダー設定" },
+    { "name": "backup_part_favorites", "value": "リーダーのお気に入り設定" },
+    { "name": "backup_part_appearance", "value": "外観" },
+    { "name": "backup_part_library", "value": "本棚と更新の設定" },
+    { "name": "backup_part_downloads", "value": "ダウンロード設定" },
+    { "name": "backup_part_schedule", "value": "バックアップ設定" },
+    { "name": "backup_part_local", "value": "再開ミニバーと閲覧開始ページ" },
+    { "name": "backup_part_servers", "value": "リモートライブラリ" },
+    { "name": "backup_part_tracker", "value": "追跡の連携" },
+    { "name": "backup_part_tracking", "value": "追跡設定" },
+    { "name": "backup_part_queue", "value": "ダウンロードキュー" },
+    { "name": "backup_part_credentials", "value": "認証情報（暗号化出力のみ）" },
+    { "name": "backup_part_group0", "value": "本棚と読書" },
+    { "name": "backup_part_group1", "value": "作品のカスタマイズ" },
+    { "name": "backup_part_group2", "value": "ソースとルール" },
+    { "name": "backup_part_group3", "value": "環境設定" },
+    { "name": "backup_part_group4", "value": "サービスとタスク" },
+    { "name": "backup_part_standard", "value": "標準バックアップ" },
+    { "name": "backup_part_light", "value": "軽量な本棚" },
+    { "name": "backup_part_personal", "value": "カスタマイズとしおりのみ" },
+    { "name": "backup_part_sourceOnly", "value": "ソースとルールのみ" },
+    { "name": "backup_part_clear", "value": "すべて解除" },
+    { "name": "backup_part_all", "value": "すべて選択" },
+    { "name": "backup_part_required", "value": "復元する項目を選択してください" },
+    { "name": "backup_part_matched", "value": "表紙・メモの一致作品" },
+    { "name": "backup_part_skipped", "value": "一致しない作品" },
+    { "name": "backup_part_policy", "value": "選択したデータを置き換えます。本棚を選択しない場合、表紙とメモは端末上の一致する作品にのみ適用されます。" }
   ]
 }

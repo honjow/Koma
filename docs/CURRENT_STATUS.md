@@ -81,6 +81,31 @@
   "numberFloor": 486,
   "items": [
     {
+      "id": "BACKUP_SELECTIVE_CONTENT",
+      "number": 492,
+      "title": "备份内容细分与选择性恢复",
+      "kind": "active",
+      "reportedDate": "2026-12-14",
+      "reportedAtSource": "用户要求先完成第一阶段，记录第二阶段供以后考虑。",
+      "relatedItems": [
+        "BACKUP_INDEXED_CONTAINER"
+      ],
+      "updatedAt": "2026-12-14T14:16:41+08:00",
+      "status": "第一阶段已实现。197 已核对单选封面和恢复确认，实际写入使用隔离样例。",
+      "result": "备份设置、创建和恢复共用五组内容。保留原默认范围，新增标准、轻量书架、作品个性化与书签、书源与规则预设。自定义封面含跨源选图，可独立于增强封面、笔记、书签和单书阅读设置导出。第二阶段资源包仅列候选，见备份设计文档。",
+      "remaining": "未在真机覆盖原书架、测试跨设备恢复或等待系统自然调度。真机走查后追加的匹配统计与按需读取由构建和主机样例核对。",
+      "evidence": [
+        "docs/backup-encryption-design.md",
+        "scripts/check_backup_settings.cjs",
+        "scripts/test_backup_local_storage.cjs",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/choice/chosen.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/choice/preview.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/confirm/confirm.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/cancel/home.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/cleanup/run-metadata.json"
+      ]
+    },
+    {
       "id": "APP_MOTION_AND_RESUME",
       "number": 491,
       "title": "动画速度、底栏、续读转场和书架历史重排",
@@ -14559,6 +14584,24 @@
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/33-count-places.gif",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipflip29/flip29.mp4",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipnOff29/nOff29.mp4"
+      ]
+    },
+    {
+      "id": "backup-selective-content-20261214",
+      "at": "2026-12-14T14:16:41+08:00",
+      "itemId": "BACKUP_SELECTIVE_CONTENT",
+      "kind": "verification",
+      "title": "单独选择自定义封面并核对旧备份恢复范围",
+      "detail": "197 从设置进入创建，取消全选后只选自定义封面，作品个性化显示 1/6。取消后打开含 1064 个书架项目和 1906 条进度的旧备份，只选封面，确认框只列自定义封面，取消退出并恢复设备状态。签名构建成功。主机检查普通及加密封面文件、笔记和书签局部写入、加密后台任务排除未选内容及旧文件兼容。",
+      "evidence": [
+        "docs/backup-encryption-design.md",
+        "scripts/check_backup_settings.cjs",
+        "scripts/test_backup_local_storage.cjs",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/choice/chosen.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/choice/preview.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/confirm/confirm.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/cancel/home.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/cleanup/run-metadata.json"
       ]
     },
     {

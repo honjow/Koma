@@ -254,6 +254,7 @@ async function main() {
   const packages = [{ sourceId: 'source', version: '1' }]
   const prepared = new Set()
   const worker = load('BackgroundMaintenanceWorker', {
+    './BackupSelection': load('BackupSelection'),
     './BusinessBackupExport': {
       exportLibraryBackup: filesDir => { assert.ok(prepared.has('library')); assert.equal(filesDir, directory); return liveLibrary },
       exportReaderBackup: filesDir => { assert.ok(prepared.has('reader')); assert.equal(filesDir, directory); return liveProgress },

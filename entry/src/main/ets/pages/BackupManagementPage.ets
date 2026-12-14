@@ -1,3 +1,4 @@
+import { BACKUP_GROUPS, STANDARD_PARTS, backupParts, contentForParts } from '../model/BackupSelection'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
@@ -6,7 +7,7 @@ import { BackupCloudRecord, listCloudBackups } from '../model/BackupCloudStorage
 import { appMembership, MembershipService } from '../membership/MembershipService'
 import { komaMenuOptions, komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
-import { Binding, CustomContentDialogV2, LengthMetrics, LoadingDialogV2, UIUtils } from '@kit.ArkUI'
+import { CustomContentDialogV2, LengthMetrics, LoadingDialogV2 } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
@@ -127,6 +128,10 @@ export struct BackupManagementPage {
   @Local private automaticPreferencesState: BackupPreferenceLoadState = 'loading'
   private automaticPreferencesEpoch: number = 0
   @Local private automaticPreferencesSaving: boolean = false
+  @Local private draftParts: string[] = []
+  @Local private restoreParts: string[] = []
+  @Local private availableParts: string[] = []
+  @Local private expandedParts: string = ''
   @Local private contentPreferences: BackupContentPreferences = DEFAULT_BACKUP_CONTENT_PREFERENCES
   @Local private contentPreferencesState: BackupPreferenceLoadState = 'loading'
   @Local private contentPreferencesSaving: boolean = false
@@ -376,28 +381,37 @@ export struct BackupManagementPage {
       .finally(() => { this.contentPreferencesSaving = false })
   }
 
-  private setBackupIncludeSettings(includeSettings: boolean): void {
-    this.saveContentPreferences({
-      includeSettings,
-      includeDownloadQueue: this.contentPreferences.includeDownloadQueue,
-      includeTrackerMappings: this.contentPreferences.includeTrackerMappings,
-    })
+  private choices(scope: string): string[] {
+    return scope === 'restore' ? this.restoreParts : scope === 'save' ? this.draftParts : backupParts(this.contentPreferences)
   }
 
-  private setBackupIncludeDownloadQueue(includeDownloadQueue: boolean): void {
-    this.saveContentPreferences({
-      includeSettings: this.contentPreferences.includeSettings,
-      includeDownloadQueue,
-      includeTrackerMappings: this.contentPreferences.includeTrackerMappings,
-    })
+  private allowed(scope: string, group: string[]): string[] {
+    return scope === 'restore' ? group.filter((key: string): boolean => this.availableParts.includes(key)) : group
   }
 
-  private setBackupIncludeTrackerMappings(includeTrackerMappings: boolean): void {
-    this.saveContentPreferences({
-      includeSettings: this.contentPreferences.includeSettings,
-      includeDownloadQueue: this.contentPreferences.includeDownloadQueue,
-      includeTrackerMappings,
-    })
+  private applyParts(scope: string, keys: string[]): void {
+    if (this.busy || this.contentPreferencesSaving) return
+    if (scope === 'restore') this.restoreParts = keys
+    else if (scope === 'save') this.draftParts = keys
+    else if (keys.some((key: string): boolean => key !== 'credentials')) this.saveContentPreferences(contentForParts(keys))
+    else this.showToast(t('backup_part_required'))
+  }
+
+  private togglePart(scope: string, key: string, enabled: boolean): void {
+    const other = this.choices(scope).filter((value: string): boolean => value !== key)
+    this.applyParts(scope, enabled ? other.concat([key]) : other)
+  }
+
+  private initRestoreParts(preview: BackupImportPreview): void {
+    this.expandedParts = ''
+    this.availableParts = (preview.parts ?? STANDARD_PARTS).filter((key: string): boolean =>
+      key !== 'credentials' && (key !== 'queue' || preview.hasDownloadQueueCount === true) &&
+      (key !== 'tracker' || preview.hasTrackerMappingCount === true))
+    this.restoreParts = this.availableParts.slice()
+  }
+
+  private selectedRestoreParts(): string[] | undefined {
+    return !this.selectedBackupPreview?.parts && this.restoreParts.length === this.availableParts.length ? undefined : this.restoreParts
   }
 
   private selectAutomaticDirectory(): void {
@@ -462,6 +476,8 @@ export struct BackupManagementPage {
   private openSaveDialog(fileName: string = '', draft?: BackupSaveDraft): void {
     if (this.busy || this.backupDialogShown || (fileName.length === 0 && this.contentPreferencesSaving)) return
     this.clearSaveDialog()
+    if (!fileName && !draft) this.draftParts = backupParts(this.contentPreferences)
+    this.expandedParts = ''
     this.exportFileName = fileName
     if (draft !== undefined) {
       this.saveToFile = draft.saveToFile
@@ -585,6 +601,10 @@ export struct BackupManagementPage {
       void this.saveAutomaticEncryption(passphrase)
       return
     }
+    if (!this.exportFileName && !this.draftParts.some((key: string): boolean => key !== 'credentials')) {
+      this.showToast(t('backup_part_required'))
+      return
+    }
     const fileName = this.exportFileName
     if (this.saveToFile || fileName.length > 0) {
       this.exportBackupFile(fileName, passphrase)
@@ -607,8 +627,8 @@ export struct BackupManagementPage {
       this.showBackupLoading($r('app.string.backup_saving_file'))
     void dismissed.then(() => this.withBackupLoading(prepareMessage, (): Promise<string | undefined> => {
       if (fileName.length > 0) return service.exportLocalCopyToPicker(fileName, passphrase, observe)
-      return passphrase === undefined ? service.exportToPicker(undefined, observe) :
-        service.exportEncryptedToPicker(passphrase, undefined, observe)
+      return passphrase === undefined ? service.exportToPicker(contentForParts(this.draftParts), observe) :
+        service.exportEncryptedToPicker(passphrase, contentForParts(this.draftParts), observe)
     }))
       .then((uri: string | undefined) => {
         if (uri !== undefined) {
@@ -639,7 +659,7 @@ export struct BackupManagementPage {
       const service = this.backupService()
       // Both manual creation and the scheduler read the same saved content preferences.
       await this.withBackupLoading($r('app.string.backup_creating_file'), () =>
-        passphrase === undefined ? service.exportLocal() : service.exportEncryptedLocal(passphrase))
+        passphrase === undefined ? service.exportLocal(contentForParts(this.draftParts)) : service.exportEncryptedLocal(passphrase, contentForParts(this.draftParts)))
       if (this.active) {
         this.loadLocalBackups()
         this.showToast(t('backup_local_saved_toast'))
@@ -662,6 +682,7 @@ export struct BackupManagementPage {
     } else {
       this.selectedBackupPayload = selection.payload
     }
+    this.initRestoreParts(selection.preview)
     this.selectedBackupPreview = selection.preview
     this.selectedBackupName = name
     this.openBackupDialog('restore')
@@ -906,6 +927,7 @@ export struct BackupManagementPage {
       .then((selection: BackupImportSelectionPreview) => {
         if (!this.sameRestorePreview(request)) return
         this.selectedBackupPayload = selection.payload
+        this.initRestoreParts(selection.preview)
         this.selectedBackupPreview = selection.preview
         this.selectedEncryptedBackupPayload = ''
         this.importPassphrase = ''
@@ -933,6 +955,10 @@ export struct BackupManagementPage {
     if (this.busy || this.selectedBackupPayload.length === 0 || preview === undefined) {
       return
     }
+    if (!this.restoreParts.length) {
+      this.showToast(t('backup_part_required'))
+      return
+    }
     this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
       title: t('backup_restore_confirm_title'),
       message: this.restoreConfirmationMessage(preview),
@@ -952,6 +978,10 @@ export struct BackupManagementPage {
   }
 
   private restoreConfirmationMessage(preview: BackupImportPreview): string {
+    if (preview.parts || this.selectedRestoreParts()) {
+      return this.restoreParts.map((key: string): string => t('backup_part_' + key)).join(' / ') +
+        '\n\n' + t('backup_part_policy')
+    }
     return `${tf(
       'backup_restore_confirm_message',
       preview.libraryAddCount,
@@ -973,8 +1003,8 @@ export struct BackupManagementPage {
     this.busy = true
     console.info('[BackupManagement] step=import_start')
     const importPromise = this.withBackupLoading($r('app.string.backup_restore_in_progress'), () =>
-      decrypted ? this.backupService().importDecrypted(payload, isCurrent, observe) :
-        this.backupService().import(payload, isCurrent, observe))
+      decrypted ? this.backupService().importDecrypted(payload, isCurrent, observe, this.selectedRestoreParts()) :
+        this.backupService().import(payload, isCurrent, observe, this.selectedRestoreParts()))
     void importPromise
       .then(async (result: BackupRestoreCompletion): Promise<void> => {
         let refreshFailed = result.refreshFailed
@@ -1004,7 +1034,7 @@ export struct BackupManagementPage {
   private BackupActions() {
     GroupedListSection() {
       ConciseListRow({ title: t('backup_task_create'), leadingIcon: $r('sys.symbol.plus'),
-        isEnabled: !this.contentPreferencesSaving, action: () => { this.openSaveDialog() } })
+        isEnabled: this.contentPreferencesState === 'ready' && !this.contentPreferencesSaving, action: () => { this.openSaveDialog() } })
       ListDivider()
       ConciseListRow({ title: t('backup_restore_from_file'), leadingIcon: $r('sys.symbol.doc_plaintext'),
         action: () => { void this.importBackup() } })
@@ -1040,6 +1070,7 @@ export struct BackupManagementPage {
           trailingText: t(this.saveToFile ? 'backup_destination_file' : 'backup_destination_koma'),
           trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.SaveDestinationMenu(select) } })
+        this.ContentChoices('save')
       }
       ConciseListRow({ title: t('backup_create_encrypted_choice'), showChevron: false,
         hasSwitch: true, checked: this.encryptBackup,
@@ -1172,12 +1203,42 @@ export struct BackupManagementPage {
   }
 
   @Builder
-  private ContentPreferenceSwitchRow(label: string, icon: Resource, checked: Binding<boolean>, onChange: (isOn: boolean) => void) {
-    ConciseListRow({
-      title: label, leadingIcon: icon, hasSwitch: true, checked: checked.value, showChevron: false,
-      isEnabled: !this.contentPreferencesSaving,
-      switchAction: (value: boolean) => { if (value !== checked.value) onChange(value) },
-    })
+  private ContentChoices(scope: string) {
+    Column() {
+      ConciseListRow({ title: t('backup_content_heading'), trailingText: this.choices(scope).length.toString(),
+        action: () => { this.expandedParts = this.expandedParts.startsWith(scope) ? '' : scope } })
+      if (this.expandedParts.startsWith(scope)) {
+        ConciseListRow({ title: t(scope === 'restore' ? 'backup_part_all' : 'backup_part_standard'),
+          action: () => { this.applyParts(scope, scope === 'restore' ? this.availableParts.slice() : STANDARD_PARTS.slice()) } })
+        if (scope !== 'restore') {
+          ConciseListRow({ title: t('backup_part_light'),
+            action: () => { this.applyParts(scope, ['shelf', 'progress', 'bookmarks', 'notes']) } })
+          ConciseListRow({ title: t('backup_part_personal'),
+            action: () => { this.applyParts(scope, ['notes', 'bookmarks', 'covers', 'enhanced', 'books', 'crop', 'chapters', 'banners']) } })
+          ConciseListRow({ title: t('backup_part_sourceOnly'),
+            action: () => { this.applyParts(scope, BACKUP_GROUPS[2].slice()) } })
+        }
+        if (scope !== 'default') {
+          ConciseListRow({ title: t('backup_part_clear'), action: () => { this.applyParts(scope, []) } })
+        }
+        ForEach(BACKUP_GROUPS, (group: string[], index: number) => {
+          if (this.allowed(scope, group).length > 0) {
+            ListDivider()
+            ConciseListRow({ title: t('backup_part_group' + index),
+              trailingText: this.allowed(scope, group).filter((key: string): boolean => this.choices(scope).includes(key)).length +
+                '/' + this.allowed(scope, group).length,
+              action: () => { this.expandedParts = this.expandedParts === scope + index ? scope : scope + index } })
+            if (this.expandedParts === scope + index) {
+              ForEach(this.allowed(scope, group), (key: string) => {
+                ConciseListRow({ title: t('backup_part_' + key), hasSwitch: true, showChevron: false,
+                  checked: this.choices(scope).includes(key), isEnabled: !this.busy && !this.contentPreferencesSaving,
+                  switchAction: (enabled: boolean) => { this.togglePart(scope, key, enabled) } })
+              }, (key: string) => key)
+            }
+          }
+        }, (group: string[]) => group[0])
+      }
+    }.width('100%')
   }
 
   @Builder
@@ -1185,17 +1246,7 @@ export struct BackupManagementPage {
     Column({ space: ThemeConstants.SPACE_XS }) {
       GroupedListSection({ title: t('backup_content_heading') }) {
         if (this.contentPreferencesState === 'ready') {
-          this.ContentPreferenceSwitchRow(t('backup_domain_reader_preferences'), $r('sys.symbol.gearshape'),
-            UIUtils.makeBinding<boolean>(() => this.contentPreferences.includeSettings),
-            (value: boolean) => { this.setBackupIncludeSettings(value) })
-          ListDivider()
-          this.ContentPreferenceSwitchRow(t('backup_domain_download_queue'), $r('sys.symbol.arrow_down_to_line'),
-            UIUtils.makeBinding<boolean>(() => this.contentPreferences.includeDownloadQueue),
-            (value: boolean) => { this.setBackupIncludeDownloadQueue(value) })
-          ListDivider()
-          this.ContentPreferenceSwitchRow(t('backup_domain_tracker_mappings'), $r('sys.symbol.link'),
-            UIUtils.makeBinding<boolean>(() => this.contentPreferences.includeTrackerMappings),
-            (value: boolean) => { this.setBackupIncludeTrackerMappings(value) })
+          this.ContentChoices('default')
         } else {
           this.PreferenceLoadRow(this.contentPreferencesState, () => { this.loadContentPreferences() })
         }
@@ -1228,6 +1279,8 @@ export struct BackupManagementPage {
       }
       if (this.selectedEncryptedBackupPayload.length > 0) {
         this.RestorePassphraseCard()
+      } else if (this.selectedBackupPreview !== undefined && this.selectedMihonBackup === undefined) {
+        this.ContentChoices('restore')
       }
     }.width('100%').clip(true)
   }
@@ -1605,9 +1658,13 @@ export struct BackupManagementPage {
         this.PreviewRow({ label: t('backup_preview_exported_at'), value: this.backupDate(params.preview) })
         this.PreviewRow({ label: t('backup_preview_encryption_status'), value: params.preview.encryptionText })
         if (!params.preview.encrypted || params.preview.decrypted) {
+          if ((params.preview.matchedPersonal ?? 0) + (params.preview.skippedPersonal ?? 0) > 0) {
+            this.PreviewRow({ label: t('backup_part_matched'), value: String(params.preview.matchedPersonal) })
+            this.PreviewRow({ label: t('backup_part_skipped'), value: String(params.preview.skippedPersonal) })
+          }
           this.PreviewRow({ label: t('backup_preview_library_items'), value: `${params.preview.libraryItemCount}` })
           this.PreviewRow({ label: t('backup_preview_progress'), value: `${params.preview.progressCount}` })
-          Text(backupImportConflictPolicy())
+          Text(params.preview.parts || this.selectedRestoreParts() ? t('backup_part_policy') : backupImportConflictPolicy())
             .width('100%')
             .fontSize(ThemeConstants.FONT_SIZE_META)
             .fontColor(ThemeConstants.TEXT_SECONDARY)

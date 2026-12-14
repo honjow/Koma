@@ -1,3 +1,4 @@
+import type { BackupPersonalItem } from './BackupSelection'
 import { common } from '@kit.AbilityKit'
 import { appMembership } from '../membership/MembershipService'
 import { fileIo as fs, fileUri } from '@kit.CoreFileKit'
@@ -6,7 +7,7 @@ import { image } from '@kit.ImageKit'
 import { util } from '@kit.ArkTS'
 import { Comic, copyComicShell, sameComicIdentity } from './ComicModels'
 import { LibraryStore } from './LibraryStore'
-import { LibraryStorePersistenceService, PersistedComic, upsertComicAndPersistLibraryStore } from './LibraryPersistence'
+import { LibraryStorePersistenceService, upsertComicAndPersistLibraryStore } from './LibraryPersistence'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import type { BackupRestoreItems } from './BackupRestoreAttachments'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -145,27 +146,29 @@ export async function stageEnhancedComicCover(context: common.Context, sourcePat
 
 /** Build new immutable files before replacing any live library record. Rollback keeps the old files.
  * @throws 封面准备失败时向备份恢复流程传播，由恢复流程回滚。 */
-export async function prepareRestoredComicCovers(directory: string, comics: PersistedComic[],
+export async function prepareRestoredComicCovers(directory: string, comics: BackupPersonalItem[],
   covers: ComicCoverBackup[] | undefined, enhancements?: ComicCoverBackup[],
-  coverItems?: BackupRestoreItems<ComicCoverBackup>, enhancementItems?: BackupRestoreItems<ComicCoverBackup>): Promise<void> {
-  await restoreComicCoverFiles(directory, comics, covers, false, coverItems)
-  await restoreComicCoverFiles(directory, comics, enhancements, true, enhancementItems)
+  coverItems?: BackupRestoreItems<ComicCoverBackup>, enhancementItems?: BackupRestoreItems<ComicCoverBackup>,
+  matching?: Set<string>): Promise<void> {
+  await restoreComicCoverFiles(directory, comics, covers, false, coverItems, matching)
+  await restoreComicCoverFiles(directory, comics, enhancements, true, enhancementItems, matching)
 }
 
 /** @throws 备份封面无效或文件准备失败时向恢复流程传播。 */
-async function restoreComicCoverFiles(directory: string, comics: PersistedComic[],
+async function restoreComicCoverFiles(directory: string, comics: BackupPersonalItem[],
   covers: ComicCoverBackup[] | undefined, enhanced: boolean,
-  items?: BackupRestoreItems<ComicCoverBackup>): Promise<void> {
+  items?: BackupRestoreItems<ComicCoverBackup>, matching?: Set<string>): Promise<void> {
   if (covers !== undefined && !Array.isArray(covers)) throw new Error('backup_custom_covers_invalid')
   const seen = new Set<string>()
   const count = items?.count ?? covers?.length ?? 0
   for (let index = 0; index < count; index++) {
     const cover = items === undefined ? covers![index] : await items.read(index)
-    const comic = comics.find((row: PersistedComic): boolean => row.id === cover.comicId)
+    const comic = comics.find((row: BackupPersonalItem): boolean => row.id === cover.comicId)
     if (comic === undefined || (enhanced ? comic.enhancedCoverUri : comic.customCoverUri) === undefined || typeof cover.base64 !== 'string' || seen.has(cover.comicId)) {
       throw new Error('backup_custom_covers_invalid')
     }
     seen.add(cover.comicId)
+    if (matching && !matching.has(cover.comicId)) continue
     const bytes = new util.Base64Helper().decodeSync(cover.base64)
     const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
     const source = image.createImageSource(data)
@@ -183,7 +186,7 @@ async function restoreComicCoverFiles(directory: string, comics: PersistedComic[
       comic.coverUri = comic.customCoverUri
     }
   }
-  if (comics.some((comic: PersistedComic): boolean => (enhanced ? comic.enhancedCoverUri : comic.customCoverUri) !== undefined && !seen.has(comic.id))) {
+  if (comics.some((comic: BackupPersonalItem): boolean => (enhanced ? comic.enhancedCoverUri : comic.customCoverUri) !== undefined && !seen.has(comic.id))) {
     throw new Error('backup_custom_cover_missing')
   }
 }

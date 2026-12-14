@@ -32,6 +32,7 @@ const { BackupRestoreActivity } = evaluate(read('model/BackupRestoreActivity.ets
 let mihonImportError
 let finishMihonImport
 const { BackupManagementPage } = evaluate(pageLogic, {
+  ...evaluate(read('model/BackupSelection.ets'), {}),
   Scroller: class {}, connectLayoutSafeArea: () => ({}),
   BackupManagementState: class {}, InMemoryLibraryStore: class {},
   DEFAULT_BACKUP_AUTOMATIC_PREFERENCES: { enabled: false },

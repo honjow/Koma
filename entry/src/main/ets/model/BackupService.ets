@@ -1,3 +1,5 @@
+import { backupParts, SELECTIVE_SCHEMA, contentForParts, checkedParts, STANDARD_PARTS, BackupLocalChoices, BackupPersonalItem, filterBackupMetadata,
+  mergePersonal, mergeReading, includesAllReading, needsReadingSnapshot, needsShelfSnapshot } from './BackupSelection'
 import { exportBackupTask } from './BackupExportWorker'
 import { BackupSensitiveData, exportBackupSensitiveData } from './BackupSensitiveData'
 import { liveLibraryWorkIds, liveLocalFolderRoots } from './LibraryPersistence'
@@ -43,13 +45,13 @@ import { RemoteServerStore, REMOTE_SERVER_STORE_NAME, REMOTE_SERVER_ENDPOINT_IDE
 import { BackupRestoreCheckpoint } from './BackupRestoreCheckpoint'
 import {
   LIBRARY_STORE_PERSISTENCE_SCHEMA_VERSION,
-  PersistedLibraryStoreDocument,
+  PersistedLibraryStoreDocument, PersistedComic, readLibraryBackupDocument,
   validateLibraryStoreDocument,
   writeLiveLibrarySnapshot,
 } from './LibraryPersistence'
 import {
   READER_PROGRESS_PERSISTENCE_SCHEMA_VERSION,
-  ReaderSessionDocumentSnapshot,
+  ReaderSessionDocumentSnapshot, readReaderBackupDocument,
   appReaderSessionStore,
   parseReaderBackupSnapshot,
   writeLiveReaderSnapshot,
@@ -196,6 +198,7 @@ export interface BackupEncryptionMetadata {
 }
 
 export interface KomaBackupDocument {
+  parts?: string[]
   schemaVersion: number
   exportedAt: number
   encryption: BackupEncryptionMetadata
@@ -205,7 +208,9 @@ export interface KomaBackupDocument {
   enhancedCovers?: ComicCoverBackup[]
   localLibraryMetadata?: LocalLibraryMetadataBackupEntry[]
   readingProgress: string
-  remoteServers: RemoteServerBackupDocument
+  personalItems?: BackupPersonalItem[]
+  localChoices?: BackupLocalChoices
+  remoteServers?: RemoteServerBackupDocument
   sourcePackages?: SourcePackageBackupEntry[]
   sourceSettings?: Record<string, SourceSettingsRecord>
   sourceSettingObservations?: SourceSettingObservationSources
@@ -248,6 +253,9 @@ interface BackupFileHeader {
 }
 
 export interface BackupImportPreview extends BackupLocalFilePreview {
+  parts?: string[]
+  matchedPersonal?: number
+  skippedPersonal?: number
   schemaVersion: number
   encryptionText: string
   decrypted: boolean
@@ -362,6 +370,7 @@ export interface BackupAutomaticPreferences {
 }
 
 export interface BackupContentPreferences {
+  parts?: string[]
   includeSettings: boolean
   includeDownloadQueue: boolean
   includeTrackerMappings: boolean
@@ -414,23 +423,7 @@ function queueBackupPreferences<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 export function backupIncludedDomainLabels(preferencesValue: BackupContentPreferences = DEFAULT_BACKUP_CONTENT_PREFERENCES): string[] {
-  const labels: string[] = [
-    AppStrings.get('backup_domain_library_categories'),
-    AppStrings.get('backup_domain_progress'),
-    AppStrings.get('backup_domain_remote_servers'),
-    AppStrings.get('backup_domain_source_packages'),
-  ]
-  const normalized = normalizeBackupContentPreferences(preferencesValue)
-  if (normalized.includeSettings) {
-    labels.push(AppStrings.get('backup_domain_reader_preferences'))
-  }
-  if (normalized.includeDownloadQueue) {
-    labels.push(AppStrings.get('backup_domain_download_queue'))
-  }
-  if (normalized.includeTrackerMappings) {
-    labels.push(AppStrings.get('backup_domain_tracker_mappings'))
-  }
-  return labels
+  return backupParts(preferencesValue).map((key: string): string => AppStrings.get('backup_part_' + key))
 }
 
 export function backupManagementStorageNote(): string {
@@ -599,6 +592,7 @@ function normalizeBackupAutomaticPreferences(value: BackupAutomaticPreferences):
 }
 
 function normalizeBackupContentPreferences(value: BackupContentPreferences): BackupContentPreferences {
+  if (value.parts !== undefined) return contentForParts(value.parts)
   return {
     includeSettings: value.includeSettings !== false,
     includeDownloadQueue: value.includeDownloadQueue !== false,
@@ -704,6 +698,25 @@ async function prepareBackupRestoreDocument(json: BackupRestoreJson, allowEncryp
     isAcceptedDecryptedSchemaVersion(document.schemaVersion) :
     isAcceptedPlaintextSchemaVersion(document.schemaVersion)
   if (!accepted) throw new Error('backup_version_unsupported')
+  if (document.schemaVersion === SELECTIVE_SCHEMA) {
+    const declared = checkedParts(document.parts ?? [])
+    if (document.personalItems !== undefined) {
+      if (declared.includes('shelf') || !Array.isArray(document.personalItems)) throw new Error('backup_content_invalid')
+      const seen = new Set<string>()
+      for (const item of document.personalItems) {
+        if (!item || typeof item.id !== 'string' || !item.id.trim() || seen.has(item.id) ||
+          (item.personalNotes !== undefined && typeof item.personalNotes !== 'string') ||
+          (item.customCoverUri !== undefined && item.customCoverUri !== 'attachment') ||
+          (item.enhancedCoverUri !== undefined && item.enhancedCoverUri !== 'attachment') ||
+          (item.enhancedCoverModel !== undefined && typeof item.enhancedCoverModel !== 'string')) {
+          throw new Error('backup_content_invalid')
+        }
+        seen.add(item.id)
+      }
+    }
+  } else if (document.parts !== undefined || document.personalItems !== undefined || document.localChoices !== undefined) {
+    throw new Error('backup_content_invalid')
+  }
   if (typeof document.libraryStore !== 'string' || typeof document.readingProgress !== 'string') {
     throw new Error('Invalid backup payload')
   }
@@ -1002,7 +1015,9 @@ export class BackupService {
       await store.get(BACKUP_CONTENT_INCLUDE_DOWNLOAD_QUEUE_KEY, DEFAULT_BACKUP_CONTENT_PREFERENCES.includeDownloadQueue) as boolean
     const includeTrackerMappings =
       await store.get(BACKUP_CONTENT_INCLUDE_TRACKER_MAPPINGS_KEY, DEFAULT_BACKUP_CONTENT_PREFERENCES.includeTrackerMappings) as boolean
+    const parts = await store.get('backup.content.parts', '') as string
     return normalizeBackupContentPreferences({
+      parts: parts ? checkedParts(parts.split(',')) : undefined,
       includeSettings,
       includeDownloadQueue,
       includeTrackerMappings,
@@ -1014,9 +1029,9 @@ export class BackupService {
       const normalized = normalizeBackupContentPreferences(preferencesValue)
       const store = await this.contentPreferences()
       const keys: string[] = [BACKUP_CONTENT_INCLUDE_SETTINGS_KEY, BACKUP_CONTENT_INCLUDE_DOWNLOAD_QUEUE_KEY,
-        BACKUP_CONTENT_INCLUDE_TRACKER_MAPPINGS_KEY]
+        BACKUP_CONTENT_INCLUDE_TRACKER_MAPPINGS_KEY, 'backup.content.parts']
       const values: preferences.ValueType[] = [normalized.includeSettings, normalized.includeDownloadQueue,
-        normalized.includeTrackerMappings]
+        normalized.includeTrackerMappings, normalized.parts?.join(',') ?? '']
       try {
         await this.writeBackupPreferenceValues(store, keys, values, 'backup_content_preferences_rollback_failed')
       } catch (error) {
@@ -1281,12 +1296,15 @@ export class BackupService {
   private async buildBackupMetadata(schemaVersion: number, content?: BackupContentPreferences): Promise<KomaBackupDocument> {
     const contentPreferences = content === undefined ? await this.loadContentPreferences() :
       normalizeBackupContentPreferences(content)
-    if (appReaderSessionStore(this.context.filesDir).flush() === false) {
+    const keys = backupParts(contentPreferences)
+    if (needsReadingSnapshot(keys) && appReaderSessionStore(this.context.filesDir).flush() === false) {
       throw new Error('reader_progress_save_failed')
     }
-    const sourceSettingObservations = await appSourceSettingObservationStore.exportAll()
+    const partial = keys.join() !== STANDARD_PARTS.join()
+    const sourceSettingObservations = keys.includes('sources') ? await appSourceSettingObservationStore.exportAll() : undefined
     const document: KomaBackupDocument = {
-      schemaVersion,
+      schemaVersion: partial ? SELECTIVE_SCHEMA : schemaVersion,
+      parts: partial ? keys : undefined,
       exportedAt: Date.now(),
       encryption: {
         state: BACKUP_ENCRYPTION_STATE,
@@ -1294,43 +1312,50 @@ export class BackupService {
       },
       libraryStore: emptyLibraryStorePayload(),
       readingProgress: emptyReaderProgressPayload(),
-      remoteServers: await this.exportRemoteServers(),
-      sourceSettings: appSourceSettingsStore.exportAll(),
+      remoteServers: keys.includes('servers') ? await this.exportRemoteServers() : undefined,
+      sourceSettings: keys.includes('sources') ? appSourceSettingsStore.exportAll() : undefined,
       sourceSettingObservations,
-      sourceFilterPreferences: appSourceFilterPreferencesStore.exportAll(),
+      sourceFilterPreferences: keys.includes('filters') ? appSourceFilterPreferencesStore.exportAll() : undefined,
     }
-    document.imageRules = await ImageRuleStore.forContext(this.context).exportSnapshot()
-    document.bannerFilters = await new ReaderPreferencesStore(this.context).exportBannerOverrides()
+    if (keys.includes('plugins')) document.imageRules = await ImageRuleStore.forContext(this.context).exportSnapshot()
+    if (keys.includes('banners')) document.bannerFilters = await new ReaderPreferencesStore(this.context).exportBannerOverrides()
 
     if (contentPreferences.includeSettings) {
-      document.settings = await new ReaderPreferencesStore(this.context).load()
+      if (keys.includes('reader')) document.settings = await new ReaderPreferencesStore(this.context).load()
       document.applicationSettings = await exportApplicationSettings(this.context)
-      document.sourceIndexUrl = await this.exportSourceIndexUrl()
-      document.trackerSyncPreferences = await this.exportTrackerSyncPreferences()
+      if (keys.includes('subscriptions')) document.sourceIndexUrl = await this.exportSourceIndexUrl()
+      if (keys.includes('tracking')) document.trackerSyncPreferences = await this.exportTrackerSyncPreferences()
     }
     // The empty marker carries the inclusion choice until the worker takes a persisted snapshot.
     if (contentPreferences.includeDownloadQueue) document.downloadQueue = ''
     if (contentPreferences.includeTrackerMappings) {
       document.trackerMappings = await this.exportTrackerMappings()
     }
+    if (keys.includes('local')) {
+      const appearance = await preferences.getPreferences(this.context, 'koma_appearance_preferences_v1')
+      const browse = await preferences.getPreferences(this.context, 'koma_source_browse_preferences_v1')
+      document.localChoices = { miniBar: await appearance.get('appearance.showResumeMiniBar', true) === true,
+        section: await browse.get('sourceBrowse.rootSection', 'libraries') === 'sources' ? 'sources' : 'libraries' }
+    }
+    if (partial) filterBackupMetadata(document, keys)
     return document
   }
 
-  async import(json: BackupRestorePayload, isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
-    return await this.importDocument(json, false, isCurrent, observe)
+  async import(json: BackupRestorePayload, isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver, selected?: string[]): Promise<BackupRestoreCompletion> {
+    return await this.importDocument(json, false, isCurrent, observe, selected)
   }
 
   async importDecrypted(json: BackupRestorePayload, isCurrent?: () => boolean,
-    observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
-    return await this.importDocument(json, true, isCurrent, observe)
+    observe?: BackupRestoreWriteObserver, selected?: string[]): Promise<BackupRestoreCompletion> {
+    return await this.importDocument(json, true, isCurrent, observe, selected)
   }
 
   /** The restore is durable after commit. Report subsequent reload and cleanup errors independently. */
   private async importDocument(json: BackupRestorePayload, allowEncryptedContentSchema: boolean,
-    isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
+    isCurrent?: () => boolean, observe?: BackupRestoreWriteObserver, selected?: string[]): Promise<BackupRestoreCompletion> {
     const attachments = new BackupRestoreAttachments(this.context.cacheDir)
     try {
-      return await this.restoreSelectedDocument(json, allowEncryptedContentSchema, attachments, isCurrent, observe)
+      return await this.restoreSelectedDocument(json, allowEncryptedContentSchema, attachments, isCurrent, observe, selected)
     } finally {
       try { await attachments.discard() } catch (error) {
         DiagnosticLogger.exception('backup', 'restore_attachment_cleanup_failed', error as Error)
@@ -1340,7 +1365,7 @@ export class BackupService {
 
   private async restoreSelectedDocument(json: BackupRestorePayload, allowEncryptedContentSchema: boolean,
     attachments: BackupRestoreAttachments, isCurrent?: () => boolean,
-    observe?: BackupRestoreWriteObserver): Promise<BackupRestoreCompletion> {
+    observe?: BackupRestoreWriteObserver, selected?: string[]): Promise<BackupRestoreCompletion> {
     let prepared: PreparedBackupRestore
     try {
       console.info('[BackupRecovery] step=validating_document')
@@ -1353,6 +1378,11 @@ export class BackupService {
       throw new Error('backup_content_invalid')
     }
     const document = prepared.document
+    const available = document.parts ?? STANDARD_PARTS
+    const keys = selected === undefined ? available : checkedParts(selected)
+    if (keys.some((key: string): boolean => !available.includes(key))) throw new Error('backup_content_invalid')
+    const partial = document.parts !== undefined || selected !== undefined
+    if (partial) filterBackupMetadata(document, keys)
     // The confirmation remains valid only while the same restore preview is open.
     if (!await BackupRestoreActivity.beginRestoreWhenIdle(isCurrent, observe)) throw new Error('backup_restore_cancelled')
     let sourcePlan: PreparedSourcePackageRestore | undefined
@@ -1389,14 +1419,86 @@ export class BackupService {
         sourcePlan = sourcePreparation.plan
       }
       console.info('[BackupRecovery] step=sources_staged')
-      await prepareRestoredComicCovers(assets.covers, prepared.library.comics,
-        document.customCovers, document.enhancedCovers, attachments.items<ComicCoverBackup>('customCovers'),
-        attachments.items<ComicCoverBackup>('enhancedCovers'))
+      const dir = this.context.filesDir
+      const personal: BackupPersonalItem[] = document.personalItems ?? prepared.library.comics as BackupPersonalItem[]
+      const needsLocal = partial && (keys.includes('shelf') ?
+        ['notes', 'covers', 'enhanced'].some((key: string): boolean => !keys.includes(key)) :
+        needsShelfSnapshot(keys))
+      const local = needsLocal ? readLibraryBackupDocument(dir) ?? JSON.parse(emptyLibraryStorePayload()) as PersistedLibraryStoreDocument : undefined
+      const byId = new Map<string, PersistedComic>()
+      local?.comics.forEach((row: PersistedComic): void => { byId.set(row.id, row) })
+      const covers = keys.includes('covers')
+      const enhanced = keys.includes('enhanced')
+      if (covers || enhanced) {
+        if (!Array.isArray(personal)) throw new Error('backup_content_invalid')
+        for (const item of personal) {
+          if (!covers && item.customCoverUri) {
+            item.coverUri = undefined
+            item.customCoverUri = undefined
+          }
+          if (!enhanced) item.enhancedCoverUri = undefined
+        }
+        await prepareRestoredComicCovers(assets.covers, personal,
+          covers ? document.customCovers : undefined, enhanced ? document.enhancedCovers : undefined,
+          covers ? attachments.items<ComicCoverBackup>('customCovers') : undefined,
+          enhanced ? attachments.items<ComicCoverBackup>('enhancedCovers') : undefined,
+          keys.includes('shelf') ? undefined : new Set<string>(Array.from(byId.keys())))
+      }
       console.info('[BackupRecovery] step=covers_staged')
       stage = 'restore_write_failed'
-      writeLiveLibrarySnapshot(this.context.filesDir, prepared.library)
-      writeLiveReaderSnapshot(this.context.filesDir, prepared.reader)
-      await this.importRemoteServers(document.remoteServers)
+      if (!partial) {
+        writeLiveLibrarySnapshot(dir, prepared.library)
+        writeLiveReaderSnapshot(dir, prepared.reader)
+      } else {
+        // Resolve matches only after acquiring the restore gate. The preview may be minutes old.
+        if (!needsLocal && keys.includes('shelf')) {
+          writeLiveLibrarySnapshot(dir, prepared.library)
+        } else if (local !== undefined) {
+          if (keys.includes('shelf')) {
+            const preserve = ['notes', 'covers', 'enhanced'].filter((key: string): boolean => !keys.includes(key))
+            for (const row of prepared.library.comics) {
+              if (!covers) {
+                if (row.sourceCoverUri || row.customCoverUri || row.coverUri === 'attachment') row.coverUri = row.sourceCoverUri
+                row.customCoverUri = undefined
+                row.sourceCoverUri = undefined
+              }
+              if (!enhanced) {
+                row.enhancedCoverUri = undefined
+                row.enhancedCoverModel = undefined
+              }
+              if (!keys.includes('notes')) row.personalNotes = undefined
+              const original = byId.get(row.id)
+              if (original) mergePersonal(row, original as BackupPersonalItem, preserve)
+            }
+            writeLiveLibrarySnapshot(dir, prepared.library)
+          } else {
+            let matched = false
+            for (const item of personal) {
+              const target = byId.get(item.id)
+              if (!target) continue
+              mergePersonal(target, item, keys)
+              matched = true
+            }
+            if (matched) writeLiveLibrarySnapshot(dir, local)
+          }
+        }
+        if (needsReadingSnapshot(keys)) {
+          const current = includesAllReading(keys) ?
+            prepared.reader : readReaderBackupDocument(dir) ?? parseReaderBackupSnapshot(emptyReaderProgressPayload())
+          writeLiveReaderSnapshot(dir, mergeReading(current, prepared.reader, keys))
+        }
+      }
+      if (keys.includes('servers') && document.remoteServers !== undefined) await this.importRemoteServers(document.remoteServers)
+      if (document.localChoices !== undefined && keys.includes('local')) {
+        const choices = document.localChoices
+        if (typeof choices.miniBar !== 'boolean' || !['sources', 'libraries'].includes(choices.section)) throw new Error('backup_content_invalid')
+        const appearance = await preferences.getPreferences(this.context, 'koma_appearance_preferences_v1')
+        const browse = await preferences.getPreferences(this.context, 'koma_source_browse_preferences_v1')
+        await appearance.put('appearance.showResumeMiniBar', choices.miniBar)
+        await appearance.flush()
+        await browse.put('sourceBrowse.rootSection', choices.section)
+        await browse.flush()
+      }
       if (document.schemaVersion >= BACKUP_SCHEMA_VERSION) {
         this.importSourceSettings(document.sourceSettings)
         if (document.sourceSettingObservations !== undefined) {
@@ -1419,7 +1521,7 @@ export class BackupService {
         if (document.bannerFilters !== undefined) await new ReaderPreferencesStore(this.context).restoreBannerOverrides(document.bannerFilters)
         await importApplicationSettings(this.context, document.applicationSettings)
       }
-      await resetGeneratedAutomationWork(this.context)
+      if (!partial || keys.includes('shelf') || keys.includes('library')) await resetGeneratedAutomationWork(this.context)
       // Rebuild disabled-address guards before opening the restore gate. A
       // successful restore must never expose a transient enabled subscription.
       await this.reloadSubscriptionRuntimeAfterRestore()
@@ -1598,6 +1700,16 @@ export class BackupService {
     const backupComicIds = new Set<string>(details.comicIds)
     const backupProgressComicIds = new Set<string>(details.progressComicIds)
     const preview = details.preview
+    if (preview.schemaVersion === SELECTIVE_SCHEMA) preview.parts = checkedParts(preview.parts ?? [])
+    else if (preview.parts !== undefined) throw new Error('backup_content_invalid')
+    if (details.personalIds !== undefined) {
+      if (!Array.isArray(details.personalIds) || details.personalIds.some((id: string): boolean => typeof id !== 'string')) {
+        throw new Error('backup_content_invalid')
+      }
+      const ids = new Set<string>(details.personalIds)
+      preview.matchedPersonal = overlapCount(ids, currentComicIds)
+      preview.skippedPersonal = ids.size - preview.matchedPersonal
+    }
     preview.exportedAtText = formatBackupExportedAt(preview.exportedAt)
     if (details.encryptionTextKey.length > 0) preview.encryptionText = AppStrings.get(details.encryptionTextKey)
     preview.currentLibraryItemCount = currentComicIds.size
@@ -1626,6 +1738,9 @@ export class BackupService {
     return {
       payload,
       preview: {
+        parts: preview.parts,
+        matchedPersonal: preview.matchedPersonal,
+        skippedPersonal: preview.skippedPersonal,
         schemaVersion: preview.schemaVersion,
         exportedAt: preview.exportedAt,
         exportedAtText: preview.exportedAtText,
@@ -1669,7 +1784,7 @@ export class BackupService {
     const encrypted = passphrase !== undefined
     const snapshot = await BackupRestoreActivity.runWrite(async (): Promise<PendingBackupEncoding> => {
       const document = await this.buildBackupMetadata(encrypted ? BACKUP_ENCRYPTED_SCHEMA_VERSION : BACKUP_SCHEMA_VERSION, content)
-      if (encrypted) document.sensitiveData = await exportBackupSensitiveData(this.context)
+      if (encrypted && (!document.parts || document.parts.includes('credentials'))) document.sensitiveData = await exportBackupSensitiveData(this.context)
       let captured: () => void = (): void => {}
       const snapshotReady = new Promise<void>((resolve: () => void): void => { captured = resolve })
       const encoded = this.exportFromSnapshot(document, passphrase, false, captured)

@@ -18,7 +18,7 @@ const ROOT_FIELDS: string[] = ['kind', 'schemaVersion', 'exportedAt', 'librarySt
 const KDF_FIELDS: string[] = ['id', 'iterations', 'salt']
 const AAD_FIELDS: string[] = ['kind', 'envelopeVersion', 'contentSchemaVersion', 'algorithm', 'kdfId']
 const STRING_TYPE_FIELDS: string[] = ['libraryStore', 'readingProgress', 'nonce', 'tag', 'payload', 'salt']
-const RESTORE_PREVIEW_FIELDS: string[] = ['kind', 'schemaVersion', 'exportedAt', 'encryption', 'libraryStore',
+const RESTORE_PREVIEW_FIELDS: string[] = ['parts', 'kind', 'schemaVersion', 'exportedAt', 'encryption', 'libraryStore',
   'readingProgress', 'settings', 'applicationSettings', 'trackerSyncPreferences', 'downloadQueue', 'trackerMappings',
   'sourceSettings', 'sourceFilterPreferences', 'imageRules', 'bannerFilters', 'envelopeVersion', 'contentSchemaVersion',
   'createdAt', 'algorithm', 'kdf', 'nonce', 'tag', 'aad']

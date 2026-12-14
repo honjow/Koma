@@ -59,6 +59,8 @@
       "tracker.updateStrategy"
     ],
     "model/BackupService.ets": [
+      "appearance.showResumeMiniBar",
+      "sourceBrowse.rootSection",
       "server.endpoint-identities",
       "komga.server",
       "kavita.server",
@@ -121,6 +123,7 @@
       "credits"
     ],
     "model/BackupService.ets": [
+      "backup.content.parts",
       "backup.automatic.defaultPathApplied",
       "backup.automatic.lastRunAt",
       "backup.automatic.lastFailureCode",

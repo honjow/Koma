@@ -1,3 +1,5 @@
+import { needsReadingSnapshot, needsShelfSnapshot, projectBackup } from './BackupSelection'
+import type { PersistedLibraryStoreDocument } from './LibraryPersistence'
 import { exportLibraryBackup, exportReaderBackup } from './BusinessBackupExport'
 import { common, appManager } from '@kit.AbilityKit'
 import { exportComicCovers } from './ComicCoverBackupExport'
@@ -95,9 +97,9 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       const document = JSON.parse(await fs.readText(snapshot)) as KomaBackupDocument
       // Settings/credentials are captured by their UI owner. Refresh domains that may keep changing
       // after background entry (in-flight updates/downloads) from their atomic persisted documents.
-      const librarySnapshot = exportLibraryBackup(context.filesDir)
+      const librarySnapshot = needsShelfSnapshot(document.parts) ? exportLibraryBackup(context.filesDir) : undefined
       if (librarySnapshot !== undefined) document.libraryStore = librarySnapshot
-      const readingSnapshot = exportReaderBackup(context.filesDir)
+      const readingSnapshot = needsReadingSnapshot(document.parts) ? exportReaderBackup(context.filesDir) : undefined
       if (readingSnapshot !== undefined) document.readingProgress = readingSnapshot
       if (document.downloadQueue !== undefined) {
         const relativeQueue = offlineDownloadQueuePath(contentBase, context.filesDir).substring(context.filesDir.length + 1)
@@ -110,10 +112,13 @@ export async function executeBackgroundMaintenance(context: common.Context, work
         }
         if (document.downloadQueue === '') document.downloadQueue = undefined
       }
-      document.sourcePackages = exportInstalledSourcePackages()
-      document.customCovers = await exportComicCovers(context, document.libraryStore as string)
-      document.enhancedCovers = await exportComicCovers(context, document.libraryStore as string, true)
-      document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore as string)
+      if (!document.parts || document.parts.includes('packages')) document.sourcePackages = exportInstalledSourcePackages()
+      if (!document.parts || document.parts.includes('covers')) document.customCovers = await exportComicCovers(context, document.libraryStore as string)
+      if (!document.parts || document.parts.includes('enhanced')) document.enhancedCovers = await exportComicCovers(context, document.libraryStore as string, true)
+      if (!document.parts || document.parts.includes('shelf')) {
+        document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore as string)
+      }
+      if (document.parts) projectBackup(document, JSON.parse(document.libraryStore) as PersistedLibraryStoreDocument)
       const exportedAt = Date.now()
       document.exportedAt = exportedAt
       if (stopped()) return
@@ -128,8 +133,8 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       }
       const passphrase = await readAutomaticBackupPassphrase()
       if (passphrase !== undefined) {
-        document.schemaVersion = BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION
-        document.sensitiveData = await exportBackupSensitiveData(context)
+        if (!document.parts) document.schemaVersion = BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION
+        if (!document.parts || document.parts.includes('credentials')) document.sensitiveData = await exportBackupSensitiveData(context)
       }
       const payload = await writeIndexedBackup(document as Object as Record<string, Object>, exportedAt, passphrase)
       if (stopped() || await foregroundKomaIsRunning()) return

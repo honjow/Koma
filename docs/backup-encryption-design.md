@@ -4,9 +4,31 @@ Koma writes indexed `.komabk` files and continues to read the earlier containers
 
 ## Current State
 
-- New manual and automatic backup files use container version 2. The ordinary business schema stays v3. New passphrase-encrypted snapshots use business schema v4 and authenticate their sections with PBKDF2-HMAC-SHA-256 and AES-256-GCM.
+- New manual and automatic backup files use container version 2. Standard snapshots use business schema v3 for plain files and v4 for encrypted files. Selective snapshots use v5. Encrypted files authenticate their sections with PBKDF2-HMAC-SHA-256 and AES-256-GCM.
 - Reading a v2 preview opens the index and summary section. An encrypted backup can ask for a passphrase using the public header. Its private preview appears after the summary is authenticated.
-- Ordinary source settings continue to filter credential-like values. New passphrase-encrypted backups separately capture committed sensitive configuration from its owning stores.
+- Ordinary source settings continue to filter credential-like values. When enabled, passphrase-encrypted backups separately capture committed sensitive configuration from its owning stores.
+
+## Selective backup and restore
+
+### 第一阶段 · 内容选择
+
+在「备份与恢复」的设置中保存手动和自动备份的默认范围。创建时可以仅为本次调整，保存到 Koma 或系统文件。取消文件选择后继续使用本次草稿。已有记录的导出仍复制原快照。恢复时先选择文件，加密文件先解密，再从预览中选择内容并二次确认。Mihon 保留自己的导入规则。
+
+默认沿用原有三个开关。未保存过偏好时采用标准范围。自动和后台备份的启用、周期、保留份数及云目录规则独立于内容选择。轻量书架包含书架与分类、进度与已读状态、书签和笔记。另可从作品个性化与书签、书源与规则两套预设开始调整。
+
+| 分组 | 可选择内容 | 恢复边界 |
+| --- | --- | --- |
+| 书架与阅读 | 书架与分类、进度与已读状态、书源与远程历史、阅读时长、章节书签、作品笔记 | 选择书架会替换书架，原机独有的作品会移出。只恢复书签时按作品和章节补入，保留已有书签、页位和已读状态。 |
+| 作品个性化 | 自定义封面、增强封面、单书阅读设置、手动裁边、章节列表设置、横幅过滤 | 来自其他书源的手选图和本机手选图共用自定义封面。保存已选图片内容，不依赖原站或原路径。未选书架时仅给本机相同作品 ID 写入封面和笔记，不按标题猜测，不新建作品。 |
+| 书源与规则 | 已安装书源、书源设置、书源筛选、订阅地址、图片规则 | 选择书源不会自动附带书架。普通源设置沿用原敏感字段过滤。 |
+| 偏好设置 | 应用、阅读器、常用设置、外观、书架与更新、下载、备份、续读迷你栏与浏览起始页 | 最后一项默认排除。备份目录授权、自动备份口令和本机细分选择不随偏好迁移。仅应用选中字段的值及明确清除标记。 |
+| 服务与任务 | 远程书库配置、追踪绑定、追踪设置、下载队列、凭据 | 队列只包含任务信息。凭据仅用于加密导出，不通过选择性恢复写入账户。 |
+
+`BackupSelection.ets` 统一定义文件标识、范围过滤和合并规则。容器仍为 v2。与标准范围不同的文件使用业务版本 v5，必须有非空、无重复且可识别的 `parts`。旧客户端拒绝未知版本，避免把未选书架或进度的空占位当成清库指令。只选封面或笔记时，`personalItems` 只带作品 ID、选中笔记或附件标记。索引摘要保留匹配所需 ID，预览显示匹配及跳过的作品数。恢复取得独占写入权后重新核对本机作品，沿用原检查点及回滚。旧文件没有细分清单，按原格式提供选择，实际写入以文件包含的字段为准。
+
+### 第二阶段 · 待评估，未纳入第一阶段
+
+候选内容包括已下载漫画、本地导入原文件、普通封面缓存、模型和翻译结果。先明确哪些需要长期保存，哪些可以重新获取。若需要独立资源包，再评估按作品选取、体积预估、去重、可用空间、分卷和中断续传、完整性校验、重名及缺失文件处理、路径重新授权和失败清理。未决定加入自动备份，不随每日快照重复打包。
 
 ## Indexed Container v2
 
@@ -103,7 +125,7 @@ Encrypted envelope v1:
 
 ## Sensitive Configuration in Encrypted Exports
 
-Creating a new passphrase-encrypted backup, manually or through automatic backup, adds `sensitiveData` inside the authenticated payload. The exporting code reads from the owners of each domain.
+When credentials are selected, a new manual or automatic passphrase-encrypted backup adds `sensitiveData` inside the authenticated payload. The exporting code reads from the owners of each domain.
 
 - Model and translation profiles include API keys, persisted Codex OAuth tokens, Torii credentials and sidecar credentials.
 - Configured Komga, Kavita, WebDAV and OPDS connections include their associated saved credentials. Saved WebDAV sync connection drafts include their address, username and password.

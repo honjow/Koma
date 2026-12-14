@@ -1,3 +1,5 @@
+import type { BackupPersonalItem } from './BackupSelection'
+import { checkedParts, SELECTIVE_SCHEMA } from './BackupSelection'
 import { BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION } from './BackupEncryptionService'
 import { checkedApplicationSettingsBackup, countApplicationSettings } from './ApplicationSettingsBackupSchema'
 import { normalizeBannerOverrides, validateImageRuleConfiguration } from './ImageBannerRules'
@@ -27,6 +29,7 @@ export const BACKUP_ACCEPTED_SCHEMA_VERSIONS: number[] = [
   BACKUP_SCHEMA_VERSION_V1,
   BACKUP_SCHEMA_VERSION_V2,
   BACKUP_SCHEMA_VERSION,
+  SELECTIVE_SCHEMA,
 ]
 
 export const BACKUP_ENCRYPTION_STATE: string = 'unencrypted'
@@ -214,7 +217,7 @@ function backupEncryptionTextKey(encryption: BackupEncryptionMetadata | undefine
 }
 
 export function isAcceptedPlaintextSchemaVersion(schemaVersion: number): boolean {
-  return schemaVersion === BACKUP_SCHEMA_VERSION ||
+  return schemaVersion === SELECTIVE_SCHEMA || schemaVersion === BACKUP_SCHEMA_VERSION ||
     schemaVersion === BACKUP_SCHEMA_VERSION_V2 ||
     schemaVersion === BACKUP_SCHEMA_VERSION_V1
 }
@@ -226,6 +229,7 @@ export function isAcceptedDecryptedSchemaVersion(schemaVersion: number): boolean
 export interface AnalyzedBackupPreview {
   comicIds: string[]
   progressComicIds: string[]
+  personalIds?: string[]
   encryptionTextKey: string
   preview: BackupImportPreview
 }
@@ -242,6 +246,7 @@ export async function analyzeBackupPreview(fields: Record<string, Object>,
   if (!accepted) {
     throw new Error(typeof document.schemaVersion === 'number' ? 'backup_version_unsupported' : 'backup_content_invalid')
   }
+  if (document.schemaVersion === SELECTIVE_SCHEMA) checkedParts(document.parts ?? [])
   const libraryText = fields['libraryStore']
   const progressText = fields['readingProgress']
   if (!(libraryText instanceof BackupJsonStringChunks) || !(progressText instanceof BackupJsonStringChunks)) {
@@ -252,9 +257,11 @@ export async function analyzeBackupPreview(fields: Record<string, Object>,
   const readingProgress = await parseBackupPreviewObject(progressText, yieldOnUi)
   return {
     comicIds: Array.from(stringFieldSet(libraryStore, 'comics', 'id')),
+    personalIds: document.personalItems?.map((item: BackupPersonalItem): string => item.id),
     progressComicIds: Array.from(stringFieldSet(readingProgress, 'progress', 'comicId')),
     encryptionTextKey: allowEncryptedContentSchema ? '' : backupEncryptionTextKey(document.encryption),
     preview: {
+      parts: document.parts,
       schemaVersion: document.schemaVersion,
       exportedAt: normalizeBackupExportedAt(document.exportedAt),
       exportedAtText: '',

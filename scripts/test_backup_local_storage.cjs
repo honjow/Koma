@@ -870,6 +870,7 @@ function indexedBackupFixture(fixture = backupEncryptionFixture(), read = fileIo
   BackupEncryptionService: class { constructor() { return fixture.service } },
  }
  const analysis = evaluate('BackupPreviewAnalysis', name => ({
+  './BackupSelection': evaluate('BackupSelection', () => ({})),
   './BackupEncryptionService': encryptionKit, './BackupDocumentJson': documentCodec,
   './ApplicationSettingsBackupSchema': { checkedApplicationSettingsBackup: value => value, countApplicationSettings: () => 0 },
   './LibraryPersistence': { validateLibraryStoreDocument: value => assert.ok(Array.isArray(value.comics)) },
@@ -1068,6 +1069,28 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  assert.equal(outputs.length, 0)
 })
 
+test('cover-only plain and encrypted files expose matching IDs without library rows or local paths', async t => {
+ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-cover-selection-'))
+ t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+ const filename = path.join(root, 'selection.komabk')
+ const indexed = indexedBackupFixture()
+ const { projectBackup } = evaluate('BackupSelection', () => ({}))
+ for (const password of [undefined, 'temporary cover fixture']) {
+  const doc = { schemaVersion: 5, parts: ['covers'], exportedAt: 100, readingProgress: '{"progress":[]}',
+   customCovers: [{ comicId: 'work', base64: 'YQ==' }] }
+  projectBackup(doc, { schemaVersion: 1, comics: [{ id: 'work', title: 'private', personalNotes: 'note', customCoverUri: 'file://original' }] })
+  fs.writeFileSync(filename, Buffer.from(await indexed.writeIndexedBackup(doc, 100, password)))
+  const opened = await indexed.readIndexedBackupPreview(await indexed.readIndexedBackupReference(filename), password)
+  assert.deepEqual(opened.details.personalIds, ['work'])
+  assert.deepEqual(opened.details.preview.parts, ['covers'])
+  assert.equal(opened.details.preview.libraryItemCount, 0)
+  const restored = await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(opened.reference))
+  assert.deepEqual(restored.personalItems, [{ id: 'work', customCoverUri: 'attachment' }])
+  assert.deepEqual(restored.customCovers, doc.customCovers)
+  assert.doesNotMatch(JSON.stringify(restored), /private|original|personalNotes/)
+ }
+})
+
 test('indexed preview reads only its small section and restore detects a changed attachment', async t => {
  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-indexed-preview-'))
  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -1237,6 +1260,7 @@ test('background app-managed backup writes an encrypted file and fails closed wh
   './LocalLibraryMetadataService': { exportLocalLibraryMetadataBackupEntries: () => [] },
   './BackgroundMaintenanceContract': { BACKUP_BACKGROUND_WORK_ID: 7102, MAINTENANCE_CONFIG_FILE: 'config.json', BACKUP_SNAPSHOT: 'snapshot.json', BACKUP_BACKGROUND_RESULT: 'result.json' },
  }
+ deps['./BackupSelection'] = evaluate('BackupSelection', () => ({}))
  const exports = evaluate('BackgroundMaintenanceWorker', name => deps[name] || {})
  await exports.executeBackgroundMaintenance({ filesDir: priv }, 7102, {}, () => false)
  const defaultName = fs.readdirSync(path.join(pub, 'backups')).find(name => name.startsWith('koma-backup-'))
@@ -1304,6 +1328,21 @@ test('background app-managed backup writes an encrypted file and fails closed wh
  assert.equal(externalBackups.length, 3, 'expired entitlement must still write the ordinary local backup')
  assert.deepEqual(await cloudStorage.listCloudBackups(context), [record], 'old cloud backup remains available')
  assert.equal(JSON.parse(fs.readFileSync(path.join(priv, 'result.json'), 'utf8')).failureCode, '')
+ fs.unlinkSync(path.join(priv, 'result.json'))
+ fs.writeFileSync(path.join(priv, 'snapshot.json'), JSON.stringify({ schemaVersion: 5, parts: ['notes'],
+  libraryStore: '{"comics":[]}', readingProgress: '{"progress":[]}' }))
+ deps['./BusinessBackupExport'].exportLibraryBackup = () => JSON.stringify({ schemaVersion: 1,
+  comics: [{ id: 'work', title: 'excluded', personalNotes: 'selected' }] })
+ deps['./BusinessBackupExport'].exportReaderBackup = () => assert.fail('notes must not read progress')
+ packages.exportInstalledSourcePackages = () => assert.fail('notes must not read packages')
+ deps['./BackupSensitiveData'].exportBackupSensitiveData = () => assert.fail('notes must not read credentials')
+ await exports.executeBackgroundMaintenance(context, 7102, {}, () => false)
+ const selected = await indexed.readIndexedBackupPreview(await indexed.readIndexedBackupReference(externalBackups[3]), passphrase)
+ const data = await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(selected.reference))
+ assert.deepEqual(data.parts, ['notes'])
+ assert.deepEqual(data.personalItems, [{ id: 'work', personalNotes: 'selected' }])
+ assert.deepEqual(JSON.parse(data.libraryStore).comics, [])
+ assert.equal(data.sensitiveData, undefined)
 })
 
 test('automatic encryption configuration rotates one local Asset and distinguishes missing data from access failure', async () => {

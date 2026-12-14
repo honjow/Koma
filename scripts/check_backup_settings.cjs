@@ -635,6 +635,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     evaluate(read('model/ReaderWebtoonSettings.ets'), {})
   let restoredReader
   let restoredLibrarySnapshot
+  let destinationShelf, destinationReading
   let restoredReadingSnapshot
   let restoredBanners
   let committed = false
@@ -660,14 +661,17 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   })
   const backupDocumentJson = evaluate(read('model/BackupDocumentJson.ets'), {})
   const backupPreviewAnalysis = evaluate(read('model/BackupPreviewAnalysis.ets'), {
+    './BackupSelection': evaluate(read('model/BackupSelection.ets'), {}),
     ...ports,
     './BackupDocumentJson': backupDocumentJson,
     './ApplicationSettingsBackup': applicationSettings,
     './LibraryPersistence': libraryPersistence,
   })
-  for (const version of [1, 2, 3]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), true)
-  for (const version of [0, 4, 5]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), false)
+  // Selective files need a new version so old clients reject the empty library placeholder.
+  for (const version of [1, 2, 3, 5]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), true)
+  for (const version of [0, 4, 6]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), false)
   const snapshotWorker = evaluate(read('model/BackupExportWorker.ets'), {
+    './BackupSelection': evaluate(read('model/BackupSelection.ets'), {}),
     '@kit.ArkData': { relationalStore: { TransactionType: { DEFERRED: 0 } } },
     './UserDataDatabase': { openUserDataSnapshotDatabase: async () => ({
       createTransaction: async () => ({ rollback: async () => {} }), close: async () => {},
@@ -691,6 +695,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   let proActive = true
   const backupCopies = []
   const { BackupService } = evaluate(read('model/BackupService.ets'), {
+    './BackupSelection': evaluate(read('model/BackupSelection.ets'), {}),
     ...ports,
     '../state/AppForegroundState': { connectAppForegroundState: () => ({ active: true }) },
     './BackupDocumentJson': backupDocumentJson,
@@ -714,7 +719,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
         constructor(worker, ...args) { this.worker = worker; this.args = args }
       }, Priority: { LOW: 0 }, execute: task => task.worker(...task.args),
     } },
-    './LibraryPersistence': { ...libraryPersistence, writeLiveLibrarySnapshot: (_directory, value) => { restoredLibrarySnapshot = value } },
+    './LibraryPersistence': { ...libraryPersistence, readLibraryBackupDocument: () => destinationShelf, writeLiveLibrarySnapshot: (_directory, value) => { restoredLibrarySnapshot = value } },
     './BackupPreviewAnalysis': backupPreviewAnalysis,
     './ApplicationSettingsBackup': { ...applicationSettings, reloadApplicationSettingsRuntime: async () => {} },
     './BackupRestoreActivity': { BackupRestoreActivity: {
@@ -739,7 +744,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     './ReaderSessionStore': {
       READER_PROGRESS_PERSISTENCE_FILE_NAME: 'reader.json', appReaderSessionStore: () => ({ flush: () => true, reload() {} }),
       normalizeReaderSessionBackupPayload: value => value, parseReaderBackupSnapshot: value => JSON.parse(value),
-      readLiveReaderSnapshot: () => undefined, writeLiveReaderSnapshot: (_directory, value) => { restoredReadingSnapshot = value },
+      readReaderBackupDocument: () => destinationReading, readLiveReaderSnapshot: () => undefined, writeLiveReaderSnapshot: (_directory, value) => { restoredReadingSnapshot = value },
     },
     './ComicPersonalization': { prepareRestoredComicCovers: async () => ({ files: [] }), discardPreparedComicCovers: async () => {} },
     './LocalLibraryMetadataService': {
@@ -797,6 +802,13 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   await ports['../sourceRuntime/SourceSubscriptionStorage'].saveSourceSubscriptionPreferences(context,
     { url: sourceIndexUrl, repositories: [{ url: sourceIndexUrl, lastUsedAt: 0 }] }, true, true)
   const service = new BackupService(context)
+  const notes = JSON.parse(await service.export({ ...content, parts: ['notes'] }))
+  assert.equal(notes.schemaVersion, 5)
+  assert.deepEqual(notes.parts, ['notes'])
+  assert.deepEqual(JSON.parse(notes.libraryStore).comics, [])
+  for (const field of ['applicationSettings', 'sourcePackages', 'downloadQueue', 'trackerMappings', 'remoteServers', 'settings']) {
+    assert.equal(notes[field], undefined)
+  }
   const raw = await service.export(content)
   const document = JSON.parse(raw)
   assert.deepEqual(document.applicationSettings, await applicationSettings.exportApplicationSettings(context))
@@ -838,6 +850,39 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     ...legacySettings, ...legacyIndicatorDefaults,
     imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
   })
+  // Use the actual selective worker and restore service with distinct source and destination rows.
+  const selection = evaluate(read('model/BackupSelection.ets'), {})
+  const source = { id: 'work', personalNotes: 'new', customCoverUri: 'file://source', enhancedCoverUri: 'file://large' }
+  const bookmark = { comicId: 'work', chapterId: 'chapter', isRead: false, bookmarked: true, updatedAt: 3 }
+  const projected = { ...notes, parts: ['notes', 'bookmarks'], readingProgress: JSON.stringify({
+    progress: [{ comicId: 'work' }], chapters: [{ ...bookmark, position: { page: 20 } }],
+    sourceHistory: [{ title: 'private' }], readingSessions: [{ seconds: 120 }]
+  }) }
+  selection.projectBackup(projected, { schemaVersion: JSON.parse(notes.libraryStore).schemaVersion, comics: [{ ...source }] })
+  assert.deepEqual(JSON.parse(JSON.stringify(projected.personalItems)), [{ id: 'work', personalNotes: 'new' }])
+  assert.deepEqual(JSON.parse(projected.readingProgress), { progress: [], chapters: [bookmark] })
+  destinationShelf = { comics: [{ id: 'work', personalNotes: 'old', categoryIds: ['A'], customCoverUri: 'file://local' }] }
+  destinationReading = { progress: [{ page: 7 }], sourceHistory: [{ title: 'here' }],
+    chapters: [{ ...bookmark, isRead: true, bookmarked: false, position: { page: 7 } },
+      { ...bookmark, chapterId: 'other' }] }
+  restoredReadingSnapshot = undefined
+  await service.import(JSON.stringify(projected), undefined, undefined, ['notes'])
+  assert.equal(restoredReadingSnapshot, undefined)
+  assert.deepEqual(restoredLibrarySnapshot.comics, [{ id: 'work', personalNotes: 'new', categoryIds: ['A'], customCoverUri: 'file://local' }])
+  restoredLibrarySnapshot = undefined
+  await service.import(JSON.stringify(projected), undefined, undefined, ['bookmarks'])
+  assert.equal(restoredLibrarySnapshot, undefined)
+  assert.deepEqual(restoredReadingSnapshot.chapters[0], { ...bookmark, isRead: true, position: { page: 7 } })
+  assert.equal(restoredReadingSnapshot.chapters[1].bookmarked, true)
+  assert.deepEqual(restoredReadingSnapshot.progress, [{ page: 7 }])
+  assert.deepEqual(restoredReadingSnapshot.sourceHistory, [{ title: 'here' }])
+  const covers = { ...notes, parts: ['covers'] }
+  selection.projectBackup(covers, { schemaVersion: 1, comics: [{ ...source }] })
+  assert.deepEqual(JSON.parse(JSON.stringify(covers.personalItems)), [{ id: 'work', customCoverUri: 'attachment' }])
+  selection.mergePersonal(destinationShelf.comics[0], { ...source, customCoverUri: 'file://restored' }, ['covers'])
+  assert.deepEqual(destinationShelf.comics[0], { id: 'work', personalNotes: 'new', categoryIds: ['A'], customCoverUri: 'file://restored', coverUri: 'file://restored' })
+  await assert.rejects(service.import(JSON.stringify({ ...notes, parts: undefined })), /backup_content_invalid/)
+  await assert.rejects(service.import(JSON.stringify({ ...notes, personalItems: [source] })), /backup_content_invalid/)
   sourceConstructionFailure = true
   await assert.rejects(service.import(raw), /fixture_cache_directory_failed/)
   assert.equal(restoreActive, false, 'Owner initialization failures must release the restore gate')
