@@ -481,10 +481,24 @@ export class PreferenceColumnRows {
       columns.map((column: string): string => column + '=excluded.' + column).join(', '), args)
     if (layout.chapters) {
       this.store.executeSync('DELETE FROM tracker_outbox_chapters WHERE operation_key = ?', [key])
-      chapterIds?.forEach((chapterId: string, order: number): void => {
-        this.store.executeSync('INSERT INTO tracker_outbox_chapters (operation_key, chapter_order, chapter_id) VALUES (?, ?, ?)',
-          [key, order, chapterId])
-      })
+      if (chapterIds !== undefined) this.insertTrackerChapters(key, chapterIds)
+    }
+  }
+
+  /** @throws 任一批次写入失败时和父记录一起回滚，备份恢复沿用同一事务。 */
+  private insertTrackerChapters(key: string, chapterIds: string[]): void {
+    // Three bindings per chapter, at most 900 per statement.
+    const batchSize = 300
+    for (let start = 0; start < chapterIds.length; start += batchSize) {
+      const end = Math.min(chapterIds.length, start + batchSize)
+      const args: LocalColumnValue[] = []
+      const slots: string[] = []
+      for (let i = start; i < end; i++) {
+        args.push(key, i, chapterIds[i])
+        slots.push('(?, ?, ?)')
+      }
+      this.store.executeSync('INSERT INTO tracker_outbox_chapters (operation_key, chapter_order, chapter_id) VALUES ' +
+        slots.join(', '), args)
     }
   }
 

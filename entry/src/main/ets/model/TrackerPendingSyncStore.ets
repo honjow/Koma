@@ -71,11 +71,13 @@ function normalizeTextId(value: string | undefined): string {
 }
 
 function normalizeChapterIds(chapterIds: string[] | undefined): string[] {
+  const seen = new Set<string>()
   const result: string[] = []
   const source = Array.isArray(chapterIds) ? chapterIds : []
   source.forEach((chapterId: string) => {
     const normalized = normalizeTextId(chapterId)
-    if (normalized.length > 0 && !result.includes(normalized)) {
+    if (normalized.length > 0 && !seen.has(normalized)) {
+      seen.add(normalized)
       result.push(normalized)
     }
   })
@@ -123,18 +125,19 @@ function normalizeEntry(entry: TrackerPendingProgressSyncEntry): TrackerPendingP
 }
 
 function normalizeEntries(entries: TrackerPendingProgressSyncEntry[]): TrackerPendingProgressSyncEntry[] {
+  // Keep the first position when replacing a duplicate. For equal timestamps
+  // the last value wins, and the stable time sort keeps first-seen key order.
+  const positions = new Map<string, number>()
   const normalizedEntries: TrackerPendingProgressSyncEntry[] = []
   entries.forEach((entry: TrackerPendingProgressSyncEntry) => {
     const normalized = normalizeEntry(entry)
     if (normalized === undefined) {
       throw new Error('tracker_pending_invalid_entry')
     }
-    const existingIndex = normalizedEntries.findIndex((item: TrackerPendingProgressSyncEntry): boolean => {
-      return item.providerId === normalized.providerId &&
-        item.comicId === normalized.comicId &&
-        item.chapterId === normalized.chapterId
-    })
-    if (existingIndex < 0) {
+    const key = JSON.stringify([normalized.providerId, normalized.comicId, normalized.chapterId])
+    const existingIndex = positions.get(key)
+    if (existingIndex === undefined) {
+      positions.set(key, normalizedEntries.length)
       normalizedEntries.push(normalized)
     } else if (normalized.updatedAt >= normalizedEntries[existingIndex].updatedAt) {
       normalizedEntries[existingIndex] = normalized
