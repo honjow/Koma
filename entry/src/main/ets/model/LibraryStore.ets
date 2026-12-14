@@ -363,6 +363,7 @@ export class InMemoryLibraryStore implements LibraryStore {
   private readonly loadedShelfCategories = new Set<LibraryCategoryFilter>()
   private readonly removedSummaries = new Set<ComicId>()
   private additionsSinceRestore?: Set<ComicId>
+  private verifiedPositionCounts?: WeakMap<Set<ComicId>, number>
   private readonly missingLocalFolderWorks = new Set<ComicId>()
   private catalog?: LibraryCatalogReader
   private customCategories: Map<string, CustomLibraryCategory> = new Map<string, CustomLibraryCategory>()
@@ -521,11 +522,17 @@ export class InMemoryLibraryStore implements LibraryStore {
     return {
       additions: additions === undefined ? undefined : Array.from(additions),
       isLoaded: (id: ComicId): boolean => this.comics.has(id),
-      allPositionsKnown: (queried: Set<ComicId>): boolean => {
-        // Counts alone cannot prove coverage after a removal and an addition.
+      allPositionsKnown: (queried: Set<ComicId>, growing: boolean = false): boolean => {
         if (this.workSummaries !== undefined || this.comics.size > queried.size) return false
+        // Reuse a full membership check only while both sets can only grow.
+        // Removals invalidate it even if a subsequent insert restores the count.
+        if (growing && this.verifiedPositionCounts?.get(queried) === this.comics.size) return true
         for (const id of this.comics.keys()) {
           if (!queried.has(id)) return false
+        }
+        if (growing) {
+          if (this.verifiedPositionCounts === undefined) this.verifiedPositionCounts = new WeakMap<Set<ComicId>, number>()
+          this.verifiedPositionCounts.set(queried, this.comics.size)
         }
         return true
       },
@@ -1028,7 +1035,7 @@ export class InMemoryLibraryStore implements LibraryStore {
     this.additionsSinceRestore?.delete(comicId)
     this.missingLocalFolderWorks.delete(comicId)
     if (this.workSummaries !== undefined) this.removedSummaries.add(comicId)
-    this.comics.delete(comicId)
+    if (this.comics.delete(comicId)) this.verifiedPositionCounts = undefined
   }
 
   orderComics(comicIds: ComicId[]): void {
@@ -1205,6 +1212,7 @@ export class InMemoryLibraryStore implements LibraryStore {
     this.replaceMihonImports([])
     this.smartCategories = []
     this.syncShelfMoves = []
+    this.verifiedPositionCounts = undefined
     this.comics.clear()
     this.customCategories.clear()
     this.categoryDisplayStrategies.clear()

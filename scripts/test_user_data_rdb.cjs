@@ -271,6 +271,36 @@ test('deleting from a prepared resume page cannot skip the first eligible book o
   }
 })
 
+test('resume keeps every eligible tie and rechecks live membership after turns and deletions', async () => {
+  const env = fixture()
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/resume-ties' })
+    const storage = new (env.load('ReaderRdbStorage').ReaderRdbStorage)(db)
+    const progress = Array.from({ length: 71 }, (_, i) => ({
+      comicId: 'r' + i, chapterId: 'ch', pageIndex: 1, totalPages: 5, progressRatio: 0.4,
+      completed: false, updatedAt: i % 7 === 0 ? 1 : i % 3 === 0 ? 3 : 2,
+    }))
+    await storage.migrate({ progress, chapters: [], sourceHistory: [] })
+    const session = new (env.load('ReaderSessionStore').PersistentReaderSessionStore)({
+      activityDatabase: () => storage, saveSnapshot: (snapshot, turns) => storage.save(snapshot, turns),
+      supportsPageTurnWrites: () => true,
+    })
+    const order = session.listProgress()
+    const select = include => session.latestMatchingProgress(include, 3).map(row => row.comicId)
+    const eligible = row => row.updatedAt !== 3
+    const ties = order.filter(row => row.updatedAt === 2).map(row => row.comicId)
+    assert.deepEqual(select(eligible), ties)
+    assert.deepEqual(select(row => row.updatedAt === 1), order.filter(row => row.updatedAt === 1).map(row => row.comicId))
+    session.saveProgress({ ...progress[0], pageIndex: 2 })
+    assert.deepEqual(select(eligible), [progress[0].comicId, ...ties])
+    session.removeProgress(progress[0].comicId)
+    assert.deepEqual(select(eligible), ties)
+    assert.deepEqual(session.listProgress().map(row => row.comicId), order.slice(1).map(row => row.comicId))
+  } finally {
+    env.close()
+  }
+})
+
 test('a queued history snapshot keeps positions and deletions made while loading', async () => {
   let releaseSnapshot
   let snapshotRead

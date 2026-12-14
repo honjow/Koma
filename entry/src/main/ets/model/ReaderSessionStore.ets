@@ -896,9 +896,52 @@ export interface ReaderSessionReadingSnapshot {
 export interface ResumeShelfScope {
   additions?: ComicId[]
   isLoaded: (comicId: ComicId) => boolean
-  allPositionsKnown?: (queried: Set<ComicId>) => boolean
+  // Only an add-only query set is eligible for a reusable proof.
+  allPositionsKnown?: (queried: Set<ComicId>, growing?: boolean) => boolean
   filterStored: boolean
   select?: (ids: ComicId[]) => Set<ComicId>
+}
+
+// Most resume rows ask for one or three candidates. Keep the first few
+// stable and sort the full snapshot only if filtering or a cutoff tie
+// actually reaches the rest. No hidden candidate is permanently discarded.
+class ResumeProgressOrder {
+  private readonly snapshot: ReadingProgress[]
+  private head: ReadingProgress[]
+  readonly length: number
+
+  constructor(rows: ReadingProgress[]) {
+    this.snapshot = rows
+    this.length = rows.length
+    const size = 16
+    if (rows.length <= size * 2) {
+      this.head = rows.sort(newestProgressFirst)
+      return
+    }
+    const recent = rows.slice(0, size).sort(newestProgressFirst)
+    // The old order is a stable sort. At a tie keep earlier rows in
+    // front so expanding the window never changes a visited candidate.
+    for (let i = size; i < rows.length; i++) {
+      const row = rows[i]
+      if (row.updatedAt <= recent[size - 1].updatedAt) continue
+      let j = size - 1
+      while (j > 0 && row.updatedAt > recent[j - 1].updatedAt) {
+        recent[j] = recent[j - 1]
+        j--
+      }
+      recent[j] = row
+    }
+    this.head = recent
+  }
+
+  through(count: number): ReadingProgress[] {
+    if (count > this.head.length && this.head !== this.snapshot) this.head = this.snapshot.sort(newestProgressFirst)
+    return this.head
+  }
+}
+
+function newestProgressFirst(a: ReadingProgress, b: ReadingProgress): number {
+  return b.updatedAt - a.updatedAt
 }
 
 export abstract class ReaderSessionStore {
@@ -1015,25 +1058,24 @@ export abstract class ReaderSessionStore {
 
   latestMatchingProgress(matches: (progress: ReadingProgress) => boolean, limit: number = 1,
     shelf?: ResumeShelfScope): ReadingProgress[] {
-    return this.matchNewestProgress(this.listProgress(), matches, limit, shelf)
+    return this.matchNewestProgress(new ResumeProgressOrder(this.listProgress()), matches, limit, shelf)
   }
 
   // Preserve ties at the cutoff so the shelf can use its existing title tie-breaker.
-  protected matchNewestProgress(rows: ReadingProgress[], matches: (progress: ReadingProgress) => boolean,
+  protected matchNewestProgress(order: ResumeProgressOrder, matches: (progress: ReadingProgress) => boolean,
     limit: number, shelf?: ResumeShelfScope): ReadingProgress[] {
-    rows.sort((a: ReadingProgress, b: ReadingProgress): number => b.updatedAt - a.updatedAt)
     const latest: ReadingProgress[] = []
     let end = 0
     let persisted: Set<ComicId> | undefined = undefined
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i]
+    for (let i = 0; i < order.length; i++) {
+      const row = order.through(i + 1)[i]
       if (latest.length >= limit && row.updatedAt < latest[limit - 1].updatedAt) break
       // Opening history may have already loaded thousands of non-shelf
       // positions. Only ask for a block of keys when the first one is missing.
       if (shelf?.select !== undefined && !shelf.isLoaded(row.comicId)) {
         if (i >= end || persisted === undefined) {
-          end = Math.min(rows.length, i + 200)
-          persisted = shelf.select(rows.slice(i, end).map((item: ReadingProgress): ComicId => item.comicId))
+          end = Math.min(order.length, i + 200)
+          persisted = shelf.select(order.through(end).slice(i, end).map((item: ReadingProgress): ComicId => item.comicId))
         }
         if (!persisted.has(row.comicId)) continue
       }
@@ -1495,10 +1537,51 @@ interface RecentShelfPage {
 
 export type StartupPositionReceiver = (works: Comic[], rows: ReadingProgress[], recent?: RecentShelfPage) => void
 
+// A page save, transfer, delete, restore or incoming sync replaces the
+// resident row. Keep insertion order for snapshots, and a separate newest
+// view only for resume. Membership and chapter checks always run live.
+class ResidentPositions {
+  private readonly rows = new Map<ComicId, ReadingProgress>()
+  private newestRows?: ResumeProgressOrder
+
+  get(id: ComicId): ReadingProgress | undefined {
+    return this.rows.get(id)
+  }
+
+  has(id: ComicId): boolean {
+    return this.rows.has(id)
+  }
+
+  set(id: ComicId, row: ReadingProgress): void {
+    this.newestRows = undefined
+    this.rows.set(id, row)
+  }
+
+  delete(id: ComicId): void {
+    if (this.rows.delete(id)) this.newestRows = undefined
+  }
+
+  clear(): void {
+    this.newestRows = undefined
+    this.rows.clear()
+  }
+
+  forEach(visit: (row: ReadingProgress, id: ComicId) => void): void {
+    this.rows.forEach(visit)
+  }
+
+  newest(): ResumeProgressOrder {
+    if (this.newestRows === undefined) this.newestRows = new ResumeProgressOrder(Array.from(this.rows.values()))
+    return this.newestRows
+  }
+}
+
 export class PersistentReaderSessionStore extends ReaderSessionStore {
   private readonly adapter: ReaderSessionPersistenceAdapter
-  private readonly progressByComicId: Map<ComicId, ReadingProgress> = new Map<ComicId, ReadingProgress>()
-  private readonly queriedPositions = new Set<ComicId>()
+  private readonly progressByComicId = new ResidentPositions()
+  // A reference is an add-only set of both hits and confirmed misses.
+  // A shelf that verified every key may reuse that proof until a reset.
+  private queriedPositions = new Set<ComicId>()
   private readonly queriedSourceHistory = new Set<ComicId>()
   private deferredReadingDatabase?: ReaderRdbStorage
   private recentShelfHead?: RecentShelfPage
@@ -2051,7 +2134,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   private resetReadingCoverage(database?: ReaderRdbStorage): void {
     this.deferredReadingDatabase = database
     this.recentShelfHead = undefined
-    this.queriedPositions.clear()
+    this.queriedPositions = new Set<ComicId>()
     this.queriedSourceHistory.clear()
     this.positionsComplete = database === undefined
     this.sourceHistoryComplete = database === undefined
@@ -2082,7 +2165,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.progressByComicId.forEach((row: ReadingProgress, id: ComicId): void => { ordered.set(id, row) })
     this.progressByComicId.clear()
     ordered.forEach((row: ReadingProgress, id: ComicId): void => { this.progressByComicId.set(id, row) })
-    this.queriedPositions.clear()
+    this.queriedPositions = new Set<ComicId>()
     this.positionsComplete = true
   }
 
@@ -2180,11 +2263,11 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   latestMatchingProgress(matches: (progress: ReadingProgress) => boolean, limit: number = 1,
     shelf?: ResumeShelfScope): ReadingProgress[] {
     const database = this.deferredReadingDatabase
-    if (database === undefined || this.positionsComplete) return super.latestMatchingProgress(matches, limit, shelf)
-    const latest = this.matchNewestProgress(Array.from(this.progressByComicId.values()), matches, limit, shelf)
+    const latest = this.matchNewestProgress(this.progressByComicId.newest(), matches, limit, shelf)
+    if (database === undefined || this.positionsComplete) return latest
     // Known includes both found and confirmed absent positions. Reading more
     // history cannot add a candidate when every shelf key is accounted for.
-    if (shelf?.allPositionsKnown?.(this.queriedPositions)) return latest
+    if (shelf?.allPositionsKnown?.(this.queriedPositions, true)) return latest
     const pageSize = RECENT_SHELF_PAGE_SIZE
     for (let offset = 0; ; offset += pageSize) {
       const batch = this.recentPositionKeys(database, pageSize, offset, shelf?.additions)
