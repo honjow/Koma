@@ -133,6 +133,64 @@ export struct ConciseSymbolLink {
   }
 }
 
+// Provider rows only need a local brand image, two text lines and an independent
+// status/action slot. Keep native card metrics and the suffix anchor on updates.
+@ComponentV2
+export struct ConciseImageLink {
+  @Require @Param title: ResourceStr
+  @Require @Param subtitle: ResourceStr
+  @Require @Param leadingImage: Resource
+  @Param isEnabled: boolean = true
+  @Consumer('koma.groupedList.surfaceRadius') private groupedSurfaceRadius: number = ThemeConstants.LIST_ROW_RADIUS
+  @Event action: () => void = () => {}
+  @BuilderParam suffixBuilderParam?: () => void
+  private customSuffixItem: SuffixCustomBuilder | undefined = undefined
+
+  @Builder
+  private WrappedSuffixBuilder() {
+    Row() {
+      if (this.suffixBuilderParam) {
+        this.suffixBuilderParam()
+      }
+    }
+    .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_MD })
+  }
+
+  private suffixItem(): SuffixCustomBuilder {
+    if (this.customSuffixItem === undefined) {
+      this.customSuffixItem = new SuffixCustomBuilder(() => { this.WrappedSuffixBuilder() })
+    }
+    return this.customSuffixItem
+  }
+
+  build() {
+    Column() {
+      HdsListItemCard(conciseCardOptions({
+        textItem: {
+          primaryText: { text: this.title, modifier: conciseTitleModifier($r('sys.color.font_primary')) },
+          secondaryText: this.subtitle ?
+            { text: this.subtitle, modifier: conciseSubtitleModifier($r('sys.color.font_secondary')) } : undefined,
+        },
+        prefixItem: new PrefixImage({
+          image: this.leadingImage,
+          modifier: new ImageModifier().alt($r('sys.media.ohos_app_icon'))
+            .width(ThemeConstants.SOURCE_LIST_ICON_SIZE).height(ThemeConstants.SOURCE_LIST_ICON_SIZE)
+            .borderRadius(ThemeConstants.SOURCE_LIST_ICON_RADIUS),
+        }),
+        suffixItem: this.suffixItem(),
+        enable: this.isEnabled,
+        onClick: () => {
+          if (this.isEnabled) {
+            this.action()
+          }
+        },
+      }, this.groupedSurfaceRadius))
+    }
+    .width('100%')
+    .opacity(this.isEnabled ? 1.0 : 0.4)
+  }
+}
+
 @Builder
 export function KomaVipBadge() {
   Text('VIP')

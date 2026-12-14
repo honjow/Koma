@@ -7,7 +7,7 @@ import { TrackerDirectConnectionService, DirectTrackerProviderId } from '../mode
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
-import { ConciseListRow } from '../components/ui/ConciseListRow'
+import { ConciseImageLink } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
@@ -174,8 +174,9 @@ export struct TrackerSettingsPage {
       if (this.providerId.length > 0) {
         return provider.providerId === this.providerId
       }
+      if (provider.supportStatus === 'available') return true
       const account = this.findAccount(provider)
-      return provider.supportStatus === 'available' || account.status !== 'disconnected' ||
+      return account.status !== 'disconnected' ||
         account.credentialAccountKey !== undefined || account.profile !== undefined ||
         account.connectedAt !== undefined || account.lastSyncAt !== undefined || account.statusReason !== undefined ||
         this.providerOAuthConfig(provider) !== undefined
@@ -565,14 +566,11 @@ export struct TrackerSettingsPage {
 
   @Builder
   private ProviderNavigationRow(provider: TrackerProviderConfig) {
-    ConciseListRow({
+    ConciseImageLink({
       title: provider.displayName,
       leadingImage: TRACKER_BRAND_IMAGES[provider.providerId],
-      leadingImageSize: ThemeConstants.SOURCE_LIST_ICON_SIZE,
-      leadingImageRadius: ThemeConstants.SOURCE_LIST_ICON_RADIUS,
       subtitle: this.providerAccountDetail(provider),
       suffixBuilderParam: () => { this.ProviderStatusActions(provider) },
-      showChevron: false,
       isEnabled: !this.loading,
       action: () => {
         this.openProvider(provider)
@@ -657,10 +655,8 @@ export struct TrackerSettingsPage {
   private ProvidersCard() {
     GroupedListSection() {
       ForEach(this.visibleProviders(), (provider: TrackerProviderConfig, index: number) => {
+        if (index > 0) ListDivider()
         this.ProviderNavigationRow(provider)
-        if (index < this.visibleProviders().length - 1) {
-          ListDivider()
-        }
       }, (provider: TrackerProviderConfig) => provider.providerId)
     }
   }
