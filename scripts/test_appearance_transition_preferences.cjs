@@ -177,6 +177,49 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
   assert.equal(commits, 4)
 })
 
+test('filtering one half of a source pair measures the surviving entry in its new native row', t => {
+  const { load } = fixture()
+  const { SourceCatalogRows } = load('state/SourceCatalogMotion')
+  globalThis.DataOperationType = { ADD: 'add', DELETE: 'delete', RELOAD: 'reload' }
+  t.after(() => { delete globalThis.DataOperationType })
+  const scroller = { getItemRect: () => ({ x: 0, y: 187, width: 408, height: 258 }) }
+  const list = new SourceCatalogRows(() => scroller, row => row.sources)
+  const nodes = new Map()
+  list.data.registerDataChangeListener({ onDatasetChange() {
+    // 237 kept the outgoing pair addressable through the layout transaction.
+    const row = list.data.getData(0)
+    row.item.sources.forEach((key, i) => {
+      const id = list.id(row.slot, key)
+      if (!nodes.has(id)) nodes.set(id, {
+        getPositionToWindow: () => ({ x: 16, y: i ? 313 : 195 }),
+        getMeasuredSize: () => ({ width: 1224, height: 352 }),
+      })
+    })
+  } })
+  list.replace([{ key: 'a+b', sources: ['a', 'b'] }])
+  const read = key => {
+    const pose = {}
+    list.cell(key).applyNormalAttribute({
+      translate: ({ y }) => { pose.y = y }, scale() {}, opacity: alpha => { pose.alpha = alpha },
+    })
+    return pose
+  }
+  let frame, start
+  const ui = {
+    getFrameNodeById: id => nodes.get(id), px2vp: x => x / 3,
+    postFrameCallback: callback => { frame = callback },
+    animateTo(options, update) {
+      if (options.curve && !start && list.data.getData(0).key === 'b+c') start = [read('b'), read('c')]
+      update()
+      options.onFinish?.()
+    },
+  }
+  list.publish(ui, [{ key: 'b+c', sources: ['b', 'c'] }])
+  frame.onFrame()
+  assert.deepEqual(start, [{ y: 118, alpha: 1 }, { y: 0, alpha: 0 }])
+  assert.deepEqual(read('b'), { y: 0, alpha: 1 })
+})
+
 test('filtered rows fade before reuse and a later choice or privacy change supersedes the pending list', () => {
   const { LibraryGridMotion, removeRetainedKeys } = fixture().load('state/LibraryGridMotion')
   // Three visible slots after a fixed header. Sorting moves one book

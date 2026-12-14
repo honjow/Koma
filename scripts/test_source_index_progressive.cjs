@@ -38,6 +38,8 @@ function productionModule(file, bindings = {}, names) {
 }
 const presentation = productionModule('model/SourceCatalogPresentation.ets')
 const { SourceCatalogFilterState } = productionModule('state/SourceCatalogFilterState.ets', presentation)
+const { SourceCatalogStyle } = productionModule('state/SourceCatalogMotion.ets',
+  productionModule('state/LibraryMotion.ets', {}, ['LibraryContentMotion']), ['SourceCatalogStyle'])
 const { ListDisclosureMotion } = productionModule('components/ui/ListDisclosureContent.ets',
   { FrameCallback: class {} },
   ['LIST_DISCLOSURE_MS', 'SOURCE_ROW_HEIGHT', 'DisclosureLayoutFrame', 'ListDisclosureMotion'])
@@ -335,6 +337,7 @@ test('update cards use the offered version for the detailed description', () => 
       sourceLanguageName: () => 'English',
     })
   Object.assign(page, {
+    catalogStyle: new SourceCatalogStyle(),
     languageState: { effectiveLocale: 'zh-CN' },
     packageInstallTasks: { stateFor: () => ({ downloadProgress: 0 }) },
     packageInstallAdmissionBlocked: () => false,
@@ -351,6 +354,7 @@ test('update cards use the offered version for the detailed description', () => 
   const update = { entry, indexUrl: 'https://example.test/index.json' }
   const card = { id: installed.id, installed, update }
   page.catalogFilters.listStyle = 'detailed'
+  page.catalogStyle.reset(page.catalogFilters.listStyle)
   page.PackageCard({ card })
   assert.equal(rendered.description, '新版简介')
   assert.equal(rendered.source, installed)
@@ -360,6 +364,7 @@ test('update cards use the offered version for the detailed description', () => 
   page.PackageCard({ card: { id: installed.id, installed } })
   assert.equal(rendered.description, '已安装版简介')
   page.catalogFilters.listStyle = 'compact'
+  page.catalogStyle.reset(page.catalogFilters.listStyle)
   page.PackageCard({ card })
   assert.equal(rendered.description, '')
 })
@@ -1529,6 +1534,8 @@ test('background update completions publish each actual registry change without 
     loadSourceSettingsDescriptorsAsync: async () => ({ ready: true, descriptors: [] }),
     sourceDisplayName: (_id, name) => name, t: key => key, tf: key => key })
   Object.assign(manager, { managerCache: cache, packages: old.slice(), packageUpdateStatuses: cache.packageUpdateStatuses.slice(),
+    catalogStyle: new SourceCatalogStyle(), installedListData: { motion: { reset() {} } },
+    availableListData: { motion: { reset() {} } },
     settingsRouteActive: true, initialSettingsSourceId: '', busy: false, languageState: { effectiveLocale: 'zh' },
     context: () => context, currentIndexUrlOrPrompt: async () => active,
     sourceIndexUrl: active, sourceIndexUrlEdited: false, sourceIndexRepositories: cache.sourceIndexRepositories,

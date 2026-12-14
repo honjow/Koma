@@ -178,6 +178,7 @@ export struct GroupedListRowSurface {
   @BuilderParam content: () => void
   @Param first: boolean = false
   @Param last: boolean = false
+  @Param movingCells: boolean = false
   @Param surfaceColor: ResourceColor = ThemeConstants.CARD
 
   build() {
@@ -190,7 +191,7 @@ export struct GroupedListRowSurface {
       bottom: this.last ? ThemeConstants.LIST_SECTION_INSET : 0 })
     .backgroundColor(this.surfaceColor)
     .borderRadius(groupedListRowRadius(this.first, this.last))
-    .clip(true)
+    .clip(!this.movingCells)
   }
 }
 

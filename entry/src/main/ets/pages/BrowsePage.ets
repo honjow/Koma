@@ -4,7 +4,8 @@ import { komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { PinnedSourceOrderSheet } from '../components/PinnedSourceOrderSheet'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
-import { SourceCatalogListData, SourceCatalogListRow } from '../model/SourceCatalogListData'
+import { SourceCatalogListRow } from '../model/SourceCatalogListData'
+import { SourceCatalogRows, SourceCatalogStyle } from '../state/SourceCatalogMotion'
 import { groupSourcesByLanguage, SourceLanguageGroup, sourceCatalogLanguage, sourceCatalogRating,
   sourceMatchesCatalogFilters, sourceMatchesCatalogSearch } from '../model/SourceCatalogPresentation'
 import { BrowseRootSection } from '../state/SourceBrowseState'
@@ -29,6 +30,7 @@ import { appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerC
 import { SourceRuntimeRegistry, SourceRuntimeCatalogItem, SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { RouterHelper } from '../common/RouterHelper'
+import { RouteName } from '../common/Constants'
 import { common } from '@kit.AbilityKit'
 import { RemoteServerAvailability, RemoteServerStore } from '../model/RemoteServerStore'
 import { LibraryStore } from '../model/LibraryStore'
@@ -56,6 +58,12 @@ const BROWSE_ENTRY_ROW_LIMIT: number = 12
 // visible. Pace the initial publications independently of that handoff.
 const BROWSE_ENTRY_ROW_INTERVAL_MS: number = 16
 type BrowseShortcut = 'recent' | 'pinned'
+
+// Recent is a second shortcut to the same source. Pinning moves the ordinary
+// entry between sections without moving that independent shortcut.
+function browseSourceKey(id: string, shortcut?: BrowseShortcut): string {
+  return shortcut === 'recent' ? 'recent:' + id : id
+}
 
 interface PrivateBrowseSourceEntry {
   key: PrivateBrowseSourceKey
@@ -94,7 +102,11 @@ export struct BrowsePage {
   @Local private filtersShown: boolean = false
   @Local private pinnedOrderShown: boolean = false
   @Local private browseSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
-  private readonly catalogListData = new SourceCatalogListData<BrowseLanguageRow>()
+  private readonly catalogListData = new SourceCatalogRows<BrowseLanguageRow>(() => this.browseScroller,
+    (row: BrowseLanguageRow): string[] => row.sources.map((source: SourceRuntimeCatalogItem): string =>
+      browseSourceKey(source.sourceId, row.shortcut)))
+  private readonly catalogStyle = new SourceCatalogStyle()
+  private catalogPending: boolean = false
 
   @Local private catalogFirstRows: number = 0
   @Local private catalogEntryComplete: boolean = false
@@ -107,9 +119,28 @@ export struct BrowsePage {
       this.scheduleCatalogRow()
       return
     }
+    if (this.catalogEntryComplete && this.rootSection === 'sources' && this.catalogPageMounted &&
+      this.active && this.catalogCovered()) {
+      // pushPath records a visit before Navigation reports the hidden bar.
+      // Preserve the old shortcuts until the return, not the old store order.
+      this.catalogPending = true
+      return
+    }
     const rows = this.catalogRows
-    this.catalogListData.replace(this.catalogEntryComplete ? rows : rows.slice(0, this.catalogFirstRows))
+    this.catalogPending = false
+    if (this.catalogEntryComplete && this.active && this.catalogPageMounted && this.rootSection === 'sources' &&
+      this.languageMotion.section === undefined && this.languageMotion.iconHandoffSection === undefined) {
+      this.catalogListData.publish(this.getUIContext(), rows)
+    } else {
+      this.catalogListData.replace(this.catalogEntryComplete ? rows : rows.slice(0, this.catalogFirstRows))
+    }
     this.scheduleCatalogRow()
+  }
+
+  private catalogCovered(): boolean {
+    if (!this.rootNavigation.visible) return true
+    const names = RouterHelper.getAppPathStack()?.getAllPathName()
+    return names?.includes(RouteName.SOURCE_BROWSE) === true || names?.includes(RouteName.SOURCE_SEARCH) === true
   }
 
   private scheduleCatalogRow(): void {
@@ -120,6 +151,8 @@ export struct BrowsePage {
       if (!this.catalogPageMounted || this.rootSection !== 'sources') return
       if (this.catalogFirstRows >= Math.min(this.catalogRows.length, BROWSE_ENTRY_ROW_LIMIT)) {
         this.catalogEntryComplete = true
+        this.catalogListData.replace(this.catalogRows)
+        return
       } else {
         this.catalogFirstRows++
       }
@@ -130,6 +163,8 @@ export struct BrowsePage {
   @Monitor('catalogFilters.listStyle')
   private onSourceListStyleChanged(): void {
     this.languageMotion.invalidateRowHeights()
+    this.catalogStyle.set(this.getUIContext(), this.catalogFilters.listStyle, (): boolean =>
+      this.catalogPageMounted && this.active && this.rootNavigation.visible && this.rootSection === 'sources')
   }
 
   @Computed
@@ -217,17 +252,15 @@ export struct BrowsePage {
   }
 
   private toggleSourcePin(id: string): void {
-    // animateTo can rebuild the list and remove the clicked HDS row before
-    // its native click callback returns. Move the whole update to the next task.
+    // Let the HDS click return before changing the row. The same catalog
+    // publication owns pin, unpin, manual order and a failed write's rollback.
     setTimeout((): void => {
       if (!this.active || !this.rootNavigation.visible || !this.catalogFilters.loaded) return
       const pinned = !this.catalogFilters.pinnedSourceIds.includes(id)
-      this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseInOut }, (): void => {
-        void this.catalogFilters.setSourcePinned(id, pinned).catch((): void => {
-          if (this.active && this.rootNavigation.visible) {
-            this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: s('browse_source_pin_save_failed') }))
-          }
-        })
+      void this.catalogFilters.setSourcePinned(id, pinned).catch((): void => {
+        if (this.active && this.rootNavigation.visible) {
+          this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: s('browse_source_pin_save_failed') }))
+        }
       })
     }, 0)
   }
@@ -500,8 +533,8 @@ export struct BrowsePage {
   private RuntimeSourceRow(source: SourceRuntimeRegistryInstalledSourceSummary | undefined, disclosureLanguage?: string) {
     if (source !== undefined) {
       SourceListItem({ source, subtitle: `v${source.version}`, languageBadge: '',
-        detailed: this.catalogFilters.listStyle === 'detailed',
-        description: this.catalogFilters.listStyle === 'detailed' ?
+        detailed: this.catalogStyle.detailed,
+        description: this.catalogStyle.detailed ?
           sourceDisplayDescription(source.sourceId, source.description ?? '').trim() : '',
         accentColor: ThemeConstants.SOURCE_WASM_COLOR, showSearchButton: false, showPinButton: this.catalogFilters.loaded,
         pinned: this.catalogFilters.pinnedSourceIds.includes(source.sourceId),
@@ -547,16 +580,29 @@ export struct BrowsePage {
   }
 
   @Builder
-  private RuntimeSourcePair(row: SourceRuntimeCatalogItem[], language?: string) {
+  private RuntimeSourceCell(item: SourceRuntimeCatalogItem, row: BrowseLanguageRow, slot: number) {
+    Column() {
+      this.RuntimeSourceRow(this.sourceCatalog.row(this.sourceRegistry, item.sourceId),
+        row.shortcut === undefined ? row.language : undefined)
+    }
+    .width('100%')
+    .id(this.catalogListData.id(slot, browseSourceKey(item.sourceId, row.shortcut)))
+    .backgroundColor(this.catalogListData.motion.movingItems() ? ThemeConstants.CARD : Color.Transparent)
+    .attributeModifier(this.catalogListData.cell(browseSourceKey(item.sourceId, row.shortcut)))
+  }
+
+  @Builder
+  private RuntimeSourcePair(row: BrowseLanguageRow, slot: number) {
     WidePairRow({
       twoColumns: this.usesWideSourceRows,
-      topAligned: this.catalogFilters.listStyle === 'detailed',
-      singleDivider: row.length > 1,
+      topAligned: this.catalogStyle.detailed,
+      firstInFront: this.catalogListData.firstInFront(row),
+      singleDivider: row.sources.length > 1,
       dividerLeftMargin: ThemeConstants.SPACE_XL,
-      trailingCellSurface: ThemeConstants.CARD,
-      first: () => { this.RuntimeSourceRow(this.sourceCatalog.row(this.sourceRegistry, row[0].sourceId), language) },
+      trailingCellSurface: this.catalogListData.motion.movingItems() ? Color.Transparent : ThemeConstants.CARD,
+      first: () => { this.RuntimeSourceCell(row.sources[0], row, slot) },
       second: () => {
-        if (row.length > 1) this.RuntimeSourceRow(this.sourceCatalog.row(this.sourceRegistry, row[1].sourceId), language)
+        if (row.sources.length > 1) this.RuntimeSourceCell(row.sources[1], row, slot)
       },
     })
   }
@@ -624,10 +670,11 @@ export struct BrowsePage {
   }
 
   @Builder
-  private LanguageCardRow(row: RepeatItem<BrowseLanguageRow> | SourceCatalogListRow<BrowseLanguageRow>) {
+  private LanguageCardRow(row: RepeatItem<BrowseLanguageRow> | SourceCatalogListRow<BrowseLanguageRow>, slot: number = 0) {
     Column() {
-      GroupedListRowSurface({ first: row.item.first, last: row.item.last }) {
-        this.RuntimeSourcePair(row.item.sources, row.item.shortcut === undefined ? row.item.language : undefined)
+      GroupedListRowSurface({ first: row.item.first, last: row.item.last,
+        movingCells: this.catalogListData.motion.movingItems() }) {
+        this.RuntimeSourcePair(row.item, slot)
         if (!row.item.last) {
           WidePairDivider({ twoColumns: this.usesWideSourceRows, leftMargin: ThemeConstants.SPACE_XL })
         }
@@ -653,7 +700,7 @@ export struct BrowsePage {
   private RuntimeSourceListItems() {
     // Let the outer List own row prefetch. A surrounding ListItemGroup can
     // repeatedly create and evict the same offscreen children.
-    LazyForEach(this.catalogListData, (row: SourceCatalogListRow<BrowseLanguageRow>) => {
+    LazyForEach(this.catalogListData.data, (row: SourceCatalogListRow<BrowseLanguageRow>) => {
       ListItem() {
         if (row.item.sources.length === 0) {
           Column() {
@@ -673,12 +720,15 @@ export struct BrowsePage {
           }
           .width('100%')
           .padding({ top: row.item.leadingSpace })
+          .id(this.catalogListData.id(row.slot, row.key))
+          .attributeModifier(this.catalogListData.cell(row.key))
         } else {
-          this.LanguageCardRow(row)
+          this.LanguageCardRow(row, row.slot)
         }
       }
       .transition(TransitionEffect.IDENTITY)
-    }, (row: SourceCatalogListRow<BrowseLanguageRow>): string => row.key)
+      .zIndex(this.catalogListData.priority(row.item))
+    }, (row: SourceCatalogListRow<BrowseLanguageRow>): string => String(row.slot))
   }
 
   // The page owns the published row array so one state write updates the
@@ -691,6 +741,7 @@ export struct BrowsePage {
     // EntryAbility validates installed packages before the root page opens.
     // The initial catalog and subsequent revisions share that live registry.
     this.catalogPageMounted = true
+    this.catalogStyle.reset(this.catalogFilters.listStyle)
     this.reloadInstalledSources()
     this.publishLanguageRows()
     this.displayedSourceRevision = this.sourceRuntimeState.revision
@@ -700,6 +751,8 @@ export struct BrowsePage {
   aboutToDisappear(): void {
     this.availabilityEpoch += 1
     this.catalogPageMounted = false
+    this.catalogListData.motion.reset()
+    this.catalogStyle.reset(this.catalogFilters.listStyle)
     if (this.catalogEntryTimer >= 0) clearTimeout(this.catalogEntryTimer)
     this.catalogEntryTimer = -1
   }
@@ -712,6 +765,7 @@ export struct BrowsePage {
     if (this.active && this.rootNavigation.visible) {
       void this.loadRemoteAvailability()
       this.refreshInstalledSourceSummaries()
+      if (this.catalogPending) this.publishLanguageRows()
     }
   }
 
@@ -774,10 +828,12 @@ export struct BrowsePage {
       scroller: this.browseScroller,
       inertialSpring: true,
       onDidScroll: this.onRootScroll,
+      onScrollIndex: (start: number): void => { this.catalogListData.firstVisible = start },
       onListAreaChange: (area: Area): void => { this.languageMotion.setViewport(area) },
       pinnedOverlayHeight: this.chrome.inlineSections ? 0 : SEARCH_TITLE_BOTTOM_HEIGHT,
       listSpace: 0,
       rowCache: BROWSE_SOURCE_ROW_CACHE,
+      retainLayoutRows: this.catalogStyle.retaining,
       contentBoundarySpacing: ThemeConstants.SPACE_SM,
       bottomPadding: ThemeConstants.SPACE_XL,
       floatingTabTailPadding: ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
@@ -800,7 +856,7 @@ export struct BrowsePage {
           .justifyContent(FlexAlign.Center)
         }
         .onAppear((): void => { this.scheduleCatalogRow() })
-      } else if (this.enabledRuntimeSources.length === 0) {
+      } else if (this.catalogListData.empty) {
         ListItem() {
           this.EmptySources()
         }

@@ -23,6 +23,7 @@ export struct PullRefreshListScaffold {
   // Flat lists can keep their outer gaps while spacing their own sections.
   @Param contentBoundarySpacing: number = 0
   @Param rowCache?: CacheCountInfo = undefined
+  @Param retainLayoutRows: boolean = false
   @Param horizontalPadding: number = ThemeConstants.SPACE_MD
   @Param topPadding: number = 0
   // Unlike ordinary topPadding, this is the total content boundary of a
@@ -56,6 +57,15 @@ export struct PullRefreshListScaffold {
   @Event onContentWidth?: (contentWidth: number) => void
   @Event onListAreaChange?: (area: Area) => void
   private readonly listModifier = new ListModifier()
+  private viewportRows: number = 1
+
+  private layoutRows(): ListModifier {
+    // A change of row height can move a whole group out of the viewport.
+    // Keep the adjacent measured range paintable only during that change.
+    const modifier = new ListModifier()
+    modifier.cachedCount(this.viewportRows, true)
+    return modifier
+  }
 
   aboutToAppear(): void {
     const cache = this.rowCache
@@ -126,7 +136,7 @@ export struct PullRefreshListScaffold {
             this.maybeLoadOnTailAppear()
           })
         }
-        .attributeModifier(this.listModifier)
+        .attributeModifier(this.retainLayoutRows ? this.layoutRows() : this.listModifier)
         .enableScrollInteraction(this.scrollEnabled && this.pullScrollEnabled)
         .maintainVisibleContentPosition(true)
         .backToTop(this.backToTop)
@@ -150,6 +160,7 @@ export struct PullRefreshListScaffold {
           }
         })
         .onScrollIndex((start: number, end: number, center: number) => {
+          if (!this.retainLayoutRows) this.viewportRows = Math.max(1, end - start + 1)
           const adjustedStart = this.normalizeContentIndexes ? this.contentIndex(start) : start
           const adjustedEnd = this.normalizeContentIndexes ? this.contentIndex(end) : end
           const adjustedCenter = this.normalizeContentIndexes ? this.contentIndex(center) : center

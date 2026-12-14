@@ -12,15 +12,20 @@ export class LibraryContentMotion {
 
   cancel(): void { this.revision++ }
 
-  update(ui: UIContext | undefined, ms: number, visible: () => boolean, publish: () => void): void {
+  update(ui: UIContext | undefined, ms: number, visible: () => boolean, publish: () => void,
+    finish?: () => void): void {
     const id = ++this.revision
     const animate = (): boolean => visible() && connectLibraryCoverLayout().layoutMotion !== 'off'
-    if (!ui || !animate()) { publish(); return }
+    if (!ui || !animate()) { publish(); finish?.(); return }
     ui.postFrameCallback(new LibraryGridFrame((): void => {
       if (id !== this.revision) return
-      if (!animate()) { publish(); return }
+      if (!animate()) { publish(); finish?.(); return }
       const duration = appMotion().duration(ms)
-      ui.animateTo({ duration, curve: Curve.EaseInOut, onFinish: beginAppMotion(duration + 100) }, publish)
+      const end = beginAppMotion(duration + 100)
+      ui.animateTo({ duration, curve: Curve.EaseInOut, onFinish: (): void => {
+        end()
+        if (id === this.revision) finish?.()
+      } }, publish)
     }))
   }
 }

@@ -214,7 +214,9 @@ export struct ConciseListRow {
   @Param subtitleMaxLines: number = 2
   @Param description: string = ''
   @Param healthStatus: SourceHealthListStatus | undefined = undefined
-  @Param fullWidthSourceSummary: boolean = false
+  // Only catalog cards opt in. Both presentations keep the same HDS press
+  // surface, icon, heading and controls. Other rows use their native slots.
+  @Param fullWidthSourceSummary?: boolean = undefined
   @Param subtitleContentRating: boolean = false
   @Param trailingText: ResourceStr = ''
   @Param trailingTextColor: ResourceColor | undefined = undefined
@@ -451,18 +453,21 @@ export struct ConciseListRow {
   }
 
   @Builder
-  private FullWidthSourceSummary() {
+  private CatalogSourceSummary() {
     Column() {
       Row({ space: ThemeConstants.SPACE_SM }) {
         this.SourceIdentityPrefix()
         Column({ space: 2 }) {
           this.ExtendedRowHeading()
+          if (!this.fullWidthSourceSummary && this.healthStatus !== undefined) {
+            this.SourceHealthLabel()
+          }
         }
         .layoutWeight(1)
         Row({ space: ThemeConstants.SPACE_SM }) {
           if (this.selectionChecked !== undefined) {
             this.SelectionSuffix()
-          } else if (this.actionButtonProgress !== undefined && this.actionButtonText !== '') {
+          } else if (this.actionButtonProgress !== undefined && (this.actionButtonText !== '' || this.trailingText !== '')) {
             this.ActionProgressSuffix(true)
           } else if (this.trailingText && this.showChevron && this.trailingIcon === undefined) {
             Row({ space: ThemeConstants.SPACE_XS }) {
@@ -480,7 +485,7 @@ export struct ConciseListRow {
             if (this.trailingIcon !== undefined) {
               Button({ type: ButtonType.Circle, stateEffect: true }) {
                 SymbolGlyph(this.trailingIcon)
-                  .fontSize(20)
+                  .fontSize(this.fullWidthSourceSummary ? 20 : SOURCE_SUMMARY_CHEVRON_SIZE)
                   .fontColor([this.trailingIconColor ?? ThemeConstants.TEXT_SECONDARY])
               }
               .width(40)
@@ -497,17 +502,20 @@ export struct ConciseListRow {
         }
         // The outer HDS B slot has a trailing inset; align these glyphs to the native suffix.
         .translate({ x: ThemeConstants.SPACE_SM })
+        .margin({ left: this.fullWidthSourceSummary ? 0 :
+          (this.trailingIconWithChevron ? -ThemeConstants.SPACE_MD : -2 * ThemeConstants.SPACE_SM) })
       }
       .width('100%')
-      .padding({ left: ThemeConstants.SPACE_MD })
+      .padding({ left: this.fullWidthSourceSummary ? ThemeConstants.SPACE_MD : ThemeConstants.SPACE_XS })
       .constraintSize({ minHeight: 48 })
-      if (this.healthStatus !== undefined || this.description.length > 0) {
+      if (this.fullWidthSourceSummary && (this.healthStatus !== undefined || this.description.length > 0)) {
         Column({ space: 2 }) {
           this.SourceSummaryText()
         }
         .width('100%')
         .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
         .alignItems(HorizontalAlign.Start)
+        .transition(TransitionEffect.OPACITY)
       }
     }
     .width('100%')
@@ -545,6 +553,7 @@ export struct ConciseListRow {
     }
     .width('100%')
     .margin({ top: ThemeConstants.SPACE_XS, bottom: this.description.length > 0 ? ThemeConstants.SPACE_XS : 0 })
+    .geometryTransition('source-health-' + this.getUniqueId())
   }
 
   private trailingTextModifier(): TextModifier {
@@ -631,22 +640,26 @@ export struct ConciseListRow {
     .padding({ left: this.prefixPaddingLeft, right: this.prefixPaddingRight })
   }
 
+  // Success belongs to the same non-interactive slot until its offer leaves.
+  // Never infer it from download progress, which can finish before installation.
   @Builder
   private ActionProgressSuffix(inCardHeader: boolean = false) {
     Row() {
       ProgressButtonV2({
-        progress: this.actionButtonProgress ?? 0,
-        content: this.actionButtonText,
+        progress: this.actionButtonText === '' ? 100 : this.actionButtonProgress ?? 0,
+        content: this.actionButtonText === '' ? this.trailingText : this.actionButtonText,
         // Match the original Chinese HDS button width and fit the full English busy label.
         progressButtonWidth: LengthMetrics.vp(connectLanguageState().effectiveLocale.startsWith('zh') ? 64 : 80),
         // #309: pending installs still report progress. Native disabled styling fades both text and border.
         isEnabled: this.isEnabled && (this.actionButtonEnabled || this.actionButtonBusy),
         colorOptions: this.actionProgressColors(),
         onClicked: () => {
-          if (this.isEnabled && this.actionButtonEnabled && this.actionButtonAction) this.actionButtonAction()
+          if (this.actionButtonText !== '' && this.isEnabled && this.actionButtonEnabled && this.actionButtonAction) {
+            this.actionButtonAction()
+          }
         },
       })
-      .hitTestBehavior(this.actionButtonBusy ? HitTestMode.None : HitTestMode.Default)
+      .hitTestBehavior(this.actionButtonBusy || this.actionButtonText === '' ? HitTestMode.None : HitTestMode.Default)
       .onTouch((event: TouchEvent): void => {
         if (inCardHeader) event.stopPropagation()
       })
@@ -1220,11 +1233,11 @@ export struct ConciseListRow {
 
   build() {
     Column() {
-      if (this.fullWidthSourceSummary) {
+      if (this.fullWidthSourceSummary !== undefined) {
         // One native press surface includes the title, summary and system chevron.
         // Pins and update buttons keep their independent actions. Selection uses the entire card.
         HdsListItemCard(conciseCardOptions({
-          textItem: { customBuilder: () => { this.FullWidthSourceSummary() } },
+          textItem: { customBuilder: () => { this.CatalogSourceSummary() } },
           enable: this.isEnabled,
           onClick: (): void => { this.action?.() },
         }, this.resolvedSurfaceRadius()))

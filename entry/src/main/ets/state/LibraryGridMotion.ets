@@ -75,11 +75,21 @@ interface LayoutViewport {
   // Only List uses groups. Read the index again after a change of presentation:
   // the simple shelf moves its controls out of the group in list mode.
   listGroup?: () => number
-  comicIdAt: (index: number) => string | undefined
+  comicIdAt?: (index: number) => string | undefined
+  // A native row can host several independently moving entries. Keep the
+  // physical index for virtualization, and match each measured child by id.
+  cellIdsAt?: (index: number) => LayoutCell[]
   removeRetained?: RetainedKeys
+  exitDelay?: (removed: Set<string>) => number
+}
+
+export interface LayoutCell {
+  key: string
+  nodeId: string
 }
 
 export interface CoverViewport extends LayoutViewport {
+  comicIdAt: (index: number) => string | undefined
   x: number
   y: number
   gap: number
@@ -204,27 +214,32 @@ class LayoutStep {
   parts: Map<string, LayoutPose> = new Map()
   density?: string
   fromCover: boolean = false
-  advancing: boolean = false
+  priority: number = 0
   shadeHeight: number = 0
 }
 
 @ObservedV2
 class LayoutSequence {
   scroller: Scroller
-  items: Map<number, LayoutStep> = new Map()
+  items: Map<number | string, LayoutStep> = new Map()
   cards: Map<string, LayoutStep> = new Map()
 
   constructor(scroller: Scroller) { this.scroller = scroller }
 }
 
+function measuredBox(ui: UIContext, id: string): LayoutBox | undefined {
+  const node = ui.getFrameNodeById(id)
+  if (!node) return undefined
+  const size = node.getMeasuredSize()
+  if (size.width <= 0 || size.height <= 0) return undefined
+  const origin = node.getPositionToWindow()
+  return { x: origin.x, y: origin.y, width: ui.px2vp(size.width), height: ui.px2vp(size.height) }
+}
+
 function readParts(ui: UIContext, id: string, parts: Map<string, LayoutBox>, names: string[]): void {
   for (const part of names) {
-    const node = ui.getFrameNodeById(id + ':' + part)
-    if (!node) continue
-    const size = node.getMeasuredSize()
-    if (size.width <= 0 || size.height <= 0) continue
-    const origin = node.getPositionToWindow()
-    parts.set(part, { x: origin.x, y: origin.y, width: ui.px2vp(size.width), height: ui.px2vp(size.height) })
+    const box = measuredBox(ui, id + ':' + part)
+    if (box) parts.set(part, box)
   }
 }
 
@@ -251,7 +266,14 @@ function visibleItems(ui: UIContext, view: LayoutViewport, pivot: number): Layou
           if (i === 0 && view.listGroup === undefined && direction === 1) continue
           if (!grid || height <= 0) break
         }
-        const id = view.comicIdAt(i)
+        if (view.cellIdsAt) {
+          for (const cell of view.cellIdsAt(i)) {
+            const box = measuredBox(ui, cell.nodeId)
+            if (box) items.push({ index: i, id: cell.key, rect: box, parts: new Map<string, LayoutBox>() })
+          }
+          continue
+        }
+        const id = view.comicIdAt?.(i)
         if (id === undefined) {
           if (cached) break
           continue
@@ -476,20 +498,22 @@ export class LibraryGridMotion {
     this.batches.forEach((batch: CoverDecodeBatch): void => { batch.edge = 0 })
   }
 
-  private itemAt(scroller: Scroller, index: number): LayoutStep | undefined {
+  private itemAt(scroller: Scroller, index: number | string): LayoutStep | undefined {
     const current = this.sequence
     return current?.scroller === scroller ? current.items.get(index) : undefined
   }
 
-  item(scroller: Scroller, index: number): AttributeModifier<CommonAttribute> {
+  movingItems(): boolean { return this.sequence !== undefined && this.sequence !== this.removing }
+
+  item(scroller: Scroller, index: number | string): AttributeModifier<CommonAttribute> {
     const step = this.itemAt(scroller, index)
     return step && step.item !== REST && step.pending ? step.item : REST
   }
 
   // Repeat paints later slots last. Keep a promoted work above the rows
   // sliding back so it remains visible without altering either trajectory.
-  itemZIndex(scroller: Scroller, index: number): number {
-    return this.itemAt(scroller, index)?.advancing ? 1 : 0
+  itemZIndex(scroller: Scroller, index: number | string): number {
+    return this.itemAt(scroller, index)?.priority ?? 0
   }
 
   density(scroller: Scroller, index: number, value: string): string {
@@ -602,7 +626,14 @@ export class LibraryGridMotion {
         const dx = start.rect.x - end.rect.x
         const dy = start.rect.y - end.rect.y
         if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) continue
-        step.advancing = start.index > end.index
+        if (view.cellIdsAt) {
+          // Paired ListItems have their own opaque surfaces. When several
+          // advance, an earlier pair must paint above the next pair's new
+          // background. Both directions stay above a newly entering cell.
+          step.priority = dy > 0 || (dy === 0 && dx > 0) ? view.itemCount - end.index + 1 : 1
+        } else if (start.index > end.index) {
+          step.priority = 1
+        }
         step.item = new LayoutPose(dx, dy)
       } else {
         // The column-width preview contains only an image.
@@ -610,7 +641,7 @@ export class LibraryGridMotion {
           start.rect.width / end.rect.width)
       }
       if (step.item !== REST) movesWholeItems = true
-      sequence.items.set(end.index, step)
+      sequence.items.set(view.cellIdsAt ? end.id : end.index, step)
     }
     if (sequence.items.size === 0) {
       this.releaseWindow()
@@ -710,7 +741,7 @@ export class LibraryGridMotion {
       if (!removed.has(item.id)) continue
       const step = new LayoutStep()
       step.item = ENTER
-      exit.items.set(item.index, step)
+      exit.items.set(view.cellIdsAt ? item.id : item.index, step)
     }
     // A different row height can expose another slot. An origin that has
     // already faded away must not flash back at its old location.
@@ -718,7 +749,9 @@ export class LibraryGridMotion {
     const batch: ReorderBatch = { publish: commit }
     this.pendingReorder = batch
     this.removing = exit
-    ui.animateTo({ duration: appMotion().duration(90), curve: Curve.EaseOut, onFinish: (): void => {
+    const profile = appMotion()
+    ui.animateTo({ duration: profile.duration(90), delay: profile.duration(view.exitDelay?.(removed) ?? 0),
+      curve: Curve.EaseOut, onFinish: (): void => {
       if (this.pendingReorder !== batch) return
       this.cancelReorder()
       batch.publish()

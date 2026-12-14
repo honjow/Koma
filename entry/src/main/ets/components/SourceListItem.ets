@@ -98,7 +98,7 @@ export struct SourceListItem {
       subtitle: this.displaySubtitle(),
       healthStatus: this.sourceBacked() ? sourceHealthCheck(this.source.sourceId).listStatus() : undefined,
       description: this.description,
-      fullWidthSourceSummary: this.sourceBacked() && this.detailed,
+      fullWidthSourceSummary: this.sourceBacked() ? this.detailed : undefined,
       subtitleMaxLines: 1,
       subtitleContentRating: this.source.nsfw,
       hasSourceIdentityPrefix: true,

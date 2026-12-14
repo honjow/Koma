@@ -26,6 +26,7 @@ export struct WidePairRow {
   @Param dividerLeftMargin: number = ThemeConstants.SPACE_LG
   @Param dividerRightMargin: number = 0
   @Param trailingCellSurface: ResourceColor = Color.Transparent
+  @Param firstInFront: boolean = false
   @BuilderParam first: () => void
   @BuilderParam second: () => void
 
@@ -40,6 +41,7 @@ export struct WidePairRow {
         }
         .width('100%')
       }
+      .zIndex(this.firstInFront ? 1 : 0)
 
       GridCol({ span: this.twoColumns ? 1 : WIDE_PAIR_SIZE }) {
         Column() { this.second() }.width('100%')

@@ -1,10 +1,16 @@
-interface SourceCatalogItem {
+export interface SourceCatalogItem {
   key: string
 }
+
+let nextSlot: number = 0
 
 @ObservedV2
 export class SourceCatalogListRow<T extends SourceCatalogItem> {
   readonly key: string
+  // A source id alone resolves to its outgoing pair during replacement.
+  // Use this same slot for LazyForEach and measurement. When a removed pair
+  // comes back, a cached node bound to its retired slot must not win again.
+  readonly slot: number = ++nextSlot
   @Trace item: T
 
   constructor(item: T) {
