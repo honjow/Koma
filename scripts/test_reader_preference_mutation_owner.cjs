@@ -107,6 +107,17 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  assert.equal(snapshot.showPageNumber,false);
  assert.equal(snapshot.mode.pageMode,'single_page');
  assert.deepEqual(snapshot.books.book,{pageMode:'single_page',readingDirection:ReadingDirection.RIGHT_TO_LEFT});
+ // A receipt failure after applying a different remote mode must restore the
+ // actual local layout and missing columns, even after reopening the store.
+ const legacyOwner=new mod.ReaderPreferencesStore(legacySyncContext);
+ const recovery=JSON.parse(JSON.stringify(await legacyOwner.captureLocalSyncPreferences()));
+ await legacyOwner.applyDeviceSyncPreferences({...snapshot,mode:{...snapshot.mode,pageMode:'continuous_scroll'},books:{}});
+ const recovered=new mod.ReaderPreferencesStore(legacySyncContext);
+ await recovered.applyDeviceSyncPreferences(recovery);
+ assert.equal((await recovered.load()).pageMode,'auto_page');
+ assert.equal((await recovered.loadForComic('book')).pageMode,'auto_page');
+ assert.deepEqual(await recovered.captureLocalSyncPreferences(),recovery);
+ assert.deepEqual(await recovered.captureDeviceSyncPreferences(),snapshot);
 
  const horizontalContext={filesDir:'/owned-memory/horizontal-continuous'};
  const horizontalStore=new mod.ReaderPreferencesStore(horizontalContext);

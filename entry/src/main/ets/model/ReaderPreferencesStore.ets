@@ -14,7 +14,9 @@ import { ReaderSeriesFormat, ReadingDirection } from './ComicModels'
 import { DEFAULT_READER_PRELOAD_PAGES, READER_SUPER_RESOLUTION_AUTO_INPUT, ReaderSuperResolutionModel,
   ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeState'
 import { connectAppearanceState } from '../state/AppearanceState'
-import { BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode } from './ReaderPreferenceColumns'
+import {
+  BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode, READER_SHARED_KEYS,
+} from './ReaderPreferenceColumns'
 
 import {
   DEFAULT_WEBTOON_WIDTH, DEFAULT_WEBTOON_TURN_DISTANCE,
@@ -143,6 +145,12 @@ export interface ReaderDeviceSyncPreferences {
   imageFitMode: ReaderImageFitMode
   books: Record<string, ReaderSeriesModeOverride>
   unsetFields?: string[]
+}
+
+// Only a local journal can retain the actual page layout and the presence
+// of each column. The wire maps auto and horizontal layouts to single_page.
+export interface ReaderJournalPreferences extends ReaderDeviceSyncPreferences {
+  missingKeys?: string[]
 }
 
 // The first-open result is a device-local hint, separate from explicit work settings.
@@ -995,7 +1003,15 @@ export class ReaderPreferencesStore {
   }
 
   captureDeviceSyncPreferences(): Promise<ReaderDeviceSyncPreferences> {
-    return this.ordered(async (): Promise<ReaderDeviceSyncPreferences> => {
+    return this.captureSyncPreferences(true)
+  }
+
+  captureLocalSyncPreferences(): Promise<ReaderJournalPreferences> {
+    return this.captureSyncPreferences(false)
+  }
+
+  private captureSyncPreferences(portable: boolean): Promise<ReaderJournalPreferences> {
+    return this.ordered(async (): Promise<ReaderJournalPreferences> => {
       // All shared fields and their presence come from one ordered read. A
       // background round doesn't need the local gesture, rendering or SR settings.
       const values = await this.readGlobalValues()
@@ -1009,21 +1025,23 @@ export class ReaderPreferencesStore {
       if (values['reader.showPageNumber'] === undefined) unsetFields.push('page-number')
       if (values['reader.imageFitMode'] === undefined) unsetFields.push('image-fit')
       const books = await this.readSeriesModeOverrides()
-      for (const id of Object.keys(books)) {
-        books[id].pageMode = readerModeForDeviceSync(books[id].pageMode)
+      if (portable) {
+        for (const id of Object.keys(books)) books[id].pageMode = readerModeForDeviceSync(books[id].pageMode)
       }
-      return {
-        mode: { pageMode: readerModeForDeviceSync(pageMode), readingDirection },
+      const result: ReaderJournalPreferences = {
+        mode: { pageMode: portable ? readerModeForDeviceSync(pageMode) : pageMode, readingDirection },
         pageTurnAnimation: (values['reader.pageTurnAnimation'] ?? defaults.pageTurnAnimation) !== false,
         showPageNumber: (values['reader.showPageNumber'] ?? defaults.showPageNumber) !== false,
         imageFitMode: normalizeReaderImageFitMode((values['reader.imageFitMode'] ?? defaults.imageFitMode) as string),
         books,
         unsetFields,
       }
+      if (!portable) result.missingKeys = READER_SHARED_KEYS.filter((key: string): boolean => values[key] === undefined)
+      return result
     })
   }
 
-  applyDeviceSyncPreferences(state: ReaderDeviceSyncPreferences): Promise<ReaderPreferences> {
+  applyDeviceSyncPreferences(state: ReaderJournalPreferences): Promise<ReaderPreferences> {
     // Called only inside the device sync commit fence. In contrast with the
     // local UI command an explicit book override is kept even if it equals
     // the current global preference on this device.
@@ -1033,17 +1051,40 @@ export class ReaderPreferencesStore {
         current.pageMode = state.mode.pageMode
       }
       const localBooks = await this.readSeriesModeOverrides()
+      const overrides: UserRecordValues = new Map()
       for (const id of Object.keys(state.books)) {
         const localMode = localBooks[id]?.pageMode
-        if (localMode !== undefined && readerModeForDeviceSync(localMode) === state.books[id].pageMode) {
-          state.books[id].pageMode = localMode
-        }
+        const incoming = state.books[id]
+        const pageMode = localMode !== undefined && readerModeForDeviceSync(localMode) === incoming.pageMode ?
+          localMode : incoming.pageMode
+        const mode: ReaderSeriesModeOverride = { pageMode, readingDirection: incoming.readingDirection }
+        overrides.set(id, JSON.stringify(mode))
       }
       current.readingDirection = state.mode.readingDirection
       current.pageTurnAnimation = state.pageTurnAnimation
       current.showPageNumber = state.showPageNumber
       current.imageFitMode = state.imageFitMode
-      return this.persistPreferences(current, false, JSON.stringify(state.books))
+      // Only the sync fields belong to this edit. Publishing all ordinary
+      // defaults here would change missing keys and local rendering options.
+      const database = await openUserDataDatabase(this.context)
+      const global = await readerGlobalRecords.prepare(this.context)
+      const modes = await readerModeRecords.prepare(this.context)
+      const normalized = normalizeReaderPreferences(current)
+      const values: UserRecordValues = new Map()
+      values.set('reader.pageMode', JSON.stringify(normalized.pageMode))
+      values.set('reader.readingDirection', JSON.stringify(normalized.readingDirection))
+      values.set('reader.pageTurnAnimation', JSON.stringify(normalized.pageTurnAnimation))
+      values.set('reader.showPageNumber', JSON.stringify(normalized.showPageNumber))
+      values.set('reader.imageFitMode', JSON.stringify(normalized.imageFitMode))
+      writeUserRecords(database, (): void => {
+        const saved = global.entries()
+        values.forEach((value: string, key: string): void => {
+          const next = state.missingKeys?.includes(key) ? undefined : value
+          if (saved?.get(key) !== next) global.putInTransaction(key, next)
+        })
+        modes.replaceInTransaction(overrides)
+      })
+      return normalized
     })
   }
 
@@ -1261,11 +1302,10 @@ export class ReaderPreferencesStore {
 
   /** @throws 旧主题读取、系统切换或数据库提交失败时拒绝本次编辑，不发送同步信号。 */
   private async persistPreferences(preferences: ReaderPreferences, publish: boolean = true,
-    seriesModeOverrides: string | undefined = undefined, bannerOverrides?: string): Promise<ReaderPreferences> {
+    bannerOverrides?: string): Promise<ReaderPreferences> {
     const normalized = normalizeReaderPreferences(preferences)
     const database = await openUserDataDatabase(this.context)
     const global = await readerGlobalRecords.prepare(this.context)
-    const modes = seriesModeOverrides !== undefined ? await readerModeRecords.prepare(this.context) : undefined
     const banners = bannerOverrides !== undefined ? await readerBannerRecords.prepare(this.context) : undefined
     const values: UserRecordValues = new Map()
     values.set('reader.bannerFilter', JSON.stringify(normalizeBannerFilter(normalized.bannerFilter)))
@@ -1319,7 +1359,6 @@ export class ReaderPreferencesStore {
     try {
       writeUserRecords(database, (): void => {
         global.mergeInTransaction(values)
-        if (seriesModeOverrides !== undefined) modes?.replaceInTransaction(decodePreferenceRecordMap(seriesModeOverrides))
         if (bannerOverrides !== undefined) banners?.replaceInTransaction(decodePreferenceRecordMap(bannerOverrides))
         applyPublishedTheme(normalized.themeMode)
       })
@@ -1505,7 +1544,7 @@ export class ReaderPreferencesStore {
   async restoreBannerOverrides(value: Record<string, BannerFilterMode>): Promise<void> {
     const normalized = normalizeBannerOverrides(JSON.stringify(value))
     await this.ordered(async (): Promise<void> => {
-      await this.persistPreferences(await this.readPreferences(), false, undefined, JSON.stringify(normalized))
+      await this.persistPreferences(await this.readPreferences(), false, JSON.stringify(normalized))
     })
   }
   async copyBannerOverride(source: string, target: string, removeSource: boolean): Promise<void> {

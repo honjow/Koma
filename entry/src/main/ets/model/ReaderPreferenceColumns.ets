@@ -134,11 +134,11 @@ function sqlType(type: string): string {
   return type === 'boolean' ? 'INTEGER' : 'TEXT'
 }
 
-const SHARED_KEYS: string[] = ['reader.pageMode', 'reader.readingDirection', 'reader.imageFitMode',
+export const READER_SHARED_KEYS: string[] = ['reader.pageMode', 'reader.readingDirection', 'reader.imageFitMode',
   'reader.showPageNumber', 'reader.pageTurnAnimation']
-const SHARED_FIELDS = fields.filter((field: ReaderPreferenceField): boolean => SHARED_KEYS.includes(field.key))
+const SHARED_FIELDS = fields.filter((field: ReaderPreferenceField): boolean => READER_SHARED_KEYS.includes(field.key))
 const LOCAL_FIELDS = fields.filter((field: ReaderPreferenceField): boolean =>
-  !SHARED_KEYS.includes(field.key) || field.key === 'reader.pageMode')
+  !READER_SHARED_KEYS.includes(field.key) || field.key === 'reader.pageMode')
 
 export function isDeviceLocalReaderPageMode(mode: Object | null | undefined): boolean {
   return mode === 'auto_page' || mode === 'horizontal_continuous_scroll'
@@ -177,7 +177,7 @@ export function readerPreferenceWrites(key: string, raw?: string): ReaderPrefere
     if (field.type === 'boolean' && typeof parsed === 'boolean') value = booleanValue(parsed)
     if (field.type === 'number' && typeof parsed === 'number') value = parsed
     if (field.type === 'string' && typeof parsed === 'string') value = parsed
-    if (!SHARED_KEYS.includes(key)) return [{ sql: upsert([field.column]), values: [value] }]
+    if (!READER_SHARED_KEYS.includes(key)) return [{ sql: upsert([field.column]), values: [value] }]
     const sharedSql = upsert([field.column], 'reader_shared_preferences')
     if (key !== 'reader.pageMode') return [{ sql: sharedSql, values: [value] }]
     const local = isDeviceLocalReaderPageMode(value)
@@ -203,7 +203,7 @@ export function readReaderPreferenceColumns(store: relationalStore.RdbStore, key
   const readDisplay = key === undefined || key === DISPLAY_KEY
   const columns = selected.map((field: ReaderPreferenceField): string => {
     if (field.key === 'reader.pageMode') return 'COALESCE(l.page_mode, s.page_mode)'
-    return (SHARED_KEYS.includes(field.key) ? 's.' : 'l.') + field.column
+    return (READER_SHARED_KEYS.includes(field.key) ? 's.' : 'l.') + field.column
   })
   if (readDisplay) columns.push(...DISPLAY_COLUMNS.map((column: string): string => 'l.' + column))
   if (columns.length === 0) return values
