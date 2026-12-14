@@ -25,13 +25,16 @@ interface ReorderBatch {
   publish: () => void
 }
 
-// Only a change of membership can remove a row. A sort can send a
-// measured item outside the viewport without removing it. Keep the set
-// bounded by the old visible range, even on a long catalog.
-export function removeRetainedKeys<T>(rows: T[], key: (row: T) => string): (keys: Set<string>) => void {
-  return (keys: Set<string>): void => {
-    for (const row of rows) {
-      keys.delete(key(row))
+// A sort can replace the entire painted range without changing the count.
+// Compare only those measured slots, shifting the range back at a shorter
+// tail. The native list still supplies every actual origin and destination.
+type RetainedKeys = (keys: Set<string>, first: number, last: number) => void
+export function removeRetainedKeys<T>(rows: T[], key: (row: T) => string, offset: number = 0): RetainedKeys {
+  return (keys: Set<string>, first: number, last: number): void => {
+    const end = Math.min(rows.length, last - offset + 1)
+    const start = Math.max(0, end - (last - first + 1))
+    for (let i = start; i < end; i++) {
+      keys.delete(key(rows[i]))
       if (keys.size === 0) break
     }
   }
@@ -73,7 +76,7 @@ interface LayoutViewport {
   // the simple shelf moves its controls out of the group in list mode.
   listGroup?: () => number
   comicIdAt: (index: number) => string | undefined
-  removeRetained?: (keys: Set<string>) => void
+  removeRetained?: RetainedKeys
 }
 
 export interface CoverViewport extends LayoutViewport {
@@ -672,7 +675,7 @@ export class LibraryGridMotion {
 
   private publishReorder(ui: UIContext, view: LayoutViewport, first: number, publish: () => number): void {
     const pivot = view.itemCount === 0 ? first : Math.min(Math.max(0, first), view.itemCount - 1)
-    const before = visibleItems(ui, view, pivot)
+    let before = visibleItems(ui, view, pivot)
     if (before.length === 0 && view.itemCount !== 0) {
       publish()
       return
@@ -686,8 +689,15 @@ export class LibraryGridMotion {
       commit()
       return
     }
-    const removed = new Set<string>(before.map((item: LayoutItem): string => item.id))
-    view.removeRetained(removed)
+    const removed = new Set<string>()
+    let low = before[0].index
+    let high = low
+    for (const item of before) {
+      removed.add(item.id)
+      low = Math.min(low, item.index)
+      high = Math.max(high, item.index)
+    }
+    view.removeRetained(removed, low, high)
     if (removed.size === 0) {
       commit()
       return
@@ -702,6 +712,9 @@ export class LibraryGridMotion {
       step.item = ENTER
       exit.items.set(item.index, step)
     }
+    // A different row height can expose another slot. An origin that has
+    // already faded away must not flash back at its old location.
+    before = before.filter((item: LayoutItem): boolean => !removed.has(item.id))
     const batch: ReorderBatch = { publish: commit }
     this.pendingReorder = batch
     this.removing = exit

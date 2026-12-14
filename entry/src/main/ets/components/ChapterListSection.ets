@@ -185,8 +185,7 @@ export struct ChapterListSection {
       itemCount: this.displayedChapters.length,
       motion: connectLibraryCoverLayout().layoutMotion,
       comicIdAt: (index: number): string | undefined => this.displayedChapters[index]?.id,
-      removeRetained: next.length < this.displayedChapters.length ?
-        removeRetainedKeys(next, (chapter: MangaChapterItem): string => chapter.id) : undefined,
+      removeRetained: removeRetainedKeys(next, (chapter: MangaChapterItem): string => chapter.id),
     }, first, (): number => {
       this.displayedChapters = next
       return next.length

@@ -179,6 +179,14 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
 
 test('filtered rows fade before reuse and a later choice or privacy change supersedes the pending list', () => {
   const { LibraryGridMotion, removeRetainedKeys } = fixture().load('state/LibraryGridMotion')
+  // Three visible slots after a fixed header. Sorting moves one book
+  // outside them even though the collection still has the same length.
+  const leaving = new Set(['a', 'b', 'c'])
+  removeRetainedKeys(['d', 'c', 'b', 'a'], key => key, 2)(leaving, 2, 4)
+  assert.deepEqual([...leaving], ['a'])
+  const tail = new Set(['a', 'b', 'c'])
+  removeRetainedKeys(['b', 'c'], key => key, 2)(tail, 400, 402)
+  assert.deepEqual([...tail], ['a'], 'filtering near the end preserves entries at the new tail')
   const motion = new LibraryGridMotion()
   const scroller = { getItemRect: i => ({ x: 0, y: i * 36, width: 240, height: 36 }) }
   let frame, finish
