@@ -220,6 +220,31 @@ test('filtering one half of a source pair measures the surviving entry in its ne
   assert.deepEqual(read('b'), { y: 0, alpha: 1 })
 })
 
+test('restoring all sources exchanges a full screen without waiting on a match below the viewport', t => {
+  const { SourceCatalogRows } = fixture().load('state/SourceCatalogMotion')
+  globalThis.DataOperationType = { ADD: 'add', DELETE: 'delete', RELOAD: 'reload' }
+  t.after(() => { delete globalThis.DataOperationType })
+  const scroller = { getItemRect: () => ({ x: 0, y: 0, width: 408, height: 110 }) }
+  const list = new SourceCatalogRows(() => scroller, row => row.sources)
+  // 237: six native ListItems, but three headings and only four sources.
+  // Restoring all puts the first filtered source seventh, below the screen.
+  const group = key => ({ key, sources: [] })
+  const pair = (...sources) => ({ key: sources.join('+'), sources })
+  list.replace([group('all'), pair('g', 'p'), pair('s'), group('ar'), pair('n'), group('bg')])
+  let frame, finish
+  const ui = {
+    getFrameNodeById: () => ({ getPositionToWindow: () => ({ x: 16, y: 195 }),
+      getMeasuredSize: () => ({ width: 1224, height: 330 }) }),
+    px2vp: value => value / 3,
+    postFrameCallback(callback) { frame = callback },
+    animateTo(options, update) { update(); if (options.onFinish) finish = options.onFinish },
+  }
+  list.publish(ui, [group('all'), pair('a', 'b'), pair('c', 'd'), pair('e', 'f'), pair('g', 'h'), pair('i', 'j')])
+  frame.onFrame()
+  assert.deepEqual(list.data.getData(1).item.sources, ['a', 'b'])
+  finish()
+})
+
 test('filtered rows fade before reuse and a later choice or privacy change supersedes the pending list', () => {
   const { LibraryGridMotion, removeRetainedKeys } = fixture().load('state/LibraryGridMotion')
   // Three visible slots after a fixed header. Sorting moves one book

@@ -3477,6 +3477,7 @@ export struct SourcePackageManagerPage {
     }
     .width('100%')
     .padding({ top: row.item.leadingSpace })
+    .transition(TransitionEffect.OPACITY)
     .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
       if (row.item.language !== undefined) {
         this.languageMotion.rememberHeight(row.item.section, row.item.index, Number(size.height))
@@ -3534,7 +3535,7 @@ export struct SourcePackageManagerPage {
         this.ManagerCardSurface(row, row.slot)
       }
     }
-    .transition(TransitionEffect.IDENTITY)
+    .transition(TransitionEffect.OPACITY)
     .zIndex(this.managerList(available).priority(row.item))
   }
 

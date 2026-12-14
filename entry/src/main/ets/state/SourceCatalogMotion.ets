@@ -1,8 +1,10 @@
 import { UIContext } from '@kit.ArkUI'
 import { SourceCatalogItem, SourceCatalogListData } from '../model/SourceCatalogListData'
+import { appMotion } from './AppMotion'
 import { connectLibraryCoverLayout } from './LibraryCoverLayoutState'
 import { LayoutCell, LibraryGridMotion } from './LibraryGridMotion'
 import { LibraryContentMotion } from './LibraryMotion'
+import { beginAppMotion } from './RootScrollActivity'
 import { SourceCatalogListStyle } from './SourceCatalogFilterState'
 
 // Native List indexes include PullRefreshListScaffold's leading spacer.
@@ -71,15 +73,38 @@ export class SourceCatalogRows<T extends SourceCatalogItem> {
       this.commit(rows)
       return
     }
+    let sharedSource = false
     this.motion.reorder(ui, {
       scroller: this.scroller(), itemCount: count === 0 ? 0 : count + 1, motion: connectLibraryCoverLayout().layoutMotion,
       exitDelay,
       cellIdsAt: (index: number): LayoutCell[] => this.measuredCells(index),
       removeRetained: (removed: Set<string>, first: number, last: number): void => {
+        // Headings occupy native List slots too. A screen of several short
+        // groups can turn into one long group. Counting its old headings
+        // as new pairs would mistake an offscreen source for a shared row.
+        let entriesLeft = removed.size
+        for (let i = first; i <= last; i++) {
+          const old = this.data.getData(i - 1).item
+          if (removed.has(old.key) && this.sources(old).length === 0) entriesLeft--
+        }
         const end = Math.min(rows.length, last)
         for (let i = Math.max(0, end - (last - first + 1)); i < end && removed.size > 0; i++) {
-          this.cells(rows[i]).forEach((key: string): void => { removed.delete(key) })
+          const entries = this.sources(rows[i])
+          if (entries.length === 0) removed.delete(rows[i].key)
+          for (const key of entries) {
+            if (removed.delete(key) && entriesLeft > 0) sharedSource = true
+            entriesLeft--
+          }
         }
+      },
+      replaceRange: (removed: Set<string>): boolean => {
+        // With no common source, waiting for every old row to disappear
+        // leaves only blank group surfaces. Exchange them in one transaction.
+        if (sharedSource || rows.length === 0 || exitDelay?.(removed)) return false
+        const duration = appMotion().duration(220)
+        const finish = beginAppMotion(duration + 100)
+        ui.animateTo({ duration, curve: Curve.EaseInOut, onFinish: finish }, (): void => { this.commit(rows) })
+        return true
       },
     }, Math.max(1, this.firstVisible), (): number => this.commit(rows))
   }

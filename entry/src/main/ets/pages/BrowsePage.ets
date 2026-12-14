@@ -682,6 +682,7 @@ export struct BrowsePage {
     }
     .width('100%')
     .padding({ top: row.item.leadingSpace })
+    .transition(TransitionEffect.OPACITY)
     .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
       if (row.item.shortcut === undefined) {
         this.languageMotion.rememberHeight(row.item.language, row.item.index, Number(size.height))
@@ -726,7 +727,7 @@ export struct BrowsePage {
           this.LanguageCardRow(row, row.slot)
         }
       }
-      .transition(TransitionEffect.IDENTITY)
+      .transition(TransitionEffect.OPACITY)
       .zIndex(this.catalogListData.priority(row.item))
     }, (row: SourceCatalogListRow<BrowseLanguageRow>): string => String(row.slot))
   }

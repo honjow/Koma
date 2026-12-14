@@ -515,7 +515,6 @@ export struct ConciseListRow {
         .width('100%')
         .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
         .alignItems(HorizontalAlign.Start)
-        .transition(TransitionEffect.OPACITY)
       }
     }
     .width('100%')

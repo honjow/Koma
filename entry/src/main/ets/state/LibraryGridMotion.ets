@@ -80,6 +80,7 @@ interface LayoutViewport {
   // physical index for virtualization, and match each measured child by id.
   cellIdsAt?: (index: number) => LayoutCell[]
   removeRetained?: RetainedKeys
+  replaceRange?: (removed: Set<string>) => boolean
   exitDelay?: (removed: Set<string>) => number
 }
 
@@ -733,6 +734,7 @@ export class LibraryGridMotion {
       commit()
       return
     }
+    if (view.replaceRange?.(removed)) return
     // Repeat can recycle the old slot as soon as the array changes. Fade
     // only departures in place before giving their slots to surviving rows.
     // A second edit replaces the pending publication, including during exit.
