@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T15:14:52+08:00",
+  "updatedAt": "2026-12-14T15:21:45+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -3455,6 +3455,14 @@
         "实装复用正式书架的分类、隐私认证、全局与分类排序、筛选、续读和详情进退场。#374 的 Debug 页面独立保留。"
       ],
       "evidence": [
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/41-count-realtime.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/42-count-3x.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/selegant.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/sbalanced.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/sfast.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/selegant-x120y300.csv",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/sbalanced-x120y300.csv",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/sfast-x120y300.csv",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/28-smart-count.png",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/32-smart-filter.png",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/29-count-speed.gif",
@@ -3484,7 +3492,7 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json",
         ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/screen.png"
       ],
-      "updatedAt": "2026-12-14T14:23:37+08:00"
+      "updatedAt": "2026-12-14T15:21:45+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -14515,6 +14523,22 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-count-speed-237-20261214",
+      "at": "2026-12-14T15:21:45+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "verification",
+      "title": "237 同一分类切换对照作品数的三档实际滚动速度",
+      "detail": "沿用 42b759790。公开书架日漫 101 切至国漫 6。实机仅在进程内选择速度，不写偏好。按原始录屏时间戳测数字区域第一处连续变化到最后一处，优雅约 530 毫秒，均衡约 420 毫秒，快速约 300 毫秒。均不含点击后等待。三段按数字起动对齐，左边界和图标固定，胶囊随位数连续收窄。",
+      "evidence": [
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/41-count-realtime.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/42-count-3x.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/selegant.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/sbalanced.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/sfast.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/selegant-x120y300.csv"
+      ]
+    },
     {
       "id": "ui-thread-sync-review-20261214",
       "at": "2026-12-14T15:14:52+08:00",
