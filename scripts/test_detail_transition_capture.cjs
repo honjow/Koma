@@ -244,6 +244,12 @@ test('interrupting a card expansion completes both navigation proxies without en
     if (opening) {
       assert.ok(flight.width > 200 && flight.height > 176)
       assert.ok(flight.label && flight.opacity > 0 && flight.opacity < 1)
+      // The native curve is linear in this fixture. Sample the first
+      // half of the real window travel, where #359 reaches 80% brightness.
+      const progress = (flight.width - 200) / (440 - 200)
+      assert.ok(progress < 0.5)
+      assert.ok(Math.abs(source.readerBackdropScale - (1 - 0.06 * progress)) < 0.001)
+      assert.ok(Math.abs(source.readerBackdropBrightness - (1 - 0.2 * progress / 0.5)) < 0.001)
     }
   }
   callbacks.shift()()
@@ -253,4 +259,6 @@ test('interrupting a card expansion completes both navigation proxies without en
   callbacks.shift()()
   assert.deepEqual(finished, [true, false])
   assert.equal(source.readButtonInTransition, false)
+  assert.equal(source.readerBackdropScale, 1)
+  assert.equal(source.readerBackdropBrightness, 1)
 })

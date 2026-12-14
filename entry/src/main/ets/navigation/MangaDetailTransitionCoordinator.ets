@@ -88,6 +88,22 @@ export function mangaDetailBrightnessAnimation(opening: boolean, duration: numbe
   }
 }
 
+// A reader may start more slowly than the detail route. Sample the very
+// same linear brightness interval at the position of its actual window.
+// A reversed push starts from the brightness already on screen.
+export function mangaDetailBrightnessAt(opening: boolean, start: number): (progress: number) => number {
+  const timing = mangaDetailBrightnessAnimation(opening, 1)
+  const target = opening ? MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS : 1
+  const curve = opening ? MANGA_DETAIL_OPEN_CURVE : MANGA_DETAIL_CLOSE_CURVE
+  return (progress: number): number => {
+    if (progress <= 0) return start
+    if (progress >= 1) return target
+    const time = mangaDetailTimeAtProgress(curve, progress)
+    const mix = Math.max(0, Math.min(1, (time - (timing.delay ?? 0)) / (timing.duration ?? 1)))
+    return start + (target - start) * mix
+  }
+}
+
 const MANGA_DETAIL_OPEN_CARD_EXIT_START_TIME: number = mangaDetailTimeAtProgress(
   MANGA_DETAIL_OPEN_CURVE,
   MANGA_DETAIL_OPEN_CARD_EXIT_START_PROGRESS,

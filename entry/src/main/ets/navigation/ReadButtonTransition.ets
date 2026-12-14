@@ -6,7 +6,7 @@ import { screenCornerRadii } from '../utils/ScreenCorners'
 import { ReaderCardEntry, ReaderEntrySurface } from '../state/ReaderEntrySurface'
 import { beginAppMotion } from '../state/RootScrollActivity'
 import {
-  mangaDetailBrightnessAnimation, detailMotionDuration,
+  mangaDetailBrightnessAt, detailMotionDuration,
   MANGA_DETAIL_OPEN_CURVE, MANGA_DETAIL_CLOSE_CURVE,
 } from './MangaDetailTransitionCoordinator'
 
@@ -105,10 +105,13 @@ export class ReadButtonTransition {
     const from = reversing ? Math.max(this.x, this.y) : 1
     const fromTime = reversing ? this.openingTime : 1
     const fromOpacity = reversing ? this.opacity : 1
+    const brightness = mangaDetailBrightnessAt(opening, this.chrome.readerBackdropBrightness)
     const pose = (time: number): (() => void) => {
       const phase = opening ? Math.pow(time, 1.6) : time
       const travel = Math.min(1, Math.max(0, curve.interpolate(phase)))
-      const progress = opening ? travel : from * Math.sqrt(1 - travel)
+      const remaining = Math.sqrt(1 - travel)
+      const progress = opening ? travel : from * remaining
+      const light = brightness(opening ? progress : 1 - remaining)
       // A card already has a full face. Both edges move together while
       // the artwork fills the clip at its own aspect ratio. Only the
       // button needs the longer axis to catch up after its initial stretch.
@@ -133,6 +136,10 @@ export class ReadButtonTransition {
       const fade = card && !(hasPreview && (opening || reversing)) ? Math.min(1, progress / 0.45) :
         fromOpacity * Math.max(0, Math.min(1, (progress - 0.30) / fadeSpan))
       return (): void => {
+        // #359: keep the backdrop and the foreground in this same frame.
+        // A separate animateTo would finish dimming at just 11% expansion.
+        this.chrome.readerBackdropScale = 1 + (MANGA_DETAIL_SOURCE_SURFACE_SCALE - 1) * progress
+        this.chrome.readerBackdropBrightness = light
         this.x = x
         this.y = y
         this.radius = radii
@@ -230,15 +237,7 @@ export class ReadButtonTransition {
           // completion, but let only the newest leg restore the source.
           const finish = (): void => { if (!ended) proxy.finishTransition() }
           const curve = opening ? MANGA_DETAIL_OPEN_CURVE : MANGA_DETAIL_CLOSE_CURVE
-          // Use #359's dimming on every entry, including its fixed window
-          // backing. A card changes the clip, never the dimming timeline.
-          ui.animateTo(mangaDetailBrightnessAnimation(opening, duration), (): void => {
-            this.chrome.readerBackdropBrightness = opening ? MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS : 1
-          })
           this.morph(ui, opening, duration, curve, finish, reversing, hasPreview)
-          ui.animateTo({ duration, curve }, (): void => {
-            this.chrome.readerBackdropScale = opening ? MANGA_DETAIL_SOURCE_SURFACE_SCALE : 1
-          })
         }
         this.chrome.readButtonInTransition = true
         if (opening || reversing) animate()
