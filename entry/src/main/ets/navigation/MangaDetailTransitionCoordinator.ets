@@ -142,7 +142,7 @@ export const MANGA_DETAIL_MODERN_SHELF_SURFACE_ID = 'koma-modern-shelf-transitio
 export const MANGA_DETAIL_ROOT_TABS_ID = 'koma-root-tabs-transition-surface'
 
 interface MangaDetailSourceSurfaceStyle {
-  radius: number
+  radius: number | BorderRadiuses
   background: ResourceColor
 }
 

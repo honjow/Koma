@@ -165,6 +165,14 @@ export struct GroupedListSection {
   }
 }
 
+// The row, its reader entry and a recaptured detail return share the same
+// corners. A chapter may no longer be the first row when we come back.
+export function groupedListRowRadius(first: boolean, last: boolean): BorderRadiuses {
+  const top = first ? ThemeConstants.RADIUS_CARD : 0
+  const bottom = last ? ThemeConstants.RADIUS_CARD : 0
+  return { topLeft: top, topRight: top, bottomLeft: bottom, bottomRight: bottom }
+}
+
 @ComponentV2
 export struct GroupedListRowSurface {
   @BuilderParam content: () => void
@@ -181,10 +189,7 @@ export struct GroupedListRowSurface {
       top: this.first ? ThemeConstants.LIST_SECTION_INSET : 0,
       bottom: this.last ? ThemeConstants.LIST_SECTION_INSET : 0 })
     .backgroundColor(this.surfaceColor)
-    .borderRadius({ topLeft: this.first ? ThemeConstants.RADIUS_CARD : 0,
-      topRight: this.first ? ThemeConstants.RADIUS_CARD : 0,
-      bottomLeft: this.last ? ThemeConstants.RADIUS_CARD : 0,
-      bottomRight: this.last ? ThemeConstants.RADIUS_CARD : 0 })
+    .borderRadius(groupedListRowRadius(this.first, this.last))
     .clip(true)
   }
 }

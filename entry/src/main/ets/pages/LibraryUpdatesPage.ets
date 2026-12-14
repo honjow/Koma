@@ -9,6 +9,10 @@ import { OfflineDownloadChapterBatch, OfflineDownloadQueueStore } from '../model
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from '../model/KomaContentStorage'
 import { LibraryUpdatesChrome } from '../state/LibraryUpdatesChrome'
+import { ReadingRecordSurface, ReadingRecordTransition, recordCardId } from '../navigation/ReadingRecordTransition'
+import { connectMangaDetailTransition, MangaDetailTransitionState } from '../state/MangaDetailTransitionState'
+import { comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
+import { ReaderCardEntry } from '../state/ReaderEntrySurface'
 import { appMotion } from '../state/AppMotion'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
 import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotion'
@@ -25,7 +29,7 @@ import { connectLibraryUpdateState, LibraryUpdateState } from '../state/LibraryU
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { PullRefreshController } from '../components/PullRefresh'
-import { GroupedListRowSurface, GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
+import { groupedListRowRadius, GroupedListRowSurface, GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
@@ -64,8 +68,9 @@ export struct LibraryUpdatesPage {
   @Param libraryRevision: number = 0
   @Param readerSessionStore?: ReaderSessionStore = undefined
   @Param readerProgressRevision: number = 0
-  @Event onOpenReader: (comicId: string, chapterId: string) => void = () => {}
+  @Event onOpenReader: (comicId: string, chapterId: string, entry: ReaderCardEntry) => void = () => {}
   @Event onOpenComic: (comicId: string) => void = () => {}
+  @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Event onRefresh: () => Promise<void> = async () => {}
   @Event onReadingStateChanged: (comicIds: string[]) => void = () => {}
   @Param refreshController: PullRefreshController = new PullRefreshController()
@@ -229,6 +234,11 @@ export struct LibraryUpdatesPage {
       this.rowMotion.cancelReorder()
       return
     }
+    if (this.chrome.covered) {
+      this.rowMotion.cancelReorder()
+      publish()
+      return
+    }
     this.rowMotion.reorder(this.getUIContext(), {
       scroller: this.scroller,
       itemCount: this.renderedRows.length === 0 ? 0 : first + this.renderedRows.length,
@@ -345,6 +355,33 @@ export struct LibraryUpdatesPage {
         this.checkSelection(list, keys, check)
       }
     }, UPDATE_YIELD_MS)
+  }
+
+  private openRecord(item: ChapterDisplayRow, cover: boolean): void {
+    const row = item.row
+    if (!row || this.chrome.selecting) return
+    const key = item.key
+    const comicId = row.comic.id
+    const chapterId = row.chapterId
+    const current = (): ReadingRecordSurface | undefined => {
+      if (this.chrome.selecting || this.failuresShown) return undefined
+      const comic = this.libraryStore.getComicSummary(comicId)
+      if (!comic || !showLibraryComic(comic, this.privateCategoryIds)) return undefined
+      // The unread filter can remove a row before its virtual slot is recycled.
+      const match = UIUtils.getTarget(this.displayRows).find((it: ChapterDisplayRow): boolean =>
+        it.key === key && it.row?.comic.id === comicId && it.row.chapterId === chapterId)
+      return match ? { record: match, radius: groupedListRowRadius(!!match.first, !!match.last) } : undefined
+    }
+    const transition = new ReadingRecordTransition(this.getUIContext(), this.chrome.transitionSurfaceId, key, current)
+    if (cover) {
+      const navigate = (): void => this.onOpenComic(comicId)
+      if (comicId.startsWith('mihon:')) navigate()
+      else {
+        const source = comicTransitionCoverSource(row.comic, 320)
+        source.uri = row.comic.coverUri ?? ''
+        transition.detail(source, navigate)
+      }
+    } else this.onOpenReader(comicId, chapterId, transition.reader(this.chrome))
   }
 
   private toggleSelection(row: ChapterUpdateRow): void {
@@ -734,12 +771,16 @@ export struct LibraryUpdatesPage {
                       if (!item.item.first) { ListDivider() }
                       ChapterUpdateCard({
                         row: item.item.row!, read: item.item.read === true, chrome: this.chrome,
-                        onOpenReader: this.onOpenReader, onOpenComic: this.onOpenComic,
+                        coverId: recordCardId(this.chrome.transitionSurfaceId, item.item.key) + '-cover',
+                        onOpen: (cover: boolean): void => { this.openRecord(item.item, cover) },
                         toggleSelection: (row: ChapterUpdateRow): void => { this.toggleSelection(row) },
                       })
                     }
                   }
                 }
+                .id(recordCardId(this.chrome.transitionSurfaceId, item.item.key))
+                .opacity(this.detailTransition.hidesSource(recordCardId(this.chrome.transitionSurfaceId,
+                  item.item.key)) ? 0 : 1)
                 .attributeModifier(this.rowMotion.item(this.scroller, this.rowStart + item.index))
                 .zIndex(this.rowMotion.itemZIndex(this.scroller, this.rowStart + item.index))
               })
@@ -765,8 +806,8 @@ struct ChapterUpdateCard {
   @Param @Require row: ChapterUpdateRow
   @Param @Require chrome: LibraryUpdatesChrome
   @Param read: boolean = false
-  @Event onOpenReader: (comicId: string, chapterId: string) => void = () => {}
-  @Event onOpenComic: (comicId: string) => void = () => {}
+  @Param @Require coverId: string
+  @Event onOpen: (cover: boolean) => void = () => {}
   @Event toggleSelection: (row: ChapterUpdateRow) => void = () => {}
   @Local private readAlpha: number = 0
   private fade?: AnimatorResult
@@ -827,12 +868,13 @@ struct ChapterUpdateCard {
         sourceKind: this.row.comic.sourceKind, remoteServerId: this.row.comic.remoteServerId ?? '' })
         .width(44).height(60).borderRadius(ThemeConstants.RADIUS_COVER).clip(true)
     }.backgroundColor(Color.Transparent)
+      .id(this.coverId)
       // Match the grouped card's 12vp cover inset on both axes: the group
       // supplies 4vp, and the native row prefix already supplies 8vp at left.
       .margin({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
       .onClick(() => {
         if (this.chrome.selecting) this.toggleSelection(this.row)
-        else this.onOpenComic(this.row.comic.id)
+        else this.onOpen(true)
       })
   }
 
@@ -848,7 +890,7 @@ struct ChapterUpdateCard {
         this.chrome.selectionControls.checked(updateRowKey(this.row), this.chrome.selectedKeys) : undefined,
       action: (): void => {
         if (this.chrome.selecting) this.toggleSelection(this.row)
-        else this.onOpenReader(this.row.comic.id, this.row.chapterId)
+        else this.onOpen(false)
       },
     })
     .priorityGesture(LongPressGesture({ duration: 350 }).onAction(() => {

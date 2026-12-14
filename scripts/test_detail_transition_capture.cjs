@@ -32,7 +32,8 @@ function fixture(applySync = action => action()) {
       if (name === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: { startTrace() {}, finishTrace() {} } }
       if (name === '../common/RouterHelper') return { RouterHelper: { getAppPathStack: () => stack } }
       if (name === '../common/Constants') return { RouteName: { MANGA_DETAIL: 'MangaDetailPage' } }
-      if (name === '../theme/ThemeConstants') return { ThemeConstants: { RADIUS_COVER: 12, RADIUS_CARD: 16 } }
+      if (name === '../theme/ThemeConstants') return { ThemeConstants: { RADIUS_COVER: 12, RADIUS_CARD: 16,
+        TITLE_BAR_HEIGHT: 56, FLOATING_TAB_BAR_CLEARANCE: 104 } }
       if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { info() {}, exception() {} } }
       if (name === '../i18n/AppStrings') return { AppStrings: { get: key => key } }
       if (name === './MangaDetailEntryPerformance') return { mangaDetailEntryPerformance: {} }
@@ -221,6 +222,41 @@ test('a reader card returns to the same visible work after relayout and never ta
   position = { x: 12, y: 107 }
   ui.getComponentSnapshot = () => ({ getSync() { throw new Error('node recycled') } })
   assert.equal(ReadButtonTransition.capture(ui, source), undefined)
+})
+
+test('a record moving under detail invalidates its snapshot and a recycled slot cannot receive either return', () => {
+  const { load, Coordinator, state, MangaDetailReturnLayout: Layout } = fixture()
+  const { ReadingRecordTransition } = load('navigation/ReadingRecordTransition')
+  load('state/LayoutSafeAreaState').connectLayoutSafeArea().windowSizeVp = { width: 440, height: 720 }
+  let record = { chapter: '4.1' }, y = 128, refresh
+  const ui = {
+    px2vp: px => px / 3,
+    getFrameNodeById: () => ({
+      getPositionToWindowWithTransform: () => ({ x: 12, y }),
+      getMeasuredSize: () => ({ width: 1248, height: 240 }),
+    }),
+  }
+  Coordinator.open = (_ui, id, _navigate, _surface, _coverId, _source, _active, measure) => {
+    state.sourceComponentId = id
+    refresh = measure
+  }
+  const route = new ReadingRecordTransition(ui, 'updates', '4.1:0', () =>
+    record && { record, radius: { topLeft: y === 128 ? 24 : 0, bottomLeft: 0 } })
+  route.detail({}, () => {})
+  const reader = route.reader()
+  assert.equal(refresh(), Layout.UNCHANGED)
+  assert.equal(reader.readButtonBounds().radius.topLeft, 24)
+  y = 285
+  assert.equal(refresh(), Layout.CHANGED)
+  assert.equal(state.sourceSurfaceRadius.topLeft, 0)
+  assert.equal(reader.readButtonBounds().radius.topLeft, 0)
+  assert.equal(reader.readButtonBounds().bottom, 355)
+  y = 128
+  record = { chapter: '4.1', read: true }
+  assert.equal(refresh(), Layout.CHANGED)
+  record = undefined
+  assert.equal(refresh(), Layout.SOURCE_NOT_VISIBLE)
+  assert.equal(reader.readButtonBounds(), undefined)
 })
 
 test('interrupting a card expansion completes both navigation proxies without ending the return early', () => {

@@ -2,6 +2,11 @@ import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { UIUtils } from '@kit.ArkUI'
+import { MANGA_DETAIL_ROOT_TABS_ID } from '../navigation/MangaDetailTransitionCoordinator'
+import { ReadingRecordSurface, ReadingRecordTransition, recordCardId } from '../navigation/ReadingRecordTransition'
+import { connectMangaDetailTransition, MangaDetailTransitionState } from '../state/MangaDetailTransitionState'
+import { MangaDetailTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
+import { ReaderCardEntry } from '../state/ReaderEntrySurface'
 import { connectLibraryPrivacyState, LibraryPrivacyState } from '../state/LibraryPrivacyState'
 import { privateLibraryCategoryIds, showLibraryComic, visibleLibraryMembership } from '../model/LibraryPrivacyVisibility'
 import { CachedCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } from '../components/CachedCoverImage'
@@ -175,6 +180,7 @@ export struct HistoryPage {
   @Param libraryPageUpdates: LibraryPageUpdateState = new LibraryPageUpdateState()
   @Param libraryRevision: number = 0
   @Param active: boolean = false
+  @Param returningFromReader: boolean = false
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
   @Param readerSessionStore?: ReaderSessionStore = undefined
   @Param readerProgressRevision: number = 0
@@ -200,10 +206,11 @@ export struct HistoryPage {
   private presentedLibraryRevision: number = -1
   private historyLookups = new WeakMap<LibraryStore, Set<ComicId>>()
   @Local private privacy: LibraryPrivacyState = connectLibraryPrivacyState()
+  @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Local private failedCoverUris: Set<string> = new Set<string>()
   @Event onOpenDetail: (comicId: ComicId, source?: SourceReadHistoryEntry, remote?: RemoteReadHistoryEntry) => void = () => {}
-  @Event onOpenReader: (comicId: ComicId, chapterId?: string) => void = (_comicId: ComicId, _chapterId?: string) => {}
-  @Event onOpenSourceReader: (request: SourceReaderSessionRequest) => void = (_request: SourceReaderSessionRequest) => {}
+  @Event onOpenReader: (comicId: ComicId, chapterId: string | undefined, entry: ReaderCardEntry) => void = () => {}
+  @Event onOpenSourceReader: (request: SourceReaderSessionRequest, entry: ReaderCardEntry) => void = () => {}
   @Event onOpenRemoteReader: (entry: RemoteReadHistoryEntry) => void = () => {}
   @Event onReadingStateChanged: (comicIds: string[]) => void = () => {}
   @Event onRefresh: () => Promise<void> = async () => {}
@@ -232,7 +239,10 @@ export struct HistoryPage {
 
   @Monitor('readerProgressRevision')
   private onReaderProgressRevisionChanged(): void {
-    if (!this.active || !this.rootNavigation.visible || this.presentedReadingRevision === this.readerProgressRevision) return
+    // The last read can move Yesterday's row to Today before the reader
+    // measures its return. Only the owning tab publishes behind this POP.
+    if (!this.active || (!this.rootNavigation.visible && !this.returningFromReader) ||
+      this.presentedReadingRevision === this.readerProgressRevision) return
     const change = this.readingPresentationChange
     if (change?.revision === this.readerProgressRevision && this.presentedReadingRevision + 1 === change.revision &&
       this.currentMissingBooks() !== undefined && this.loadedPrivacyScope === this.privacy.visibleCategoryId) {
@@ -589,6 +599,38 @@ export struct HistoryPage {
       .replace('%s', this.chapterText(item))
   }
 
+  private recordTransition(item: HistoryItem): ReadingRecordTransition {
+    const id = item.id
+    const comicId = item.comicId
+    return new ReadingRecordTransition(this.getUIContext(), MANGA_DETAIL_ROOT_TABS_ID, 'item:' + id,
+      (): ReadingRecordSurface | undefined => {
+        if (!this.active || !this.historyReady || !this.privacy.presenting ||
+          !this.canShowHistory(comicId, this.privacy.visibleCategoryId)) return undefined
+        const match = this.historyItems.find((current: HistoryItem): boolean => current.id === id && current.comicId === comicId)
+        return match ? { record: match, radius: ThemeConstants.RADIUS_CARD } : undefined
+      })
+  }
+
+  private openHistoryDetail(item: HistoryItem): void {
+    if (!this.canShowHistory(item.comicId, this.privacy.visibleCategoryId)) return
+    const navigate = (): void => this.onOpenDetail(item.comicId, item.sourceHistory, item.remoteHistory)
+    // These destinations resolve a server or an import before they can
+    // choose a route. Never lend an in-flight detail token to that route.
+    if (item.remoteHistory || item.comicId.startsWith('mihon:')) {
+      navigate()
+      return
+    }
+    const cover = new MangaDetailTransitionCoverSource()
+    cover.uri = this.historyCoverUri(item) ?? ''
+    cover.sourceRuntimeId = item.sourceRuntimeId ?? ''
+    cover.sourceImageId = this.sourceImageIdForItem(item)
+    cover.sourceKind = item.sourceKind
+    cover.remoteServerId = item.remoteServerId ?? ''
+    cover.sourceMangaUrl = item.sourceMangaUrl ?? ''
+    cover.decodeMaxEdge = coverDecodeEdgeForDisplay(this.getUIContext(), HISTORY_COVER_HEIGHT, 192)
+    this.recordTransition(item).detail(cover, navigate)
+  }
+
   private openHistoryItem(item: HistoryItem): void {
     if (!this.canShowHistory(item.comicId, this.privacy.visibleCategoryId)) return
     const chapterId = item.progress === undefined ? undefined : item.progress.chapterId
@@ -600,11 +642,11 @@ export struct HistoryPage {
     if (item.sourceHistory !== undefined) {
       const request = sourceReaderSessionRequestFromHistory(item.sourceHistory)
       if (request !== undefined) {
-        this.onOpenSourceReader(request)
+        this.onOpenSourceReader(request, this.recordTransition(item).reader())
       }
       return
     }
-    this.onOpenReader(item.comicId, chapterId)
+    this.onOpenReader(item.comicId, chapterId, this.recordTransition(item).reader())
   }
 
   private removeHistoryItem(item: HistoryItem): void {
@@ -983,11 +1025,8 @@ export struct HistoryPage {
       Row() {
         this.Cover(row)
       }
-        .id(`history-cover-${row.item.item!.comicId}`)
-        .onClick(() => {
-          const item = row.item.item!
-          this.onOpenDetail(item.comicId, item.sourceHistory, item.remoteHistory)
-        })
+        .id(recordCardId(MANGA_DETAIL_ROOT_TABS_ID, row.item.key) + '-cover')
+        .onClick(() => { this.openHistoryDetail(row.item.item!) })
 
       Column({ space: ThemeConstants.SPACE_SM }) {
         Text(row.item.item!.title)
@@ -1044,6 +1083,8 @@ export struct HistoryPage {
     .borderRadius(ThemeConstants.RADIUS_CARD)
     .backgroundColor(ThemeConstants.CARD)
     .alignItems(VerticalAlign.Center)
+    .id(recordCardId(MANGA_DETAIL_ROOT_TABS_ID, row.item.key))
+    .opacity(this.detailTransition.hidesSource(recordCardId(MANGA_DETAIL_ROOT_TABS_ID, row.item.key)) ? 0 : 1)
     .onClick(() => { this.openHistoryItem(row.item.item!) })
   }
 

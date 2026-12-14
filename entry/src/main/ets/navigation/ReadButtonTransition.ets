@@ -19,8 +19,13 @@ interface ReadAnchor {
   height: number
   viewportWidth: number
   viewportHeight: number
-  radius: number
+  radius: number | BorderRadiuses
   screenRadius: number | BorderRadiuses
+}
+
+function corners(radius: number | BorderRadiuses): BorderRadiuses {
+  return typeof radius === 'number' ?
+    { topLeft: radius, topRight: radius, bottomLeft: radius, bottomRight: radius } : radius
 }
 
 // One push owns both legs. Clip a full-size reader so the page layout and
@@ -94,7 +99,9 @@ export class ReadButtonTransition {
     const a = this.anchor
     const card = this.card
     const screen = a.screenRadius
-    const start = a.radius
+    const source = a.radius
+    const start = corners(source)
+    const end = corners(screen)
     const dx = Math.max(0, Math.min(a.x, a.viewportWidth - a.x - a.width))
     const dy = Math.max(0, Math.min(a.y, a.viewportHeight - a.y - a.height))
     const growX = a.viewportWidth / a.width - 1
@@ -122,13 +129,16 @@ export class ReadButtonTransition {
       // fraction of the growing short side cuts back into the grip corner.
       const mix = opening ? time : fromTime * (1 - time)
       const clearance = Math.min(dx, dy)
-      const corner = (end: number): number =>
-        card ? start + (end - start) * progress :
-          start + Math.min(dx * x, dy * y) + (end - start - clearance) * mix
-      const radii: number | BorderRadiuses = typeof screen === 'number' ? corner(screen) : {
-        topLeft: corner(Number(screen.topLeft)), topRight: corner(Number(screen.topRight)),
-        bottomLeft: corner(Number(screen.bottomLeft)), bottomRight: corner(Number(screen.bottomRight)),
-      }
+      const corner = (first: number, last: number): number =>
+        card ? first + (last - first) * progress :
+          first + Math.min(dx * x, dy * y) + (last - first - clearance) * mix
+      const radii: number | BorderRadiuses = typeof source === 'number' && typeof screen === 'number' ?
+        corner(source, screen) : {
+          topLeft: corner(Number(start.topLeft), Number(end.topLeft)),
+          topRight: corner(Number(start.topRight), Number(end.topRight)),
+          bottomLeft: corner(Number(start.bottomLeft), Number(end.bottomLeft)),
+          bottomRight: corner(Number(start.bottomRight), Number(end.bottomRight)),
+        }
       const fadeSpan = opening ? 0.44 : Math.max(0.001, Math.min(0.36, from - 0.30))
       // A same-page preview decodes asynchronously. Use the button's
       // existing handoff window for it, including interrupted openings.

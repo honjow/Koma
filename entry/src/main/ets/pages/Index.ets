@@ -2605,10 +2605,10 @@ struct Index {
     this.readerPreparation = this.prepareSourceReaderSession(nextRequest, openEpoch, downloaded)
   }
 
-  private async resumeSourceFromHistory(request: SourceReaderSessionRequest): Promise<void> {
+  private async resumeSourceFromHistory(request: SourceReaderSessionRequest, entry?: ReaderCardEntry): Promise<void> {
     if (!this.canOpenLibraryComic(request.comicId)) return
     if (request.sourceId.startsWith('mihon:')) {
-      await this.resumeMihonFromHistory(request.comicId)
+      await this.resumeMihonFromHistory(request.comicId, entry)
       return
     }
     this.closeHistoryResumeLoading()
@@ -2616,7 +2616,7 @@ struct Index {
     const savedRequest = local === undefined ? undefined : sourceReaderSessionRequestFromHistory(local)
     if (savedRequest === undefined) return
     if (this.incognito.isSourceEnabled(request.sourceId)) {
-      await this.openSourceReader(savedRequest)
+      await this.openSourceReader(savedRequest, 'resume', undefined, undefined, entry)
       return
     }
     const generation = ++this.sourceReaderOpenRequest
@@ -2640,11 +2640,11 @@ struct Index {
     }
     const history = this.readerSessionStore.getSourceHistoryForResume(request.comicId)
     const latest = history === undefined ? undefined : sourceReaderSessionRequestFromHistory(history)
-    if (latest !== undefined) await this.openSourceReader(latest)
+    if (latest !== undefined) await this.openSourceReader(latest, 'resume', undefined, undefined, entry)
   }
 
-  private async resumeMihonFromHistory(comicId: string): Promise<void> {
-    await this.openMihonImportedWork(comicId, true, true)
+  private async resumeMihonFromHistory(comicId: string, entry?: ReaderCardEntry): Promise<void> {
+    await this.openMihonImportedWork(comicId, true, true, entry)
   }
 
   private startHistoryResumeLoading(isCurrent: () => boolean, content: Resource = $r('app.string.history_resume_loading')): number {
@@ -3997,7 +3997,8 @@ struct Index {
     }).finally((): void => { this.sourceManagerOpening = false })
   }
 
-  private async openMihonImportedWork(comicId: string, resume: boolean = true, fromHistory: boolean = false): Promise<boolean> {
+  private async openMihonImportedWork(comicId: string, resume: boolean = true, fromHistory: boolean = false,
+    entry?: ReaderCardEntry): Promise<boolean> {
     let imported = this.libraryStore.getMihonImportWork(comicId)
     if (imported === undefined) return false
     // An exact edition can show its detail immediately. Its successful catalog
@@ -4050,11 +4051,11 @@ struct Index {
     }
     if (existing !== undefined) {
       if (resume && progress !== undefined && existing.chapters.some((chapter: Chapter): boolean => chapter.id === progress.chapterId)) {
-        await this.openReader(existing.id, progress.chapterId)
+        await this.openReader(existing.id, progress.chapterId, 'resume', undefined, undefined, undefined, entry)
       } else {
         const hasOriginalHistory = resume && (this.libraryStore.readMihonImport(comicId)?.work.history.length ?? 0) > 0
         if (resume && !hasOriginalHistory && existing.chapters.length > 0) {
-          await this.openReader(existing.id)
+          await this.openReader(existing.id, undefined, 'resume', undefined, undefined, undefined, entry)
         } else {
           if (hasOriginalHistory) this.showToast(AppStrings.get('mihon_import_resume_chapter_unmatched'))
           this.openLibraryMangaDetail(existing.id, !resume)
@@ -4066,7 +4067,7 @@ struct Index {
       const request = history !== undefined && history.chapterId === progress?.chapterId ?
         sourceReaderSessionRequestFromHistory(history) : undefined
       if (resume && request !== undefined) {
-        await this.openSourceReader(request)
+        await this.openSourceReader(request, 'resume', undefined, undefined, entry)
       } else if (detail?.sourceId !== work.sourceId || detail.mangaId !== work.id) {
         if (resume && target !== undefined) this.showToast(AppStrings.get('mihon_import_resume_chapter_unmatched'))
         RouterHelper.pushMangaDetail({ mangaId: work.id, sourceId: work.sourceId, initialManga: work,
@@ -5623,15 +5624,21 @@ struct Index {
         AppStrings.get('route_webdav_title'), (param as WebDavBrowseRouteParam)?.display))
     } else if (name === RouteName.LIBRARY_UPDATES) {
       HdsNavDestination() {
-        LibraryUpdatesPage({ chrome: param as LibraryUpdatesChrome,
-          libraryStore: this.libraryStore, libraryRevision: this.libraryRevision,
-          refreshController: this.libraryUpdatesRefreshController,
-          readerSessionStore: this.readerSessionStore, readerProgressRevision: this.readerProgressRevision,
-          onOpenReader: (comicId: string, chapterId: string): void => { void this.openReader(comicId, chapterId) },
-          onOpenComic: (comicId: string): void => { this.openLibraryMangaDetail(comicId) },
-          onReadingStateChanged: (comicIds: string[]): void => { this.refreshReadingPresentation(comicIds) },
-          onRefresh: async (): Promise<void> => { await this.checkLibraryUpdatesNow() } })
+        ReaderSourceSurface({ entry: this.readerBackdrop(param as LibraryUpdatesChrome),
+          detailSurfaceId: (param as LibraryUpdatesChrome).transitionSurfaceId }) {
+          LibraryUpdatesPage({ chrome: param as LibraryUpdatesChrome,
+            libraryStore: this.libraryStore, libraryRevision: this.libraryRevision,
+            refreshController: this.libraryUpdatesRefreshController,
+            readerSessionStore: this.readerSessionStore, readerProgressRevision: this.readerProgressRevision,
+            onOpenReader: (comicId: string, chapterId: string, entry: ReaderCardEntry): void => {
+              void this.openReader(comicId, chapterId, 'resume', undefined, undefined, undefined, entry)
+            },
+            onOpenComic: (comicId: string): void => { this.openLibraryMangaDetail(comicId) },
+            onReadingStateChanged: (comicIds: string[]): void => { this.refreshReadingPresentation(comicIds) },
+            onRefresh: async (): Promise<void> => { await this.checkLibraryUpdatesNow() } })
+        }
       }
+      .id((param as LibraryUpdatesChrome).transitionSurfaceId)
       .titleBar(this.libraryUpdatesTitleBarOptions(param as LibraryUpdatesChrome))
       .onBackPressed((): boolean => {
         const chrome = param as LibraryUpdatesChrome
@@ -5639,7 +5646,11 @@ struct Index {
         if (!chrome.busy) chrome.exitSelection(this.getUIContext())
         return true
       })
-      .onShown((): void => { this.markLibraryUpdatesSeen() })
+      .onShown((): void => {
+        (param as LibraryUpdatesChrome).covered = false
+        this.markLibraryUpdatesSeen()
+      })
+      .onHidden((): void => { (param as LibraryUpdatesChrome).covered = true })
     } else if (name === RouteName.PRIVATE_SHELF) {
       this.PrivateShelfDestination(param as PrivateShelfChrome)
     } else if (name === RouteName.LIBRARY_CATEGORIES) {
@@ -6633,7 +6644,7 @@ struct Index {
       if (this.languageState.effectiveLocale.length >= 0) {
         Stack({ alignContent: Alignment.TopStart }) {
         HdsNavigation(this.appPathStack) {
-          ReaderSourceSurface({ entry: this.readerBackdrop() }) {
+          ReaderSourceSurface({ entry: this.readerBackdrop(), detailSurfaceId: MANGA_DETAIL_ROOT_TABS_ID }) {
           HdsTabs({ controller: this.tabController }) {
             TabContent() {
               Stack({ alignContent: Alignment.TopStart }) {
@@ -6714,6 +6725,7 @@ struct Index {
                 libraryStore: this.libraryStore,
                 libraryRevision: this.libraryRevision,
                 active: this.selectedTab === TabIndex.HISTORY,
+                returningFromReader: this.readerClosing && this.readerBackdrop() instanceof ReaderCardEntry,
                 rootNavigation: this.rootNavigation,
                 readerSessionStore: this.readerSessionStore,
                 readerProgressRevision: this.readerProgressRevision,
@@ -6723,20 +6735,21 @@ struct Index {
                 onOpenDetail: (comicId: ComicId, source?: SourceReadHistoryEntry, remote?: RemoteReadHistoryEntry) => {
                   this.openHistoryDetail(comicId, source, remote)
                 },
-                onOpenReader: (comicId: ComicId, chapterId?: string) => {
+                onOpenReader: (comicId: ComicId, chapterId: string | undefined, entry: ReaderCardEntry) => {
                   this.cancelHistoryResume()
                   const comic = this.libraryStore.getComicSummary(comicId)
                   if (comic?.sourceRuntimeId?.startsWith('mihon:')) {
-                    void this.resumeMihonFromHistory(comicId)
+                    void this.resumeMihonFromHistory(comicId, entry)
                     return
                   }
                   // A history row resumes the work, including progress received
                   // since it was rendered. Explicit chapter opens keep their ID.
                   const sourceResume = comic?.sourceRuntimeId !== undefined && comic.remoteResourceId !== undefined
-                  void this.openReader(comicId, sourceResume ? undefined : chapterId)
+                  void this.openReader(comicId, sourceResume ? undefined : chapterId, 'resume', undefined, undefined,
+                    undefined, entry)
                 },
-                onOpenSourceReader: (request: SourceReaderSessionRequest) => {
-                  void this.resumeSourceFromHistory(request)
+                onOpenSourceReader: (request: SourceReaderSessionRequest, entry: ReaderCardEntry) => {
+                  void this.resumeSourceFromHistory(request, entry)
                 },
                 onOpenRemoteReader: (entry: RemoteReadHistoryEntry) => {
                   this.cancelHistoryResume()

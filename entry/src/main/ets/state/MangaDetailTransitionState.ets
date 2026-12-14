@@ -51,7 +51,7 @@ class SuspendedMangaDetailTransitionContext {
   collapsedScaleY: number = 1
   collapsedTranslateX: number = 0
   collapsedTranslateY: number = 0
-  sourceSurfaceRadius: number = 0
+  sourceSurfaceRadius: number | BorderRadiuses = 0
   sourceSurfaceBackground?: ResourceColor = undefined
   sourceCoverX: number = 0
   sourceCoverY: number = 0
@@ -126,7 +126,7 @@ export class MangaDetailTransitionState {
   @Trace translateX: number = 0
   @Trace translateY: number = 0
   @Trace radius: number | BorderRadiuses = 0
-  @Trace sourceSurfaceRadius: number = 0
+  @Trace sourceSurfaceRadius: number | BorderRadiuses = 0
   @Trace sourceSurfaceBackground?: ResourceColor = undefined
   @Trace cardOpacity: number = 0
   @Trace contentOpacity: number = 1
@@ -426,7 +426,7 @@ export class MangaDetailTransitionState {
     coverRadius: number,
     coverSnapshot: image.PixelMap | undefined,
     coverUrl: string,
-    sourceSurfaceRadius: number,
+    sourceSurfaceRadius: number | BorderRadiuses,
     sourceSurfaceBackground?: ResourceColor,
   ): void {
     this.mode = mode
