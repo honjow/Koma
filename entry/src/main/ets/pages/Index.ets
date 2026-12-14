@@ -7,7 +7,7 @@ import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/
 import { connectMangaDetailTransition, MangaDetailTransitionState, MangaDetailTransitionPhase } from '../state/MangaDetailTransitionState'
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
 import { RootTabMotion } from '../state/RootTabMotion'
-import { ResumeCardMotion } from '../components/ResumeCardContent'
+import { LibraryContentMotion } from '../state/LibraryMotion'
 import { LibraryGridFrame } from '../state/LibraryGridMotion'
 import { noteRootScroll, noteRootTouch } from '../state/RootScrollActivity'
 import { SyncGroup } from '../deviceSync/DeviceSyncFacts'
@@ -843,7 +843,7 @@ struct Index {
   private readonly miniBarEntry: ReaderEntrySurface = new ReaderEntrySurface()
   @Local private resumeMiniBarExpanded: boolean = false
   @Local private resumeMiniBarContent?: ComponentContent<ResumeMiniBarContentParams>
-  private readonly miniBarMotion = new ResumeCardMotion()
+  private readonly miniBarMotion = new LibraryContentMotion()
   private libraryScroller: ListScroller = new ListScroller()
   private rootTabScrollers: Scroller[] = [this.libraryScroller, new Scroller(), new Scroller(), new Scroller()]
   @Local private appearanceState: AppearanceState = connectAppearanceState()

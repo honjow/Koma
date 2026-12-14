@@ -1,4 +1,5 @@
-import { ResumeCardMotion, resumeLabel } from '../components/ResumeCardContent'
+import { resumeLabel } from '../components/ResumeCardContent'
+import { LibraryContentMotion } from '../state/LibraryMotion'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
 import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID } from '../navigation/MangaDetailTransitionCoordinator'
 import {
@@ -10,7 +11,7 @@ import {
   BADGE_INSET, LIBRARY_UNREAD_BADGE_FROSTING_ENABLED, libraryUnreadBadgeBackdrop, libraryUnreadBadgeOptions,
 } from '../components/LibraryUnreadBadge'
 import { LibrarySortMenuItems, librarySortGroups, librarySortLabel, librarySortSummary } from '../components/LibrarySortMenu'
-import { LIBRARY_CHIP_ROW_HEIGHT, LIBRARY_RAIL_HEIGHT, LibraryModernCategory, LibraryModernHeaderState,
+import { LIBRARY_CHIP_ROW_HEIGHT, LIBRARY_COUNT_DURATION, LIBRARY_RAIL_HEIGHT, LibraryModernCategory, LibraryModernHeaderState,
   LibraryModernResumeCarousel, PRIVATE_SHELF_MODERN_MORE_BUTTON, PRIVATE_SHELF_MORE_BUTTON, ShelfTool } from '../components/LibraryModernHeader'
 import { cachedLibraryChapterUpdateTimes } from '../model/LibraryChapterUpdates'
 import { createLibraryListDetails, LibraryListDetails } from '../model/LibraryListPresentation'
@@ -647,6 +648,7 @@ export struct LibraryPage {
     'filterMetadataStatus', 'languageState.effectiveLocale', 'displayedRevision', 'filterCategory', 'projectionState',
     'privacy.unlocked', 'privacy.presenting', 'privacy.categoryId')
   private syncModernActions(): void {
+    this.countMotion.cancel()
     if (this.layoutMode !== 'modern') return
     this.modernHeader.viewMode = this.viewMode
     this.modernHeader.viewDescription = s('settings_row_library_view_mode_title') + ' · ' + s(libraryViewModeLabelKey(this.viewMode))
@@ -660,9 +662,16 @@ export struct LibraryPage {
     // Both lengths come from the same privacy-checked category projection.
     // Never expose a previous category's size or count the entire store.
     const ready = this.displayedCategory === this.filterCategory && !this.isProjectionPending() && !this.lockedCategoryWorks()
-    this.modernHeader.matchCount = ready ? this.displayedComics.length.toString() : ''
-    this.modernHeader.categoryCount = ready && filters > 0 ?
+    const matches = ready ? this.displayedComics.length.toString() : ''
+    const total = ready && filters > 0 ?
       this.displayedCategoryComics.length.toString() : ''
+    if (matches === this.modernHeader.matchCount && total === this.modernHeader.categoryCount) return
+    const animate = (): boolean => ready && this.modernHeader.matchCount.length > 0 && this.active &&
+      this.rootNavigation.visible && this.privacy.presenting
+    this.countMotion.update(this.getUIContext(), LIBRARY_COUNT_DURATION, animate, (): void => {
+      this.modernHeader.matchCount = matches
+      this.modernHeader.categoryCount = total
+    })
   }
 
   @Monitor('layoutMode', 'libraryRevision', 'filterCategory', 'showContinueReadingCard', 'viewMode', 'displayedRevision',
@@ -730,7 +739,8 @@ export struct LibraryPage {
   private modernHeaderReady: boolean = false
   @Local private resumeCards: ContinueReadingCardViewModel[] = []
   private resumeScope: string = ''
-  private readonly resumeMotion = new ResumeCardMotion()
+  private readonly resumeMotion = new LibraryContentMotion()
+  private readonly countMotion = new LibraryContentMotion()
 
   // Publish the header and its space in the same transaction. Covered pages
   // must settle immediately so Reader can remeasure the new slot on POP.
@@ -4695,6 +4705,7 @@ export struct LibraryPage {
 
   aboutToDisappear(): void {
     this.resumeMotion.cancel()
+    this.countMotion.cancel()
     this.gridMotion.reset()
     this.gridUpdateGeneration++
     this.smartSubscriptions.forEach((unsubscribe: () => void): void => { unsubscribe() })
