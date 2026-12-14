@@ -678,8 +678,20 @@ export struct DeviceSyncReviewPage {
     return conflictValue(item.key, item.value)
   }
 
+  // The ordered array remains the source for confirmation. Rebuild the
+  // lookup once per published selection, not once per row and menu item.
+  @Computed
+  private get choiceIndex(): Map<string, SyncMergeChoice> {
+    const result = new Map<string, SyncMergeChoice>()
+    for (const choice of this.choices) {
+      const id = choice.group + ':' + choice.key
+      if (!result.has(id)) result.set(id, choice)
+    }
+    return result
+  }
+
   private choice(conflict: SyncMergeConflict): SyncMergeChoice | undefined {
-    return this.choices.find((item: SyncMergeChoice): boolean => item.group === conflict.group && item.key === conflict.key)
+    return this.choiceIndex.get(conflict.group + ':' + conflict.key)
   }
 
   private choose(conflict: SyncMergeConflict, useLocal?: boolean, useBeforeRestore: boolean = false): void {
