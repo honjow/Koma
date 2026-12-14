@@ -4,7 +4,7 @@ import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { relationalStore } from '@kit.ArkData'
 import type { PersistedCategoryDisplayStrategy, PersistedChapter, PersistedComic, PersistedLibraryCategory,
   PersistedLibraryStoreDocument, PersistedPage } from './LibraryPersistence'
-import type { LibraryShelfSourceFacet, ResumeChapterPages } from './LibraryStore'
+import type { ChapterOrdinal, LibraryShelfSourceFacet, ResumeChapterPages } from './LibraryStore'
 import type { HistoryPositionMatch, HistoryPositionRequest } from './HistoryLocalPositions'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import type { Comic, ComicSourceKind, ReadingProgress } from './ComicModels'
@@ -21,7 +21,7 @@ import { orderShelfRows, readShelfMoves, readSmartCategories, shelfCategories, s
   shelfDisplayStrategies, shelfMoveCategories, shelfMoveCategoryRows, shelfMoves, shelfSmartCategories, shelfSmartFilters,
   smartFilterRows } from './LibraryListRows'
 import { readMihonImports, readMihonImportWorks, ShelfMihonImports, someUnresolvedMihonWork, stageMihonCatalogLink } from './LibraryMihonRows'
-import { collectLocalRows, integerColumn, LocalDataReader, textColumn } from './LocalDataRows'
+import { collectLocalRows, integerColumn, LocalDataReader, realColumn, textColumn } from './LocalDataRows'
 import { hasUserDataMigration, openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -35,6 +35,11 @@ const LIST_MASK_DISPLAY = 2
 const LIST_MASK_SMART = 4
 const LIST_MASK_MIHON = 8
 const LIST_MASK_MOVES = 16
+
+// Match the composite chapter key first. An unqualified list-order sort lets
+// SQLite walk the entire book up to a late chapter. Sort only its matching
+// occurrences, keeping the first stored row when their orders tie.
+const FIRST_MATCHING_CHAPTER = ' WHERE comic_id = ? AND chapter_id = ? ORDER BY +list_order, rowid LIMIT 1'
 
 // Tie rows with the same page ID to the saved slot when possible. Otherwise
 // pick the first match. Single-book reads and the history worker share this query.
@@ -975,7 +980,7 @@ export class LibraryRdbStorage {
       '(SELECT COUNT(*) FROM shelf_pages p WHERE p.comic_id = c.comic_id AND p.chapter_id = c.chapter_id ' +
       'AND p.chapter_occurrence = c.chapter_occurrence)' : '1'
     const rows = this.store.querySqlSync('SELECT ' + fields + ' FROM shelf_chapters c ' +
-      'WHERE c.comic_id = ? AND c.chapter_id = ? ORDER BY c.list_order LIMIT 1', [comic.id, progress.chapterId])
+      'WHERE c.comic_id = ? AND c.chapter_id = ? ORDER BY +c.list_order, c.rowid LIMIT 1', [comic.id, progress.chapterId])
     let occurrence = 0
     let total = 0
     try {
@@ -1009,8 +1014,7 @@ export class LibraryRdbStorage {
     // Match readCatalog's first occurrence and stored page order, without decoding page assets or overlays.
     const rows = this.store.querySqlSync(
       'SELECT c.page_count, p.page_id FROM (' +
-      'SELECT comic_id, chapter_id, chapter_occurrence, page_count FROM shelf_chapters ' +
-      'WHERE comic_id = ? AND chapter_id = ? ORDER BY list_order LIMIT 1' +
+      'SELECT comic_id, chapter_id, chapter_occurrence, page_count FROM shelf_chapters' + FIRST_MATCHING_CHAPTER +
       ') c LEFT JOIN shelf_pages p ON p.comic_id = c.comic_id AND p.chapter_id = c.chapter_id ' +
       'AND p.chapter_occurrence = c.chapter_occurrence ORDER BY p.list_order' + (needsIds ? '' : ' LIMIT 1'),
       [comicId, chapterId])
@@ -1041,11 +1045,29 @@ export class LibraryRdbStorage {
     return rows.map((row: ShelfChapterRow): PersistedChapter => row.chapter)
   }
 
+  /** @throws 章节序号查询、数据校验或关闭游标失败时向调用者传播。 */
+  readChapterOrdinal(comicId: string, chapterId: string): ChapterOrdinal | undefined {
+    return readShelfRecords('chapter_ordinal', (): ChapterOrdinal | undefined => {
+      const rows = this.store.querySqlSync('SELECT chapter_index, chapter_number FROM shelf_chapters' +
+        FIRST_MATCHING_CHAPTER, [comicId, chapterId])
+      try {
+        if (!rows.goToNextRow()) return undefined
+        const index = integerColumn(rows, 0)
+        const chapterNumber = realColumn(rows, 1)
+        if (index === undefined || !Number.isFinite(index) ||
+          (chapterNumber !== undefined && !Number.isFinite(chapterNumber))) throw new Error('invalid_chapter_ordinal')
+        return { index, chapterNumber }
+      } finally {
+        rows.close()
+      }
+    })
+  }
+
   /** @throws 章节标题查询或关闭游标失败时向调用者传播。 */
   readChapterTitle(comicId: string, chapterId?: string): string | undefined {
-    const where = chapterId === undefined ? 'comic_id = ?' : 'comic_id = ? AND chapter_id = ?'
+    const selector = chapterId === undefined ? ' WHERE comic_id = ? ORDER BY list_order LIMIT 1' : FIRST_MATCHING_CHAPTER
     const args = chapterId === undefined ? [comicId] : [comicId, chapterId]
-    const result = this.store.querySqlSync('SELECT title FROM shelf_chapters WHERE ' + where + ' ORDER BY list_order LIMIT 1', args)
+    const result = this.store.querySqlSync('SELECT title FROM shelf_chapters' + selector, args)
     try {
       return result.goToNextRow() ? textColumn(result, 0) : undefined
     } finally {
@@ -1345,7 +1367,7 @@ export class LibraryRdbStorage {
   /** @throws 查询或写入页数据失败时向调用者传播。 */
   saveChapterPages(comicId: string, chapter: PersistedChapter, comicPageCount: number, updatedAt: number): boolean {
     const result = this.store.querySqlSync(
-      'SELECT chapter_occurrence FROM shelf_chapters WHERE comic_id = ? AND chapter_id = ? ORDER BY list_order LIMIT 1',
+      'SELECT chapter_occurrence FROM shelf_chapters' + FIRST_MATCHING_CHAPTER,
       [comicId, chapter.id])
     let occurrence: number | undefined
     try {

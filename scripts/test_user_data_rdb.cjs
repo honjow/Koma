@@ -1767,6 +1767,9 @@ test('a first folder import remains visible on reopening, including rows saved w
       const library = new InMemoryLibraryStore()
       new persistence.LibraryStorePersistenceService(library, adapter).restoreForLaunch()
       assert.deepEqual(library.listShelfSummaries('all').map(work => work.id), [id])
+      const first = shelf.readChapterIds(id)[0]
+      assert.equal(library.trackerChapterNumber(id, first), 1)
+      assert.equal(library.getComicSummary(id).chapterCatalogDeferred, true, 'tracking leaves page data deferred')
       assert.equal(library.getComic(id).chapters[0].pages[0].fileName, '01.jpg')
     }
     reopen()

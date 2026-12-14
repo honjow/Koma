@@ -63,6 +63,7 @@ import {
   LibrarySortBy,
   LibrarySortDirection,
   LibraryShelfSourceFacet,
+  ChapterOrdinal,
   LibraryStore,
 } from './LibraryStore'
 import {
@@ -1222,6 +1223,7 @@ export class LibraryStorePersistenceService {
           hydrateChapter(row, comic.sourceRuntimeId?.startsWith('mihon:') === true,
             comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER)),
       title: (id: ComicId, chapterId?: ChapterId): string | undefined => database.readChapterTitle(id, chapterId),
+      ordinal: (id: ComicId, chapterId: ChapterId): ChapterOrdinal | undefined => database.readChapterOrdinal(id, chapterId),
       ids: (id: ComicId): ChapterId[] => database.readChapterIds(id),
       summaries: (comic: Comic): Chapter[] => {
         const revision = database.currentWriteRevision()

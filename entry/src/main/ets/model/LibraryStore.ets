@@ -106,6 +106,11 @@ export interface LibraryWorkSummaryReader {
   chapterIdsBatch?: (comicIds: ComicId[]) => Map<ComicId, ChapterId[]>
 }
 
+export interface ChapterOrdinal {
+  index: number
+  chapterNumber?: number
+}
+
 export interface ResumeChapterPages {
   pageCount: number | undefined
   hasPages: boolean
@@ -114,6 +119,7 @@ export interface ResumeChapterPages {
 
 export interface LibraryCatalogReader {
   read: (comic: Comic, chapterId?: ChapterId) => Chapter[]
+  ordinal: (comicId: ComicId, chapterId: ChapterId) => ChapterOrdinal | undefined
   title: (comicId: ComicId, chapterId?: ChapterId) => string | undefined
   updateTitles: (records: LibraryChapterUpdate[], local: Set<ComicId>) => Array<string | undefined>
   ids: (comicId: ComicId) => ChapterId[]
@@ -159,6 +165,7 @@ export interface LibraryStore {
   shelfProgress(comic: Comic, progress?: ReadingProgress): ReadingProgress | undefined
   deferWorkSummaries(category: LibraryCategoryFilter, source: LibraryWorkSummaryReader): void
   readComicChapter(comicId: ComicId, chapterId: ChapterId): Chapter | undefined
+  trackerChapterNumber(comicId: ComicId, chapterId: ChapterId): number | undefined
   readResumeChapterPages(comic: Comic, chapterId: ChapterId, needsIds: boolean): ResumeChapterPages | undefined
   listComicChapterSummaries(comic: Comic): Chapter[]
   warmComicChapterSummaries(comicId: ComicId): void
@@ -701,6 +708,19 @@ export class InMemoryLibraryStore implements LibraryStore {
     if (comic === undefined) return undefined
     if (comic.chapterCatalogDeferred === true) return this.catalog?.read(comic, chapterId)[0]
     return comic.chapters.find((chapter: Chapter): boolean => chapter.id === chapterId)
+  }
+
+  // A reading observation needs only the first matching chapter's ordinal.
+  // Only local files can use the original index when the publisher gave no number.
+  trackerChapterNumber(comicId: ComicId, chapterId: ChapterId): number | undefined {
+    const comic = this.getComicSummary(comicId)
+    if (comic === undefined) return undefined
+    const chapter = comic.chapterCatalogDeferred === true && this.catalog !== undefined
+      ? this.catalog.ordinal(comicId, chapterId)
+      : comic.chapters.find((row: Chapter): boolean => row.id === chapterId)
+    if (chapter === undefined || chapter.chapterNumber !== undefined) return chapter?.chapterNumber
+    const local = comic.sourceKind === ComicSourceKind.LOCAL_FOLDER || comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE
+    return local ? chapter.index + 1 : undefined
   }
 
   readResumeChapterPages(comic: Comic, chapterId: ChapterId, needsIds: boolean): ResumeChapterPages | undefined {

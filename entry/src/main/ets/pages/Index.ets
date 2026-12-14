@@ -100,7 +100,7 @@ import {
   BottomBuilderShowType,
   ScrollEffectType,
 } from '@kit.UIDesignKit'
-import { AdvancedDialogV2Button, ComponentContent, CustomContentDialogV2, LoadingDialogV2, SymbolGlyphModifier } from '@kit.ArkUI'
+import { AdvancedDialogV2Button, ComponentContent, CustomContentDialogV2, LoadingDialogV2, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
 import { ReaderSourceSurface, sourceBackdropColor } from '../components/ReaderSourceSurface'
 import { LibraryPage, LibraryTitleBarPresentation } from './LibraryPage'
 import { LibraryModernHeader, LibraryModernHeaderState, PRIVATE_SHELF_MORE_BUTTON } from '../components/LibraryModernHeader'
@@ -3463,15 +3463,13 @@ struct Index {
     void this.cleanupService().observe(this.getUIContext().getHostContext() as common.UIAbilityContext, progress)
       .catch((error: Error): void => { DiagnosticLogger.exception('downloads', 'read_cleanup_record_failed', error) })
     const source = this.activeSourceReaderRequest
-    const comic = this.libraryStore.getComic(progress.comicId)
-    const chapter = comic?.chapters.find((item: Chapter): boolean => item.id === progress.chapterId)
     const sourceChapter = source?.comicId === progress.comicId ? source.chapters?.find((item: ReaderChapterDescriptor): boolean =>
       item.id === progress.chapterId) : undefined
-    const localNumber = comic !== undefined && chapter !== undefined &&
-      (comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE || comic.sourceKind === ComicSourceKind.LOCAL_FOLDER)
-      ? chapter.index + 1 : undefined
-    this.readerTrackerCoordinator().observe(progress, this.readerSessionConfig.chapterIds,
-      sourceChapter?.chapterNumber ?? chapter?.chapterNumber ?? localNumber)
+    const number = sourceChapter?.chapterNumber ??
+      this.libraryStore.trackerChapterNumber(progress.comicId, progress.chapterId)
+    // Read the session array outside ArkUI observation. The coordinator
+    // snapshots it for deferred completion and close after the local flush.
+    this.readerTrackerCoordinator().observe(progress, UIUtils.getTarget(this.readerSessionConfig.chapterIds), number)
   }
 
   private observeReadingPages(comicId: string, chapterId: string, pages: number[]): void {

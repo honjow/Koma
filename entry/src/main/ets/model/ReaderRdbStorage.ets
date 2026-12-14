@@ -577,7 +577,7 @@ export class ReaderRdbStorage {
       'SELECT w.comic_id, COALESCE(c.records, 0), COALESCE(c.chapters, 0), COALESCE(c.read_count, 0), ' +
       'COALESCE(c.reading, 0), COALESCE(c.started, 0), c.latest, p.chapter_id, ' +
       '(SELECT title FROM shelf_chapters ch WHERE ch.comic_id = w.comic_id AND ch.chapter_id = p.chapter_id ' +
-      'ORDER BY ch.list_order LIMIT 1) FROM wanted w ' +
+      'ORDER BY +ch.list_order, ch.rowid LIMIT 1) FROM wanted w ' +
       'LEFT JOIN counts c ON c.comic_id = w.comic_id ' +
       'LEFT JOIN resume p ON p.comic_id = w.comic_id'
   }
