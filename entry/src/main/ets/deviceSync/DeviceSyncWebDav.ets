@@ -176,12 +176,16 @@ export type SyncRequestGuard = () => void
 
 // Percent-escape hex digits are case-insensitive. Preserve the escapes:
 // decoding %2F here would change the DAV path's segment boundaries.
-function normalizedDavHref(value: string): string {
-  return value.replace(/%[0-9a-f]{2}/gi, (escape: string): string => escape.toUpperCase())
+type SyncListingMode = 'verify' | 'children' | 'commits' | 'legacy'
+
+interface SyncListing {
+  files: string[]
+  directories: string[]
+  names: string[]
 }
 
 @Concurrent
-function parseSyncListing(xml: string, address: string): DavResource[] {
+function parseSyncListing(xml: string, address: string, mode: SyncListingMode): SyncListing {
   // A 207 is not by itself proof of a complete DAV listing. Treat malformed,
   // truncated or failed entries as an error instead of an empty directory.
   if (!/<(?:[A-Za-z0-9_.-]+:)?multistatus\b[^>]*>/i.test(xml) ||
@@ -191,9 +195,19 @@ function parseSyncListing(xml: string, address: string): DavResource[] {
   const openings = xml.match(/<(?:[A-Za-z0-9_.-]+:)?response\b[^>]*>/gi) ?? []
   const closings = xml.match(/<\/(?:[A-Za-z0-9_.-]+:)?response\s*>/gi) ?? []
   const blocks = Array.from(xml.matchAll(/<(?:[A-Za-z0-9_.-]+:)?response\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?response\s*>/gi))
-  const resources = parseWebDavMultiStatus(xml, address)
+  let resources: DavResource[]
+  try {
+    resources = parseWebDavMultiStatus(xml, address)
+  } catch (_error) {
+    // The private-library parser may report individual 403s. A partial 207
+    // cannot prove absence in sync, including when only the self entry failed.
+    throw new Error('sync_response_invalid')
+  }
   if (openings.length === 0 || openings.length !== closings.length || blocks.length !== openings.length ||
     resources.length !== blocks.length) throw new Error('sync_response_invalid')
+  const result: SyncListing = { files: [], directories: [], names: [] }
+  const request = address.replace(/%[0-9a-f]{2}/gi, (escape: string): string => escape.toUpperCase())
+  const selfPath = request.replace(/\/+$/, '')
   let self = false
   for (let i = 0; i < blocks.length; i++) {
     const propstats = Array.from(blocks[i][1].matchAll(/<(?:[A-Za-z0-9_.-]+:)?propstat\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_.-]+:)?propstat\s*>/gi))
@@ -201,25 +215,34 @@ function parseSyncListing(xml: string, address: string): DavResource[] {
       /<(?:[A-Za-z0-9_.-]+:)?status\b[^>]*>\s*HTTP\/\d(?:\.\d)?\s+2\d\d(?:\s|<)/i.test(entry[1]) &&
       /<(?:[A-Za-z0-9_.-]+:)?resourcetype\b/i.test(entry[1]))
     if (resourceType === undefined) throw new Error('sync_response_invalid')
-    resources[i].isCollection = /<(?:[A-Za-z0-9_.-]+:)?collection\b/i.test(resourceType[1])
-    // Concurrent functions cannot call same-module helpers in ArkTS.
-    const href = resources[i].href.replace(/%[0-9a-f]{2}/gi, (escape: string): string => escape.toUpperCase())
-    const request = address.replace(/%[0-9a-f]{2}/gi, (escape: string): string => escape.toUpperCase())
-    if (href.replace(/\/+$/, '') === request.replace(/\/+$/, '')) {
-      if (!resources[i].isCollection) throw new Error('sync_response_invalid')
+    const collection = /<(?:[A-Za-z0-9_.-]+:)?collection\b/i.test(resourceType[1])
+    const raw = resources[i].href
+    const href = raw.replace(/%[0-9a-f]{2}/gi, (escape: string): string => escape.toUpperCase())
+    if (href.replace(/\/+$/, '') === selfPath) {
+      if (!collection) throw new Error('sync_response_invalid')
       self = true
     }
+    // Validate every response, even when the caller needs only a probe or
+    // commit names. Preserve the original escapes and order for actual GETs.
+    if (mode === 'verify' || href === request || !href.startsWith(request)) continue
+    if (mode === 'commits') {
+      const name = raw.substring(address.length)
+      if (!collection && SYNC_COMMIT_NAME.test(name)) result.names.push(name)
+    } else if (mode === 'legacy') {
+      result.names.push(raw.substring(address.length).replace(/\/$/, '') + (collection ? '/' : ''))
+    } else if (collection) result.directories.push(raw)
+    else result.files.push(raw)
   }
   if (!self) throw new Error('sync_response_invalid')
-  return resources
+  return result
 }
 
 /** @throws 目录响应解析或取消检查失败时向同步流程传播。 */
-async function readSyncListing(xml: string, address: string, guard: SyncRequestGuard): Promise<DavResource[]> {
-  // A writer directory can contain many responses even when the latest head is unchanged.
-  const resources = await taskpool.execute(parseSyncListing, xml, address) as DavResource[]
+async function readSyncListing(xml: string, address: string, guard: SyncRequestGuard,
+  mode: SyncListingMode = 'verify'): Promise<SyncListing> {
+  const result = await taskpool.execute(parseSyncListing, xml, address, mode) as SyncListing
   guard()
-  return resources
+  return result
 }
 
 @Concurrent
@@ -576,10 +599,7 @@ export class DeviceSyncWebDav {
     }
     requireSuccess(result.status)
     if (result.status !== 207) throw new Error('sync_not_webdav_directory')
-    const resource = (await readSyncListing(result.body, address, guard)).find((item: DavResource): boolean =>
-      normalizedDavHref(item.href).replace(/\/+$/, '') === normalizedDavHref(address).replace(/\/+$/, ''))
-    if (resource === undefined) throw new Error('sync_not_webdav_directory')
-    if (!resource.isCollection) throw new Error('sync_path_not_directory')
+    await readSyncListing(result.body, address, guard)
   }
 
   async cleanProbe(id: string, guard: SyncRequestGuard, legacy: boolean = false, collection: number = 2,
@@ -599,13 +619,8 @@ export class DeviceSyncWebDav {
     const listing = await this.request('PROPFIND', '', guard, buildPropfindBody())
     if (listing.status !== 404) requireSuccess(listing.status)
     if (listing.status !== 404 && listing.status !== 207) throw new Error('sync_collection_listing_failed')
-    const listed = new Set<string>()
-    if (listing.status === 207) (await readSyncListing(listing.body, this.root, guard)).forEach((item: DavResource): void => {
-      if (!item.isCollection && normalizedDavHref(item.href).startsWith(normalizedDavHref(this.root))) {
-        const name = item.href.substring(this.root.length)
-        if (SYNC_COMMIT_NAME.test(name)) listed.add(name)
-      }
-    })
+    const listed = new Set<string>(listing.status === 207 ?
+      (await readSyncListing(listing.body, this.root, guard, 'commits')).names : [])
     const commits = new Map<string, SyncJournalCommit>()
     const parents = new Set<string>()
     let budget = SYNC_MAX_ROUND_BYTES
@@ -666,15 +681,14 @@ export class DeviceSyncWebDav {
   }
 
   /** @throws 目录读取或响应解析失败时向同步流程传播。 */
-  private async listWriterPath(path: string, guard: SyncRequestGuard, root: string = this.writerRoot): Promise<DavResource[]> {
+  private async listWriterPath(path: string, guard: SyncRequestGuard, root: string = this.writerRoot,
+    mode: SyncListingMode = 'children'): Promise<SyncListing> {
     const address = root + path
     const response = await this.requestAt('PROPFIND', address, guard, SYNC_LISTING_BODY)
-    if (response.status === 404) return []
+    if (response.status === 404) return { files: [], directories: [], names: [] }
     requireSuccess(response.status)
     if (response.status !== 207) throw new Error('sync_collection_listing_failed')
-    return (await readSyncListing(response.body, address, guard))
-      .filter((item: DavResource): boolean => normalizedDavHref(item.href).startsWith(normalizedDavHref(address)) &&
-        normalizedDavHref(item.href) !== normalizedDavHref(address))
+    return readSyncListing(response.body, address, guard, mode)
   }
 
   private packStore(guard: SyncRequestGuard, pending?: SyncArchivePendingPort,
@@ -704,8 +718,8 @@ export class DeviceSyncWebDav {
       },
       async (path: string): Promise<string[]> => {
         const address = this.writerRootV4 + path
-        return (await this.listWriterPath(path, guard, this.writerRootV4)).filter((item: DavResource): boolean =>
-          !item.isCollection).map((item: DavResource): string => item.href.substring(address.length))
+        return (await this.listWriterPath(path, guard, this.writerRootV4)).files
+          .map((href: string): string => href.substring(address.length))
       },
       async (path: string): Promise<void> => {
         if (protectedPacks.has(path)) throw new Error('sync_pack_in_use')
@@ -853,13 +867,8 @@ export class DeviceSyncWebDav {
       requireSuccess(response.status)
       return response.body
     }
-    const list = async (root: string, path: string): Promise<string[]> => {
-      const address = root + path
-      return (await this.listWriterPath(path, guard, root)).map((item: DavResource): string => {
-        const name = item.href.substring(address.length).replace(/\/$/, '')
-        return name + (item.isCollection ? '/' : '')
-      })
-    }
+    const list = async (root: string, path: string): Promise<string[]> =>
+      (await this.listWriterPath(path, guard, root, 'legacy')).names
     return new SyncLegacyWebDavStore(
       (path: string): Promise<string | undefined> => read(this.writerRoot, path),
       (path: string): Promise<string[]> => list(this.writerRoot, path),
@@ -1037,10 +1046,10 @@ export class DeviceSyncWebDav {
     const marker = isV4 ? V4_PREFIX : ''
     const originalLegacy = legacy.writer === true ? legacy.old : legacy.manifest
     const root = await this.listWriterPath('', guard, base)
-    if (!isV4) this.legacyObjectListing = new Set<string>(root.filter((item: DavResource): boolean => !item.isCollection)
-      .map((item: DavResource): string => item.href.substring(base.length)).filter((name: string): boolean => OBJECT_NAME.test(name)))
-    const names = new Set<string>(root.filter((item: DavResource): boolean => item.isCollection)
-      .map((item: DavResource): string => item.href.substring(base.length).replace(/\/$/, ''))
+    if (!isV4) this.legacyObjectListing = new Set<string>(root.files
+      .map((href: string): string => href.substring(base.length)).filter((name: string): boolean => OBJECT_NAME.test(name)))
+    const names = new Set<string>(root.directories
+      .map((href: string): string => href.substring(base.length).replace(/\/$/, ''))
       .filter((name: string): boolean => WRITER_NAME.test(name)))
     const witnesses = this.witnesses.filter((name: string): boolean => isV4 ?
       name.startsWith(V4_PREFIX) && WRITER_PUBLICATION.test(name.substring(V4_PREFIX.length)) : WRITER_PUBLICATION.test(name))
@@ -1066,15 +1075,14 @@ export class DeviceSyncWebDav {
       const witness = witnesses.find((name: string): boolean => name.startsWith(prefix))
       const known = isV4 && witness !== undefined && this.isExcludedV4(witness) ? undefined : witness
       const segments = await this.listWriterPath(prefix, guard, base)
-      let segmentNames = segments.filter((item: DavResource): boolean => item.isCollection)
-        .map((item: DavResource): string => item.href.substring(base.length + prefix.length).replace(/\/$/, ''))
+      let segmentNames = segments.directories
+        .map((href: string): string => href.substring(base.length + prefix.length).replace(/\/$/, ''))
         .filter((segment: string): boolean => /^[0-9]{14}$/.test(segment)).sort().reverse()
       if (hasLegacyArchive) segmentNames = await legacyArchiveSegments(this.legacyArchiveStore(guard), writer, segmentNames, witnesses, guard)
       let listed: string[] = []
       for (const segment of segmentNames) {
-        const files = await this.listWriterPath(prefix + segment + '/', guard, base)
-        listed = files.filter((item: DavResource): boolean => !item.isCollection)
-          .map((item: DavResource): string => item.href.substring(base.length))
+        const entries = await this.listWriterPath(prefix + segment + '/', guard, base)
+        listed = entries.files.map((href: string): string => href.substring(base.length))
           .filter((name: string): boolean => WRITER_PUBLICATION.test(name) && !(isV4 && this.isExcludedV4(name)))
         if (hasLegacyArchive) {
           const physical = listed
@@ -1173,9 +1181,8 @@ export class DeviceSyncWebDav {
     for (const segment of segments.slice(0, 4)) {
       const prefix = marker + writer + '/' + segment + '/'
       let listed = head.listed.some((path: string): boolean => path.startsWith(prefix)) ?
-        head.listed : (await this.listWriterPath(writer + '/' + segment + '/', guard, base))
-          .filter((item: DavResource): boolean => !item.isCollection)
-          .map((item: DavResource): string => marker + item.href.substring(base.length))
+        head.listed : (await this.listWriterPath(writer + '/' + segment + '/', guard, base)).files
+          .map((href: string): string => marker + href.substring(base.length))
           .filter((path: string): boolean => WRITER_PUBLICATION.test(path.substring(marker.length)))
       if (marker === '') listed = await legacyArchiveCandidates(this.legacyArchiveStore(guard), writer, segment, listed, [], guard)
       const currentSequence = WRITER_PUBLICATION.exec(physicalPath)?.[3]
@@ -1241,10 +1248,7 @@ export class DeviceSyncWebDav {
   /** @throws 共享目录或清单读取失败时向同步流程传播。 */
   async readSharedHead(guard: SyncRequestGuard): Promise<SyncRemoteManifest> {
     const address = this.sharedHeadRoot
-    const names = (await this.listWriterPath('', guard, address))
-      .filter((item: DavResource): boolean => !item.isCollection)
-      .map((item: DavResource): string => normalizedDavHref(item.href).substring(normalizedDavHref(address).length))
-      .filter((name: string): boolean => SYNC_COMMIT_NAME.test(name)).sort()
+    const names = (await this.listWriterPath('', guard, address, 'commits')).names.sort()
     if (names.length > 0) {
       const commits = new Map<string, SyncJournalCommit>()
       for (let start = 0; start < names.length; start += 4) {
@@ -1464,10 +1468,10 @@ export class DeviceSyncWebDav {
     const now = syncMetricUptime()
     const seen = new Map<string, number>()
     const obsolete: string[] = []
-    for (const item of await this.listWriterPath('', guard, this.sharedRoot)) {
-      const name = normalizedDavHref(item.href).substring(normalizedDavHref(this.sharedRoot).length)
+    for (const href of (await this.listWriterPath('', guard, this.sharedRoot)).files) {
+      const name = href.substring(this.sharedRoot.length).replace(/%[0-9a-f]{2}/gi, (escape: string): string => escape.toUpperCase())
       const address = this.sharedRoot + name
-      if (item.isCollection || referenced.has(address) ||
+      if (referenced.has(address) ||
         (name !== MANIFEST && !SHARED_OBJECT_NAME.test(name) && !SHARED_OLD_SLOT_NAME.test(name))) continue
       const since = state.unreferenced.get(address) ?? now
       seen.set(address, since)
@@ -1761,12 +1765,12 @@ export class DeviceSyncWebDav {
     for (const owner of owners) {
       const directory = owner + '/objects/'
       const entries = await this.listWriterPath(directory, guard, this.writerRootV4)
-      for (const entry of entries) {
-        const name = entry.href.substring((this.writerRootV4 + directory).length)
-        if (entry.isCollection || !name.startsWith(prefix) || !name.endsWith('.json')) continue
+      for (const href of entries.files) {
+        const name = href.substring((this.writerRootV4 + directory).length)
+        if (!name.startsWith(prefix) || !name.endsWith('.json')) continue
         const attempt = name.substring(prefix.length, name.length - 5)
         if (!WRITER_NAME.test(attempt)) continue
-        const value = await read(entry.href)
+        const value = await read(href)
         if (value !== undefined) return value
       }
     }
@@ -2010,8 +2014,7 @@ export class DeviceSyncWebDav {
             const base = this.writerRootV4 + dir
             const rows = await this.listWriterPath(dir, guard, this.writerRootV4)
             guard()
-            files = new Set<string>(rows.filter((row: DavResource): boolean => !row.isCollection)
-              .map((row: DavResource): string => row.href.substring(base.length)))
+            files = new Set<string>(rows.files.map((href: string): string => href.substring(base.length)))
             listings.set(location.writer, files)
           }
           if (files.has(this.objectLocationName(location))) { visible = true; break }
