@@ -879,10 +879,15 @@ test('restoring a pending unread action resets the corresponding position in the
   const first = replica(A, [['reading', new Map([[key, position(7)], [read, 'true']])]])
   await first.engine.testConnection(draft)
   await first.engine.confirm((await first.engine.prepare(draft, ['reading'])).token, [])
-  first.snapshotExtras.set('reading', { restoreEdits: [
+  const restoreEdits = [
     { key: read, kind: 'reset', value: 'false', bundle: 'unread-action' },
     { key, kind: 'reset', value: position(0), bundle: 'unread-action' },
-  ] })
+  ]
+  first.snapshotExtras.set('reading', { restoreEdits, protectedKeys: [read] })
+  const protectedPreview = await first.engine.prepare(draft, ['reading'])
+  assert.deepEqual(protectedPreview.beforeRestore, [], 'a protected read flag also protects the bundled page reset')
+  first.engine.discardPreview(protectedPreview.token)
+  first.snapshotExtras.set('reading', { restoreEdits })
   const preview = await first.engine.prepare(draft, ['reading'])
   assert.deepEqual(preview.beforeRestore.map(item => item.key), [key])
   await first.engine.confirm(preview.token, [{ group: 'reading', key, useLocal: true, useBeforeRestore: true }])

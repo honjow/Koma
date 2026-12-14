@@ -345,8 +345,12 @@ export function bySyncFact(facts: SyncFact[]): Map<string, SyncFact> {
   return map
 }
 
-function conflictChoice(choices: SyncMergeChoice[], group: SyncGroup, key: string): SyncMergeChoice | undefined {
-  return choices.find((choice: SyncMergeChoice): boolean => choice.group === group && choice.key === key)
+function groupChoices(choices: SyncMergeChoice[], group: SyncGroup): Map<string, SyncMergeChoice> {
+  const selected = new Map<string, SyncMergeChoice>()
+  for (const choice of choices) {
+    if (choice.group === group && !selected.has(choice.key)) selected.set(choice.key, choice)
+  }
+  return selected
 }
 
 interface NumberedSyncCategory {
@@ -390,11 +394,16 @@ function restoredCategoryNameRepairs(records: SyncFact[], held: (key: string) =>
   return repairs
 }
 
-export function restorableEdits(local: SyncLocalSnapshot): SyncRestoreEdit[] {
+export function restorableEdits(local: SyncLocalSnapshot, protectedKeys: Set<string>): SyncRestoreEdit[] {
   const all = local.restoreEdits ?? []
-  return all.filter((edit: SyncRestoreEdit): boolean => !local.protectedKeys?.includes(edit.key) &&
-    (edit.bundle === undefined || !all.some((related: SyncRestoreEdit): boolean =>
-      edit.bundle === related.bundle && local.protectedKeys?.includes(related.key) === true)))
+  if (all.length === 0 || protectedKeys.size === 0) return all
+  // A protected page protects the entire pre-restore action, including its recent record.
+  const blocked = new Set<string>()
+  for (const edit of all) {
+    if (edit.bundle !== undefined && protectedKeys.has(edit.key)) blocked.add(edit.bundle)
+  }
+  return all.filter((edit: SyncRestoreEdit): boolean => !protectedKeys.has(edit.key) &&
+    (edit.bundle === undefined || !blocked.has(edit.bundle)))
 }
 
 export function priorConflictRoots(group: PreparedGroup): string[] {
@@ -402,12 +411,14 @@ export function priorConflictRoots(group: PreparedGroup): string[] {
   if (previous === undefined) return []
   if (previous.deferredRoots !== undefined) return previous.deferredRoots
   const legacy = previous.deferred ?? []
+  if (legacy.length < 2) return legacy
+  const dependencies = new SyncConflictIndex(legacy)
   const baseline = byLocalValue(previous.baseline)
   const facts = bySyncFact(previous.facts)
   // Older profiles persisted both differences and their expanded dependencies.
   // A dependent key without a different value on both sides was never a choice.
   return legacy.filter((key: string): boolean => {
-    if (!legacy.some((root: string): boolean => root !== key && dependsOnConflict(key, root))) return true
+    if (!dependencies.related(key).some((root: string): boolean => root !== key)) return true
     const local = baseline.get(key)
     const fact = facts.get(key)
     const remote = fact === undefined ? undefined : syncGroupVisibleValue(group.id, fact)
@@ -453,13 +464,42 @@ function holdReadingConflict(held: Set<string>, key: string, local: Map<string, 
   }
 }
 
-export function dependsOnConflict(key: string, root: string): boolean {
-  const parts = syncKeyParts(key)
-  const conflict = syncKeyParts(root)
-  return (conflict[0] === 'book' && parts[0] === 'member' && parts[1] === conflict[1] && parts[2] === conflict[2]) ||
-    (conflict[0] === 'category' && (parts[0] === 'order' || (parts[0] === 'member' && parts[3] === conflict[1]) ||
-      (parts[0] === 'category-privacy' && parts[1] === conflict[1]))) ||
-    (conflict[0] === 'recent' && parts.length === 4 && parts[1] === conflict[1] && parts[2] === conflict[2])
+// One review can contain thousands of independent recent/position pairs.
+// Keep the original root order (and multiplicity) when several choices affect
+// the same member. An order record depends on every unresolved category.
+export class SyncConflictIndex {
+  private readonly roots: string[]
+  private readonly byKey: Map<string, number[]> = new Map<string, number[]>()
+  private readonly categories: string[] = []
+
+  constructor(roots: string[]) {
+    this.roots = roots
+    roots.forEach((root: string, index: number): void => {
+      const parts = syncKeyParts(root)
+      if (parts[0] !== 'book' && parts[0] !== 'category' && parts[0] !== 'recent') return
+      if (parts[0] === 'category') this.categories.push(root)
+      const key = parts[0] === 'category' ? syncKey(['category', parts[1]]) : syncKey([parts[0], parts[1], parts[2]])
+      const indices = this.byKey.get(key)
+      if (indices === undefined) this.byKey.set(key, [index])
+      else indices.push(index)
+    })
+  }
+
+  related(key: string): string[] {
+    if (this.byKey.size === 0) return []
+    const parts = syncKeyParts(key)
+    if (parts[0] === 'order') return this.categories.slice()
+    let indices: number[] = []
+    if (parts[0] === 'member') {
+      indices = (this.byKey.get(syncKey(['book', parts[1], parts[2]])) ?? [])
+        .concat(this.byKey.get(syncKey(['category', parts[3]])) ?? [])
+    } else if (parts[0] === 'category-privacy') {
+      indices = this.byKey.get(syncKey(['category', parts[1]])) ?? []
+    }
+    if (parts.length === 4) indices = indices.concat(this.byKey.get(syncKey(['recent', parts[1], parts[2]])) ?? [])
+    if (indices.length > 1) indices.sort((a: number, b: number): number => a - b)
+    return indices.map((index: number): string => this.roots[index])
+  }
 }
 
 export function isShelfBook(group: SyncGroup, key: string): boolean {
@@ -500,10 +540,11 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
   let datasets = base.datasets.slice()
   let alternatives = base.alternatives?.slice() ?? []
   for (const row of prepared) {
+    const protectedKeys = new Set<string>(row.local.protectedKeys ?? [])
     if (row.degraded === true) {
       const changes: SyncLocalValue[] = []
       const facts = row.remote.filter((fact: SyncFact): boolean => {
-        if (row.local.protectedKeys?.includes(fact.key)) return false
+        if (protectedKeys.has(fact.key)) return false
         const value = syncGroupVisibleValue(row.id, fact)
         if (value !== undefined && shelfMoveValue(row.id, fact.key, value)) return false
         if (value !== undefined) changes.push({ key: fact.key, value })
@@ -524,43 +565,34 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
     const edits = bySyncFact(row.resetBaseline ? [] : row.previous?.facts ?? [])
     const pending = row.resetBaseline ? [] : row.previous?.pending.slice() ?? []
     const pendingBefore = pending.length
-    const protectedKeys = new Set<string>(row.local.protectedKeys ?? [])
+    const selected = groupChoices(choices, row.id)
     const previousRoots = priorConflictRoots(row)
     // Old review flags are not permission gates for already selected data.
     // The facts retain both candidates and owner protection still applies.
     const automaticMerge = !row.requiresPreview && choices.length === 0
     const reviewRoots = automaticMerge ? previousRoots.filter((key: string): boolean => protectedKeys.has(key)) : previousRoots
+    const reviewKeys = new Set<string>(reviewRoots)
     const deferred = new Set<string>(reviewRoots.filter((key: string): boolean =>
-      (protectedKeys.has(key) || !local.has(key)) && conflictChoice(choices, row.id, key) === undefined))
-    const adopted = new Set<string>()
-    const restoreEdits = restorableEdits(row.local)
+      (protectedKeys.has(key) || !local.has(key)) && !selected.has(key)))
+    const restoreEdits = restorableEdits(row.local, protectedKeys)
     const selectedBundles = new Set<string>()
-    restoreEdits.forEach((edit: SyncRestoreEdit): void => {
-      if (edit.bundle !== undefined && conflictChoice(choices, row.id, edit.key)?.useBeforeRestore === true) {
+    for (const edit of restoreEdits) {
+      if (edit.bundle !== undefined && selected.get(edit.key)?.useBeforeRestore === true) {
         selectedBundles.add(edit.bundle)
       }
-    })
-    const useBeforeRestore = (edit: SyncRestoreEdit): boolean =>
-      conflictChoice(choices, row.id, edit.key)?.useBeforeRestore === true ||
-      (edit.bundle !== undefined && selectedBundles.has(edit.bundle))
+    }
+    const restoring = restoreEdits.filter((edit: SyncRestoreEdit): boolean =>
+      selected.get(edit.key)?.useBeforeRestore === true || (edit.bundle !== undefined && selectedBundles.has(edit.bundle)))
+    const adopted = new Set<string>(restoring.map((edit: SyncRestoreEdit): string => edit.key))
     local.forEach((value: string, key: string): void => {
-      if (isCoverKey(key) || key.startsWith('["category-privacy",') || protectedKeys.has(key) ||
-        restoreEdits.some((edit: SyncRestoreEdit): boolean => edit.key === key && useBeforeRestore(edit))) return
+      if (isCoverKey(key) || key.startsWith('["category-privacy",') || protectedKeys.has(key) || adopted.has(key)) return
       const remoteFact = remote.get(key)
       const theirs = remoteFact === undefined ? undefined : syncGroupVisibleValue(row.id, remoteFact)
       if (!usesReadingTime(row, key) && !sameShelfBook(row.id, key, value, theirs) &&
-        ((row.requiresPreview && remoteFact !== undefined) || reviewRoots.includes(key)) &&
+        ((row.requiresPreview && remoteFact !== undefined) || reviewKeys.has(key)) &&
         theirs !== undefined && theirs !== value && !shelfMoveValue(row.id, key, theirs) &&
-        conflictChoice(choices, row.id, key) === undefined) deferred.add(key)
+        !selected.has(key)) deferred.add(key)
     })
-    const conflictRoots = Array.from(deferred)
-    const heldReadingKeys = new Set<string>()
-    const isDeferred = (key: string): boolean => {
-      if (deferred.has(key)) return true
-      if (heldReadingKeys.has(key)) return true
-      if (automaticMerge) return false
-      return conflictRoots.some((root: string): boolean => deferred.has(root) && dependsOnConflict(key, root))
-    }
     const editFact = (key: string, kind: SyncEditKind, value: string, remoteFact?: SyncFact, observed?: SyncVersion[],
       sharedVersion?: SyncVersion): void => {
       let fact = edits.get(key) ?? emptySyncFact(key)
@@ -588,8 +620,7 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
         }
       })
     }
-    restoreEdits.forEach((edit: SyncRestoreEdit): void => {
-      if (!useBeforeRestore(edit)) return
+    restoring.forEach((edit: SyncRestoreEdit): void => {
       deferred.delete(edit.key)
       let version = edit.bundle === undefined ? undefined : bundleVersions.get(edit.bundle)
       if (edit.bundle !== undefined && version === undefined) {
@@ -599,8 +630,21 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
       editFact(edit.key, edit.kind, edit.value, remote.get(edit.key),
         edit.kind === 'clear-observed' ? edit.observed : undefined, version)
       if (edit.followUp !== undefined) editFact(edit.key, 'set', edit.followUp)
-      adopted.add(edit.key)
     })
+    // A bundle can resolve a previously held root. Only index the remaining
+    // roots after applying all restore choices. Live reading holds stay separate.
+    const heldReadingKeys = new Set<string>()
+    const dependencies = !automaticMerge && deferred.size > 0 ? new SyncConflictIndex(Array.from(deferred)) : undefined
+    const related = new Map<string, boolean>()
+    const isDeferred = (key: string): boolean => {
+      if (deferred.has(key) || heldReadingKeys.has(key)) return true
+      if (dependencies === undefined) return false
+      const cached = related.get(key)
+      if (cached !== undefined) return cached
+      const match = dependencies.related(key).length > 0
+      related.set(key, match)
+      return match
+    }
     local.forEach((value: string, key: string): void => {
       if (isDeferred(key) || protectedKeys.has(key) || adopted.has(key)) return
       const remoteFact = remote.get(key)
@@ -621,9 +665,9 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
       if (automaticMerge && theirs !== undefined && recorded === undefined && !prior.has(key) &&
         row.local.defaultKeys?.includes(key) === true) return
       const automaticReading = theirs !== undefined && usesReadingTime(row, key)
-      const needsDecision = !automaticReading && (row.requiresPreview || reviewRoots.includes(key)) &&
+      const needsDecision = !automaticReading && (row.requiresPreview || reviewKeys.has(key)) &&
         remoteFact !== undefined && theirs !== value && !sameShelfBook(row.id, key, value, theirs)
-      const choice = conflictChoice(choices, row.id, key)
+      const choice = selected.get(key)
       // A completed older receipt could omit a fixed setting's baseline.
       // Its already-observed tombstone is not evidence of a new local edit.
       if (!row.resetBaseline && theirs === undefined && hasLegacyRetainedDeletion(row.local, row.previous, key) &&
@@ -736,7 +780,7 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
     let facts = mergeSyncFacts(Array.from(edits.values()), row.remote)
     if (row.id === 'shelf') {
       const repairs = restoredCategoryNameRepairs(facts, (key: string): boolean =>
-        isDeferred(key) || protectedKeys.has(key) || conflictChoice(choices, row.id, key)?.useLocal === true)
+        isDeferred(key) || protectedKeys.has(key) || selected.get(key)?.useLocal === true)
       if (repairs.length > 0) {
         const merged = bySyncFact(facts)
         for (const repair of repairs) editFact(repair.key, 'set', repair.value, merged.get(repair.key))

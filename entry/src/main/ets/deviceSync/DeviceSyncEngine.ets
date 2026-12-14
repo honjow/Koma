@@ -26,7 +26,7 @@ import { SyncShardCachePort } from './DeviceSyncShardCache'
 import { DeviceSyncOwner, SyncApplyGroup } from './DeviceSyncOwner'
 import { rewritePageDeltaShard } from './DeviceSyncPageDelta'
 import {
-  byLocalValue, bySyncFact, coverDatasetId, dependsOnConflict, hasLegacyRetainedDeletion,
+  byLocalValue, bySyncFact, coverDatasetId, hasLegacyRetainedDeletion, SyncConflictIndex,
   isCoverKey, isShelfBook, localValueRows, packSyncPlan, packSyncPlanInput, planDeviceSync, unpackSyncPlan, unpackSyncPlanInput,
   PackedPlanInput, PackedSyncPlan, PreparedGroup, priorConflictRoots, ProposedSync, replaceGroup, restorableEdits, sameShelfBook, shelfMoveValue,
   SyncMergeChoice, SyncPlanTransport, usesReadingTime, writeDatasetForKey, writeDatasetId, writeDatasetIds,
@@ -297,25 +297,43 @@ export function syncRequiresExplicitReview(value: SyncSavedConnection | undefine
     !value.groups.some((row: SyncGroupState): boolean => (row.deferred?.length ?? 0) > 0)
 }
 
+function indexReceiptMember(byBook: Map<string, string[]>, key: string): void {
+  if (!key.startsWith('["member",')) return
+  const parts = syncKeyParts(key)
+  const book = syncKey(['book', parts[1], parts[2]])
+  const members = byBook.get(book)
+  if (members === undefined) byBook.set(book, [key])
+  else members.push(key)
+}
+
 export function applyReceiptBaselines(groups: SyncGroupState[], applies: SyncApplyGroup[]): SyncGroupState[] {
   return groups.map((group: SyncGroupState): SyncGroupState => {
     const changes = applies.find((value: SyncApplyGroup): boolean => value.group === group.id)?.changes
     if (changes === undefined || changes.length === 0) return group
     const baseline = byLocalValue(group.baseline)
-    changes.forEach((change: SyncLocalValue): void => {
+    let byBook: Map<string, string[]> | undefined = undefined
+    for (const change of changes) {
       if (shelfMoveValue(group.id, change.key, change.value)) {
         // A received move is never a local favorite. Even if the owner keeps
         // it because of a local note, this receipt cannot turn its later
         // absence into a separate delete of a newer remote re-add.
         baseline.delete(change.key)
-        baseline.forEach((_value: string, key: string): void => {
-          if (dependsOnConflict(key, change.key)) baseline.delete(key)
-        })
-        return
+        // Build once at the first move. Later re-additions must survive until
+        // another move of this book, in exactly the order the owner applied.
+        if (byBook === undefined) {
+          byBook = new Map<string, string[]>()
+          for (const key of baseline.keys()) indexReceiptMember(byBook, key)
+        }
+        for (const key of byBook.get(change.key) ?? []) baseline.delete(key)
+        byBook.delete(change.key)
+        continue
       }
       if (change.value === '') baseline.delete(change.key)
-      else baseline.set(change.key, change.value)
-    })
+      else {
+        if (byBook !== undefined && !baseline.has(change.key)) indexReceiptMember(byBook, change.key)
+        baseline.set(change.key, change.value)
+      }
+    }
     return { id: group.id, facts: group.facts, pending: group.pending, baseline: localValueRows(baseline),
       deferred: group.deferred, deferredRoots: group.deferredRoots }
   })
@@ -800,8 +818,10 @@ export class DeviceSyncEngine {
         removals.push({ group: input.id, key, value, label, choices: [], target })
         remove++
       }
+      const deferred = new Set<string>(output.deferred ?? [])
+      const protectedKeys = new Set<string>(input.local.protectedKeys ?? [])
       output.facts.forEach((fact: SyncFact): void => {
-        if (output.deferred?.includes(fact.key) || input.local.protectedKeys?.includes(fact.key)) return
+        if (deferred.has(fact.key) || protectedKeys.has(fact.key)) return
         if (syncVisibleValue(fact) === undefined && local.has(fact.key) &&
           input.local.retainedDeletionKeys?.includes(fact.key)) retained++
         const prior = remote.get(fact.key)
@@ -1851,8 +1871,10 @@ export class DeviceSyncEngine {
       const local = byLocalValue(entry.local.values)
       const remote = bySyncFact(entry.remote)
       const previous = priorConflictRoots(entry)
-      const unresolved = previous.filter((key: string): boolean => !local.has(key) || entry.local.protectedKeys?.includes(key) === true)
-      restorableEdits(entry.local).forEach((edit: SyncRestoreEdit): void => {
+      const reviewKeys = new Set<string>(previous)
+      const protectedKeys = new Set<string>(entry.local.protectedKeys ?? [])
+      const unresolved = previous.filter((key: string): boolean => !local.has(key) || protectedKeys.has(key))
+      restorableEdits(entry.local, protectedKeys).forEach((edit: SyncRestoreEdit): void => {
         if ((edit.bundle === undefined || syncKeyParts(edit.key)[0] === 'position') &&
           (edit.kind !== 'set' || edit.value !== local.get(edit.key))) {
           beforeRestore.push({ group: entry.id, key: edit.key, local: edit.followUp ?? edit.value,
@@ -1861,7 +1883,7 @@ export class DeviceSyncEngine {
         }
       })
       local.forEach((value: string, key: string): void => {
-        if (isCoverKey(key) || entry.local.protectedKeys?.includes(key)) return
+        if (isCoverKey(key) || protectedKeys.has(key)) return
         const fact = remote.get(key)
         if (key.startsWith('["category",')) categories.push(JSON.parse(value) as string)
         if (fact === undefined) {
@@ -1879,7 +1901,7 @@ export class DeviceSyncEngine {
         const unchangedRetainedValue = retainedDeletion && (entry.previous?.baseline.some((item: SyncLocalValue): boolean =>
           item.key === key && item.value === value) === true || hasLegacyRetainedDeletion(entry.local, entry.previous, key))
         const automaticReading = theirs !== undefined && usesReadingTime(entry, key)
-        if (!automaticReading && (entry.requiresPreview || previous.includes(key) || unchangedRetainedValue)) {
+        if (!automaticReading && (entry.requiresPreview || reviewKeys.has(key) || unchangedRetainedValue)) {
           const label = entry.local.labels?.[key] ?? (theirs !== undefined && !moving && isShelfBook(entry.id, key) ?
             (JSON.parse(theirs) as SyncWorkLabel).title : undefined)
           conflicts.push({ group: entry.id, key, local: value,
@@ -1893,14 +1915,16 @@ export class DeviceSyncEngine {
       remote.forEach((fact: SyncFact, key: string): void => {
         if (isCoverKey(key)) return
         const value = syncGroupVisibleValue(entry.id, fact)
-        if (!entry.local.protectedKeys?.includes(key) && !local.has(key) && value !== undefined &&
+        if (!protectedKeys.has(key) && !local.has(key) && value !== undefined &&
           !shelfMoveValue(entry.id, key, value)) {
           effects.push({ key, value: 'download' })
         }
       })
+      const roots = new Set<string>(unresolved)
+      const dependencies = new SyncConflictIndex(unresolved)
       effects.forEach((effect: SyncLocalValue): void => {
-        if (unresolved.includes(effect.key)) return
-        const choices = unresolved.filter((root: string): boolean => dependsOnConflict(effect.key, root))
+        if (roots.has(effect.key)) return
+        const choices = dependencies.related(effect.key)
         if (effect.value === 'remove') {
           removals.push({ group: entry.id, key: effect.key, value: local.get(effect.key) ?? '',
             label: entry.local.labels?.[effect.key], choices })
