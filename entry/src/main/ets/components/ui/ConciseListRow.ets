@@ -1107,6 +1107,9 @@ export struct ConciseListRow {
             .width('100%').height('100%')
             .objectFit(ImageFit.Contain)
             .interpolation(ImageInterpolation.Medium)
+            // A new prefix can otherwise miss its first frame even when
+            // the decoded PixelMap is already leased. File I/O stays async.
+            .syncLoad(this.allowSynchronousSourceIconReload)
         }
       } else if (this.sourceIdentityUri().trim().length > 0) {
         // Keep the placeholder until this row decodes the cached image.

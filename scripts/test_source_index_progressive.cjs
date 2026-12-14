@@ -330,7 +330,7 @@ const globals = {
 test('update cards use the offered version for the detailed description', () => {
   let rendered
   const page = subject('pages/SourcePackageManagerPage.ets', 'SourcePackageManagerPage',
-    ['PackageCard', 'packagePresentationText', 'packageListDescription'], {
+    ['PackageCard', 'handingOffIcon', 'managerList', 'packagePresentationText', 'packageListDescription'], {
       ...staticPresentationBindings,
       Builder() {},
       SourcePackageListItem: item => { rendered = item },

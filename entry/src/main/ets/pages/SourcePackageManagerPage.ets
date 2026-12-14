@@ -186,6 +186,7 @@ interface CatalogSourceInfoDestination {
 interface CatalogSourceInfoParams {
   entry: SourceIndexEntry
   showDescription?: boolean
+  disclosureSection?: string
 }
 
 interface SourceDiagnosticsSettingCounts {
@@ -333,6 +334,12 @@ export struct SourcePackageManagerPage {
 
   private managerList(available: boolean): SourceCatalogRows<SourceManagerRow> {
     return available ? this.availableListData : this.installedListData
+  }
+
+  private handingOffIcon(available: boolean, id: string, section?: string): boolean {
+    // A known URI can still require disk decoding during ordinary scrolling.
+    return this.managerList(available).motion.transferringCell(id) ||
+      (section !== undefined && this.languageMotion.iconHandoffSection === section)
   }
 
   private publishManagerRows(available: boolean, rows: SourceManagerRow[]): void {
@@ -2746,6 +2753,7 @@ export struct SourcePackageManagerPage {
       hasSourceIdentityPrefix: true,
       sourceIdentityIconUri: this.indexIconStates[params.entry.id]?.uri ?? '',
       decodeSourceIdentityLocally: true,
+      allowSynchronousSourceIconReload: this.handingOffIcon(true, params.entry.id, params.disclosureSection),
       sourceIdentityIconDecodeScope: this.indexIconStates[params.entry.id]?.decodeScope ?? 0,
       sourceIdentityIconReloadRevision: this.indexIconStates[params.entry.id]?.reloadRevision ?? 0,
       onSourceIdentityIconNeeded: (): void => { void this.loadCatalogSourceIcon(params.entry, false) },
@@ -2859,6 +2867,7 @@ export struct SourcePackageManagerPage {
       hasSourceIdentityPrefix: true,
       sourceIdentityIconUri: icon?.uri ?? '',
       decodeSourceIdentityLocally: true,
+      allowSynchronousSourceIconReload: false,
       sourceIdentityIconDecodeScope: icon?.decodeScope ?? 0,
       sourceIdentityIconReloadRevision: icon?.reloadRevision ?? 0,
       sourceIdentityIconSize: SOURCE_DETAILS_ICON_SIZE,
@@ -2986,10 +2995,7 @@ export struct SourcePackageManagerPage {
   private PackageCard(params: SourceManagerCardParams) {
     SourcePackageListItem({
       source: params.card.installed!,
-      // Reuse only an icon in the current handoff. A known URI can still
-      // require disk decoding during ordinary scrolling.
-      allowSynchronousIconReload: this.installedListData.motion.transferringCell(params.card.id) ||
-        (params.disclosureSection !== undefined && this.languageMotion.iconHandoffSection === params.disclosureSection),
+      allowSynchronousIconReload: this.handingOffIcon(false, params.card.id, params.disclosureSection),
       detailed: this.catalogStyle.detailed,
       // An update row describes the same offer as its version and update action.
       description: this.catalogStyle.detailed ?
@@ -3438,7 +3444,8 @@ export struct SourcePackageManagerPage {
   private ManagerCard(params: SourceManagerCardParams, slot: number) {
     Column() {
       if (params.card.offer !== undefined) {
-        this.RemoteIndexCard({ entry: params.card.offer!, showDescription: this.catalogStyle.detailed })
+        this.RemoteIndexCard({ entry: params.card.offer!, showDescription: this.catalogStyle.detailed,
+          disclosureSection: params.disclosureSection })
       } else {
         this.PackageCard({ card: params.card, disclosureSection: params.disclosureSection })
       }
