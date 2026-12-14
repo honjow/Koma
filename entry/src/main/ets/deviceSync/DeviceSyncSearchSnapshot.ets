@@ -3,7 +3,7 @@ import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import {
   fingerprintSearchHistoryRows, normalizeSearchHistoryEntries, normalizeSearchHistoryForSync, readSearchHistoryRows, searchHistorySyncLocale,
   SearchHistoryEntry, SearchHistorySyncRevision,
-} from '../model/SearchHistoryStore'
+} from '../model/SearchHistoryRows'
 import { safeSyncSearch, syncKey, syncKeyParts, syncSearchIdentity, SyncSearchValue } from './DeviceSyncData'
 import type { SyncLocalSnapshot, SyncLocalValue } from './DeviceSyncStorage'
 import { syncDigest } from './DeviceSyncWire'
