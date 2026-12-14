@@ -23,6 +23,7 @@ import {
   TrackerPreferences,
   TrackerPreferencesStore,
   TrackerProviderId,
+  TrackerSyncPreferences,
   TrackerUpdateStrategy,
   decodeTrackerSecretBytes,
 } from './TrackerModels'
@@ -135,15 +136,21 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     providerProgress?: number | null,
   ): Promise<TrackerProgressSyncResult> {
     return BackupRestoreActivity.runWrite(() => mutateTrackerProgress(this.context.filesDir, async (): Promise<TrackerProgressSyncResult> => {
-      if (preferredProviderId !== undefined || trigger === 'manual') {
+      if (trigger === 'manual') {
+        return this.pushReadingProgressNow(progress, chapterIds, trigger, now, preferredProviderId, providerProgress)
+      }
+      // A reader close or completion often has nothing to send. This read
+      // can only skip work, never grant permission to upload.
+      const store = this.preferencesStore()
+      const skipped = this.skippedEvent(await store.loadSyncPreferences(), trigger, progress.completed)
+      if (skipped !== undefined) return skipped
+      if (preferredProviderId !== undefined) {
         return this.pushReadingProgressNow(progress, chapterIds, trigger, now, preferredProviderId, providerProgress)
       }
       // Reader events target every confirmed service. Each provider keeps its own retry entry.
-      const preferences = await this.preferencesStore().load()
-      if (!preferences.autoSyncEnabled) return this.skipped('auto_sync_disabled')
-      if (preferences.updateStrategy !== trigger || (trigger === 'on_chapter_complete' && !progress.completed)) {
-        return this.skipped('strategy_not_due')
-      }
+      const preferences = await store.load()
+      const changed = this.skippedEvent(preferences, trigger, progress.completed)
+      if (changed !== undefined) return changed
       let summary = this.skipped('mapping_missing')
       for (const providerId of TRACKER_REMOTE_PROVIDER_IDS) {
         if (this.findConfirmedMapping(preferences, progress.comicId, providerId) === undefined) continue
@@ -154,6 +161,16 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     }))
   }
 
+  private skippedEvent(policy: TrackerSyncPreferences, trigger: TrackerUpdateStrategy,
+    completed: boolean): TrackerProgressSyncResult | undefined {
+    if (trigger === 'manual') return undefined
+    if (!policy.autoSyncEnabled) return this.skipped('auto_sync_disabled')
+    if (policy.updateStrategy !== trigger || (trigger === 'on_chapter_complete' && !completed)) {
+      return this.skipped('strategy_not_due')
+    }
+    return undefined
+  }
+
   /** @throws 账户、同步或队列操作异常时向同步流程传播。 */
   private async pushReadingProgressNow(
     progress: ReadingProgress, chapterIds: string[], trigger: TrackerUpdateStrategy,
@@ -161,15 +178,8 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     origin: TrackerUpdateStrategy = trigger,
   ): Promise<TrackerProgressSyncResult> {
       const preferences = await this.preferencesStore().load()
-      if (trigger !== 'manual' && !preferences.autoSyncEnabled) {
-        return this.skipped('auto_sync_disabled')
-      }
-      if (trigger === 'on_chapter_complete' && !progress.completed) {
-        return this.skipped('strategy_not_due')
-      }
-      if (trigger !== 'manual' && preferences.updateStrategy !== trigger) {
-        return this.skipped('strategy_not_due')
-      }
+      const skipped = this.skippedEvent(preferences, trigger, progress.completed)
+      if (skipped !== undefined) return skipped
       const mapping = this.findConfirmedMapping(preferences, progress.comicId, preferredProviderId)
       if (mapping === undefined) {
         return this.skipped('mapping_missing')

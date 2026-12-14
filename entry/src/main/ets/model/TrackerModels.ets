@@ -178,12 +178,15 @@ export interface TrackerComicMappingSummary {
   unmapped: number
 }
 
-export interface TrackerPreferences {
+export interface TrackerSyncPreferences {
+  autoSyncEnabled: boolean
+  updateStrategy: TrackerUpdateStrategy
+}
+
+export interface TrackerPreferences extends TrackerSyncPreferences {
   accounts: TrackerAccount[]
   comicMappings: ComicTrackerMapping[]
   providerOAuthConfigs: TrackerProviderOAuthConfig[]
-  autoSyncEnabled: boolean
-  updateStrategy: TrackerUpdateStrategy
 }
 
 export const TRACKER_PREFERENCES_STORE_NAME: string = 'koma_tracker_preferences_v1'
@@ -1085,6 +1088,19 @@ export class TrackerPreferencesStore {
     return this.write(() => this.loadCurrent())
   }
 
+  // Only for displaying the switches and ruling out events. Keep these
+  // reads ordered with edits and restores. Writes still validate all data.
+  loadSyncPreferences(): Promise<TrackerSyncPreferences> {
+    return this.write(async (): Promise<TrackerSyncPreferences> => this.readSyncPreferences(await this.preferences()))
+  }
+
+  /** @throws 同步偏好读取失败向调用方传播。设置页保留当前值，阅读事件不继续上传。 */
+  private async readSyncPreferences(store: preferences.Preferences): Promise<TrackerSyncPreferences> {
+    const autoSyncEnabled = await store.get(TRACKER_AUTO_SYNC_ENABLED_KEY, DEFAULT_TRACKER_PREFERENCES.autoSyncEnabled) as boolean
+    const updateStrategy = await store.get(TRACKER_UPDATE_STRATEGY_KEY, DEFAULT_TRACKER_PREFERENCES.updateStrategy) as string
+    return { autoSyncEnabled: autoSyncEnabled === true, updateStrategy: normalizeTrackerUpdateStrategy(updateStrategy) }
+  }
+
   exportBackupCredentials(): Promise<TrackerBackupCredentials> {
     return this.write(async (): Promise<TrackerBackupCredentials> => {
       const store = await this.preferences()
@@ -1115,14 +1131,13 @@ export class TrackerPreferencesStore {
       this.parseMappings(await trackerMappingRecords.readBackupValue(this.context) ?? '[]'))
     trackerMappingSnapshots.set(this.context.filesDir, mappings)
     const providerOAuthConfigsJson = await store.get(TRACKER_PROVIDER_OAUTH_CONFIGS_KEY, JSON.stringify([])) as string
-    const autoSyncEnabled = await store.get(TRACKER_AUTO_SYNC_ENABLED_KEY, DEFAULT_TRACKER_PREFERENCES.autoSyncEnabled) as boolean
-    const updateStrategy = await store.get(TRACKER_UPDATE_STRATEGY_KEY, DEFAULT_TRACKER_PREFERENCES.updateStrategy) as string
+    const policy = await this.readSyncPreferences(store)
     return {
       accounts: mergeTrackerAccounts(this.parseAccounts(accountsJson), this.secretStore.isAvailable()),
       comicMappings: normalizeComicTrackerMappings(mappings),
       providerOAuthConfigs: normalizeTrackerProviderOAuthConfigs(this.parseProviderOAuthConfigs(providerOAuthConfigsJson)),
-      autoSyncEnabled: autoSyncEnabled === true,
-      updateStrategy: normalizeTrackerUpdateStrategy(updateStrategy),
+      autoSyncEnabled: policy.autoSyncEnabled,
+      updateStrategy: policy.updateStrategy,
     }
   }
 

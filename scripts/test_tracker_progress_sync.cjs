@@ -500,7 +500,15 @@ async function runPreferenceOwner() {
     const damaged = new Map(raw)
     // First import must read this damaged document, even after another
     // fixture has already migrated its own database successfully.
-    const reader = () => new model.TrackerPreferencesStore({ filesDir: `damaged-${key}` }, secretStore)
+    const damagedContext = { filesDir: `damaged-${key}` }
+    const reader = () => new model.TrackerPreferencesStore(damagedContext, secretStore)
+    // Skipping a reader event needs only the switches. A send or an edit
+    // must still reject a damaged document and preserve its contents.
+    assert.deepEqual(clone(await reader().loadSyncPreferences()), { autoSyncEnabled: true, updateStrategy: 'manual' })
+    const service = new TrackerProgressSyncService(damagedContext, { secretStore })
+    const progress = { comicId: '1', chapterId: 'c1', completed: true }
+    assert.equal((await service.pushReadingProgress(progress, ['c1'])).reason, 'strategy_not_due')
+    await assert.rejects(service.pushReadingProgress(progress, ['c1'], 'manual'), /tracker_.*_invalid/)
     await assert.rejects(reader().load(), /tracker_.*_invalid/)
     await assert.rejects(reader().saveSyncPreferenceChanges({ autoSyncEnabled: false }), /tracker_.*_invalid/)
     assert.deepEqual(raw, damaged, 'a damaged existing document must not become an empty/default write')

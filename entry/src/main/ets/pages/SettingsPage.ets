@@ -146,6 +146,7 @@ import {
   DEFAULT_TRACKER_PREFERENCES,
   TrackerPreferences,
   TrackerPreferencesStore,
+  TrackerSyncPreferences,
   TrackerSyncPreferencesPatch,
   TrackerUpdateStrategy,
   getTrackerUpdateStrategyLabel,
@@ -1666,8 +1667,8 @@ export struct SettingsPage {
 
   private loadTrackerPreferences(): void {
     const epoch = this.trackerPreferencesEpoch
-    void this.trackerPreferencesStore().load()
-      .then((preferences: TrackerPreferences) => {
+    void this.trackerPreferencesStore().loadSyncPreferences()
+      .then((preferences: TrackerSyncPreferences) => {
         if (epoch !== this.trackerPreferencesEpoch) return
         this.trackerAutoSyncEnabled = preferences.autoSyncEnabled
         this.trackerUpdateStrategy = preferences.updateStrategy
