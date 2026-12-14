@@ -3357,6 +3357,30 @@
       "value": "총 챕터 수"
     },
     {
+      "name": "library_sort_short_last_read",
+      "value": "열람"
+    },
+    {
+      "name": "library_sort_short_last_update",
+      "value": "갱신"
+    },
+    {
+      "name": "library_sort_short_added",
+      "value": "추가"
+    },
+    {
+      "name": "library_sort_short_latest_chapter",
+      "value": "공개"
+    },
+    {
+      "name": "library_sort_short_unread_count",
+      "value": "미열람"
+    },
+    {
+      "name": "library_sort_short_chapter_count",
+      "value": "총 화수"
+    },
+    {
       "name": "library_sort_forward",
       "value": "오름차순"
     },

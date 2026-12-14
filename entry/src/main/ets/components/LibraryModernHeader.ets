@@ -25,6 +25,7 @@ const CARD_GAP = 12
 const LIBRARY_RESUME_CAROUSEL_HEIGHT = CARD_HEIGHT + CARD_GAP * 2
 const CAROUSEL_GAP = 8
 const CHIP_GAP = 8
+const TOOL_SYMBOL = 16
 const PAINT_ROOM = 24
 const BACKGROUND_EXIT_DISTANCE = 46
 const EDGE_FADE = 34
@@ -52,6 +53,12 @@ export interface LibraryModernCategory {
 
 export type ShelfTool = 'layout' | 'sort' | 'filters'
 
+interface ShelfToolLabels {
+  sort: string
+  filters: string
+  compactCount: boolean
+}
+
 @ObservedV2
 export class LibraryModernHeaderState {
   @Trace shelfScroller?: Scroller = undefined
@@ -61,12 +68,13 @@ export class LibraryModernHeaderState {
   @Trace categoryId: string = 'all'
   @Trace viewMode: LibraryViewMode = 'grid'
   @Trace viewDescription: string = ''
-  @Trace countLabel: string = ''
-  @Trace countRatio: string = ''
+  @Trace matchCount: string = ''
+  @Trace categoryCount: string = ''
   @Trace sortLabel: string = ''
+  @Trace shortSortLabel: string = ''
   @Trace sortDescription: string = ''
   @Trace filterLabel: string = ''
-  @Trace filtered: boolean = false
+  @Trace filterCount: number = 0
   activateTool: (tool: ShelfTool, anchor: string) => void = (_tool: ShelfTool, _anchor: string) => {}
   @Trace railDrop: number = LIBRARY_CHIP_ROW_HEIGHT
   @Trace titleOpacity: number = 1
@@ -200,7 +208,8 @@ export struct LibraryModernHeader {
   private railDrag: number = 0
   private categoryArea?: Area
   private readonly toolAreas = new Map<ShelfTool, Area>()
-  @Local private compactCount: boolean = false
+  @Local private toolsWidth: number = 0
+  @Local private sortTextLimit: number = Number.POSITIVE_INFINITY
 
   aboutToAppear(): void {
     this.setActiveCategory(this.state.categoryId)
@@ -464,9 +473,55 @@ export struct LibraryModernHeader {
     return this.state.docked && this.glassChip !== undefined ? $r('sys.color.font_primary') : ThemeConstants.TEXT_PRIMARY
   }
 
+  @Computed
+  private get countLabel(): string {
+    const count = this.state.matchCount
+    if (!count) return '—'
+    return this.state.categoryCount ? count + ' / ' + this.state.categoryCount : count
+  }
+
+  private toolTextWidth(text: string, size: number = ThemeConstants.FONT_SIZE_BODY): number {
+    const ui = this.getUIContext()
+    return ui.px2vp(ui.getMeasureUtils().measureText({
+      textContent: text, fontSize: `${size}fp`, fontWeight: FontWeight.Medium
+    }))
+  }
+
+  private measureSortChip(width: number): void {
+    // SMALL chips can cap a long translation even when the row fits.
+    // Only a full label can tell us about that cap, never the short one.
+    if (width <= 0 || this.toolLabels.sort !== this.state.sortLabel) return
+    const room = Math.ceil(width - 2 * ThemeConstants.SPACE_MD)
+    if (room > 0 && Math.floor(this.toolTextWidth(this.state.sortLabel)) > room) this.sortTextLimit = room
+  }
+
+  @Computed
+  private get toolLabels(): ShelfToolLabels {
+    // Decide from the complete labels and the container, never the space
+    // left by an already shortened chip. That would oscillate on resize.
+    const short = this.state.shortSortLabel
+    const filters = this.state.filterLabel
+    const fullWidth = this.toolTextWidth(this.state.sortLabel)
+    const sort = fullWidth > this.sortTextLimit ? short : this.state.sortLabel
+    const sortWidth = sort === short ? this.toolTextWidth(short) : fullWidth
+    const full: ShelfToolLabels = { sort, filters, compactCount: false }
+    if (this.toolsWidth <= 0) return full
+    // Row insets, three capsule paddings, two gaps and two leading symbols.
+    const fixed = 8 * ThemeConstants.SPACE_MD + 2 * CHIP_GAP + 2 * (TOOL_SYMBOL + ThemeConstants.SPACE_XS)
+    const textSpace = this.toolsWidth - fixed
+    const remaining = textSpace - this.toolTextWidth(this.countLabel)
+    if (sortWidth + this.toolTextWidth(filters) <= remaining) return full
+    const badge = this.state.filterCount > 0 ? String(this.state.filterCount) : ''
+    const badgeWidth = badge ? this.toolTextWidth(badge) : 0
+    if (sortWidth + badgeWidth <= remaining) return { sort, filters: badge, compactCount: false }
+    const countSpace = textSpace - badgeWidth - this.toolTextWidth(short)
+    return { sort: short, filters: badge,
+      compactCount: this.toolTextWidth(this.countLabel, ThemeConstants.FONT_SIZE_TAG) > countSpace }
+  }
+
   @Builder
   private LayoutGlyph(mode: LibraryViewMode, symbol: Resource) {
-    SymbolGlyph(symbol).fontSize(16).fontColor([this.toolForeground()])
+    SymbolGlyph(symbol).fontSize(TOOL_SYMBOL).fontColor([this.toolForeground()])
       .opacity(this.state.viewMode === mode ? 1 : 0)
       .accessibilityLevel('no')
   }
@@ -481,9 +536,21 @@ export struct LibraryModernHeader {
           this.LayoutGlyph('list', $r('sys.symbol.list_bullet'))
         }
         .flexShrink(0)
-        Text(this.compactCount && this.state.countRatio ? this.state.countRatio : this.state.countLabel)
-          .minFontSize(11).maxFontSize(14).fontColor(this.toolForeground())
-          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+        if (this.toolLabels.compactCount && this.state.categoryCount.length > 0) {
+          // Drop the optional denominator as a whole. An ellipsis after
+          // part of a number would make the number of results ambiguous.
+          Row() {
+            Text(this.state.matchCount).fontSize(11).fontColor(this.toolForeground())
+              .maxLines(1).displayPriority(2)
+            Text('/' + this.state.categoryCount).fontSize(11).fontColor(this.toolForeground())
+              .maxLines(1).displayPriority(1)
+          }
+          .flexShrink(1)
+        } else {
+          Text(this.countLabel)
+            .minFontSize(11).maxFontSize(14).fontColor(this.toolForeground())
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+        }
       }
       .width('auto')
     }
@@ -494,7 +561,7 @@ export struct LibraryModernHeader {
     .backgroundColor(this.state.docked && this.glassChip !== undefined ? Color.Transparent :
       $r('app.color.koma_library_category_chip_fill'))
     .attributeModifier(this.state.docked ? this.countGlass : this.countPlain)
-    .accessibilityText(this.state.countLabel)
+    .accessibilityText(this.state.matchCount ? AppStrings.format('library_count_works', this.countLabel) : '—')
     .accessibilityDescription(this.state.viewDescription)
     .onClick((): void => {
       if (!this.selecting) this.state.activateTool('layout', this.toolId('layout'))
@@ -507,16 +574,17 @@ export struct LibraryModernHeader {
       Chip({
         size: ChipSize.SMALL, allowClose: false,
         label: {
-          text: tool === 'sort' ? this.state.sortLabel : this.state.filterLabel,
+          text: tool === 'sort' ? this.toolLabels.sort : this.toolLabels.filters,
           fontColor: this.toolForeground(),
         },
-        accessibilityDescription: tool === 'sort' ? this.state.sortDescription : undefined,
+        accessibilityDescription: tool === 'sort' ? this.state.sortDescription :
+          (this.toolLabels.filters !== this.state.filterLabel ? this.state.filterLabel : undefined),
         prefixSymbol: tool === 'sort' ? undefined : {
           normal: new SymbolGlyphModifier($r('sys.symbol.funnel')).fontColor([this.toolForeground()]),
           activated: new SymbolGlyphModifier($r('sys.symbol.funnel'))
             .fontColor([$r('sys.color.ohos_id_color_text_primary_contrary')]),
         },
-        activated: tool === 'filters' && this.state.filtered,
+        activated: tool === 'filters' && this.state.filterCount > 0,
         backgroundColor: this.state.docked ?
           (this.glassChip === undefined ? undefined : Color.Transparent) : $r('app.color.koma_library_category_chip_fill'),
         activatedBackgroundColor: this.selectedChip === undefined ? ThemeConstants.BRAND_PRIMARY : Color.Transparent,
@@ -528,6 +596,9 @@ export struct LibraryModernHeader {
       })
     }
     .id(this.toolId(tool))
+    .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+      if (tool === 'sort') this.measureSortChip(Number(size.width))
+    })
     .onAreaChange((_old: Area, area: Area): void => { this.toolAreas.set(tool, area) })
   }
 
@@ -550,16 +621,15 @@ export struct LibraryModernHeader {
             this.LayoutButton()
           }
           .layoutWeight(1)
-          // The other tools can grow with the locale, sort and active
-          // filters. Use the remaining slot, never the device width.
-          .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
-            this.compactCount = Number(size.width) < 112
-          })
           this.ShelfAction('sort')
           this.ShelfAction('filters')
         }
         .width('100%')
         .height(LIBRARY_RAIL_HEIGHT - LIBRARY_CHIP_ROW_HEIGHT)
+        .onSizeChange((old: SizeOptions, size: SizeOptions): void => {
+          if (this.toolsWidth > 0 && old.width !== size.width) this.sortTextLimit = Number.POSITIVE_INFINITY
+          this.toolsWidth = Number(size.width)
+        })
         .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
         .position({ x: 0, y: LIBRARY_CHIP_ROW_HEIGHT })
       }

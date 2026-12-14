@@ -531,8 +531,7 @@ export struct LibraryPage {
     return count
   }
 
-  private filtersButtonLabel(): string {
-    const count = this.activeFilterCount()
+  private filtersButtonLabel(count: number = this.activeFilterCount()): string {
     return count > 0 ? `${s('common_filter')} · ${count}` : s('common_filter')
   }
 
@@ -649,18 +648,19 @@ export struct LibraryPage {
     if (this.layoutMode !== 'modern') return
     this.modernHeader.viewMode = this.viewMode
     this.modernHeader.viewDescription = s('settings_row_library_view_mode_title') + ' · ' + s(libraryViewModeLabelKey(this.viewMode))
-    this.modernHeader.sortLabel = librarySortLabel(this.sortBy) + (this.sortDirection === 'asc' ? ' ↑' : ' ↓')
+    const arrow = this.sortDirection === 'asc' ? ' ↑' : ' ↓'
+    this.modernHeader.sortLabel = librarySortLabel(this.sortBy) + arrow
+    this.modernHeader.shortSortLabel = librarySortLabel(this.sortBy, true) + arrow
     this.modernHeader.sortDescription = librarySortSummary(this.sortBy, this.sortDirection)
-    this.modernHeader.filterLabel = this.filtersButtonLabel()
-    this.modernHeader.filtered = this.hasActiveFilters()
+    const filters = this.activeFilterCount()
+    this.modernHeader.filterLabel = this.filtersButtonLabel(filters)
+    this.modernHeader.filterCount = filters
     // Both lengths come from the same privacy-checked category projection.
     // Never expose a previous category's size or count the entire store.
     const ready = this.displayedCategory === this.filterCategory && !this.isProjectionPending() && !this.lockedCategoryWorks()
-    const count = this.displayedComics.length
-    this.modernHeader.countRatio = ready && this.modernHeader.filtered ?
-      `${count}/${this.displayedCategoryComics.length}` : ''
-    this.modernHeader.countLabel = ready ? AppStrings.format('library_count_works', this.modernHeader.filtered ?
-      `${count} / ${this.displayedCategoryComics.length}` : count) : '—'
+    this.modernHeader.matchCount = ready ? this.displayedComics.length.toString() : ''
+    this.modernHeader.categoryCount = ready && filters > 0 ?
+      this.displayedCategoryComics.length.toString() : ''
   }
 
   @Monitor('layoutMode', 'libraryRevision', 'filterCategory', 'showContinueReadingCard', 'viewMode', 'displayedRevision',

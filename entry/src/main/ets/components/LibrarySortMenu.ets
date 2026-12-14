@@ -5,16 +5,17 @@ import { KomaMenuAction, KomaMenuGroup } from './ui/KomaMenuController'
 interface LibrarySortOption {
   key: LibrarySortBy
   labelKey: string
+  shortKey?: string
 }
 
 const SORT_OPTIONS: LibrarySortOption[] = [
   { key: 'title', labelKey: 'library_sort_title' },
-  { key: 'lastRead', labelKey: 'library_sort_last_read' },
-  { key: 'lastUpdate', labelKey: 'library_sort_last_update' },
-  { key: 'added', labelKey: 'library_sort_added' },
-  { key: 'latestChapter', labelKey: 'library_sort_latest_chapter' },
-  { key: 'unreadCount', labelKey: 'library_sort_unread_count' },
-  { key: 'chapterCount', labelKey: 'library_sort_chapter_count' },
+  { key: 'lastRead', labelKey: 'library_sort_last_read', shortKey: 'library_sort_short_last_read' },
+  { key: 'lastUpdate', labelKey: 'library_sort_last_update', shortKey: 'library_sort_short_last_update' },
+  { key: 'added', labelKey: 'library_sort_added', shortKey: 'library_sort_short_added' },
+  { key: 'latestChapter', labelKey: 'library_sort_latest_chapter', shortKey: 'library_sort_short_latest_chapter' },
+  { key: 'unreadCount', labelKey: 'library_sort_unread_count', shortKey: 'library_sort_short_unread_count' },
+  { key: 'chapterCount', labelKey: 'library_sort_chapter_count', shortKey: 'library_sort_short_chapter_count' },
   { key: 'source', labelKey: 'library_sort_source' },
 ]
 
@@ -29,8 +30,11 @@ function directionLabel(sortBy: LibrarySortBy, direction: LibrarySortDirection):
   return AppStrings.get(ascending ? 'library_sort_oldest_first' : 'library_sort_newest_first')
 }
 
-export function librarySortLabel(sortBy: LibrarySortBy): string {
+export function librarySortLabel(sortBy: LibrarySortBy, compact: boolean = false): string {
   const option = SORT_OPTIONS.find((item: LibrarySortOption): boolean => item.key === sortBy)
+  // The shelf's discovery time and the source's publication time must
+  // stay distinguishable even on the short rail. Menus use full names.
+  if (compact && option?.shortKey) return AppStrings.get(option.shortKey)
   return AppStrings.get(option?.labelKey ?? 'library_sort_last_read')
 }
 

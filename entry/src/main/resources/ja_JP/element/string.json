@@ -3357,6 +3357,30 @@
       "value": "総章数"
     },
     {
+      "name": "library_sort_short_last_read",
+      "value": "閲覧"
+    },
+    {
+      "name": "library_sort_short_last_update",
+      "value": "更新"
+    },
+    {
+      "name": "library_sort_short_added",
+      "value": "追加"
+    },
+    {
+      "name": "library_sort_short_latest_chapter",
+      "value": "公開"
+    },
+    {
+      "name": "library_sort_short_unread_count",
+      "value": "未読数"
+    },
+    {
+      "name": "library_sort_short_chapter_count",
+      "value": "総章数"
+    },
+    {
       "name": "library_sort_forward",
       "value": "昇順"
     },
