@@ -199,7 +199,7 @@ export struct HistoryPage {
   private presentedLibraryRevision: number = -1
   private historyLookups = new WeakMap<LibraryStore, Set<ComicId>>()
   @Local private privacy: LibraryPrivacyState = connectLibraryPrivacyState()
-  @Local private failedCoverUris: string[] = []
+  @Local private failedCoverUris: Set<string> = new Set<string>()
   @Event onOpenDetail: (comicId: ComicId, source?: SourceReadHistoryEntry, remote?: RemoteReadHistoryEntry) => void = () => {}
   @Event onOpenReader: (comicId: ComicId, chapterId?: string) => void = (_comicId: ComicId, _chapterId?: string) => {}
   @Event onOpenSourceReader: (request: SourceReaderSessionRequest) => void = (_request: SourceReaderSessionRequest) => {}
@@ -850,33 +850,25 @@ export struct HistoryPage {
     }, Math.max(HISTORY_FIRST_ROW, this.firstVisible), publish)
   }
 
-  private shouldShowCoverUri(
-    coverUri: string | undefined,
-    sourceRuntimeId?: string,
-    sourceImageId?: string,
-    sourceKind?: ComicSourceKind,
-    remoteServerId?: string,
-    sourceMangaUrl?: string,
-  ): boolean {
-    const normalized = coverUri ?? ''
-    return normalized.length > 0 && this.failedCoverUris.indexOf(
-      cachedCoverFailureKey(coverUri, sourceRuntimeId, sourceImageId, sourceKind, remoteServerId, sourceMangaUrl),
-    ) < 0
+  private coverFailureKey(item: HistoryItem, uri: string): string {
+    return cachedCoverFailureKey(uri, item.sourceRuntimeId, this.sourceImageIdForItem(item),
+      item.sourceKind, item.remoteServerId, item.sourceMangaUrl)
   }
 
-  private markCoverUriFailed(
-    coverUri: string | undefined,
-    sourceRuntimeId?: string,
-    sourceImageId?: string,
-    sourceKind?: ComicSourceKind,
-    remoteServerId?: string,
-    sourceMangaUrl?: string,
-  ): void {
-    const normalized = coverUri ?? ''
-    const failureKey = cachedCoverFailureKey(coverUri, sourceRuntimeId, sourceImageId, sourceKind, remoteServerId, sourceMangaUrl)
-    if (normalized.length > 0 && this.failedCoverUris.indexOf(failureKey) < 0) {
-      this.failedCoverUris = this.failedCoverUris.concat([failureKey])
-    }
+  private shouldShowCoverUri(item: HistoryItem): boolean {
+    const uri = this.historyCoverUri(item)
+    return !!uri && !this.failedCoverUris.has(this.coverFailureKey(item, uri))
+  }
+
+  // Keep failures scoped to the exact request, across recycled rows. A ready
+  // image only clears that request and need not touch the catalog on a clean page.
+  private setCoverFailure(item: HistoryItem, failed: boolean): void {
+    if (!failed && this.failedCoverUris.size === 0) return
+    const uri = this.historyCoverUri(item)
+    if (!uri) return
+    const key = this.coverFailureKey(item, uri)
+    if (failed) this.failedCoverUris.add(key)
+    else this.failedCoverUris.delete(key)
   }
 
   private sourceImageIdForItem(item: HistoryItem): string {
@@ -903,14 +895,7 @@ export struct HistoryPage {
   @Builder
   private Cover(row: RepeatItem<HistoryListRow>) {
     Stack({ alignContent: Alignment.Center }) {
-      if (!this.shouldShowCoverUri(
-        this.historyCoverUri(row.item.item!),
-        row.item.item!.sourceRuntimeId,
-        this.sourceImageIdForItem(row.item.item!),
-        row.item.item!.sourceKind,
-        row.item.item!.remoteServerId,
-        row.item.item!.sourceMangaUrl,
-      )) {
+      if (!this.shouldShowCoverUri(row.item.item!)) {
         if (row.item.item!.remoteHistory || row.item.item!.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
           row.item.item!.sourceKind === ComicSourceKind.KAVITA_REMOTE ||
           row.item.item!.sourceKind === ComicSourceKind.OPDS_REMOTE ||
@@ -938,23 +923,8 @@ export struct HistoryPage {
           remoteServerId: row.item.item!.remoteServerId ?? '',
           sourceMangaUrl: row.item.item!.sourceMangaUrl ?? '',
           decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), HISTORY_COVER_HEIGHT, 192),
-          onReady: () => {
-            const item = row.item.item!
-            const key = cachedCoverFailureKey(this.historyCoverUri(item), item.sourceRuntimeId, this.sourceImageIdForItem(item),
-              item.sourceKind, item.remoteServerId, item.sourceMangaUrl)
-            if (this.failedCoverUris.includes(key)) this.failedCoverUris = this.failedCoverUris.filter((value: string): boolean => value !== key)
-          },
-          onError: () => {
-            const item = row.item.item!
-            this.markCoverUriFailed(
-              this.historyCoverUri(item),
-              item.sourceRuntimeId,
-              this.sourceImageIdForItem(item),
-              item.sourceKind,
-              item.remoteServerId,
-              item.sourceMangaUrl,
-            )
-          },
+          onReady: () => { this.setCoverFailure(row.item.item!, false) },
+          onError: () => { this.setCoverFailure(row.item.item!, true) },
         })
       }
     }
