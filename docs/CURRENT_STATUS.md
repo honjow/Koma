@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T11:19:35+08:00",
+  "updatedAt": "2026-12-14T11:28:09+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -84,18 +84,19 @@
       "id": "APP_MOTION_AND_RESUME",
       "number": 491,
       "title": "动画速度、底栏、续读转场和书架历史重排",
-      "kind": "done",
+      "kind": "active",
       "reportedDate": "2026-12-14",
       "reportedAtSource": "用户选定优雅、均衡、快速三档，保留阅读器翻页和系统控件的原有速度。迷你栏由用户手动收放，返回时按当时的状态落位。 用户补充要求书架与历史更新时按作品原位移动，未绘制的在落点淡入。",
       "relatedItems": [
         "LIBRARY_GRID_REFLOW",
         "RESUME_MINIBAR_COVER_AND_PLAY"
       ],
-      "updatedAt": "2026-12-14T11:07:54+08:00",
-      "status": "已接入并在 237 分路径验证，保留无临时开关的同签调试包",
+      "updatedAt": "2026-12-14T11:28:09+08:00",
+      "status": "第一阶段已在 237 分路径核对。正在接续读卡片，随后处理多选和历史、更新入口。",
       "result": "外观提供优雅、均衡、快速三档，默认均衡。布局切换、底栏、详情、迷你栏进出阅读器、书源与搜索新结果及收藏和书签反馈统一调速。迷你栏由用户手动收放，返回时重测目标。书架和历史复用已有布局动效，按实际位置直接移动，没绘制的作品在落点淡入，不动的保持原位。集中更新先走完当前移动，再衔接最新顺序。可延后任务避开转场。主动排序和筛选也沿用这套位置匹配。屏内作品和章节从原位接续，移出项先淡出，没绘制过的项目在目标处淡入。筛选面板完全挡住内容时在关闭后重排。更新页支持新增、日期换组与已读标签原位变化。",
       "remaining": "后台重排、历史插入、跨源行、图标反馈、章节标读移出和更新记录变动使用内存样例，未以真实同步或收藏写入验收。刷新是否实际读写远端未能确认。迷你栏展开往返已实测，收起落点由逻辑测试覆盖。当前作品原包和候选均未取得图片顺序，正文加载不在本次验收结论内。",
       "evidence": [
+        "docs/plans/active/continuous-motion.md",
         ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/26-sort.gif",
         ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/27-filter.gif",
         ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/17-chapter-public.gif",
@@ -14405,6 +14406,17 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "motion-followup-plan-20261214",
+      "at": "2026-12-14T11:28:09+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "decision",
+      "title": "保留连续动效的阶段编号，先做续读、多选和历史与更新入口",
+      "detail": "第一阶段主动重排已接入。后续按 2、3、5A 实施，书源列表（4）与下载状态（5B）保留为后续候选。范围和验收统一写在连续动效规划，避免从聊天反复查找。",
+      "evidence": [
+        "docs/plans/active/continuous-motion.md"
+      ]
+    },
     {
       "id": "ui-thread-history-tabs-browse-20261214",
       "at": "2026-12-14T11:19:35+08:00",
