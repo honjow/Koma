@@ -33,6 +33,12 @@ const chapterIdentity = {}
 new Function('exports', 'require', compile(read('model/SourceChapterIdentity')))(chapterIdentity, () => ({}))
 const chapterChronology = {}
 new Function('exports', 'require', compile(read('model/SourceChapterChronology')))(chapterChronology, () => ({}))
+// The real route distinguishes a covered form from a departed page. A
+// visible-only stub can't exercise the completion and retry rules.
+const routes = {}
+new Function('exports', 'require', 'ListScroller',
+  compile(read('state/MangaDetailRouteChromeState').replace(/@ObservedV2|@Trace|@Computed/g, '')))(
+  routes, () => ({ ReaderEntrySurface: class {}, ChapterListPresentation: class {} }), class {})
 const pageSource = read('pages/MangaDetailPage').replace(/\bstruct (\w+)/g, 'class $1')
 const file = ts.createSourceFile('page.ts', pageSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
 const owner = file.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'MangaDetailPage')
@@ -85,8 +91,10 @@ function fixture(runtime = {}) {
     runtime.selectSourceRejectedRequest ?? ((...args) => rejectedSelections.push(args)), () => undefined,
     chapterVisibility.sourceChapterDisplayRows)
   const page = new exports.Page()
+  const chrome = new routes.MangaDetailRouteChromeState()
+  chrome.setRouteVisibility(true)
   Object.assign(page, {
-    chrome: { visible: true }, detailWebChallenge: null, detailWebChallengeShown: false, detailWebChallengeId: 0,
+    chrome, detailWebChallenge: null, detailWebChallengeShown: false, detailWebChallengeId: 0,
     detailWebChallengeClosing: false, detailWebChallengeParams: { url: '', title: '' },
     detailWebChallengeGate: new SourceWebChallengeGate(), detailAuthenticationGate: new SourceWebChallengeGate(), detailAuthentication: null, sourceDetailRegistryEntry: entry,
     handleDetailWebChallenge: () => {},
@@ -585,13 +593,13 @@ test('detail plain access denial has no automatic receipt and stale route challe
 
 test('a fast challenge before onShown keeps its receipt for the visible route', async () => {
   const f = fixture(); f.entry.webSessionOrigins=['https://site.invalid']
-  f.page.chrome.visible=false
+  f.page.chrome.setRouteVisibility(false)
   f.state.response={ok:false,error:{code:'challenge_required',status:403}}
   await f.page.loadSourceMangaDetail('source.test','work')
   const receipt=f.page.detailWebChallenge
   assert.ok(receipt)
   assert.equal(f.page.detailWebChallengeGate.claim(receipt.id,f.page.chrome.visible),false)
-  f.page.chrome.visible=true
+  f.page.chrome.setRouteVisibility(true)
   assert.equal(f.page.detailWebChallengeGate.claim(receipt.id,f.page.chrome.visible),true)
 })
 test('a hidden detail completion consumes its claim without retrying', async () => {
@@ -602,7 +610,7 @@ test('a hidden detail completion consumes its claim without retrying', async () 
   f.page.detailWebChallengeGate.claim(receipt.id,true)
   f.page.detailWebChallengeId=receipt.id; f.page.detailWebChallengeShown=true
   let retries=0; f.page.loadSourceMangaDetail=async()=>{ retries++ }
-  f.page.chrome.visible=false
+  f.page.chrome.setRouteVisibility(false)
   f.page.completeDetailWebChallenge()
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(retries,0)
