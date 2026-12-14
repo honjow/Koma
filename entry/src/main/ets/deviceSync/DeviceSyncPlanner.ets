@@ -71,6 +71,13 @@ interface PackedPlanApply {
 
 export interface PackedPlanInput {
   header: string
+  removed: string[]
+  readingHistoryKeys?: string[]
+  protectedKeys?: string[]
+  restoreEdits?: string[]
+  labels?: string[]
+  deferred?: string[]
+  deferredRoots?: string[]
   values: string[]
   remote: string[]
   published?: string[]
@@ -99,10 +106,27 @@ function unpackInputRows<T>(chunks: string[]): T[] {
   return rows
 }
 
-// Snapshot rows can be large even for a sync with nothing to publish. Encode
-// them in parts on the caller, and assemble them only in the planning worker.
+async function packPreviewLabels(labels: Record<string, string>,
+  yieldIfNeeded: () => Promise<void> | undefined): Promise<string[]> {
+  const keys = Object.keys(labels)
+  const chunks: string[] = []
+  for (let start = 0; start < keys.length; start += PLAN_TRANSFER_ROWS) {
+    const pause = yieldIfNeeded()
+    if (pause !== undefined) await pause
+    const rows: SyncLocalValue[] = []
+    for (let i = start; i < Math.min(start + PLAN_TRANSFER_ROWS, keys.length); i++) {
+      rows.push({ key: keys[i], value: labels[keys[i]] })
+    }
+    chunks.push(JSON.stringify(rows))
+  }
+  return chunks
+}
+
+// Group metadata can be as large as the facts, especially after a restore.
+// Keep the header bounded and preserve absent vs. empty deferred roots: only
+// the former ask the planner to infer dependencies from an older connection.
 export async function packSyncPlanInput(groups: PreparedGroup[],
-  yieldIfNeeded: () => Promise<void> | undefined): Promise<PackedPlanInput[]> {
+  yieldIfNeeded: () => Promise<void> | undefined, includeLabels: boolean = true): Promise<PackedPlanInput[]> {
   const result: PackedPlanInput[] = []
   for (const row of groups) {
     const pause = yieldIfNeeded()
@@ -111,18 +135,23 @@ export async function packSyncPlanInput(groups: PreparedGroup[],
     const local = row.local
     const header: PreparedGroup = {
       id: row.id, coverUnavailable: row.coverUnavailable, degraded: row.degraded,
-      requiresPreview: row.requiresPreview, resetBaseline: row.resetBaseline, removed: row.removed,
+      requiresPreview: row.requiresPreview, resetBaseline: row.resetBaseline, removed: [],
       remote: [], previous: previous === undefined ? undefined : {
         id: previous.id, facts: [], baseline: [], pending: [],
-        deferred: previous.deferred, deferredRoots: previous.deferredRoots,
       },
       local: { values: [], revision: local.revision, skipped: local.skipped,
-        readingOutsideScope: local.readingOutsideScope, readingHistoryKeys: local.readingHistoryKeys,
-        protectedKeys: local.protectedKeys, retainedDeletionKeys: local.retainedDeletionKeys,
-        defaultKeys: local.defaultKeys, unsetKeys: local.unsetKeys, restoreEdits: local.restoreEdits, labels: local.labels },
+        readingOutsideScope: local.readingOutsideScope, retainedDeletionKeys: local.retainedDeletionKeys,
+        defaultKeys: local.defaultKeys, unsetKeys: local.unsetKeys },
     }
     result.push({
-      header: JSON.stringify(header), values: await packInputRows(local.values, yieldIfNeeded),
+      header: JSON.stringify(header), removed: await packInputRows(row.removed, yieldIfNeeded),
+      readingHistoryKeys: local.readingHistoryKeys === undefined ? undefined : await packInputRows(local.readingHistoryKeys, yieldIfNeeded),
+      protectedKeys: local.protectedKeys === undefined ? undefined : await packInputRows(local.protectedKeys, yieldIfNeeded),
+      restoreEdits: local.restoreEdits === undefined ? undefined : await packInputRows(local.restoreEdits, yieldIfNeeded),
+      labels: !includeLabels || local.labels === undefined ? undefined : await packPreviewLabels(local.labels, yieldIfNeeded),
+      deferred: previous?.deferred === undefined ? undefined : await packInputRows(previous.deferred, yieldIfNeeded),
+      deferredRoots: previous?.deferredRoots === undefined ? undefined : await packInputRows(previous.deferredRoots, yieldIfNeeded),
+      values: await packInputRows(local.values, yieldIfNeeded),
       remote: await packInputRows(row.remote, yieldIfNeeded),
       published: row.published === undefined ? undefined : await packInputRows(row.published, yieldIfNeeded),
       migrating: row.migrating === undefined ? undefined : await packInputRows(row.migrating, yieldIfNeeded),
@@ -137,11 +166,24 @@ export async function packSyncPlanInput(groups: PreparedGroup[],
 export function unpackSyncPlanInput(groups: PackedPlanInput[]): PreparedGroup[] {
   return groups.map((packed: PackedPlanInput): PreparedGroup => {
     const row = JSON.parse(packed.header) as PreparedGroup
+    row.removed = unpackInputRows<string>(packed.removed)
+    if (packed.readingHistoryKeys !== undefined) row.local.readingHistoryKeys = unpackInputRows<string>(packed.readingHistoryKeys)
+    if (packed.protectedKeys !== undefined) row.local.protectedKeys = unpackInputRows<string>(packed.protectedKeys)
+    if (packed.restoreEdits !== undefined) row.local.restoreEdits = unpackInputRows<SyncRestoreEdit>(packed.restoreEdits)
+    if (packed.labels !== undefined) {
+      const labels: Record<string, string> = {}
+      for (const chunk of packed.labels) {
+        for (const label of JSON.parse(chunk) as SyncLocalValue[]) labels[label.key] = label.value
+      }
+      row.local.labels = labels
+    }
     row.local.values = unpackInputRows<SyncLocalValue>(packed.values)
     row.remote = unpackInputRows<SyncFact>(packed.remote)
     if (packed.published !== undefined) row.published = unpackInputRows<SyncFact>(packed.published)
     if (packed.migrating !== undefined) row.migrating = unpackInputRows<SyncFact>(packed.migrating)
     if (row.previous !== undefined) {
+      if (packed.deferred !== undefined) row.previous.deferred = unpackInputRows<string>(packed.deferred)
+      if (packed.deferredRoots !== undefined) row.previous.deferredRoots = unpackInputRows<string>(packed.deferredRoots)
       row.previous.facts = unpackInputRows<SyncFact>(packed.previousFacts ?? [])
       row.previous.baseline = unpackInputRows<SyncLocalValue>(packed.previousBaseline ?? [])
       row.previous.pending = unpackInputRows<SyncPendingEdit>(packed.previousPending ?? [])

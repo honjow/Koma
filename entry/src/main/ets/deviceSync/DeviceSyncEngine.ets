@@ -1993,7 +1993,8 @@ export class DeviceSyncEngine {
     // A full sync can arrive during a fling. Yield between row chunks on both
     // sides of TaskPool and recheck the connection before resuming preparation.
     const encode = new DeviceSyncSliceBudget(guard)
-    const input = await packSyncPlanInput(groups, () => encode.yieldIfNeeded())
+    // Labels are for the explicit preview. The commit plan uses only protocol values and keys.
+    const input = await packSyncPlanInput(groups, () => encode.yieldIfNeeded(), false)
     guard()
     hiTraceMeter.traceByValue('KomaDeviceSyncPlanInputEncodeSliceMs', encode.peak())
     if (encode.motionYields > 0) hiTraceMeter.traceByValue('KomaDeviceSyncPlanInputMotionYields', encode.motionYields)

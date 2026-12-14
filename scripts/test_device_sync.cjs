@@ -128,9 +128,11 @@ test('the worker plan preserves pending receipts and restores one shared fact ta
   }
   const previouslyUnknown = facts.emptySyncFact(remote[1].key)
   const prepared = [{
-    id: 'reading', local: { values: [{ key, value: position(3) }], skipped: 0, revision: 'local' },
+    id: 'reading', local: { values: [{ key, value: position(3) }], skipped: 0, revision: 'local',
+      labels: { [key]: '本机进度' }, protectedKeys: [], restoreEdits: [], readingHistoryKeys: [] },
     remote, published: [fact], migrating: [], requiresPreview: false, resetBaseline: false, removed: [],
-    previous: { id: 'reading', facts: [fact, previouslyUnknown, ...remote.slice(2)], baseline: [], pending: [] },
+    previous: { id: 'reading', facts: [fact, previouslyUnknown, ...remote.slice(2)], baseline: [],
+      deferred: remote.slice(0, 70).map(row => row.key), deferredRoots: [], pending: [] },
   }]
   const input = await planner.packSyncPlanInput(prepared, () => undefined)
   const restored = planner.unpackSyncPlanInput(structuredClone(input))
