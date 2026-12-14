@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T15:21:45+08:00",
+  "updatedAt": "2026-12-14T15:37:18+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -3455,6 +3455,15 @@
         "实装复用正式书架的分类、隐私认证、全局与分类排序、筛选、续读和详情进退场。#374 的 Debug 页面独立保留。"
       ],
       "evidence": [
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/47-public-count.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/48-public-count-speed.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipprodC37/prodC37.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipprodC37/prodJ37b.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipprodC37/prodC37-x120y300.csv",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipprodC37/prodJ37b-x120y300.csv",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/prodWarm37/snap.png",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/normalMotion37-after.txt",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/prod37/run-metadata.json",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/41-count-realtime.gif",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/42-count-3x.gif",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipselegant/selegant.mp4",
@@ -3492,7 +3501,7 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json",
         ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/screen.png"
       ],
-      "updatedAt": "2026-12-14T15:21:45+08:00"
+      "updatedAt": "2026-12-14T15:37:18+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -14523,6 +14532,22 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-count-regular-237-20261214",
+      "at": "2026-12-14T15:37:18+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "verification",
+      "title": "237 普通同签包复查日漫 101 与国漫 6 往返",
+      "detail": "同签 debug 包来自 772d840f5，已排除样例和速度注入，保留调试版的进程内后台任务隔离。实际公开书架依次选择全部 119、日漫 101、国漫 6、日漫 101、全部 119。原片中，数字区域连续变化为 1.43 至 1.84 秒和 1.61 至 2.03 秒，均衡档约 0.42 秒，不含切页等待。胶囊左边界固定在 36 px，右边界在 241 与 193 px 之间收放。重新启动后仍为全部 119。智能规则、隐私边界和关闭动效另见此前隔离样例。",
+      "evidence": [
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/47-public-count.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/48-public-count-speed.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipprodC37/prodC37.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipprodC37/prodJ37b.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipprodC37/prodC37-x120y300.csv",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipprodC37/prodJ37b-x120y300.csv"
+      ]
+    },
     {
       "id": "library-count-speed-237-20261214",
       "at": "2026-12-14T15:21:45+08:00",
