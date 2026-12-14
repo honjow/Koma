@@ -562,6 +562,11 @@ export struct DeviceSyncConnectionPage {
   }
 }
 
+interface SyncChoiceReview {
+  latest: SyncMergeChoice[]
+  finished?: Promise<void>
+}
+
 @ComponentV2
 export struct DeviceSyncReviewPage {
   @Param inModal: boolean = false
@@ -573,6 +578,7 @@ export struct DeviceSyncReviewPage {
   @Local private state: DeviceSyncViewState = appDeviceSync.view
   @Local private preview?: SyncPreview
   @Local private choices: SyncMergeChoice[] = []
+  private choiceReview?: SyncChoiceReview
   @Local private loading: boolean = false
   @Local private reviewError: boolean = false
   @Local private error: string = ''
@@ -590,6 +596,7 @@ export struct DeviceSyncReviewPage {
     this.visible = false
     this.chrome.actionVisible = false
     this.chrome.confirm.enabled = false
+    this.choiceReview = undefined
     appDeviceSync.discard(this.preview?.token)
     this.releaseAutomatic?.()
     this.releaseAutomatic = undefined
@@ -621,8 +628,17 @@ export struct DeviceSyncReviewPage {
   }
 
   private async commit(): Promise<void> {
+    // A tap during projection is ordered after that exact choice. Returning
+    // or making another choice cannot turn it into a different confirmation.
+    const review = this.choiceReview
+    if (review !== undefined) {
+      const selected = review.latest
+      const token = this.preview?.token
+      await review.finished
+      if (selected !== review.latest || this.choiceReview !== undefined || this.preview?.token !== token) return
+    }
     const preview = this.preview
-    if (preview === undefined) return
+    if (!this.visible || preview === undefined || this.state.busy || this.chrome.busy) return
     this.chrome.busy = true
     this.error = ''
     try {
@@ -667,18 +683,43 @@ export struct DeviceSyncReviewPage {
   }
 
   private choose(conflict: SyncMergeConflict, useLocal?: boolean, useBeforeRestore: boolean = false): void {
-    const choices = this.choices.filter((choice: SyncMergeChoice): boolean => choice.group !== conflict.group || choice.key !== conflict.key)
-    this.choices = useLocal === undefined ? choices :
+    if (!this.visible || this.preview === undefined || this.state.busy || this.chrome.busy) return
+    const running = this.choiceReview
+    const choices = (running?.latest ?? this.choices).filter((choice: SyncMergeChoice): boolean =>
+      choice.group !== conflict.group || choice.key !== conflict.key)
+    const next = useLocal === undefined ? choices :
       choices.concat({ group: conflict.group, key: conflict.key, useLocal, useBeforeRestore })
-    if (this.preview !== undefined) {
-      try { this.preview = appDeviceSync.previewChoices(this.preview.token, this.choices) }
-      catch (error) {
-        this.error = (error as Error).message
-        this.reviewError = true
-        this.preview = undefined
-        this.chrome.confirm.enabled = false
-        this.chrome.actionVisible = false
+    if (running !== undefined) {
+      running.latest = next
+      return
+    }
+    const review: SyncChoiceReview = { latest: next }
+    this.choiceReview = review
+    review.finished = this.projectChoices(review, this.preview.token)
+  }
+
+  private async projectChoices(review: SyncChoiceReview, token: string): Promise<void> {
+    try {
+      // Only one plan in flight. Publish labels and removal counts together
+      // so a late response cannot replace a newer decision.
+      while (this.choiceReview === review) {
+        const selected = review.latest
+        const next = await appDeviceSync.previewChoices(token, selected)
+        if (this.choiceReview !== review || this.preview?.token !== token) return
+        if (review.latest !== selected) continue
+        this.choices = selected
+        this.preview = next
+        return
       }
+    } catch (error) {
+      if (this.choiceReview !== review || this.preview?.token !== token) return
+      this.error = (error as Error).message
+      this.reviewError = true
+      this.preview = undefined
+      this.chrome.confirm.enabled = false
+      this.chrome.actionVisible = false
+    } finally {
+      if (this.choiceReview === review) this.choiceReview = undefined
     }
   }
 

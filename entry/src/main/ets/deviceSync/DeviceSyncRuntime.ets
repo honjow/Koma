@@ -395,7 +395,9 @@ class DeviceSyncRuntime {
     return this.activeSync?.catch((): void => {}) ?? Promise.resolve()
   }
 
-  previewChoices(token: string, choices: SyncMergeChoice[]): SyncPreview { return this.needed().previewChoices(token, choices) }
+  previewChoices(token: string, choices: SyncMergeChoice[]): Promise<SyncPreview> {
+    return this.needed().previewChoices(token, choices)
+  }
 
   sync(allowIdle: boolean = false): Promise<void> {
     if (this.activeSync !== undefined) return this.activeSync

@@ -27,13 +27,14 @@ import { prepareSyncEditIndex, SyncEditRows } from './DeviceSyncStateDelta'
 import { DeviceSyncOwner, SyncApplyGroup } from './DeviceSyncOwner'
 import { rewritePageDeltaShard } from './DeviceSyncPageDelta'
 import {
-  byLocalValue, bySyncFact, coverDatasetId, isCoverKey, localValueRows, packSyncPlan, packSyncPlanInput,
-  planDeviceSync, unpackSyncPlan, unpackSyncPlanInput, PackedPlanInput, PackedSyncPlan, PreparedGroup,
+  byLocalValue, bySyncFact, coverDatasetId, isCoverKey, localValueRows, packInputRows, packSyncPlan, packSyncPlanInput,
+  planDeviceSync, unpackPlanRows, unpackSyncPlan, unpackSyncPlanInput, PackedPlanInput, PackedSyncPlan, PreparedGroup,
   ProposedSync, replaceGroup, shelfMoveValue, SyncMergeChoice, SyncPlanTransport, writeDatasetForKey, writeDatasetId,
   writeDatasetIds,
 } from './DeviceSyncPlanner'
 import {
-  buildSyncPreview, largeSyncPreview, PackedSyncPreview, packSyncPreview, SyncPreview, SyncPreviewOptions, unpackSyncPreview,
+  applyPreviewCounts, buildSyncPreview, largeSyncPreview, PackedSyncPreview, packSyncPreview, previewCountsHeader,
+  SyncPreview, SyncPreviewOptions, unpackSyncPreview,
 } from './DeviceSyncPreview'
 
 export { SyncMergeChoice } from './DeviceSyncPlanner'
@@ -147,10 +148,18 @@ interface CheckedPreview {
   error?: string
 }
 
+interface PackedReviewChoices {
+  header: SyncPreview
+  rows: string[]
+}
+
 @Concurrent
-async function prepareSyncPreview(input: PackedPlanInput[], options: SyncPreviewOptions): Promise<CheckedPreview> {
+async function prepareSyncPreview(input: PackedPlanInput[], options: SyncPreviewOptions,
+  selection?: PackedReviewChoices): Promise<CheckedPreview> {
   try {
-    const preview = buildSyncPreview(unpackSyncPlanInput(input), options, [])
+    const choices = selection === undefined ? [] :
+      await unpackPlanRows<SyncMergeChoice>(selection.rows, (): Promise<void> | undefined => undefined)
+    const preview = buildSyncPreview(unpackSyncPlanInput(input), options, choices, selection?.header)
     return { preview: await packSyncPreview(preview) }
   } catch (error) {
     return { error: (error as Error).message }
@@ -834,7 +843,7 @@ export class DeviceSyncEngine {
       space: remote.manifest?.space ?? existing?.space ?? new DeviceSyncWebDav(draft).spaceId(),
       replica: this.storage.load().replica, counter,
     }
-    const preview = await this.initialPreview(groups, options, reviewCurrent)
+    const preview = await this.computePreview(groups, options, reviewCurrent)
     reviewCurrent()
     preview.destination = draft.directory + (draft.username ? '\n' + draft.username : '')
     preview.migration = remote.legacyHash !== undefined || (existing !== undefined && existing.frontier === undefined)
@@ -850,38 +859,46 @@ export class DeviceSyncEngine {
     return prepared.preview
   }
 
-  previewChoices(token: string, choices: SyncMergeChoice[]): SyncPreview {
+  async previewChoices(token: string, choices: SyncMergeChoice[]): Promise<SyncPreview> {
     const prepared = this.prepared
-    if (prepared === undefined || prepared.preview.token !== token || this.storage.load().counter !== prepared.counter) {
-      throw new Error('sync_preview_changed')
+    if (prepared === undefined || prepared.preview.token !== token) throw new Error('sync_preview_changed')
+    const guard = this.reviewGuard(prepared.generation, prepared.reviewGeneration, prepared.activate)
+    const current = (): void => {
+      if (this.prepared !== prepared || this.storage.load().counter !== prepared.counter) {
+        throw new Error('sync_preview_changed')
+      }
+      guard()
     }
-    this.reviewGuard(prepared.generation, prepared.reviewGeneration, prepared.activate)()
+    current()
     const options: SyncPreviewOptions = {
       token, fresh: prepared.preview.freshConnection, manifest: prepared.remote.manifest,
       space: prepared.remote.manifest?.space ?? prepared.connection?.space ?? new DeviceSyncWebDav(prepared.draft).spaceId(),
       replica: this.storage.load().replica, counter: prepared.counter,
     }
-    prepared.preview = buildSyncPreview(prepared.groups, options, choices, prepared.preview)
-    return prepared.preview
+    const result = await this.computePreview(prepared.groups, options, current, prepared.preview, choices)
+    current()
+    return result
   }
 
   // Preview is read-only. Transfer only prepared business rows and planning
   // metadata, never the draft, credentials or a mutable storage owner.
-  private async initialPreview(groups: PreparedGroup[], options: SyncPreviewOptions,
-    guard: SyncRequestGuard): Promise<SyncPreview> {
-    if (!largeSyncPreview(groups)) return buildSyncPreview(groups, options, [])
+  private async computePreview(groups: PreparedGroup[], options: SyncPreviewOptions,
+    guard: SyncRequestGuard, existing?: SyncPreview, choices: SyncMergeChoice[] = []): Promise<SyncPreview> {
+    if (!largeSyncPreview(groups)) return buildSyncPreview(groups, options, choices, existing)
     const encode = new DeviceSyncSliceBudget(guard, true)
     const input = await packSyncPlanInput(groups, () => encode.yieldIfNeeded(), 'preview')
+    const selection: PackedReviewChoices | undefined = existing === undefined ? undefined :
+      { header: previewCountsHeader(existing), rows: await packInputRows(choices, () => encode.yieldIfNeeded()) }
     guard()
     hiTraceMeter.traceByValue('KomaDeviceSyncPreviewEncodeSliceMs', encode.peak())
-    const checked = await taskpool.execute(prepareSyncPreview, input, options) as CheckedPreview
+    const checked = await taskpool.execute(prepareSyncPreview, input, options, selection) as CheckedPreview
     guard()
     if (checked.preview === undefined) throw new Error(checked.error ?? 'sync_invalid_plan')
     const decode = new DeviceSyncSliceBudget(guard, true)
     const preview = await unpackSyncPreview(checked.preview, () => decode.yieldIfNeeded())
     guard()
     hiTraceMeter.traceByValue('KomaDeviceSyncPreviewDecodeSliceMs', decode.peak())
-    return preview
+    return existing === undefined ? preview : applyPreviewCounts(existing, preview.groups, preview.removals)
   }
 
   discardPreview(token?: string): void {

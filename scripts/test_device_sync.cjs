@@ -801,7 +801,7 @@ test('fixed local settings retain a shared deletion without implicit revival, bu
   assert.equal(local.engine.active().groups[0].baseline.find(item => item.key === animation).value, 'true')
   const again = await local.engine.prepareSaved(['reader-settings'])
   const choices = [{ group: 'reader-settings', key: animation, useLocal: true }]
-  const shared = local.engine.previewChoices(again.token, choices)
+  const shared = await local.engine.previewChoices(again.token, choices)
   assert.equal(shared.groups[0].retained, 0)
   assert.equal(shared.groups[0].upload, 1)
   server.failures.push('lost-response')
@@ -867,16 +867,21 @@ test('a large review cannot replace a later local edit or a dismissed review', a
   }
   const { engine, store } = replica(A, [['shelf', values]])
   await engine.testConnection(draft)
-  const initial = engine.initialPreview.bind(engine)
+  const compute = engine.computePreview.bind(engine)
   let afterResult = () => store.update(state => state.counter++)
-  engine.initialPreview = async (...args) => {
-    const result = await initial(...args)
+  engine.computePreview = async (...args) => {
+    const result = await compute(...args)
     afterResult()
     return result
   }
   await assert.rejects(engine.prepare(draft, ['shelf']), /sync_preview_changed/)
   afterResult = () => engine.discardPreview()
   await assert.rejects(engine.prepare(draft, ['shelf']), /sync_preview_changed/)
+  assert.equal(store.load().intent, undefined)
+  afterResult = () => {}
+  const dismissed = await engine.prepare(draft, ['shelf'])
+  afterResult = () => engine.discardPreview()
+  await assert.rejects(engine.previewChoices(dismissed.token, []), /sync_preview_changed/)
   assert.equal(store.load().intent, undefined)
   afterResult = () => {}
   const preview = await engine.prepare(draft, ['shelf'])

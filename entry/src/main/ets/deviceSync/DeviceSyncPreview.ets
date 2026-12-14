@@ -210,6 +210,29 @@ export function buildSyncPreview(prepared: PreparedGroup[], options: SyncPreview
       readingOutsideScope: summary.readingOutsideScope,
       deferred: output.deferredRoots?.length ?? 0, retained, dependent: summary.dependent }
   })
+  return applyPreviewCounts(preview, groups, removals)
+}
+
+// The choices can change every group's counts and removals. Conflicts,
+// dependencies, restore candidates and destination belong to the same
+// immutable review. None of those lists needs another round trip.
+export function previewCountsHeader(preview: SyncPreview): SyncPreview {
+  const groups = preview.groups.map((group: SyncPreviewGroup): SyncPreviewGroup => {
+    return { group: group.group, upload: 0, download: 0, remove: 0, skipped: group.skipped,
+      readingOutsideScope: group.readingOutsideScope, dependent: [] }
+  })
+  return { token: preview.token, freshConnection: preview.freshConnection, groups,
+    conflicts: [], removals: [], categories: [], beforeRestore: [], earlierUnconfirmed: 0 }
+}
+
+export function applyPreviewCounts(preview: SyncPreview, groups: SyncPreviewGroup[],
+  removals: SyncPreviewRemoval[]): SyncPreview {
+  if (preview.groups.length !== groups.length) throw new Error('sync_invalid_plan')
+  for (let index = 0; index < groups.length; index++) {
+    const original = preview.groups[index]
+    if (groups[index].group !== original.group) throw new Error('sync_invalid_plan')
+    groups[index].dependent = original.dependent
+  }
   return { token: preview.token, destination: preview.destination, groups, removals, conflicts: preview.conflicts,
     freshConnection: preview.freshConnection, categories: preview.categories,
     beforeRestore: preview.beforeRestore, earlierUnconfirmed: preview.earlierUnconfirmed,
