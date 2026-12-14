@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T14:43:17+08:00",
+  "updatedAt": "2026-12-14T14:45:54+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -91,11 +91,18 @@
         "LIBRARY_GRID_REFLOW",
         "RESUME_MINIBAR_COVER_AND_PLAY"
       ],
-      "updatedAt": "2026-12-14T13:03:15+08:00",
-      "status": "已在 237 核对第 1、2 阶段。正在复核多选，接续历史和更新入口。",
-      "result": "外观提供优雅、均衡、快速三档，默认均衡。布局切换、底栏、详情、迷你栏进出阅读器、书源与搜索新结果及收藏和书签反馈统一调速。迷你栏由用户手动收放，返回时重测目标。书架和历史复用已有布局动效，按实际位置直接移动，没绘制的作品在落点淡入，不动的保持原位。集中更新先走完当前移动，再衔接最新顺序。可延后任务避开转场。主动排序和筛选也沿用这套位置匹配。屏内作品和章节从原位接续，移出项先淡出，没绘制过的项目在目标处淡入。筛选面板完全挡住内容时在关闭后重排。更新页支持新增、日期换组与已读标签原位变化。 续读卡按用户选定的整张卡面放大、裁切并交给阅读器。书架、迷你栏与详情阅读按钮按实际展开进度共用 #359 亮度区间，四边和内容一起压暗。237 本次已能加载并返回当前公开续读作品正文，替代此前同一路径未确认的记录。",
-      "remaining": "列表重排、跨源结果、图标反馈和记录变动用内存样例。未以真实后台同步、写入收藏或修改标读状态作为验收。展开迷你栏已走实机，收起落点有逻辑覆盖。尚需核对多选与历史、更新入口，最后回装不含试验代码的同签包。",
+      "updatedAt": "2026-12-14T14:45:54+08:00",
+      "status": "已在 237 核对第 1 至 3 阶段，接续历史和更新入口。",
+      "result": "外观提供优雅、均衡、快速三档，默认均衡。布局切换、底栏、详情、迷你栏进出阅读器、书源与搜索新结果及收藏和书签反馈统一调速。迷你栏由用户手动收放，返回时重测目标。书架和历史复用已有布局动效，按实际位置直接移动，没绘制的作品在落点淡入，不动的保持原位。集中更新先走完当前移动，再衔接最新顺序。可延后任务避开转场。主动排序和筛选也沿用这套位置匹配。屏内作品和章节从原位接续，移出项先淡出，没绘制过的项目在目标处淡入。筛选面板完全挡住内容时在关闭后重排。更新页支持新增、日期换组与已读标签原位变化。 续读卡按用户选定的整张卡面放大、裁切并交给阅读器。书架、迷你栏与详情阅读按钮按实际展开进度共用 #359 亮度区间，四边和内容一起压暗。237 本次已能加载并返回当前公开续读作品正文，替代此前同一路径未确认的记录。 多选保留书架卡片及原行，章节标题和日期同步让位，更新行的尾部控件原位替换。",
+      "remaining": "列表重排、跨源结果、图标反馈、记录变动、更新多选和独立隐私书架用内存样例。未通过改变真实收藏、标读和批量操作验证。展开迷你栏已走实机，收起落点有逻辑覆盖。尚需核对历史、更新入口，最后回装不含试验代码的同签包。",
       "evidence": [
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/35-update-multiselect.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/36-detail-selection.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipchInterrupt31/chInterrupt31.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/multiScroll30/view.json",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/multiTwo30/view.json",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/multiReuse30/view.json",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/selection31.tap",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/19-dim-spatial.gif",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/19-brightness-190.png",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/21-buttons.gif",
@@ -14475,6 +14482,22 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "motion-237-multiselect-20261214",
+      "at": "2026-12-14T14:45:54+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "verification",
+      "title": "237 实测多选进出、勾选退场和滚动复用",
+      "detail": "9451c68c。公开书架核对现代、简洁下三种卡片样式。当前续读作品在详情菜单进入，点标题及勾选框增减选择，返回时勾选框随标题收回，右侧下载操作不跳。另在隔离包 93ms 后触发反向，逐帧核对勾选框和标题。更新页隔离样例从长按和封面、勾选框、正文切换 1→2→1→2。内存隐私样例滚动至中段，进入多选前后同一封面仍位于 [464,728][856,1304]，滚出后未见选中态串行。未执行批量变更、下载或打开真实隐私内容。",
+      "evidence": [
+        "docs/plans/active/continuous-motion.md",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/35-update-multiselect.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/36-detail-selection.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipchInterrupt31/chInterrupt31.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/multiScroll30/view.json",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/multiTwo30/view.json"
+      ]
+    },
     {
       "id": "ui-thread-history-detail-20261214",
       "at": "2026-12-14T14:43:17+08:00",
