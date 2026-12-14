@@ -151,6 +151,55 @@ class ScopedReaderRows<T> {
   }
 }
 
+// Positions and source history have separate one-row-per-work keys. Keep each
+// partition in scope order. Removing its last row can change the next rowid.
+class ReaderWorkRows<T> extends ScopedReaderRows<T> {
+  /** @throws 写入或清理任一侧失败时连同章节和回执一起回滚。 */
+  writeWorks(store: relationalStore.RdbStore, ids: string[], values: Map<string, T>,
+    share: (row: T) => boolean): void {
+    const keys: string[] = []
+    const rows: T[] = []
+    let target: LocalDataRows<T> | undefined = undefined
+    const flush = (): void => {
+      if (keys.length === 0) return
+      if (keys.length === 1) {
+        if (target === undefined) this.remove(store, keys)
+        else this.put(store, rows[0], target === this.shared)
+      } else {
+        if (target !== undefined) target.putMany(store, rows)
+        const filter = ' WHERE comic_id IN (' + keys.map((): string => '?').join(', ') + ')'
+        if (target !== this.shared) store.executeSync('DELETE FROM ' + this.table + filter, keys)
+        if (target !== this.local) store.executeSync('DELETE FROM ' + this.table + '_local' + filter, keys)
+      }
+      keys.length = 0
+      rows.length = 0
+    }
+    for (let i = 0; i < ids.length; i += 200) {
+      const batch = ids.slice(i, i + 200)
+      // Missing progress interleaved with writes would otherwise split every run.
+      // Only skip deletes proven empty in both partitions inside this transaction.
+      const missing = batch.filter((id: string): boolean => !values.has(id))
+      let present: Set<string> | undefined = undefined
+      if (missing.length > 1 && missing.length < batch.length) {
+        const filter = ' WHERE comic_id IN (' + missing.map((): string => '?').join(', ') + ')'
+        present = new Set(collectLocalRows(store.querySqlSync(
+          'SELECT comic_id FROM ' + this.table + '_all' + filter, missing),
+          (row: relationalStore.ResultSet): string => row.getString(0), true))
+      }
+      for (const id of batch) {
+        const row = values.get(id)
+        if (row === undefined && present !== undefined && !present.has(id)) continue
+        const next = row === undefined ? undefined : (share(row) ? this.shared : this.local)
+        if (target !== next) flush()
+        target = next
+        keys.push(id)
+        if (row !== undefined) rows.push(row)
+      }
+      flush()
+    }
+  }
+}
+
 function positionRows(table: string, order: string): LocalDataRows<ReadingProgress> {
   return new LocalDataRows<ReadingProgress>(table, ['comic_id'], ['chapter_id'].concat(POSITION_FIELDS), order,
   (position: ReadingProgress): LocalColumnValue[] => {
@@ -242,7 +291,7 @@ function sourceHistoryRows(table: string, order: string): LocalDataRows<SourceRe
   }))
 }
 
-export const readerPositions = new ScopedReaderRows<ReadingProgress>('reader_current_positions', positionRows,
+export const readerPositions = new ReaderWorkRows<ReadingProgress>('reader_current_positions', positionRows,
   (row: ReadingProgress): LocalColumnValue[] => [row.comicId])
 
 /** @throws A failed batch cannot establish absence for the rest of the shelf. */
@@ -350,15 +399,26 @@ class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
     return shared
   }
 
-  /** Only a single work can share this negative lookup across batches.
-   * @throws 查询不完整时不假定本机表为空。 */
+  /** @throws 查询不完整时不假定本机表为空。 */
+  private hasLocalChapters(store: relationalStore.RdbStore, ids: string[]): boolean {
+    const condition = ids.length === 1 ? 'comic_id = ?' : 'comic_id IN (' + ids.map((): string => '?').join(', ') + ')'
+    return collectLocalRows(store.querySqlSync('SELECT 1 FROM ' + this.table + '_local WHERE ' + condition +
+      ' LIMIT 1', ids), (row: relationalStore.ResultSet): number => row.getLong(0), true).length > 0
+  }
+
+  /** Only skip cross-partition cleanup after checking every affected work.
+   * Any later local insert invalidates this proof for the rest of the call.
+   * @throws 任一批次查询失败时回滚。 */
   private noLocalChapters(store: relationalStore.RdbStore, rows: ChapterReadingState[]): boolean {
     if (rows.length < 800) return false
-    const comicId = rows[0].comicId
-    if (rows.some((row: ChapterReadingState): boolean => row.comicId !== comicId)) return false
-    return collectLocalRows(store.querySqlSync('SELECT 1 FROM ' + this.table +
-      '_local WHERE comic_id = ? LIMIT 1', [comicId]), (row: relationalStore.ResultSet): number => row.getLong(0),
-      true).length === 0
+    const works = new Set<string>()
+    for (const row of rows) {
+      works.add(row.comicId)
+      if (works.size < 200) continue
+      if (this.hasLocalChapters(store, Array.from(works))) return false
+      works.clear()
+    }
+    return works.size === 0 || !this.hasLocalChapters(store, Array.from(works))
   }
 
   /** Bind each work identity once for a long run of marks without saved pages.
@@ -423,7 +483,7 @@ class ReaderChapterRows extends ScopedReaderRows<ChapterReadingState> {
 
 export const readerChapterStates = new ReaderChapterRows('reader_chapter_states', chapterRows,
   (row: ChapterReadingState): LocalColumnValue[] => [row.comicId, row.chapterId])
-export const readerSourceHistory = new ScopedReaderRows<SourceReadHistoryEntry>('reader_source_history', sourceHistoryRows,
+export const readerSourceHistory = new ReaderWorkRows<SourceReadHistoryEntry>('reader_source_history', sourceHistoryRows,
   (row: SourceReadHistoryEntry): LocalColumnValue[] => [row.comicId])
 
 interface ReaderRemoteRow {

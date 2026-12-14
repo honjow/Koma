@@ -838,14 +838,14 @@ export class ReaderRdbStorage {
         }
         work.set(row.chapterId, row)
       }
+      // Positions and history have independent row orders. Chapters below
+      // still alternate inserts and removals in the order of the journal.
+      const works = scope.map((work: ReaderSyncWorkScope): string => work.comicId)
+      readerPositions.writeWorks(this.store, works, progress,
+        (row: ReadingProgress): boolean => this.sharesPosition(row, share))
+      readerSourceHistory.writeWorks(this.store, works, history, sharedHistory)
       const pending: ChapterReadingState[] = []
       for (const work of scope) {
-        const position = progress.get(work.comicId)
-        if (position === undefined) readerPositions.remove(this.store, [work.comicId])
-        else this.putPosition(position, share)
-        const source = history.get(work.comicId)
-        if (source === undefined) readerSourceHistory.remove(this.store, [work.comicId])
-        else readerSourceHistory.put(this.store, source, sharedHistory(source))
         // Preserve the order between deletes and inserts. Reusing a freed
         // rowid affects the merged journal order during crash recovery.
         const selected = chapters.get(work.comicId)

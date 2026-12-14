@@ -1394,6 +1394,34 @@ test('a large reading draft still detects changes to child rows, queue order and
   }
 })
 
+test('mixed history receipts reuse the last deleted slot before inserting two shared works', async () => {
+  const env = fixture()
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/mixed-history' })
+    const reader = new (env.load('ReaderRdbStorage').ReaderRdbStorage)(db)
+    const changes = ids => ({
+      progress: ids.map(comicId => ({ comicId, chapterId: 'one', pageIndex: 2, totalPages: 5,
+        progressRatio: 0.6, completed: false, updatedAt: 17 })),
+      sourceHistory: ids.map(comicId => ({ comicId, sourceId: 's', mangaId: comicId.slice(2),
+        title: comicId, chapterId: 'one' })),
+      chapters: [],
+    })
+    const scope = ids => ids.map(comicId => ({ comicId, chapterIds: [] }))
+    const original = ['s:a', 's:gone', 'x:1', 'x:2']
+    reader.writeSyncEdits(scope(original), changes(original))
+    const selected = scope(['s:gone', 's:b', 's:empty', 's:c'])
+    const next = changes(['s:b', 's:c'])
+    reader.writeSyncEdits(selected, next)
+    const saved = reader.read()
+    // The two x: works stay local. Inserting before deleting s:gone would move s:b behind x:2.
+    const expected = ['s:a', 'x:1', 's:b', 'x:2', 's:c']
+    assert.deepEqual(saved.progress.map(row => row.comicId), expected)
+    assert.deepEqual(saved.sourceHistory.map(row => row.comicId), expected)
+  } finally {
+    env.close()
+  }
+})
+
 test('page turns atomically update the current and chapter positions with the corresponding pending operations', async () => {
   const env = fixture()
   try {
