@@ -24,14 +24,16 @@ const globals = {
   console: { info() {}, warn() {} },
   AssetStoreTrackerCredentialSecretStore: class { isAvailable() { return true } },
 }
-function pureDeclarations(path) {
+function pureDeclarations(path, includeValues = true) {
   const source = read(path)
   const ast = ts.createSourceFile('fixture.ts', source, ts.ScriptTarget.Latest, true)
-  return ast.statements.filter(node => ts.isVariableStatement(node) || ts.isFunctionDeclaration(node))
+  return ast.statements.filter(node => (includeValues && ts.isVariableStatement(node)) || ts.isFunctionDeclaration(node))
     .map(node => node.getText(ast)).join('\n')
 }
 const model = evaluate(pureDeclarations('model/TrackerModels.ets'), globals)
-const pending = evaluate(pureDeclarations('model/TrackerPendingSyncStore.ets'), globals)
+// The page fixture supplies the queue. Load its real summary functions without
+// constructing a database owner in the function-only view of this module.
+const pending = evaluate(pureDeclarations('model/TrackerPendingSyncStore.ets', false), globals)
 const source = read('pages/TrackerSettingsPage.ets')
 const prefix = (source.slice(0, source.indexOf('  @Builder')) + '\n}')
   .replace(/import[\s\S]*?from '[^']+'\n/g, '')

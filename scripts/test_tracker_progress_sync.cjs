@@ -6,12 +6,14 @@ const vm = require('node:vm')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
   '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const root = path.resolve(__dirname, '../entry/src/main/ets')
+const db = require('./user_data_rdb_fixture.cjs').createRdbPort()
+process.once('exit', () => db.close())
 const stores = new Map(), modules = new Map(), networkCalls = []
 let nextDirectKey = 0
 let failNextPreferenceFlush = false
 let nextNetworkResponse = { responseCode: 200, result: '{}' }, destroyed = 0
 const bindings = {
-  '@kit.ArkData': { preferences: { async getPreferences(_context, name) {
+  '@kit.ArkData': { relationalStore: db.relationalStore, preferences: { async getPreferences(_context, name) {
     if (!stores.has(name)) stores.set(name, new Map())
     const data = stores.get(name)
     return { async get(key, fallback) { return data.has(key) ? data.get(key) : fallback },
@@ -200,6 +202,7 @@ async function runBangumiBrowserOAuth() {
   provider.clientSecret = configuredClientSecret
 }
 async function runProvider(providerId) {
+  const context = { filesDir: 'progress-' + providerId }
   stores.clear()
   const preferences = new Map([
     [model.TRACKER_ACCOUNTS_KEY, JSON.stringify([{ providerId, status: 'connected', credentialAccountKey: 'owned-test' }])],
@@ -229,8 +232,8 @@ async function runProvider(providerId) {
     assert.equal((await client.fetchProgress('owned-test-token', '123')).value.progress, 17)
     aniListEntry = null
   }
-  const pending = new TrackerPendingSyncStore({})
-  const service = new TrackerProgressSyncService({}, { pendingStore: pending,
+  const pending = new TrackerPendingSyncStore(context)
+  const service = new TrackerProgressSyncService(context, { pendingStore: pending,
     secretStore: { isAvailable: () => true, readToken: async () => Buffer.from('owned-test-token') },
     ...(providerId === 'anilist' ? { aniListClient: client } : { myAnimeListClient: client }) })
   const progress = { comicId: 'owned-book', chapterId: 'chapter2', pageIndex: 3, totalPages: 4,
@@ -291,6 +294,7 @@ async function runProvider(providerId) {
   console.log(providerId + ': production first push, incomplete chapter, failure queue/retry and explicit status intent checked')
 }
 async function runAdditionalProvider(providerId) {
+  const context = { filesDir: 'additional-' + providerId }
   stores.clear();let count, remoteStatus=providerId==='bangumi'?4:4, fail=false;const calls=[];
   const preferences=new Map([
     [model.TRACKER_ACCOUNTS_KEY,JSON.stringify([{providerId,status:'connected',credentialAccountKey:'owned-test',profile:{username:'owned-user'}}])],
@@ -313,8 +317,8 @@ async function runAdditionalProvider(providerId) {
   }};
   const extra=load('model/AdditionalTrackerClients');
   const client=providerId==='bangumi'?new extra.BangumiTrackerClient(adapter):new extra.MangaUpdatesTrackerClient(adapter);
-  const pending=new TrackerPendingSyncStore({});
-  const service=new TrackerProgressSyncService({},{pendingStore:pending,
+  const pending=new TrackerPendingSyncStore(context);
+  const service=new TrackerProgressSyncService(context,{pendingStore:pending,
     secretStore:{isAvailable:()=>true,readToken:async({secretKind})=>secretKind==='access_token'?Buffer.from('owned-token'):undefined},
     ...(providerId==='bangumi'?{bangumiClient:client}:{mangaUpdatesClient:client})});
   const progress={comicId:'owned-book',chapterId:'c2',pageIndex:0,totalPages:1,progressRatio:1,completed:true,updatedAt:1};
@@ -326,7 +330,7 @@ async function runAdditionalProvider(providerId) {
   fail=false;assert.equal((await service.retryPendingProgress(20,14)).syncedCount,1);assert.equal(count,2);
   assert.ok(calls.every(c=>c.token==='owned-token'&&!c.url.includes('owned-token')&&!String(c.body).includes('owned-token')));
   const {TrackerMappingSearchService}=load('model/TrackerMappingSearchService');
-  const search=new TrackerMappingSearchService({},{secretStore:{isAvailable:()=>true,readToken:async({secretKind})=>secretKind==='access_token'?Buffer.from('owned-token'):undefined},
+  const search=new TrackerMappingSearchService(context,{secretStore:{isAvailable:()=>true,readToken:async({secretKind})=>secretKind==='access_token'?Buffer.from('owned-token'):undefined},
     ...(providerId==='bangumi'?{bangumiClient:client}:{mangaUpdatesClient:client})});
   const matched=await search.refreshComicMappingCandidates({id:'unmapped-book',title:'Owned manga'},providerId,15);
   assert.equal(matched.mappedCount,1,'connected provider must traverse actual mapping service and client');
@@ -335,7 +339,10 @@ async function runAdditionalProvider(providerId) {
   const newBinding = { ...matched.results[0].mapping, mappingState: 'confirmed', userConfirmed: true }
   fail = true
   assert.equal((await service.bindComic(newBinding, 1)).status, 'failed')
-  assert.equal(JSON.parse(preferences.get(model.TRACKER_COMIC_MAPPINGS_KEY))
+  // A failed bind must leave the persisted candidate intact. The preference
+  // seeded above is only migration input, never the current set of mappings.
+  const records = load('model/MigratedPreferenceRecords').trackerMappingRecords
+  assert.equal(JSON.parse(await records.readBackupValue(context))
     .find(mapping => mapping.comicId === 'unmapped-book').mappingState, 'candidate')
   fail = false
   const beforeBinding = calls.length
@@ -353,6 +360,7 @@ async function runAdditionalProvider(providerId) {
 }
 
 async function runKitsuProvider() {
+  const context = { filesDir: 'kitsu-account' }
   stores.clear();let entry,fail=false;const calls=[],assets=new Map();
   const secretStore={isAvailable:()=>true,async writeToken(r){assets.set(r.accountKey,Buffer.from(r.secretBytes));return {ok:true}},
     async readToken(r){return assets.get(r.accountKey)},async deleteAccount(r){assets.delete(r.accountKey);return {ok:true}}};
@@ -371,19 +379,19 @@ async function runKitsuProvider() {
     }
     return {status:200,body:JSON.stringify({data})};
   }});
-  const direct=new (load('model/TrackerDirectConnectionService').TrackerDirectConnectionService)({},{secretStore,kitsuClient:client});
+  const direct=new (load('model/TrackerDirectConnectionService').TrackerDirectConnectionService)(context,{secretStore,kitsuClient:client});
   const login=await direct.connect('kitsu','owned@example.invalid','owned-test-password',1);assert.equal(login.ok,true);
   const form=new URLSearchParams(calls[0].body);assert.equal(form.get('grant_type'),'password');
   assert.equal(form.get('username'),'owned@example.invalid');assert.equal(form.has('client_secret'),false);
   assert.ok(!JSON.stringify(login.preferences).includes('owned-test-password'));
-  const prefs=new model.TrackerPreferencesStore({},secretStore);
+  const prefs=new model.TrackerPreferencesStore(context,secretStore);
   await prefs.saveSyncPreferenceChanges({autoSyncEnabled:true,updateStrategy:'on_chapter_complete'});
-  const search=new (load('model/TrackerMappingSearchService').TrackerMappingSearchService)({},{secretStore,kitsuClient:client});
+  const search=new (load('model/TrackerMappingSearchService').TrackerMappingSearchService)(context,{secretStore,kitsuClient:client});
   const found=await search.refreshComicMappingCandidates({id:'owned-kitsu-book',title:'One Piece'},'kitsu',2);
   assert.equal(found.mappedCount,1);assert.equal(found.results[0].mapping.userConfirmed,false);
   await prefs.confirmComicMapping('owned-kitsu-book','kitsu',3);
   const progress={comicId:'owned-kitsu-book',chapterId:'c2',pageIndex:0,totalPages:1,progressRatio:1,completed:true,updatedAt:3};
-  const sync=new TrackerProgressSyncService({},{secretStore,kitsuClient:client});
+  const sync=new TrackerProgressSyncService(context,{secretStore,kitsuClient:client});
   assert.equal((await sync.pushReadingProgress(progress,['c1','c2'],'manual',3,'kitsu')).status,'synced');
   assert.equal(entry.progress,2);entry.status='ON_HOLD';
   assert.equal((await sync.pushReadingProgress({...progress,chapterId:'c1'},['c1','c2'],'manual',4,'kitsu')).status,'synced');
@@ -394,12 +402,13 @@ async function runKitsuProvider() {
 }
 
 async function runDirectConnection() {
+  const context = { filesDir: 'direct-connection' }
   stores.clear();const assets=new Map();let failDeleteOld=false;
   const secretStore={isAvailable:()=>true,async writeToken(r){assets.set(r.accountKey,Buffer.from(r.secretBytes).toString());return {ok:true}},
     async deleteAccount(r){if(failDeleteOld&&r.accountKey==='owned-direct-1')throw Error('owned cleanup failure');assets.delete(r.accountKey);return {ok:true}}};
   const {TrackerDirectConnectionService}=load('model/TrackerDirectConnectionService');
   const client={async fetchProfile(){return {ok:true,value:{providerId:'bangumi',providerUserId:'42',username:'owned-user'}}}};
-  const service=new TrackerDirectConnectionService({},{secretStore,bangumiClient:client});
+  const service=new TrackerDirectConnectionService(context,{secretStore,bangumiClient:client});
   let result=await service.connect('bangumi','','owned-token',1);assert.equal(result.ok,true);
   assert.equal(assets.get('owned-direct-1'),'owned-token','stored bytes must contain exactly the token');
   assert.ok(!JSON.stringify(result.preferences).includes('owned-token'));
@@ -411,7 +420,7 @@ async function runDirectConnection() {
   const mu=new extra.MangaUpdatesTrackerClient({async request(request){requests.push(clone(request));
     return {status:200,body:JSON.stringify(request.url.endsWith('/account/login')?
       {context:{uid:24,session_token:'owned-mu-session'}}:{username:'owned-mu-user'})};}});
-  const muService=new TrackerDirectConnectionService({},{secretStore,mangaUpdatesClient:mu});
+  const muService=new TrackerDirectConnectionService(context,{secretStore,mangaUpdatesClient:mu});
   const connected=await muService.connect('mangaupdates','owned-mu-user','owned-test-password',4);
   assert.equal(connected.ok,true);
   const account=connected.preferences.accounts.find(a=>a.providerId==='mangaupdates');
@@ -482,8 +491,11 @@ async function runPreferenceOwner() {
     const before = new Map(raw)
     raw.set(key, '{damaged')
     const damaged = new Map(raw)
-    await assert.rejects(store().load(), /tracker_.*_invalid/)
-    await assert.rejects(store().saveSyncPreferenceChanges({ autoSyncEnabled: false }), /tracker_.*_invalid/)
+    // First import must read this damaged document, even after another
+    // fixture has already migrated its own database successfully.
+    const reader = () => new model.TrackerPreferencesStore({ filesDir: `damaged-${key}` }, secretStore)
+    await assert.rejects(reader().load(), /tracker_.*_invalid/)
+    await assert.rejects(reader().saveSyncPreferenceChanges({ autoSyncEnabled: false }), /tracker_.*_invalid/)
     assert.deepEqual(raw, damaged, 'a damaged existing document must not become an empty/default write')
     raw.clear(); for (const [name, value] of before) raw.set(name, value)
   }
@@ -544,6 +556,7 @@ async function runPartialPreferenceRollback() {
 }
 
 async function runSimultaneousProgress() {
+  const context = { filesDir: 'simultaneous-progress' }
   stores.clear()
   const providers = ['anilist', 'myanimelist', 'bangumi']
   stores.set(model.TRACKER_PREFERENCES_STORE_NAME, new Map([
@@ -563,8 +576,8 @@ async function runSimultaneousProgress() {
         { ok: true, value: { providerId, providerTitleId, progress, completed: false } }
     },
   })
-  const pending = new TrackerPendingSyncStore({})
-  const service = new TrackerProgressSyncService({}, {
+  const pending = new TrackerPendingSyncStore(context)
+  const service = new TrackerProgressSyncService(context, {
     pendingStore: pending,
     secretStore: { isAvailable: () => true, readToken: async ({ secretKind }) =>
       secretKind === 'access_token' ? Buffer.from('owned-test-token') : undefined },

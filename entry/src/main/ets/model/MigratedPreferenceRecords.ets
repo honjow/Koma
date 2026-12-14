@@ -62,13 +62,22 @@ interface OrderedPreferenceRow {
 }
 
 /** Persist a legacy array as individually identifiable rows and retain its exact list order. */
-export function orderedPreferenceRecords(identityFields: string[]): PreferenceRecordCodec {
+export function orderedPreferenceRecords(identityFields: string[], invalidListCode?: string): PreferenceRecordCodec {
+  const invalidList = invalidListCode ?? 'invalid_legacy_record_list'
   return {
     decode: (value: LegacyPreferenceValue | undefined): UserRecordValues | undefined => {
       if (value === undefined) return undefined
-      if (typeof value !== 'string') throw new Error('invalid_legacy_record_list')
-      const rows = JSON.parse(value) as Object[]
-      if (!Array.isArray(rows)) throw new Error('invalid_legacy_record_list')
+      if (typeof value !== 'string') throw new Error(invalidList)
+      let rows: Object[]
+      try {
+        rows = JSON.parse(value) as Object[]
+      } catch (error) {
+        // The tracker exposed a domain error before the RDB migration. Keep
+        // that boundary on legacy JSON only. Storage failures still propagate.
+        if (invalidListCode === undefined) throw error as Error
+        throw new Error(invalidListCode)
+      }
+      if (!Array.isArray(rows)) throw new Error(invalidList)
       const result: UserRecordValues = new Map()
       rows.forEach((row: Object, order: number): void => {
         const fields = row as Record<string, Object>
@@ -258,7 +267,7 @@ export const readerGlobalRecords = new MigratedPreferenceRecords(READER_GROUP, '
   [readerModeRecords.key, readerBannerRecords.key, readerBookRecords.key, readerManualCropRecords.key,
     readerFavoriteRecords.key, readerEntryFormatRecords.key, 'reader.seriesOverrides.v1'])
 export const trackerMappingRecords = new MigratedPreferenceRecords('koma_tracker_preferences_v1', 'tracker.comicMappings',
-  [], orderedPreferenceRecords(['comicId', 'providerId']))
+  [], orderedPreferenceRecords(['comicId', 'providerId'], 'tracker_mappings_invalid'))
 const CATALOG_PIN_PREFIX = 'pin/'
 const catalogFilterCodec: PreferenceRecordCodec = {
   decode: (value: LegacyPreferenceValue | undefined): UserRecordValues | undefined => {
