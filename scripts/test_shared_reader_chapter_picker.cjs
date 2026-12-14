@@ -8,7 +8,7 @@ const ts = require(process.env.KOMA_TYPESCRIPT ||
   '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const root = path.join(__dirname, '../entry/src/main/ets/readerLab')
 
-function subject(file, owner, names, globals = {}) {
+function subject(file, owner, names, globals = {}, declarations = []) {
   const source = fs.readFileSync(path.join(root, file), 'utf8').replace(/\bstruct /g, 'class ')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const cls = tree.statements.find(value => ts.isClassDeclaration(value) && value.name?.getText(tree) === owner)
@@ -18,10 +18,14 @@ function subject(file, owner, names, globals = {}) {
     assert.ok(member, `${owner}.${name}`)
     return member.getText(tree).replace(/^\s*@Monitor\([^\n]+\)\s*/m, '')
   })
+  const support = tree.statements.filter(node =>
+    (ts.isClassDeclaration(node) && declarations.includes(node.name?.text)) ||
+    (ts.isVariableStatement(node) && node.declarationList.declarations.some(d => declarations.includes(d.name.getText(tree)))))
+    .map(node => node.getText(tree)).join('\n')
   const output = {}
-  vm.runInNewContext(ts.transpileModule(`export class Subject { ${members.join('\n')} }`, {
+  vm.runInNewContext(ts.transpileModule(`${support}\nexport class Subject { ${members.join('\n')} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText, { exports: output, console: { info() {}, warn() {} }, setTimeout, ...globals })
+  }).outputText, { exports: output, console: { info() {}, warn() {} }, setTimeout, UIUtils: { getTarget: value => value }, ...globals })
   return output.Subject
 }
 
@@ -330,24 +334,26 @@ const { RemoteImageFileRequest } = loadHostModel('RemoteImageCacheStore')
 function preparationFixture(hostPrepare, fetchSource = async source => '/cache/' + source.imageUri,
   readSize = async () => '0,0') {
   const Adapter = subject('KomaReaderLabAdapter.ets', 'KomaReaderLabAdapter',
-    ['unitId', 'open', 'prepare', 'prepareShared', 'prepareUnit', 'prepareArchiveBookmarks', 'authenticationSource',
+    ['unitId', 'open', 'prepare', 'prepareShared', 'prepareUnit', 'prepareArchiveBookmarks', 'authenticationSource', 'authenticationNotice',
+      'linkedArchives', 'fetchedSourceImages', 'automaticPageRetries', 'cropSource', 'delayAutomaticPageRetry',
       'installConfig', 'prepareSequence', 'chapterCatalogPending', 'retryChapterCatalog', 'readingChapterIds',
       'chapterReadingPosition', 'chapterPickerKind', 'adjacent', 'preloadNextUnit',
       'page', 'preload', 'prepareImageSize', 'publishPreparedSize', 'recoverableImageFailure', 'refreshPageSources', 'sourceFile', 'load', 'close'], {
-      ...sharedCore, ...sharedProcessing, DiagnosticLogger: { info() {}, warn() {} }, KomaReaderFailure: { catalogMessage: error => error.message },
+      ...sharedCore, ...sharedProcessing, DiagnosticLogger: { info() {}, warn() {}, errorSummary: error => error.message,
+        begin: () => ({ info() {}, finish() {} }) }, KomaReaderFailure: { catalogMessage: error => error.message },
       SourceRuntimeError: class extends Error {}, RemoteImageFileRequest,
       ComicSourceKind: { LOCAL_FOLDER: 'local_folder', LOCAL_ARCHIVE: 'local_archive' },
       ReaderPageRenderKind: { REMOTE_URL_IMAGE: 1, URI_PLACEHOLDER: 2, LOCAL_FILE_IMAGE: 3 },
       createReaderPageRenderSources: config => config.pageUris.map((imageUri, index) => ({ kind: 1, imageUri, sourceRuntimeId: config.sourceRuntimeId, pageId: config.pageIds?.[index] })),
-      fetchAndCacheReaderRemoteSource: fetchSource,
+      fetchAndCacheReaderRemoteSource: fetchSource, prepareReaderDisplayImage: async path => path,
       KomaReaderFileInformation: class {}, KomaReaderCropSource: class {},
       KomaReaderPreloadedSize: class { constructor(source, width, height) { Object.assign(this, { source, width, height }) } },
       readPreloadedImageSize() {}, taskpool: { execute: (_worker, path) => readSize(path) },
-    })
+    }, ['KomaReaderSourceFileRequest', 'MAX_AUTOMATIC_PAGE_RETRIES', 'AUTOMATIC_PAGE_RETRY_DELAY_MS'])
   const adapter = new Adapter()
   Object.assign(adapter, { configs: new Map(), sources: new Map(), preparedUnits: new Map(), archiveBookmarks: new Map(),
     preparingUnits: new Map(), preparingSequences: new Set(), resolvedSequences: new Map(), onSequenceReady() {},
-    sourceRequests: new Map(), refreshingSources: new Map(), automaticallyRefreshedUnits: new Set(), automaticPageRetries: new Set(), closed: false, chapterPreloadEnabled: true,
+    sourceRequests: new Map(), refreshingSources: new Map(), automaticallyRefreshedUnits: new Set(), closed: false, chapterPreloadEnabled: true,
     preloadedSizes: new Map(), preloadedSizeVersions: new Map(),
     preparationCancellation: new sharedCore.ReaderCancellation(), catalogFailureText: 'visible failure',
     remotePreloadAllowed: () => true, bannerPolicy: () => 'off', automaticPaging: () => false,
@@ -542,7 +548,7 @@ test('a warmed chapter exposes cached image dimensions and rejects a stale force
 
   const second = adapter.preload(page, current)
   await later()
-  await adapter.sourceFile(unit.key, 0, true)
+  await adapter.sourceFile(unit.key, 0, current, true)
   finish('100,200'); await second
   const refreshed = await adapter.page(unit, 0, current)
   assert.deepEqual([refreshed.width, refreshed.height], [0, 0])
@@ -809,11 +815,13 @@ test('persistent failure has a finite automatic budget and explicit retry remain
   const cancel = new sharedCore.ReaderCancellation(), key = unitKey('B')
   const unit = adapter.installConfig(key, retryConfig(), cancel), page = await adapter.page(unit, 0, cancel)
   await assert.rejects(adapter.load(page, 'original', cancel, false), /2300999/)
-  assert.equal(requests, 2); assert.equal(refreshes, 1)
+  // Since 1.4.2 a transient failure can outlast the first retry. Against an endpoint
+  // returning 503 for 1.8s the old two requests both failed, the fourth recovered.
+  assert.equal(requests, 4); assert.equal(refreshes, 1)
   await assert.rejects(adapter.load(page, 'original', cancel, false), /2300999/)
-  assert.equal(requests, 3); assert.equal(refreshes, 1, 'ordinary rerender cannot create a retry loop')
+  assert.equal(requests, 5); assert.equal(refreshes, 1, 'ordinary rerender cannot create a retry loop')
   await assert.rejects(adapter.load(page, 'original', cancel, true), /2300999/)
-  assert.equal(requests, 4); assert.equal(refreshes, 2, 'manual retry has its own explicit refresh')
+  assert.equal(requests, 6); assert.equal(refreshes, 2, 'manual retry has its own explicit refresh')
   adapter.close()
 })
 test('known web challenges, authorization failures, cancellation and missing files are not auto-retried', async () => {
@@ -867,6 +875,8 @@ test('ordinary first-read owners keep explicit chapter and resume before earlies
  const Detail=subject('../pages/MangaDetailPage.ets','MangaDetailPage',
   ['downloadUnreadChapterIds','batchDownloadChapterIds','readingChaptersValue','firstUnreadChapterValue','firstUnreadChapterId',
    'primaryReadChapterValue','primaryReadChapterId'],globals)
+ // Detail consumes the decorated flags. Update them with the same read facts.
+ for (const row of comic.chapters) Object.defineProperty(row,'isRead',{get:()=>read.has(row.id),enumerable:true})
  const detail=new Detail();Object.assign(detail,{readerSessionStore:store,manga:{sourceId:'declared'},chapters:comic.chapters,
   chapterPresentation:{},currentComicId:()=>comic.id,progressChapterId:()=>undefined})
  assert.equal(detail.primaryReadChapterId(),'down');read.clear();assert.equal(detail.primaryReadChapterId(),'up')
@@ -893,6 +903,7 @@ test('detail chapter selection rereads completed chapters while continue keeps a
   const catalogs = ['4', '3', '2', '1'].map(id => ({ id, title: `第 ${id} 章` }))
   const positions = new Map(catalogs.map(chapter => [chapter.id, { chapterId: chapter.id, pageIndex: 9, totalPages: 10 }]))
   const read = new Set(positions.keys())
+  for (const row of catalogs) Object.defineProperty(row, 'isRead', { get: () => read.has(row.id) })
   let recent = positions.get('4')
   store.getProgress = () => recent
   store.getChapterProgress = (_comic, chapter) => positions.get(chapter)
