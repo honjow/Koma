@@ -19,6 +19,7 @@ import {
   LibraryUpdateProviderSummary,
   LibraryUpdateResultStatus,
   LibraryUpdateSummary,
+  LibraryUpdateTotals,
   countLibraryUpdateNewChapters,
   summarizeLibraryUpdateProviders,
 } from './LibraryUpdateService'
@@ -133,9 +134,12 @@ export interface PersistedLibraryUpdateSummary {
   results: PersistedLibraryUpdateResult[]
 }
 
-export interface LibraryUpdateJobSnapshot {
+export interface LibraryUpdateJobStatus {
   state: LibraryUpdateJobState
   updatedAt: number
+}
+
+export interface LibraryUpdateJobSnapshot extends LibraryUpdateJobStatus {
   startedAt?: number
   finishedAt?: number
   nextDueAt?: number
@@ -205,6 +209,8 @@ export async function requestLibraryUpdateNotificationPermission(context: common
 
 let latestLibraryUpdateSummary: LibraryUpdateSummary | undefined = undefined
 let latestLibraryUpdateJobSnapshot: LibraryUpdateJobSnapshot | undefined = undefined
+let lastReportedTotals: LibraryUpdateTotals | undefined = undefined
+let lastReportedJob: LibraryUpdateJobStatus | undefined = undefined
 
 function clampString(value: string, maxLength: number): string {
   if (value.length <= maxLength) {
@@ -675,6 +681,22 @@ export function hydrateLibraryUpdateSummaryObject(parsed: Object): LibraryUpdate
   }
 }
 
+function cloneProviderSummaries(providers: LibraryUpdateProviderSummary[]): LibraryUpdateProviderSummary[] {
+  return providers.map((providerSummary: LibraryUpdateProviderSummary): LibraryUpdateProviderSummary => {
+    return {
+      providerKind: providerSummary.providerKind,
+      sourceKey: providerSummary.sourceKey,
+      totalCount: providerSummary.totalCount,
+      updatedCount: providerSummary.updatedCount,
+      unchangedCount: providerSummary.unchangedCount,
+      skippedCount: providerSummary.skippedCount,
+      failedCount: providerSummary.failedCount,
+      newChapterCount: providerSummary.newChapterCount,
+      failureCodes: providerSummary.failureCodes.map((code: string): string => redactLibraryUpdateFailureCode(code)),
+    }
+  })
+}
+
 export function cloneLibraryUpdateSummary(summary: LibraryUpdateSummary): LibraryUpdateSummary {
   return {
     checkedAt: summary.checkedAt,
@@ -683,19 +705,7 @@ export function cloneLibraryUpdateSummary(summary: LibraryUpdateSummary): Librar
     unchangedCount: summary.unchangedCount,
     skippedCount: summary.skippedCount,
     failedCount: summary.failedCount,
-    providerSummaries: summary.providerSummaries.map((providerSummary: LibraryUpdateProviderSummary): LibraryUpdateProviderSummary => {
-      return {
-        providerKind: providerSummary.providerKind,
-        sourceKey: providerSummary.sourceKey,
-        totalCount: providerSummary.totalCount,
-        updatedCount: providerSummary.updatedCount,
-        unchangedCount: providerSummary.unchangedCount,
-        skippedCount: providerSummary.skippedCount,
-        failedCount: providerSummary.failedCount,
-        newChapterCount: providerSummary.newChapterCount,
-        failureCodes: providerSummary.failureCodes.map((code: string): string => redactLibraryUpdateFailureCode(code)),
-      }
-    }),
+    providerSummaries: cloneProviderSummaries(summary.providerSummaries),
     results: summary.results.map((result: LibraryUpdateComicResult): LibraryUpdateComicResult => cloneLibraryUpdateResult(result)),
   }
 }
@@ -711,7 +721,7 @@ export function createLibraryUpdateJobSnapshot(
   const snapshot: LibraryUpdateJobSnapshot = {
     state,
     updatedAt: isValidCheckedAt(updatedAt) ? updatedAt : Date.now(),
-    providerSummaries: summary === undefined ? [] : cloneLibraryUpdateSummary(summary).providerSummaries,
+    providerSummaries: summary === undefined ? [] : cloneProviderSummaries(summary.providerSummaries),
   }
   if (startedAt !== undefined && isValidCheckedAt(startedAt)) {
     snapshot.startedAt = startedAt
@@ -843,12 +853,16 @@ export function hydrateLibraryUpdateJobSnapshotObject(parsed: Object): LibraryUp
   }
 }
 
+// The update page can still need the full report when its write failed.
+// A settings read must never replace that report with partial details.
 export function setLatestLibraryUpdateSummary(summary: LibraryUpdateSummary): void {
   latestLibraryUpdateSummary = cloneLibraryUpdateSummary(summary)
+  lastReportedTotals = libraryUpdateTotals(summary)
 }
 
 export function clearLatestLibraryUpdateSummary(): void {
   latestLibraryUpdateSummary = undefined
+  lastReportedTotals = undefined
 }
 
 export function getLatestLibraryUpdateSummary(): LibraryUpdateSummary | undefined {
@@ -867,6 +881,7 @@ export function setLatestLibraryUpdateJobSnapshot(snapshot: LibraryUpdateJobSnap
     snapshot.nextDueAt,
     snapshot.startedAt,
   )
+  lastReportedJob = { state: snapshot.state, updatedAt: latestLibraryUpdateJobSnapshot.updatedAt }
 }
 
 export function getLatestLibraryUpdateJobSnapshot(): LibraryUpdateJobSnapshot | undefined {
@@ -881,6 +896,39 @@ export function getLatestLibraryUpdateJobSnapshot(): LibraryUpdateJobSnapshot | 
     latestLibraryUpdateJobSnapshot.nextDueAt,
     latestLibraryUpdateJobSnapshot.startedAt,
   )
+}
+
+// Settings only shows the last valid check time. Keep the counters and job
+// state independent of the full report so a status notification never copies
+// all works. Details and failure reasons still come from the result store.
+export function libraryUpdateTotals(summary: LibraryUpdateTotals): LibraryUpdateTotals {
+  return {
+    checkedAt: summary.checkedAt,
+    totalCount: summary.totalCount,
+    updatedCount: summary.updatedCount,
+    unchangedCount: summary.unchangedCount,
+    skippedCount: summary.skippedCount,
+    failedCount: summary.failedCount,
+  }
+}
+
+export function getLibraryUpdateTotals(): LibraryUpdateTotals | undefined {
+  return lastReportedTotals === undefined ? undefined : libraryUpdateTotals(lastReportedTotals)
+}
+
+export function getLibraryUpdateJobStatus(): LibraryUpdateJobStatus | undefined {
+  const job = lastReportedJob
+  if (job === undefined) return undefined
+  return { state: job.state, updatedAt: job.updatedAt }
+}
+
+export function mergeLibraryUpdateStatus(job?: LibraryUpdateJobStatus, totals?: LibraryUpdateTotals): void {
+  if (job !== undefined && (lastReportedJob === undefined || job.updatedAt > lastReportedJob.updatedAt)) {
+    lastReportedJob = { state: job.state, updatedAt: job.updatedAt }
+  }
+  if (totals !== undefined && (lastReportedTotals === undefined || totals.checkedAt > lastReportedTotals.checkedAt)) {
+    lastReportedTotals = libraryUpdateTotals(totals)
+  }
 }
 
 // 新报告保存策略键。旧报告已将跳过原因翻译成当时的界面语言，切换语言后仍需识别。
@@ -945,6 +993,11 @@ export class LibraryUpdateResultStore {
 
   async prepareStorage(): Promise<void> {
     await Promise.all([updateFields.prepare(this.context), chapterUpdateRecords.prepare(this.context)])
+  }
+
+  /** @throws 报告迁移失败时保留原状态并允许下次重试。 */
+  async prepareReports(): Promise<void> {
+    await updateFields.prepare(this.context)
   }
 
   async load(): Promise<LibraryUpdateSummary | undefined> {

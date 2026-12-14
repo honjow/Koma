@@ -85,13 +85,16 @@ export interface LibraryUpdateProviderSummary {
   failureCodes: string[]
 }
 
-export interface LibraryUpdateSummary {
+export interface LibraryUpdateTotals {
   checkedAt: number
   totalCount: number
   updatedCount: number
   unchangedCount: number
   skippedCount: number
   failedCount: number
+}
+
+export interface LibraryUpdateSummary extends LibraryUpdateTotals {
   providerSummaries: LibraryUpdateProviderSummary[]
   results: LibraryUpdateComicResult[]
 }

@@ -81,8 +81,9 @@ import {
   libraryViewModeLabelKey,
 } from '../model/LibraryFilterStore'
 import {
-  LibraryUpdateSummary,
+  LibraryUpdateTotals,
 } from '../model/LibraryUpdateService'
+import { LibraryUpdateSettingsStatus, loadLibraryUpdateSettingsStatus } from '../model/LibraryUpdateSettingsStatus'
 import {
   LocalLibraryFolderRescanActionResult,
   LocalLibraryRefreshService,
@@ -93,17 +94,16 @@ import {
 } from '../model/LocalLibraryRefreshService'
 import { canRescanLocalLibraryFolder } from '../model/LocalLibraryFolderAccessService'
 import {
-  LibraryUpdateJobSnapshot,
-  LibraryUpdateResultStore,
+  LibraryUpdateJobStatus,
+  libraryUpdateTotals,
   LibraryUpdateNotificationDispatchResult,
   clearLatestLibraryUpdateSummary,
   classifyLibraryUpdateSummary,
   getLibraryUpdateNotificationStatus,
-  getLatestLibraryUpdateJobSnapshot,
-  getLatestLibraryUpdateSummary,
+  getLibraryUpdateJobStatus,
+  getLibraryUpdateTotals,
   requestLibraryUpdateNotificationPermission,
-  setLatestLibraryUpdateJobSnapshot,
-  setLatestLibraryUpdateSummary,
+  mergeLibraryUpdateStatus,
 } from '../model/LibraryUpdateResultStore'
 import {
   DEFAULT_LIBRARY_UPDATE_PREFERENCES,
@@ -853,8 +853,8 @@ export struct SettingsPage {
   private manualLibraryUpdatePending: boolean = false
   private libraryUpdatePreferencesEpoch: number = 0
   @Local private libraryUpdateState: LibraryUpdateState = connectLibraryUpdateState()
-  @Local private libraryUpdateSummary?: LibraryUpdateSummary = undefined
-  @Local private libraryUpdateJobSnapshot?: LibraryUpdateJobSnapshot = undefined
+  @Local private libraryUpdateSummary?: LibraryUpdateTotals = undefined
+  @Local private libraryUpdateJobSnapshot?: LibraryUpdateJobStatus = undefined
   @Local private automationPolicy: LibraryAutomationPreferences = defaultLibraryAutomationPreferences()
   @Local private libraryUpdatePreferences: LibraryUpdatePreferences = DEFAULT_LIBRARY_UPDATE_PREFERENCES
   @Local private libraryUpdateNotificationStatus: LibraryUpdateNotificationStatus = 'unavailable'
@@ -906,10 +906,6 @@ export struct SettingsPage {
 
   private libraryUpdatePreferencesStore(): LibraryUpdatePreferencesStore {
     return new LibraryUpdatePreferencesStore(this.context())
-  }
-
-  private libraryUpdateResultStore(): LibraryUpdateResultStore {
-    return new LibraryUpdateResultStore(this.context())
   }
 
   private offlineDownloadQueueStore(): OfflineDownloadQueueStore {
@@ -1438,7 +1434,7 @@ export struct SettingsPage {
     return formatLibraryUpdateTimestamp(value)
   }
 
-  private getEffectiveLibraryUpdateSummary(): LibraryUpdateSummary | undefined {
+  private getEffectiveLibraryUpdateSummary(): LibraryUpdateTotals | undefined {
     if (this.isLibraryUpdateSummaryStaleAfterFailure(this.libraryUpdateSummary) ||
       this.isLibraryUpdateSummaryBlockedByJob(this.libraryUpdateSummary, this.libraryUpdateJobSnapshot)) {
       return undefined
@@ -1446,13 +1442,13 @@ export struct SettingsPage {
     return this.libraryUpdateSummary
   }
 
-  private isFailureLibraryUpdateJobSnapshot(snapshot: LibraryUpdateJobSnapshot | undefined): boolean {
+  private isFailureLibraryUpdateJobSnapshot(snapshot: LibraryUpdateJobStatus | undefined): boolean {
     return snapshot !== undefined && (snapshot.state === 'failed' || snapshot.state === 'backed-off')
   }
 
   private isLibraryUpdateSummaryBlockedByJob(
-    summary: LibraryUpdateSummary | undefined,
-    snapshot: LibraryUpdateJobSnapshot | undefined,
+    summary: LibraryUpdateTotals | undefined,
+    snapshot: LibraryUpdateJobStatus | undefined,
   ): boolean {
     if (!this.isFailureLibraryUpdateJobSnapshot(snapshot)) {
       return false
@@ -1460,13 +1456,13 @@ export struct SettingsPage {
     if (summary === undefined) {
       return true
     }
-    return (snapshot as LibraryUpdateJobSnapshot).updatedAt > summary.checkedAt
+    return (snapshot as LibraryUpdateJobStatus).updatedAt > summary.checkedAt
   }
 
   private effectiveLibraryUpdateSummary(
-    summary: LibraryUpdateSummary | undefined,
-    snapshot: LibraryUpdateJobSnapshot | undefined,
-  ): LibraryUpdateSummary | undefined {
+    summary: LibraryUpdateTotals | undefined,
+    snapshot: LibraryUpdateJobStatus | undefined,
+  ): LibraryUpdateTotals | undefined {
     if (this.isLibraryUpdateSummaryStaleAfterFailure(summary) ||
       this.isLibraryUpdateSummaryBlockedByJob(summary, snapshot)) {
       return undefined
@@ -1474,7 +1470,7 @@ export struct SettingsPage {
     return summary
   }
 
-  private isLibraryUpdateSummaryStaleAfterFailure(summary: LibraryUpdateSummary | undefined): boolean {
+  private isLibraryUpdateSummaryStaleAfterFailure(summary: LibraryUpdateTotals | undefined): boolean {
     if (summary === undefined ||
       this.libraryUpdatePreferences.lastCheckedAt === undefined ||
       this.libraryUpdatePreferences.lastFailureCode === undefined ||
@@ -1684,43 +1680,25 @@ export struct SettingsPage {
       })
   }
 
-  private loadLatestLibraryUpdateSummary(): void {
-    const latestJob = getLatestLibraryUpdateJobSnapshot()
-    this.libraryUpdateJobSnapshot = latestJob
-    const latest = getLatestLibraryUpdateSummary()
-    this.libraryUpdateSummary = this.effectiveLibraryUpdateSummary(latest, latestJob)
-    void this.libraryUpdateResultStore().loadJobSnapshot()
-      .then((snapshot: LibraryUpdateJobSnapshot | undefined) => {
-        const currentJob = getLatestLibraryUpdateJobSnapshot()
-        let effectiveJob = currentJob
-        if (snapshot !== undefined && (currentJob === undefined || snapshot.updatedAt > currentJob.updatedAt)) {
-          setLatestLibraryUpdateJobSnapshot(snapshot)
-          effectiveJob = snapshot
-        }
-        this.libraryUpdateJobSnapshot = effectiveJob
-        if (this.isLibraryUpdateSummaryBlockedByJob(this.libraryUpdateSummary, effectiveJob)) {
-          clearLatestLibraryUpdateSummary()
-          this.libraryUpdateSummary = undefined
-        }
-        this.loadPersistedLibraryUpdateSummary(effectiveJob)
-      })
-      .catch((error: Error) => {
-        DiagnosticLogger.warn('settings_page', 'load_library_update_job_failed', '[Settings] step=load_library_update_job_failed code=' + safeSettingsErrorCode(error))
-        this.loadPersistedLibraryUpdateSummary(latestJob)
-      })
-  }
+  private libraryReportRequest: number = 0
 
-  private loadPersistedLibraryUpdateSummary(jobSnapshot: LibraryUpdateJobSnapshot | undefined): void {
-    void this.libraryUpdateResultStore().load()
-      .then((summary: LibraryUpdateSummary | undefined) => {
-        const current = getLatestLibraryUpdateSummary()
-        let effectiveSummary = current
-        if (summary !== undefined && (current === undefined || summary.checkedAt > current.checkedAt)) {
-          setLatestLibraryUpdateSummary(summary)
-          effectiveSummary = summary
+  private loadLatestLibraryUpdateSummary(): void {
+    const request = ++this.libraryReportRequest
+    const latestJob = getLibraryUpdateJobStatus()
+    this.libraryUpdateJobSnapshot = latestJob
+    this.libraryUpdateSummary = this.effectiveLibraryUpdateSummary(getLibraryUpdateTotals(), latestJob)
+    void loadLibraryUpdateSettingsStatus(this.context())
+      .then((report: LibraryUpdateSettingsStatus) => {
+        // A newer check can finish while the snapshot is being validated.
+        if (request !== this.libraryReportRequest) return
+        mergeLibraryUpdateStatus(report.job, report.summary)
+        const effectiveJob = getLibraryUpdateJobStatus()
+        this.libraryUpdateJobSnapshot = effectiveJob
+        const effectiveSummary = getLibraryUpdateTotals()
+        if (this.isLibraryUpdateSummaryBlockedByJob(effectiveSummary, effectiveJob)) {
+          clearLatestLibraryUpdateSummary()
         }
-        this.libraryUpdateSummary = this.effectiveLibraryUpdateSummary(effectiveSummary,
-          getLatestLibraryUpdateJobSnapshot() ?? jobSnapshot)
+        this.libraryUpdateSummary = this.effectiveLibraryUpdateSummary(effectiveSummary, effectiveJob)
         const total = this.libraryUpdateSummary === undefined ? 0 : this.libraryUpdateSummary.totalCount
         console.info('[Settings] step=load_library_update_results hasSummary=' + (this.libraryUpdateSummary !== undefined) + ' total=' + total)
       })
@@ -2523,9 +2501,9 @@ export struct SettingsPage {
       reason,
       complete: reason === 'manual',
     }).then((result) => {
-      this.libraryUpdateJobSnapshot = getLatestLibraryUpdateJobSnapshot()
+      this.libraryUpdateJobSnapshot = getLibraryUpdateJobStatus()
       if (result.status === 'completed' || result.status === 'failed') {
-        this.libraryUpdateSummary = result.summary
+        this.libraryUpdateSummary = result.summary === undefined ? undefined : libraryUpdateTotals(result.summary)
         this.onLibraryChanged()
       }
       if (result.notification !== undefined) {
@@ -3988,6 +3966,7 @@ export struct SettingsPage {
   }
 
   aboutToDisappear(): void {
+    this.libraryReportRequest++
     this.rootSectionFrame = undefined
     this.searchGroupFrame = undefined
     this.downloadNotificationRefreshEpoch++

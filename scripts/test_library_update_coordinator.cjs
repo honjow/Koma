@@ -99,6 +99,13 @@ async function environment(autoCheckEnabled = true) {
     './LibraryUpdateService': helpers, './LibraryUpdatePreferencesStore': preferences,
     '../common/Constants': {}, '../i18n/AppStrings': strings,
   })
+  const settings = compile(source('model/LibraryUpdateSettingsStatus'), {
+    '@kit.ArkTS': { taskpool: { execute: (worker, context) => worker(context) } },
+    '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
+    './UserDataDatabase': loadRdb('model/UserDataDatabase'),
+    './LibraryUpdateReportRows': loadRdb('model/LibraryUpdateReportRows'),
+    './LibraryUpdateResultStore': results,
+  })
   const storage = new Map()
   const bridge = compile(source('state/LibraryUpdateState').replace(/^@ObservedV2\n/gm, '').replace(/@Trace /g, ''), {
     '@kit.ArkUI': { AppStorageV2: { connect: (_type, key, factory) => {
@@ -230,7 +237,7 @@ async function environment(autoCheckEnabled = true) {
   })
   const prefsStore = new preferences.LibraryUpdatePreferencesStore(request.context)
   await prefsStore.save({ ...preferences.DEFAULT_LIBRARY_UPDATE_PREFERENCES, autoCheckEnabled })
-  return { controls, calls, events, preferences, results, prefsStore, coordinator, activity,
+  return { controls, calls, events, preferences, results, settings, prefsStore, coordinator, activity,
     automation: new automationStore.LibraryAutomationPreferencesStore(request.context),
     state: bridge.connectLibraryUpdateState(), request,
     foreground: foreground.connectAppForegroundState(),
@@ -360,6 +367,15 @@ async function main() {
   await resultStore.dismissNotice(opened.reportAt, true)
   const cold = await environment()
   const reopened = new cold.results.LibraryUpdateResultStore(active.request.context)
+  // A settings read racing with a newer failure must not roll back its time
+  // or replace the complete report used by the details page.
+  const status = await cold.settings.loadLibraryUpdateSettingsStatus(active.request.context)
+  assert.equal(status.summary.checkedAt, report.checkedAt)
+  assert.equal(status.summary.failedCount, 1)
+  const newerFailure = { state: 'failed', updatedAt: report.checkedAt + 1, providerSummaries: [] }
+  cold.results.mergeLibraryUpdateStatus(newerFailure)
+  cold.results.mergeLibraryUpdateStatus(status.job, status.summary)
+  assert.equal(cold.results.getLibraryUpdateJobStatus().updatedAt, newerFailure.updatedAt)
   const remaining = await reopened.loadFailureDetails()
   assert.equal(remaining.skipped, undefined)
   assert.equal(remaining.results.length, 1)
