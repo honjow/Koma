@@ -117,6 +117,9 @@ function largeOwnerJournal(journal: LocalJournal): boolean {
     (reading.before.syncPositions?.length ?? 0) + (reading.before.syncActions?.length ?? 0) + reading.scope.length > 128)) {
     return true
   }
+  if ((journal.previousSearch?.length ?? 0) + (journal.nextSearch?.length ?? 0) > 128) return true
+  if (journal.previousPreferences !== undefined && journal.nextPreferences !== undefined &&
+    Object.keys(journal.previousPreferences.books).length + Object.keys(journal.nextPreferences.books).length > 128) return true
   return (journal.shelfEdits?.comicIds.length ?? 0) > 128 ||
     journal.files.some((file: SyncFileImage): boolean => file.after.length + (file.before?.length ?? 0) > 131072)
 }
@@ -202,10 +205,6 @@ function prepareDatabaseSyncShelf(library: PersistedLibraryStoreDocument | undef
 @Concurrent
 function parseSyncLibrary(raw: string): PersistedLibraryStoreDocument {
   return readLibraryStoreDocument(raw)
-}
-
-function clonePrefs(prefs: ReaderDeviceSyncPreferences): ReaderDeviceSyncPreferences {
-  return JSON.parse(JSON.stringify(prefs)) as ReaderDeviceSyncPreferences
 }
 
 function row(values: SyncLocalValue[], key: string[], value: string | boolean | Object): void {
@@ -1229,22 +1228,30 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     if (retained.length !== actions.length) reading.syncActions = retained
   }
 
-  private applyPreferences(changes: SyncLocalValue[], preferences: ReaderDeviceSyncPreferences): void {
-    changes.forEach((change: SyncLocalValue): void => {
+  /** @throws 用户取消或本机发生编辑时，中止准备并保留原始偏好。 */
+  private async applyPreferences(changes: SyncLocalValue[], previous: ReaderDeviceSyncPreferences,
+    guard: () => void): Promise<ReaderDeviceSyncPreferences> {
+    const work = new DeviceSyncSliceBudget(guard)
+    // Deleting and re-adding a book places it last. Rebuilding the record
+    // once per removal copies the whole remaining library on the UI thread.
+    const modes = new Map<string, ReaderSeriesModeOverride>()
+    await scanSyncSnapshotRows(Object.keys(previous.books), work, (id: string): void => {
+      modes.set(id, previous.books[id])
+    })
+    const preferences: ReaderDeviceSyncPreferences = {
+      mode: { pageMode: previous.mode.pageMode, readingDirection: previous.mode.readingDirection },
+      pageTurnAnimation: previous.pageTurnAnimation, showPageNumber: previous.showPageNumber,
+      imageFitMode: previous.imageFitMode, books: {}, unsetFields: previous.unsetFields?.slice(),
+    }
+    await scanSyncSnapshotRows(changes, work, (change: SyncLocalValue): void => {
       const key = syncKeyParts(change.key)
       if (key[0] === 'book-mode' && syncReadingIdentity(key[1], key[2])) {
         const id = sourceLibraryComicId(key[1], key[2])
         if (change.value === '') {
-          const remaining: Record<string, ReaderSeriesModeOverride> = {}
-          Object.keys(preferences.books).forEach((key: string): void => {
-            if (key !== id) remaining[key] = preferences.books[key]
-          })
-          preferences.books = remaining
-        }
-        else {
+          modes.delete(id)
+        } else {
           const mode = JSON.parse(change.value) as SyncReaderMode
-          preferences.books[id] = { pageMode: mode.mode as ReaderPageMode,
-            readingDirection: mode.direction as ReadingDirection } as ReaderSeriesModeOverride
+          modes.set(id, { pageMode: mode.mode as ReaderPageMode, readingDirection: mode.direction as ReadingDirection })
         }
       } else if (key[0] === 'global' && change.value !== '') {
         if (key[1] === 'mode') {
@@ -1255,6 +1262,14 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         else if (key[1] === 'image-fit') preferences.imageFitMode = JSON.parse(change.value) as ReaderImageFitMode
       }
     })
+    // Applying the image can restore device-local modes. Keep the rollback
+    // image independent, including books with no incoming change.
+    await scanSyncSnapshotRows(Array.from(modes.keys()), work, (id: string): void => {
+      const mode = modes.get(id)
+      if (mode !== undefined) preferences.books[id] = { pageMode: mode.pageMode, readingDirection: mode.readingDirection }
+    })
+    guard()
+    return preferences
   }
 
   private applySubscriptions(changes: SyncLocalValue[], snapshot: SourceIndexDeviceSyncSnapshot): SourceIndexDeviceSyncSnapshot {
@@ -1415,8 +1430,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
           }
         } else if (group.group === 'reader-settings') {
           previousPreferences = await new ReaderPreferencesStore(this.context).captureDeviceSyncPreferences()
-          nextPreferences = clonePrefs(previousPreferences)
-          this.applyPreferences(group.changes, nextPreferences)
+          nextPreferences = await this.applyPreferences(group.changes, previousPreferences, checkReading)
         } else if (group.group === 'search-history') {
           const edit = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(prepareDatabaseSearchEdit,
             group.changes)

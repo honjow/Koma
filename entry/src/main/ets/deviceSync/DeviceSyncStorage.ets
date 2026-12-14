@@ -444,11 +444,12 @@ const SYNC_DELTA_TRACE_FIELDS = new Set<string>([
 ])
 const SYNC_DELTA_TRACE_ARRAYS = new Set<string>(['changed', 'value', 'order', 'positions', 'removed'])
 
-// One owner file can contain the entire sync projection twice. Row batching
-// alone cannot bound the cost of escaping those two strings for the journal.
+// One owner file can contain the entire sync projection twice. A preferences
+// image may contain thousands of book keys. Encode each image once off-thread
+// instead of sending individual key/value fragments back and forth.
 @Concurrent
-function encodeOwnerFiles(files: Object[]): string {
-  return JSON.stringify(files)
+function encodeOwnerImage(image: Object): string {
+  return JSON.stringify(image)
 }
 
 /** Keep the ordinary JSON document and its property/row order. Split only its
@@ -496,8 +497,9 @@ class SyncStateJson {
       const archived = name === 'groups' ? archivedGroupBodies.get(record) : undefined
       if (archived !== undefined) {
         this.append(typeof archived === 'string' ? archived : await archived())
-      } else if (record === this.journal && name === 'files' && Array.isArray(value) && value.length > 0) {
-        this.append(await taskpool.execute(encodeOwnerFiles, value) as string)
+      } else if (record === this.journal && ((name === 'files' && Array.isArray(value) && value.length > 0) ||
+        name === 'previousPreferences' || name === 'nextPreferences')) {
+        this.append(await taskpool.execute(encodeOwnerImage, value) as string)
       } else if (Array.isArray(value)) {
         const original = value as Object[]
         const encoded = encodedSyncRows(original)
