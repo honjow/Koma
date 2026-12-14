@@ -412,6 +412,45 @@ function preserveStaged(state: SyncLocalDocument, intent: SyncCommitIntent): voi
   state.stagedRecovery = records
 }
 
+// Only the exact remote dots of the old, same-space plan prove that it
+// was accepted or superseded. A new merge does not stand in for it.
+function remainingArchived(intents: SyncCommitIntent[] | undefined, endpoint: string,
+  space: string, reviewed: PreparedGroup[]): SyncCommitIntent[] | undefined {
+  if (intents === undefined || intents.length === 0) return intents?.slice()
+  const scans = new Map<SyncGroup, number>()
+  const indexes = new Map<SyncGroup, Map<string, SyncFact>>()
+  const directLimit = 6
+  const lookup = (current: PreparedGroup, key: string, remaining: number): SyncFact | undefined => {
+    const indexed = indexes.get(current.id)
+    if (indexed !== undefined) return indexed.get(key)
+    // A short queue or early miss costs less than indexing a whole group.
+    // Count across intents, preserving the first matching fact for old data.
+    const count = scans.get(current.id) ?? 0
+    if (count === 0 || count + remaining <= directLimit) {
+      scans.set(current.id, count + 1)
+      return current.remote.find((row: SyncFact): boolean => row.key === key)
+    }
+    const first = new Map<string, SyncFact>()
+    for (const row of current.remote) {
+      if (!first.has(row.key)) first.set(row.key, row)
+    }
+    indexes.set(current.id, first)
+    return first.get(key)
+  }
+  return intents.filter((entry: SyncCommitIntent): boolean => {
+    if (entry.connection.endpointIdentity !== endpoint || entry.connection.space !== space) return true
+    return entry.connection.groups.some((group: SyncGroupState): boolean => {
+      if (group.pending.length === 0) return false
+      const current = reviewed.find((row: PreparedGroup): boolean => row.id === group.id)
+      if (current === undefined) return true
+      return group.pending.some((item: SyncPendingEdit, index: number): boolean => {
+        const fact = lookup(current, item.key, group.pending.length - index)
+        return fact === undefined || !syncObserves(fact.seen, item.version)
+      })
+    })
+  })
+}
+
 function detachedIntent(intent: SyncCommitIntent, state: SyncLocalDocument): SyncCommitIntent {
   if (!intent.sent || intent.shared === true) preserveStaged(state, intent)
   const writer = state.publicationWriter ?? state.replica
@@ -2191,18 +2230,7 @@ export class DeviceSyncEngine {
       return this.storage.prepareReceipt(async (state: SyncLocalDocument): Promise<void> => {
         await this.finishLocalReceipt(state, connection, committed, localReceipt,
           proposal.publish && state.intent?.commit?.startsWith('v4/' + this.publicationWriter() + '/') === true)
-        // Only the exact remote dots of the old, same-space plan prove that
-        // it was accepted or superseded. A new merge does not stand in for it.
-        state.archivedIntents = state.archivedIntents?.filter((entry: SyncCommitIntent): boolean => {
-          if (entry.connection.endpointIdentity !== endpoint || entry.connection.space !== connection.space) return true
-          return entry.connection.groups.some((group: SyncGroupState): boolean => {
-            const current = reviewedGroups.find((row: PreparedGroup): boolean => row.id === group.id)
-            return group.pending.some((item: SyncPendingEdit): boolean => {
-              const fact = current?.remote.find((row: SyncFact): boolean => row.key === item.key)
-              return fact === undefined || !syncObserves(fact.seen, item.version)
-            })
-          })
-        })
+        state.archivedIntents = remainingArchived(state.archivedIntents, endpoint, connection.space, reviewedGroups)
       }, guard)
     })
     this.lastRoundReadingPending = proposal.remaining.some((group: SyncGroupState): boolean =>
