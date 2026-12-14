@@ -119,6 +119,7 @@ export class SyncGroupError extends Error {
 
 interface PreparedSync {
   preview: SyncPreview
+  reusable: SyncGroup[]
   generation: number
   counter: number
   draft: SyncConnectionDraft
@@ -145,6 +146,7 @@ interface DatasetShardResult {
 
 interface CheckedPreview {
   preview?: PackedSyncPreview
+  reusable?: SyncGroup[]
   error?: string
 }
 
@@ -159,8 +161,9 @@ async function prepareSyncPreview(input: PackedPlanInput[], options: SyncPreview
   try {
     const choices = selection === undefined ? [] :
       await unpackPlanRows<SyncMergeChoice>(selection.rows, (): Promise<void> | undefined => undefined)
-    const preview = buildSyncPreview(unpackSyncPlanInput(input), options, choices, selection?.header)
-    return { preview: await packSyncPreview(preview) }
+    const reusable: SyncGroup[] | undefined = selection === undefined ? [] : undefined
+    const preview = buildSyncPreview(unpackSyncPlanInput(input), options, choices, selection?.header, reusable)
+    return { preview: await packSyncPreview(preview), reusable }
   } catch (error) {
     return { error: (error as Error).message }
   }
@@ -843,7 +846,8 @@ export class DeviceSyncEngine {
       space: remote.manifest?.space ?? existing?.space ?? new DeviceSyncWebDav(draft).spaceId(),
       replica: this.storage.load().replica, counter,
     }
-    const preview = await this.computePreview(groups, options, reviewCurrent)
+    const reusable: SyncGroup[] = []
+    const preview = await this.computePreview(groups, options, reviewCurrent, reusable)
     reviewCurrent()
     preview.destination = draft.directory + (draft.username ? '\n' + draft.username : '')
     preview.migration = remote.legacyHash !== undefined || (existing !== undefined && existing.frontier === undefined)
@@ -852,7 +856,7 @@ export class DeviceSyncEngine {
         endpointIdentity(draft), remote.manifest.space, groups)
     }
     reviewCurrent()
-    const prepared: PreparedSync = { preview, generation, counter, draft, connection: existing, remote, selected, groups,
+    const prepared: PreparedSync = { preview, reusable, generation, counter, draft, connection: existing, remote, selected, groups,
       reviewGeneration: review, activate, writer,
       credential: savedReview && configuration?.endpointIdentity === endpointIdentity(draft) ? configuration.credential : undefined }
     this.prepared = prepared
@@ -875,7 +879,12 @@ export class DeviceSyncEngine {
       space: prepared.remote.manifest?.space ?? prepared.connection?.space ?? new DeviceSyncWebDav(prepared.draft).spaceId(),
       replica: this.storage.load().replica, counter: prepared.counter,
     }
-    const result = await this.computePreview(prepared.groups, options, current, prepared.preview, choices)
+    // Keep the initial projection immutable. Reuse only entire unselected
+    // groups without removals, so the detail list stays in planner order.
+    const groups = prepared.reusable.length === 0 ? prepared.groups :
+      prepared.groups.filter((row: PreparedGroup): boolean => !prepared.reusable.includes(row.id) ||
+        choices.some((item: SyncMergeChoice): boolean => item.group === row.id))
+    const result = await this.computePreview(groups, options, current, undefined, prepared.preview, choices)
     current()
     return result
   }
@@ -883,7 +892,8 @@ export class DeviceSyncEngine {
   // Preview is read-only. Transfer only prepared business rows and planning
   // metadata, never the draft, credentials or a mutable storage owner.
   private async computePreview(groups: PreparedGroup[], options: SyncPreviewOptions,
-    guard: SyncRequestGuard, existing?: SyncPreview, choices: SyncMergeChoice[] = []): Promise<SyncPreview> {
+    guard: SyncRequestGuard, reusable?: SyncGroup[], existing?: SyncPreview,
+    choices: SyncMergeChoice[] = []): Promise<SyncPreview> {
     if (!largeSyncPreview(groups)) return buildSyncPreview(groups, options, choices, existing)
     const encode = new DeviceSyncSliceBudget(guard, true)
     const input = await packSyncPlanInput(groups, () => encode.yieldIfNeeded(), 'preview')
@@ -897,6 +907,11 @@ export class DeviceSyncEngine {
     const decode = new DeviceSyncSliceBudget(guard, true)
     const preview = await unpackSyncPreview(checked.preview, () => decode.yieldIfNeeded())
     guard()
+    if (reusable !== undefined && checked.reusable !== undefined) {
+      for (const group of preview.groups) {
+        if (group.remove === 0 && checked.reusable.includes(group.group)) reusable.push(group.group)
+      }
+    }
     hiTraceMeter.traceByValue('KomaDeviceSyncPreviewDecodeSliceMs', decode.peak())
     return existing === undefined ? preview : applyPreviewCounts(existing, preview.groups, preview.removals)
   }

@@ -156,9 +156,10 @@ function summarize(groups: PreparedGroup[], fresh: boolean, token: string): Sync
 /** Preview and confirmation share the same planner. This projection does
  * not encode shards, reserve versions, stage writes or require credentials. */
 export function buildSyncPreview(prepared: PreparedGroup[], options: SyncPreviewOptions,
-  choices: SyncMergeChoice[], existing?: SyncPreview): SyncPreview {
+  choices: SyncMergeChoice[], existing?: SyncPreview, reusable?: SyncGroup[]): SyncPreview {
   const preview = existing ?? summarize(prepared, options.fresh, options.token)
-  const plan = planDeviceSync(prepared, options.manifest, choices, options.space, true, options.replica, options.counter)
+  const plan = planDeviceSync(prepared, options.manifest, choices, options.space, true, options.replica, options.counter,
+    undefined, reusable)
   const removals: SyncPreviewRemoval[] = []
   const groups = preview.groups.map((summary: SyncPreviewGroup): SyncPreviewGroup => {
     const input = prepared.find((item: PreparedGroup): boolean => item.id === summary.group)
@@ -218,8 +219,9 @@ export function buildSyncPreview(prepared: PreparedGroup[], options: SyncPreview
 // immutable review. None of those lists needs another round trip.
 export function previewCountsHeader(preview: SyncPreview): SyncPreview {
   const groups = preview.groups.map((group: SyncPreviewGroup): SyncPreviewGroup => {
-    return { group: group.group, upload: 0, download: 0, remove: 0, skipped: group.skipped,
-      readingOutsideScope: group.readingOutsideScope, dependent: [] }
+    return { group: group.group, upload: group.upload, download: group.download, remove: group.remove,
+      skipped: group.skipped, readingOutsideScope: group.readingOutsideScope, deferred: group.deferred,
+      retained: group.retained, dependent: [] }
   })
   return { token: preview.token, freshConnection: preview.freshConnection, groups,
     conflicts: [], removals: [], categories: [], beforeRestore: [], earlierUnconfirmed: 0 }
@@ -231,7 +233,7 @@ export function applyPreviewCounts(preview: SyncPreview, groups: SyncPreviewGrou
   for (let index = 0; index < groups.length; index++) {
     const original = preview.groups[index]
     if (groups[index].group !== original.group) throw new Error('sync_invalid_plan')
-    groups[index].dependent = original.dependent
+    if (groups[index] !== original) groups[index].dependent = original.dependent
   }
   return { token: preview.token, destination: preview.destination, groups, removals, conflicts: preview.conflicts,
     freshConnection: preview.freshConnection, categories: preview.categories,

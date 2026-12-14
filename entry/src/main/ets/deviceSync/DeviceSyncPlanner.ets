@@ -571,7 +571,8 @@ export function hasLegacyRetainedDeletion(local: SyncLocalSnapshot, previous: Sy
 }
 
 export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest | undefined, choices: SyncMergeChoice[],
-  space: string, projectOnly: boolean, replica: string, initialCounter: number, transport?: SyncPlanTransport): ProposedSync {
+  space: string, projectOnly: boolean, replica: string, initialCounter: number, transport?: SyncPlanTransport,
+  reusablePreviewGroups?: SyncGroup[]): ProposedSync {
   const writer = transport?.writer === true
   const base = (writer ? transport?.own : existing) ?? newSyncManifest(space)
   let counter = initialCounter
@@ -584,6 +585,7 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
   let datasets = base.datasets.slice()
   let alternatives = base.alternatives?.slice() ?? []
   for (const row of prepared) {
+    const groupCounter = counter
     const protectedKeys = new Set<string>(row.local.protectedKeys ?? [])
     if (row.degraded === true) {
       const changes: SyncLocalValue[] = []
@@ -992,6 +994,14 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
     }
     applies.push({ group: row.id, changes: applicable })
     revisions.push({ group: row.id, revision: row.local.revision })
+    // Only a preview without choices can seed reuse. An untouched group
+    // must neither consume a version (including late category repairs) nor
+    // depend on automatic handling of previous roots or built-in defaults.
+    if (reusablePreviewGroups !== undefined && projectOnly && transport === undefined && choices.length === 0 &&
+      groupCounter === counter && (row.requiresPreview ||
+      (previousRoots.length === 0 && (row.local.defaultKeys?.length ?? 0) === 0))) {
+      reusablePreviewGroups.push(row.id)
+    }
   }
   const outputBytes = datasets.filter((dataset: SyncDatasetRef): boolean =>
     prepared.some((group: PreparedGroup): boolean => writeDatasetIds(group.id).includes(dataset.id) &&
