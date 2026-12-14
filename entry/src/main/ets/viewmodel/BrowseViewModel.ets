@@ -666,7 +666,7 @@ export class BrowseViewModel {
     return this.sourceSupportsOperation(source, 'home') || this.sourceSupportsOperation(source, 'mangaList')
   }
 
-  loadInstalledSources(): void {
+  loadInstalledSources(sourceId?: string): void {
     this.loadingSources = true
     this.sourceErrorMessage = ''
     try {
@@ -682,7 +682,12 @@ export class BrowseViewModel {
       this.sources.forEach((source: SourceRuntimeRegistryInstalledSourceSummary): void => {
         previous.set(source.sourceId, source)
       })
-      this.sources = this.registry.listInstalledSourceSummaries().map(
+      // A single-source search only needs that route's initial fallback if
+      // the live package disappears. Avoid opening every installed icon.
+      const match = sourceId === undefined ? undefined : this.registry.installedSourceSummaryForId(sourceId)
+      const installed = sourceId === undefined ? this.registry.listInstalledSourceSummaries() :
+        (match === undefined ? [] : [match])
+      this.sources = installed.map(
         (source: SourceRuntimeRegistryInstalledSourceSummary): SourceRuntimeRegistryInstalledSourceSummary => {
           const retained = previous.get(source.sourceId)
           return retained !== undefined && JSON.stringify(retained) === JSON.stringify(source) ? retained : source

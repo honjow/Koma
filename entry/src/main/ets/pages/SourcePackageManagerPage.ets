@@ -666,9 +666,8 @@ export struct SourcePackageManagerPage {
   }
 
   private sourceSummary(source: InstalledSourcePackage): SourceRuntimeRegistryInstalledSourceSummary {
-    const current = appSourceRuntimeRegistry.listInstalledSourceSummaries()
-      .find((item: SourceRuntimeRegistryInstalledSourceSummary): boolean => item.sourceId === source.id)
-    if (current !== undefined) return current
+    const current = appSourceRuntimeRegistry.installedSourceSummaryForId(source.id)
+    if (current !== undefined && current.sourceId === source.id) return current
     const importStatus = source.status === 'staged' ? 'staged' : 'imported'
     return {
       sourceId: source.id,

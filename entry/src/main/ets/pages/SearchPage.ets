@@ -1374,9 +1374,9 @@ export struct SearchPage {
   private continuationSource(section: CrossSearchSection): SourceRuntimeRegistryInstalledSourceSummary | undefined {
     if (!this.canContinueSection(section)) return undefined
     const sourceId = section.id.substring('wasm:'.length)
-    return appSourceRuntimeRegistry.listInstalledSourceSummaries().find((source: SourceRuntimeRegistryInstalledSourceSummary) => {
-      return source.sourceId === sourceId && source.enabled && source.capabilities.includes('search')
-    })
+    const source = appSourceRuntimeRegistry.installedSourceSummaryForId(sourceId)
+    return source !== undefined && source.sourceId === sourceId && source.enabled && source.capabilities.includes('search')
+      ? source : undefined
   }
 
   private openSectionResults(section: CrossSearchSection): void {

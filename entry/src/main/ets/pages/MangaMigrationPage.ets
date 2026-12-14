@@ -228,8 +228,9 @@ export struct MangaMigrationPage {
   }
 
   private sourceName(id: string, fallback: string = ''): string {
-    const source = this.registry.listInstalledSourceSummaries().find((row: SourceRuntimeRegistryInstalledSourceSummary): boolean => row.sourceId === id)
-    return sourceDisplayName(id, source?.displayName ?? (fallback.trim() || id))
+    const entry = this.registry.lookup(id).entry
+    const name = entry?.enabled && entry.sourceId === id ? entry.manifestName : undefined
+    return sourceDisplayName(id, name ?? (fallback.trim() || id))
   }
 
   private originalManga(comic: Comic): SourceManga {

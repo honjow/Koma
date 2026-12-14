@@ -131,7 +131,7 @@ import {
 } from '../model/ReaderSessionStore'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
-import { SourceRuntimeRegistry, SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
+import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 
 function s(name: string): string {
@@ -2804,8 +2804,7 @@ export struct LibraryPage {
   }
 
   private runtimeSourceFilterOptions(): LibraryServerSourceFilterOption[] {
-    const summaries = this.sourceRegistry.listInstalledSourceSummaries()
-    const seenFilters: string[] = []
+    const seenFilters = new Set<string>()
     const options: LibraryServerSourceFilterOption[] = []
     this.libraryStore.listSourceFacets().forEach((facet) => {
       if (facet.sourceKind !== ComicSourceKind.PRIVATE_LIBRARY || facet.sourceRuntimeId === undefined) {
@@ -2816,16 +2815,14 @@ export struct LibraryPage {
         return
       }
       const filter = libraryRuntimeSourceFilter(sourceId)
-      if (seenFilters.includes(filter)) {
+      if (seenFilters.has(filter)) {
         return
       }
-      const summary = summaries.find((item: SourceRuntimeRegistryInstalledSourceSummary): boolean => {
-        return item.sourceId === sourceId
-      })
-      seenFilters.push(filter)
+      seenFilters.add(filter)
+      const entry = this.sourceRegistry.lookup(sourceId).entry
       options.push({
         filter,
-        title: sourceDisplayName(sourceId, summary?.displayName ?? s('library_source_package')),
+        title: sourceDisplayName(sourceId, entry?.enabled ? entry.manifestName : s('library_source_package')),
       })
     })
     return options
