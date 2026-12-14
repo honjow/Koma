@@ -126,7 +126,7 @@ async function packPreviewLabels(labels: Record<string, string>,
 // Keep the header bounded and preserve absent vs. empty deferred roots: only
 // the former ask the planner to infer dependencies from an older connection.
 export async function packSyncPlanInput(groups: PreparedGroup[],
-  yieldIfNeeded: () => Promise<void> | undefined, includeLabels: boolean = true): Promise<PackedPlanInput[]> {
+  yieldIfNeeded: () => Promise<void> | undefined, mode: 'complete' | 'preview' | 'commit' = 'complete'): Promise<PackedPlanInput[]> {
   const result: PackedPlanInput[] = []
   for (const row of groups) {
     const pause = yieldIfNeeded()
@@ -139,7 +139,9 @@ export async function packSyncPlanInput(groups: PreparedGroup[],
       remote: [], previous: previous === undefined ? undefined : {
         id: previous.id, facts: [], baseline: [], pending: [],
       },
-      local: { values: [], revision: local.revision, skipped: local.skipped,
+      // A preview has neither a publisher nor a durable receipt. The
+      // original groups retain the owner revisions for confirmation.
+      local: { values: [], revision: mode === 'preview' ? '' : local.revision, skipped: local.skipped,
         readingOutsideScope: local.readingOutsideScope, retainedDeletionKeys: local.retainedDeletionKeys,
         defaultKeys: local.defaultKeys, unsetKeys: local.unsetKeys },
     }
@@ -148,13 +150,13 @@ export async function packSyncPlanInput(groups: PreparedGroup[],
       readingHistoryKeys: local.readingHistoryKeys === undefined ? undefined : await packInputRows(local.readingHistoryKeys, yieldIfNeeded),
       protectedKeys: local.protectedKeys === undefined ? undefined : await packInputRows(local.protectedKeys, yieldIfNeeded),
       restoreEdits: local.restoreEdits === undefined ? undefined : await packInputRows(local.restoreEdits, yieldIfNeeded),
-      labels: !includeLabels || local.labels === undefined ? undefined : await packPreviewLabels(local.labels, yieldIfNeeded),
+      labels: mode === 'commit' || local.labels === undefined ? undefined : await packPreviewLabels(local.labels, yieldIfNeeded),
       deferred: previous?.deferred === undefined ? undefined : await packInputRows(previous.deferred, yieldIfNeeded),
       deferredRoots: previous?.deferredRoots === undefined ? undefined : await packInputRows(previous.deferredRoots, yieldIfNeeded),
       values: await packInputRows(local.values, yieldIfNeeded),
       remote: await packInputRows(row.remote, yieldIfNeeded),
-      published: row.published === undefined ? undefined : await packInputRows(row.published, yieldIfNeeded),
-      migrating: row.migrating === undefined ? undefined : await packInputRows(row.migrating, yieldIfNeeded),
+      published: mode === 'preview' || row.published === undefined ? undefined : await packInputRows(row.published, yieldIfNeeded),
+      migrating: mode === 'preview' || row.migrating === undefined ? undefined : await packInputRows(row.migrating, yieldIfNeeded),
       previousFacts: previous === undefined ? undefined : await packInputRows(previous.facts, yieldIfNeeded),
       previousBaseline: previous === undefined ? undefined : await packInputRows(previous.baseline, yieldIfNeeded),
       previousPending: previous === undefined ? undefined : await packInputRows(previous.pending, yieldIfNeeded),

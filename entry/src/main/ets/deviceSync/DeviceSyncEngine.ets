@@ -832,7 +832,7 @@ export class DeviceSyncEngine {
     guard: SyncRequestGuard): Promise<SyncPreview> {
     if (!largeSyncPreview(groups)) return buildSyncPreview(groups, options, [])
     const encode = new DeviceSyncSliceBudget(guard, true)
-    const input = await packSyncPlanInput(groups, () => encode.yieldIfNeeded())
+    const input = await packSyncPlanInput(groups, () => encode.yieldIfNeeded(), 'preview')
     guard()
     hiTraceMeter.traceByValue('KomaDeviceSyncPreviewEncodeSliceMs', encode.peak())
     const checked = await taskpool.execute(prepareSyncPreview, input, options) as CheckedPreview
@@ -1907,7 +1907,7 @@ export class DeviceSyncEngine {
     // sides of TaskPool and recheck the connection before resuming preparation.
     const encode = new DeviceSyncSliceBudget(guard)
     // Labels are for the explicit preview. The commit plan uses only protocol values and keys.
-    const input = await packSyncPlanInput(groups, () => encode.yieldIfNeeded(), false)
+    const input = await packSyncPlanInput(groups, () => encode.yieldIfNeeded(), 'commit')
     guard()
     hiTraceMeter.traceByValue('KomaDeviceSyncPlanInputEncodeSliceMs', encode.peak())
     if (encode.motionYields > 0) hiTraceMeter.traceByValue('KomaDeviceSyncPlanInputMotionYields', encode.motionYields)

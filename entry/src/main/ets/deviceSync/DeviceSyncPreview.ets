@@ -83,11 +83,7 @@ function summarize(groups: PreparedGroup[], fresh: boolean, token: string): Sync
   const conflicts: SyncMergeConflict[] = []
   const beforeRestore: SyncMergeConflict[] = []
   const categories: string[] = []
-  const removals: SyncPreviewRemoval[] = []
   const summaries = groups.map((entry: PreparedGroup): SyncPreviewGroup => {
-    let upload = 0
-    let download = 0
-    let remove = 0
     const dependent: SyncPreviewEffect[] = []
     const effects: SyncLocalValue[] = []
     const local = byLocalValue(entry.local.values)
@@ -134,33 +130,26 @@ function summarize(groups: PreparedGroup[], fresh: boolean, token: string): Sync
       }
       effects.push({ key, value: moving || theirs === undefined ? 'remove' : 'download' })
     })
-    remote.forEach((fact: SyncFact, key: string): void => {
-      if (isCoverKey(key)) return
-      const value = syncGroupVisibleValue(entry.id, fact)
-      if (!protectedKeys.has(key) && !local.has(key) && value !== undefined &&
-        !shelfMoveValue(entry.id, key, value)) {
-        effects.push({ key, value: 'download' })
-      }
-    })
-    const roots = new Set<string>(unresolved)
-    const dependencies = new SyncConflictIndex(unresolved)
-    effects.forEach((effect: SyncLocalValue): void => {
-      if (roots.has(effect.key)) return
-      const choices = dependencies.related(effect.key)
-      if (effect.value === 'remove') {
-        removals.push({ group: entry.id, key: effect.key, value: local.get(effect.key) ?? '',
-          label: entry.local.labels?.[effect.key], choices })
-      }
-      if (choices.length > 0) {
-        dependent.push({ action: effect.value as 'upload' | 'download' | 'remove', choices })
-      } else if (effect.value === 'upload') upload++
-      else if (effect.value === 'download') download++
-      else remove++
-    })
-    return { group: entry.id, upload, download, remove, skipped: entry.local.skipped,
+    // The actual plan below owns every count and removal. Only unresolved
+    // choices need the additional dependency links shown by the review.
+    if (unresolved.length > 0) {
+      remote.forEach((fact: SyncFact, key: string): void => {
+        if (isCoverKey(key) || protectedKeys.has(key) || local.has(key)) return
+        const value = syncGroupVisibleValue(entry.id, fact)
+        if (value !== undefined && !shelfMoveValue(entry.id, key, value)) effects.push({ key, value: 'download' })
+      })
+      const roots = new Set<string>(unresolved)
+      const dependencies = new SyncConflictIndex(unresolved)
+      effects.forEach((effect: SyncLocalValue): void => {
+        if (roots.has(effect.key)) return
+        const choices = dependencies.related(effect.key)
+        if (choices.length > 0) dependent.push({ action: effect.value as 'upload' | 'download' | 'remove', choices })
+      })
+    }
+    return { group: entry.id, upload: 0, download: 0, remove: 0, skipped: entry.local.skipped,
       readingOutsideScope: entry.local.readingOutsideScope, dependent }
   })
-  return { token, groups: summaries, conflicts, removals, freshConnection: fresh, categories, beforeRestore,
+  return { token, groups: summaries, conflicts, removals: [], freshConnection: fresh, categories, beforeRestore,
     earlierUnconfirmed: 0 }
 }
 
@@ -203,7 +192,7 @@ export function buildSyncPreview(prepared: PreparedGroup[], options: SyncPreview
       if (syncVisibleValue(fact) === undefined && local.has(fact.key) &&
         input.local.retainedDeletionKeys?.includes(fact.key)) retained++
       const prior = remote.get(fact.key)
-      if (fact === prior || JSON.stringify(fact) === JSON.stringify(prior)) return
+      if (fact === prior || (prior !== undefined && JSON.stringify(fact) === JSON.stringify(prior))) return
       const value = syncGroupVisibleValue(input.id, fact)
       const remoteValue = prior === undefined ? undefined : syncGroupVisibleValue(input.id, prior)
       if ((value === undefined || shelfMoveValue(input.id, fact.key, value)) &&
