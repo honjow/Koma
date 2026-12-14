@@ -6902,7 +6902,9 @@ struct Index {
         })
         .brightness(this.detailTransition.independentPopSurfaceActive ?
           this.detailTransition.sourceSurfaceBrightness : 1)
-        .shadow(ShadowStyle.OUTER_DEFAULT_MD)
+        // A recaptured cover return moves the detail into its own shell below.
+        // This stack now holds the receding page. A second shadow darkens its window rim.
+        .shadow(this.detailTransition.independentPopSurfaceActive ? undefined : ShadowStyle.OUTER_DEFAULT_MD)
         // Both modes clip the foreground in window coordinates. The seamless
         // destination's non-uniform content scale stays inside this shell.
         .borderRadius(this.mangaDetailWindowClipActive() ? this.detailTransition.radius : 0)
