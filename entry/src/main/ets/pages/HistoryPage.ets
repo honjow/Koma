@@ -1,6 +1,7 @@
 import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
+import { UIUtils } from '@kit.ArkUI'
 import { connectLibraryPrivacyState, LibraryPrivacyState } from '../state/LibraryPrivacyState'
 import { privateLibraryCategoryIds, showLibraryComic, visibleLibraryMembership } from '../model/LibraryPrivacyVisibility'
 import { CachedCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } from '../components/CachedCoverImage'
@@ -87,8 +88,9 @@ class HistoryListRow {
   private pending?: HistoryItem = undefined
   private observed?: HistoryRowContent = undefined
 
-  constructor(key: string) {
+  constructor(key: string, item?: HistoryItem) {
     this.key = key
+    this.pending = item
   }
 
   private content(): HistoryRowContent {
@@ -734,20 +736,16 @@ export struct HistoryPage {
 
   private historySections(visible: HistoryItem[], todayStart: number): HistorySection[] {
     const sectionKeys: HistoryGroupKey[] = ['today', 'yesterday', 'last_7_days', 'older']
-    const sections: HistorySection[] = sectionKeys.map((key: HistoryGroupKey): HistorySection => {
-      return {
-        key,
-        items: [],
-      }
-    })
-    visible.forEach((item: HistoryItem) => {
-      const key = this.historyGroupKey(item.lastReadAt, todayStart)
-      const section = sections.find((candidate: HistorySection): boolean => candidate.key === key)
-      if (section !== undefined) {
-        section.items.push(item)
-      }
-    })
-    return sections.filter((section: HistorySection): boolean => section.items.length > 0)
+    const groups: Record<string, HistoryItem[]> = {}
+    for (const key of sectionKeys) groups[key] = []
+    for (const item of visible) {
+      groups[this.historyGroupKey(item.lastReadAt, todayStart)].push(item)
+    }
+    const sections: HistorySection[] = []
+    for (const key of sectionKeys) {
+      if (groups[key].length > 0) sections.push({ key, items: groups[key] })
+    }
+    return sections
   }
 
   private publishHistoryItems(items: HistoryItem[]): void {
@@ -789,8 +787,11 @@ export struct HistoryPage {
     const scope = restrictedScope ?? this.privacy.visibleCategoryId
     const scopeChanged = restrictedScope !== undefined || scope !== this.displayedPrivacyScope
     this.displayedPrivacyScope = scope
+    // Only read the raw slots during this synchronous diff. Publish through
+    // @Local and resolve motion anchors against the live list, even on retry.
+    const current = UIUtils.getTarget(this.historyRows)
     const existing = new Map<string, HistoryListRow>()
-    for (const row of this.historyRows) existing.set(row.key, row)
+    for (const row of current) existing.set(row.key, row)
     const rows: HistoryListRow[] = []
     this.historySections(visible, day).forEach((section: HistorySection): void => {
       const key = `group:${section.key}`
@@ -802,20 +803,23 @@ export struct HistoryPage {
         header.section = { title, count }
       }
       rows.push(header)
-      section.items.forEach((item: HistoryItem): void => {
+      for (const item of section.items) {
         const key = `item:${item.id}`
-        const row = existing.get(key) ?? new HistoryListRow(key)
-        row.update(item)
-        rows.push(row)
-      })
+        const row = current.length > 0 ? existing.get(key) : undefined
+        if (row === undefined) rows.push(new HistoryListRow(key, item))
+        else {
+          row.update(item)
+          rows.push(row)
+        }
+      }
     })
     // Repeat observes row fields independently. Change list slots only when
     // records really move or date headers enter or leave the list.
     let start = 0
-    while (start < this.historyRows.length && start < rows.length && this.historyRows[start] === rows[start]) start++
-    let oldEnd = this.historyRows.length
+    while (start < current.length && start < rows.length && current[start] === rows[start]) start++
+    let oldEnd = current.length
     let newEnd = rows.length
-    while (oldEnd > start && newEnd > start && this.historyRows[oldEnd - 1] === rows[newEnd - 1]) {
+    while (oldEnd > start && newEnd > start && current[oldEnd - 1] === rows[newEnd - 1]) {
       oldEnd--
       newEnd--
     }
