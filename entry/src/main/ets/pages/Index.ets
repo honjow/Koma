@@ -155,7 +155,9 @@ import {
   readerChapterNavigation,
 } from '../model/ReaderChapterSequence'
 import { SourceBrowsePage } from './SourceBrowsePage'
-import { chapterReadingChaptersFor, chapterReadingMetadataPendingFor, chapterReadingSortFor } from '../model/ChapterListPreferencesStore'
+import {
+  chapterReadingChaptersFor, chapterReadingMetadataPendingFor, chapterReadingPolicyFor, chapterReadingSortFor,
+} from '../model/ChapterListPreferencesStore'
 import { SourceWebFetchBridgeHost } from '../components/SourceWebFetchBridgeHost'
 import { SourceSearchPage } from './SourceSearchPage'
 import { SourceMangaGrid } from '../components/SourceMangaGrid'
@@ -300,6 +302,7 @@ import {
   SourceReaderSessionRequest,
   cloneSourceReaderSessionRequest,
   mergeSourceReaderResumeRequest,
+  publishedSourceReaderCatalog,
   sourceReadHistoryEntryFromRequest,
   sourceReaderSessionRequestFromHistory,
   sourceReaderSessionRequestForChapter,
@@ -1889,35 +1892,17 @@ struct Index {
     request: SourceReaderSessionRequest,
     pages: Page[],
   ): ReaderSessionConfig {
-    const chapterIds = request.chapterIds.includes(request.chapterId)
-      ? request.chapterIds.slice()
-      : request.chapterIds.concat([request.chapterId])
-    const selectedIndex = chapterIds.indexOf(request.chapterId)
-    const chapterTitles = chapterIds.map((chapterId: string, index: number): string => {
-      const knownTitle = request.chapterTitles?.[index] ?? ''
-      if (knownTitle.trim().length > 0 || chapterId !== request.chapterId) {
-        return knownTitle
-      }
-      return request.chapterTitles?.[selectedIndex] ?? ''
-    })
-    const metadata = new Map<string, ReaderChapterDescriptor>()
-    request.chapters?.forEach((chapter: ReaderChapterDescriptor): void => { metadata.set(chapter.id, chapter) })
-    const readingChapters = chapterReadingChaptersFor(request.comicId,
-      chapterIds.map((id: string, index: number): ReaderChapterDescriptor =>
-        metadata.get(id) ?? { id, title: chapterTitles[index] }), request.chapterId)
-    const navigation = readerChapterNavigation(readingChapters,
-      request.chaptersResolved === true && request.chapters !== undefined ? request.chapterId : undefined,
-      sourceChapterOrderFor(request.sourceId), chapterReadingSortFor(request.comicId))
+    const catalog = publishedSourceReaderCatalog(request, sourceChapterOrderFor(request.sourceId),
+      chapterReadingPolicyFor(request.comicId), pages.length === 0)
     return {
       comicId: request.comicId,
       chapterId: request.chapterId,
-      chapterIds: navigation.chapterIds,
-      chapterTitles: navigation.picker.map((chapter: ReaderChapterDescriptor): string => chapter.title),
-      continuationChapterIds: navigation.continuationChapterIds,
-      sourceChapterChronologyPending: needsSourceCatalogChronology(metadata.get(request.chapterId)) ||
-        chapterReadingMetadataPendingFor(request.comicId, metadata.get(request.chapterId)),
+      chapterIds: catalog.chapterIds.slice(),
+      chapterTitles: catalog.chapterTitles.slice(),
+      continuationChapterIds: catalog.continuationChapterIds?.slice(),
+      sourceChapterChronologyPending: catalog.pending,
       title: request.title,
-      chapterTitle: chapterTitles[selectedIndex],
+      chapterTitle: catalog.chapterTitle,
       readingFormat: request.readingFormat,
       totalPages: pages.length,
       pageUris: pages.map((page: Page): string => page.uri),

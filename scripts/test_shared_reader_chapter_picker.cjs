@@ -1147,7 +1147,8 @@ test('saved edition filters constrain source and shelf reading without changing 
     './BackupRestoreActivity': { BackupRestoreActivity: { runWrite: run => run() } },
     '../state/LanguageState': { connectLanguageState: () => ({ effectiveLocale: 'zh-CN' }) },
   })
-  const globals = { ...sequence, ...preferences, sourceChapterOrderFor: () => 'newest_first' }
+  const session = loadHostModel('SourceReaderSession', { './ReaderChapterSequence': sequence })
+  const globals = { ...sequence, ...preferences, ...session, sourceChapterOrderFor: () => 'newest_first' }
   const comicModels = loadHostModel('ComicModels')
   const { createReaderSessionConfigFromComic } = loadHostModel('ReaderSessionStore', {
     './ReaderChapterSequence': sequence, './ChapterListPreferencesStore': preferences,

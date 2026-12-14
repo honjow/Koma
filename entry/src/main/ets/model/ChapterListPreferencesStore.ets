@@ -4,7 +4,9 @@ import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { ChapterSortPolicy } from './ChapterSortOrder'
 import { AppStrings } from '../i18n/AppStrings'
 import { chapterListRecords } from './MigratedPreferenceRecords'
-import { ChapterMetadataFilter, filterChapterMetadata, ReaderChapterDescriptor } from './ReaderChapterSequence'
+import {
+  ChapterMetadataFilter, chapterMetadataPending, filterChapterMetadata, ReaderChapterDescriptor, ReaderChapterPolicy,
+} from './ReaderChapterSequence'
 
 export enum ChapterReadFilter {
   ALL = 'all', UNREAD = 'unread', READ = 'read', DOWNLOADED = 'downloaded',
@@ -63,19 +65,29 @@ export function chapterReadingChaptersFor<T extends ReaderChapterDescriptor>(
  * Resolve the catalog in the background instead of treating that absence as a
  * confirmed mismatch. The adapter retires pending after that one resolution. */
 export function chapterReadingMetadataPendingFor<T extends ReaderChapterDescriptor>(comicId: string, chapter?: T): boolean {
-  if (chapter === undefined) return false
-  const filter = readingPreferencesFor(comicId)
-  return ((filter?.groupFilter?.trim().length ?? 0) > 0 && !chapter.scanlator?.trim()) ||
-    ((filter?.languageFilter?.trim().length ?? 0) > 0 && !chapter.language?.trim())
+  return chapter !== undefined && chapterMetadataPending(chapter, readingPreferencesFor(comicId))
 }
 
-/** History and the shelf reuse the same per-work sort record as the detail page. */
-export function chapterReadingSortFor(comicId: string): ChapterSortPolicy | undefined {
-  const value = readingPreferencesFor(comicId)
+function readingSort(value?: ChapterListPreferences): ChapterSortPolicy | undefined {
   const basis = value?.sortBasis
   if (basis !== ChapterSortBasis.CHAPTER_NUMBER && basis !== ChapterSortBasis.UPLOAD_DATE &&
     basis !== ChapterSortBasis.NAME) return undefined
   return { basis, locale: basis === ChapterSortBasis.NAME ? AppStrings.effectiveLocale() || undefined : undefined }
+}
+
+/** History and the shelf reuse the same per-work sort record as the detail page. */
+export function chapterReadingSortFor(comicId: string): ChapterSortPolicy | undefined {
+  return readingSort(readingPreferencesFor(comicId))
+}
+
+// Keep the edition, metadata check and sort on one pending or saved value.
+export function chapterReadingPolicyFor(comicId: string): ReaderChapterPolicy {
+  const value = readingPreferencesFor(comicId)
+  return {
+    languageFilter: value?.languageFilter?.trim() ?? '',
+    groupFilter: value?.groupFilter?.trim() ?? '',
+    sort: readingSort(value),
+  }
 }
 
 /** View preferences belong to the stable comic ID, never to chapter order or reading progress. */

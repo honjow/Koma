@@ -1,5 +1,9 @@
 import { ComicId, ReaderSeriesFormat } from './ComicModels'
-import { ReaderChapterDescriptor, cloneReaderChapterDescriptor } from './ReaderChapterSequence'
+import {
+  ReaderChapterDescriptor, ReaderChapterPolicy, chapterMetadataPending, cloneReaderChapterDescriptor,
+  filterChapterMetadata, needsSourceCatalogChronology, readerChapterNavigation,
+} from './ReaderChapterSequence'
+import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
 
 /**
  * A source Reader launch is deliberately not a Library `Comic`.  The request
@@ -105,6 +109,64 @@ export function sourceReaderSessionRequestForChapter(
   const next = cloneSourceReaderSessionRequest(request, catalog)
   next.chapterId = normalizedChapterId
   return next
+}
+
+interface SourceReaderCatalog {
+  chapterIds: string[]
+  chapterTitles: string[]
+  chapterTitle: string
+  continuationChapterIds?: string[]
+  pending: boolean
+}
+
+interface PreparedSourceCatalog {
+  policy: ReaderChapterPolicy
+  order?: SourceChapterOrder
+  catalog: SourceReaderCatalog
+}
+
+// openSourceReader owns one immutable request. Its empty-page route and
+// later page result can share the calculation, never page URLs or auth.
+// A different unit or a refreshed catalog publishes a new request.
+const entryCatalogs = new WeakMap<SourceReaderSessionRequest, PreparedSourceCatalog>()
+
+export function publishedSourceReaderCatalog(request: SourceReaderSessionRequest,
+  order: SourceChapterOrder | undefined, policy: ReaderChapterPolicy, awaitingPages: boolean): SourceReaderCatalog {
+  const previous = entryCatalogs.get(request)
+  if (previous !== undefined) entryCatalogs.delete(request)
+  if (previous !== undefined && previous.order === order &&
+    previous.policy.languageFilter === policy.languageFilter && previous.policy.groupFilter === policy.groupFilter &&
+    previous.policy.sort?.basis === policy.sort?.basis && previous.policy.sort?.locale === policy.sort?.locale &&
+    (policy.sort?.basis !== 'name' || policy.sort.locale !== undefined)) {
+    return previous.catalog
+  }
+
+  const selected = request.chapterIds.indexOf(request.chapterId)
+  const ids = selected >= 0 ? request.chapterIds : request.chapterIds.concat([request.chapterId])
+  const title = request.chapterTitles?.[selected >= 0 ? selected : request.chapterIds.length] ?? ''
+  // Repeated source IDs historically use the last descriptor but the first
+  // selected title. A partial catalog still gets the exact requested entry.
+  const metadata = new Map<string, ReaderChapterDescriptor>()
+  request.chapters?.forEach((row: ReaderChapterDescriptor): void => { metadata.set(row.id, row) })
+  const chapters = ids.map((id: string, index: number): ReaderChapterDescriptor => {
+    const row = metadata.get(id)
+    if (row !== undefined) return row
+    const known = request.chapterTitles?.[index] ?? ''
+    return { id, title: id === request.chapterId && !known.trim() ? title : known }
+  })
+  const current = metadata.get(request.chapterId)
+  const navigation = readerChapterNavigation(filterChapterMetadata(chapters, policy, request.chapterId),
+    request.chaptersResolved === true && request.chapters !== undefined ? request.chapterId : undefined,
+    order, policy.sort)
+  const catalog: SourceReaderCatalog = {
+    chapterIds: navigation.chapterIds,
+    chapterTitles: navigation.picker.map((chapter: ReaderChapterDescriptor): string => chapter.title),
+    chapterTitle: title,
+    continuationChapterIds: navigation.continuationChapterIds,
+    pending: needsSourceCatalogChronology(current) || chapterMetadataPending(current, policy),
+  }
+  if (awaitingPages) entryCatalogs.set(request, { policy, order, catalog })
+  return catalog
 }
 
 export function sourceReadHistoryEntryFromRequest(

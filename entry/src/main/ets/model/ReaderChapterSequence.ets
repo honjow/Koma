@@ -20,6 +20,16 @@ export interface ChapterMetadataFilter {
   groupFilter: string
 }
 
+export interface ReaderChapterPolicy extends ChapterMetadataFilter {
+  sort?: ChapterSortPolicy
+}
+
+export function chapterMetadataPending(chapter?: ReaderChapterDescriptor, filter?: ChapterMetadataFilter): boolean {
+  if (chapter === undefined) return false
+  return ((filter?.groupFilter?.trim().length ?? 0) > 0 && !chapter.scanlator?.trim()) ||
+    ((filter?.languageFilter?.trim().length ?? 0) > 0 && !chapter.language?.trim())
+}
+
 /** Editions/languages define the reading catalog as well as the detail view.
  * Read/download/bookmark flags remain view filters: reading a chapter must not
  * remove it from its own sequence. An explicit old history target outside the
