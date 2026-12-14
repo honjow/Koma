@@ -825,6 +825,7 @@ export struct LibraryModernHeader {
 
 @ComponentV2
 struct LibraryModernResumeCard {
+  @Param artworkId: string = ''
   @Param info: ContinueReadingCardViewModel = { title: '', detail: '', progress: 0, color: '', comicId: '' }
   @Event resume: (comicId: string) => void = (_id: string) => {}
 
@@ -845,8 +846,11 @@ struct LibraryModernResumeCard {
           Text(AppStrings.get('library_continue_reading')).fontSize(ThemeConstants.FONT_SIZE_META).fontColor('#DAFFFFFF')
           Text(this.info.title).fontSize(ThemeConstants.FONT_SIZE_TITLE).fontWeight(FontWeight.Bold)
             .fontColor(Color.White).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.info.detail).fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor('#EEFFFFFF')
-            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          ForEach([this.info.detail], (label: string) => {
+            Text(label).fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor('#EEFFFFFF')
+              .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+              .transition(TransitionEffect.OPACITY)
+          }, (label: string): string => label)
         }
         .layoutWeight(1)
         .padding({ left: 20, right: 10 })
@@ -871,6 +875,8 @@ struct LibraryModernResumeCard {
       }.width('100%').height('100%')
     }
     .width('100%').height(CARD_HEIGHT).padding(0)
+    .id(this.artworkId)
+    .transition(TransitionEffect.OPACITY)
     .backgroundColor(Color.Transparent)
     .linearGradient({ angle: 90, colors: [[this.cardTone(1, true), 0], [this.cardTone(), 0.6], [this.cardTone(), 1]] })
     .borderRadius(ThemeConstants.RADIUS_CARD)
@@ -881,12 +887,18 @@ struct LibraryModernResumeCard {
 
 @ComponentV2
 export struct LibraryModernResumeCarousel {
+  @Param artworkPrefix: string = ''
   @Param cards: ContinueReadingCardViewModel[] = []
   @Param exitOffset: number = 0
   @Param viewportWidth: number = 0
   @Param startInset: number = 0
   @Param endInset: number = 0
   @Event resume: (comicId: string) => void = (_id: string) => {}
+
+  @Computed
+  private get wide(): boolean {
+    return usesWideTwoColumnLayout(this.viewportWidth)
+  }
 
   @Computed
   private get itemGap(): number {
@@ -902,19 +914,22 @@ export struct LibraryModernResumeCarousel {
     Stack({ alignContent: Alignment.TopStart }) {
       Swiper() {
         ForEach(this.cards, (card: ContinueReadingCardViewModel) => {
-          // ForEach keeps the card by work ID. Read its latest data from the
-          // observed array so a new cover updates the mounted image in place.
+          // Two visible works can exchange places. With one visible slot
+          // the neighbour is just a peek. Fade the replacement in that slot
+          // instead of pulling a cached page across the entire carousel.
           LibraryModernResumeCard({
+            artworkId: this.artworkPrefix + card.comicId,
             info: this.cards.find((current: ContinueReadingCardViewModel): boolean => current.comicId === card.comicId) ?? card,
             resume: this.resume,
           })
-        }, (card: ContinueReadingCardViewModel): string => card.comicId)
+        }, (card: ContinueReadingCardViewModel, index: number): string =>
+          this.wide ? card.comicId : index + ':' + card.comicId)
       }
       .id('library-modern-resume')
       // Share the scroll viewport's width with the rest of the shelf during rotation (#379).
       .width('100%')
       .height(CARD_HEIGHT)
-      .indicator(false).loop(false).displayCount(usesWideTwoColumnLayout(this.viewportWidth) ? 2 : 1)
+      .indicator(false).loop(false).displayCount(this.wide ? 2 : 1)
       .itemSpace(this.itemGap)
       .prevMargin(Math.max(0, this.startInset - this.itemGap))
       .nextMargin(Math.max(0, this.endInset - this.itemGap))
@@ -922,5 +937,6 @@ export struct LibraryModernResumeCarousel {
       .translate({ y: this.exitOffset })
     }
     .width('100%').height(LIBRARY_RESUME_CAROUSEL_HEIGHT).clip(false)
+    .transition(TransitionEffect.OPACITY)
   }
 }

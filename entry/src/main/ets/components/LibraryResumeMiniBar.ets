@@ -46,17 +46,20 @@ export struct LibraryResumeMiniBar {
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontColor([ThemeConstants.TEXT_TERTIARY])
       if (this.info.coverUri !== undefined && this.info.coverUri.length > 0) {
-        CachedCoverImage({
-          uri: this.info.coverUri,
-          coverOwnerId: this.info.comicId,
-          objectFit: ImageFit.Cover,
-          sourceRuntimeId: this.info.sourceRuntimeId ?? '',
-          sourceImageId: this.info.sourceImageId ?? this.info.comicId,
-          sourceKind: this.info.sourceKind,
-          remoteServerId: this.info.remoteServerId ?? '',
-          sourceMangaUrl: this.info.sourceMangaUrl ?? '',
-          decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), COVER_SIZE, 160),
-        })
+        ForEach([this.info], (card: ContinueReadingCardViewModel) => {
+          CachedCoverImage({
+            uri: card.coverUri ?? '',
+            coverOwnerId: card.comicId,
+            objectFit: ImageFit.Cover,
+            sourceRuntimeId: card.sourceRuntimeId ?? '',
+            sourceImageId: card.sourceImageId ?? card.comicId,
+            sourceKind: card.sourceKind,
+            remoteServerId: card.remoteServerId ?? '',
+            sourceMangaUrl: card.sourceMangaUrl ?? '',
+            decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), COVER_SIZE, 160),
+          })
+            .transition(TransitionEffect.OPACITY)
+        }, (card: ContinueReadingCardViewModel): string => card.comicId + ':' + (card.coverUri ?? ''))
       }
       // Keep the same image mounted through collapse, expand and tab changes.
       if (this.expanded) {
@@ -84,17 +87,23 @@ export struct LibraryResumeMiniBar {
       this.Cover()
       if (this.expanded) {
         Column({ space: 2 }) {
-          Text(this.info.title)
-            .fontSize(ThemeConstants.FONT_SIZE_META)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(ThemeConstants.TEXT_PRIMARY)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.info.detail)
-            .fontSize(ThemeConstants.FONT_SIZE_TINY)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          ForEach([this.info.title], (title: string) => {
+            Text(title)
+              .fontSize(ThemeConstants.FONT_SIZE_META)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(ThemeConstants.TEXT_PRIMARY)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .transition(TransitionEffect.OPACITY)
+          }, (title: string): string => title)
+          ForEach([this.info.detail], (label: string) => {
+            Text(label)
+              .fontSize(ThemeConstants.FONT_SIZE_TINY)
+              .fontColor(ThemeConstants.TEXT_SECONDARY)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .transition(TransitionEffect.OPACITY)
+          }, (label: string): string => label)
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)

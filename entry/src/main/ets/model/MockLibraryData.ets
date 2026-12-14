@@ -50,6 +50,15 @@ export interface ContinueReadingCardViewModel {
   remoteServerId?: string
 }
 
+// A revision can belong to a different work. Do not restart the visible
+// cover, or defer other foreground tasks, when the card has not changed.
+export function sameContinueReadingCard(a: ContinueReadingCardViewModel, b: ContinueReadingCardViewModel): boolean {
+  return a === b || a.comicId === b.comicId && a.title === b.title && a.detail === b.detail &&
+    a.progress === b.progress && a.color === b.color && a.coverUri === b.coverUri &&
+    a.sourceRuntimeId === b.sourceRuntimeId && a.sourceImageId === b.sourceImageId &&
+    a.sourceMangaUrl === b.sourceMangaUrl && a.sourceKind === b.sourceKind && a.remoteServerId === b.remoteServerId
+}
+
 export interface LibraryViewModel {
   comics: LibraryComicCardViewModel[]
   continueReading: ContinueReadingCardViewModel

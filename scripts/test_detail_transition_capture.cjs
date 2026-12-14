@@ -16,7 +16,7 @@ function fixture(applySync = action => action()) {
     const js = ts.transpileModule(source, { compilerOptions: {
       target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,
     } }).outputText
-    new Function('require', 'exports', 'ObservedV2', 'Trace', 'Curve', 'NavigationOperation',
+    new Function('require', 'exports', 'ObservedV2', 'Trace', 'Curve', 'NavigationOperation', 'Color',
       'setTimeout', 'clearTimeout', js)(name => {
       if (name === '@kit.ArkUI') return {
         FrameCallback: class {}, UIUtils: { applySync },
@@ -38,7 +38,7 @@ function fixture(applySync = action => action()) {
       if (name === './MangaDetailEntryPerformance') return { mangaDetailEntryPerformance: {} }
       if (name.startsWith('.')) return load(path.posix.normalize(path.posix.join(path.posix.dirname(file), name)))
       throw Error('Unexpected import ' + name)
-    }, exports, () => {}, () => {}, { Linear: 0 }, operations, (action, delay) => {
+    }, exports, () => {}, () => {}, { Linear: 0 }, operations, { Transparent: 0 }, (action, delay) => {
       const id = ++timerId; timers.set(id, { action, delay }); return id
     }, id => timers.delete(id))
     return exports
@@ -176,4 +176,60 @@ test('reader return uses the current MiniBar surface, not the entry size or artw
   assert.equal(surface.readButtonInTransition, false)
   target = undefined
   assert.equal(ReadButtonTransition.capture(ui, surface), undefined)
+})
+
+test('a reader card returns to the same visible work after relayout and never targets a clipped neighbour', () => {
+  const { load } = fixture()
+  const { ReadButtonTransition } = load('navigation/ReadButtonTransition')
+  const { ReaderCardEntry, readerCardBounds } = load('state/ReaderEntrySurface')
+  load('state/LayoutSafeAreaState').connectLayoutSafeArea().windowSizeVp = { width: 440, height: 720 }
+  let position = { x: 12, y: 107 }
+  const ui = {
+    px2vp: px => px / 3,
+    getFrameNodeById: id => id === 'work-a' && position && {
+      getPositionToWindowWithTransform: () => position,
+      getMeasuredSize: () => ({ width: 600, height: 528 }),
+    },
+    animateTo(options, apply) { apply(); options.onFinish?.() },
+  }
+  const source = new ReaderCardEntry(() => readerCardBounds(ui, 'work-a', 24, 95, 72))
+  const flight = ReadButtonTransition.capture(ui, source)
+  assert.equal(flight.radius, 24)
+  assert.equal(flight.width, 200)
+  const open = flight.transition(ui, true)
+  open.transition({ finishTransition: () => open.onTransitionEnd(true) })
+  const close = flight.transition(ui, false, run => {
+    position = { x: 228, y: 147 }
+    run()
+  })
+  close.transition({ finishTransition: () => close.onTransitionEnd(true) })
+  assert.equal(flight.offsetX + (440 - flight.width) / 2, 228)
+  assert.equal(flight.offsetY + (720 - flight.height) / 2, 147)
+  assert.equal(flight.radius, 24)
+  for (position of [{ x: 436, y: 110 }, { x: 0, y: 45 }, { x: 12, y: 512 }, undefined]) {
+    assert.equal(ReadButtonTransition.capture(ui, source), undefined)
+  }
+})
+
+test('interrupting a card expansion completes both navigation proxies without ending the return early', () => {
+  const { load } = fixture()
+  const { ReadButtonTransition } = load('navigation/ReadButtonTransition')
+  const { ReaderCardEntry } = load('state/ReaderEntrySurface')
+  load('state/LayoutSafeAreaState').connectLayoutSafeArea().windowSizeVp = { width: 440, height: 720 }
+  const finished = [], callbacks = []
+  const ui = { animateTo(options, apply) { apply(); if (options.onFinish) callbacks.push(options.onFinish) } }
+  const source = new ReaderCardEntry(() => ({ artworkId: 'one', left: 12, bottom: 300,
+    width: 200, height: 176, radius: 24 }))
+  const flight = ReadButtonTransition.capture(ui, source)
+  for (const opening of [true, false]) {
+    const nav = flight.transition(ui, opening)
+    nav.transition({ finishTransition() { finished.push(opening); nav.onTransitionEnd(true) } })
+  }
+  callbacks.shift()()
+  assert.deepEqual(finished, [true])
+  assert.equal(source.readButtonInTransition, true)
+  assert.equal(flight.width, 200)
+  callbacks.shift()()
+  assert.deepEqual(finished, [true, false])
+  assert.equal(source.readButtonInTransition, false)
 })

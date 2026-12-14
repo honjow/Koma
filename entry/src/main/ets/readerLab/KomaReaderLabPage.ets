@@ -2375,7 +2375,7 @@ export struct KomaReaderLabPage {
     HdsNavDestination() {
       Stack() {
         Stack() {
-          if (this.readButtonTransition?.active) {
+          if (this.readButtonTransition?.active && !this.readButtonTransition.card) {
             Stack() {
               // Paint the button tint over the blur so its material cannot wash out the accent.
               Column() {}.width('100%').height('100%').backgroundColor(this.readButtonTransition.tint)

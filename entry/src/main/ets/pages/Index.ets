@@ -1,5 +1,5 @@
 import { CachedCoverImage } from '../components/CachedCoverImage'
-import { ReadButtonBounds, ReaderEntrySurface } from '../state/ReaderEntrySurface'
+import { ReadButtonBounds, ReaderCardBounds, ReaderCardEntry, ReaderEntrySurface } from '../state/ReaderEntrySurface'
 import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID, MANGA_DETAIL_ROOT_ID,
   MANGA_DETAIL_ROOT_TABS_ID } from '../navigation/MangaDetailTransitionCoordinator'
@@ -7,6 +7,8 @@ import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/
 import { connectMangaDetailTransition, MangaDetailTransitionState, MangaDetailTransitionPhase } from '../state/MangaDetailTransitionState'
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
 import { RootTabMotion } from '../state/RootTabMotion'
+import { appMotion } from '../state/AppMotion'
+import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
 import { noteRootScroll, noteRootTouch } from '../state/RootScrollActivity'
 import { SyncGroup } from '../deviceSync/DeviceSyncFacts'
 import { SyncReadingWorkConflict } from '../deviceSync/DeviceSyncEngine'
@@ -203,6 +205,7 @@ import { componentColor, optionalColor } from '../theme/OptionalColor'
 import {
   LibraryPresentationByComicId,
   ContinueReadingCardViewModel,
+  sameContinueReadingCard,
   createLibraryContinueReadingCard,
   MOCK_LIBRARY_READER_SESSION,
   createMockLibraryPresentationMap,
@@ -501,7 +504,8 @@ struct Index {
       // distinguish a tap on an unread chapter from a tap on the floating button.
       this.readButtonTransition = animated && entry !== undefined && entry !== 'catalog'
         ? ReadButtonTransition.capture(this.getUIContext(), entry) : undefined
-      if (animated && (entry === undefined || (entry === this.miniBarEntry && !this.readButtonTransition))) {
+      if (animated && (entry === undefined ||
+        ((entry === this.miniBarEntry || entry instanceof ReaderCardEntry) && !this.readButtonTransition))) {
         this.readerRouteTransition.begin()
       } else this.readerRouteTransition.skip()
     }
@@ -848,6 +852,7 @@ struct Index {
   private readonly miniBarEntry: ReaderEntrySurface = new ReaderEntrySurface()
   @Local private resumeMiniBarExpanded: boolean = false
   @Local private resumeMiniBarContent?: ComponentContent<ResumeMiniBarContentParams>
+  private resumeMiniBarRevision: number = 0
   private libraryScroller: ListScroller = new ListScroller()
   private rootTabScrollers: Scroller[] = [this.libraryScroller, new Scroller(), new Scroller(), new Scroller()]
   @Local private appearanceState: AppearanceState = connectAppearanceState()
@@ -1316,8 +1321,27 @@ struct Index {
   }
 
   @Monitor('displayedResumeMiniBarCard', 'resumeMiniBarExpanded')
-  private updateResumeMiniBarContent(): void {
-    this.resumeMiniBarContent?.update(this.resumeMiniBarParams())
+  private updateResumeMiniBarContent(change: IMonitor): void {
+    const params = this.resumeMiniBarParams()
+    const previous = change.value<ContinueReadingCardViewModel | undefined>('displayedResumeMiniBarCard')?.before
+    if (!change.dirty.includes('resumeMiniBarExpanded') && previous && params.info &&
+      sameContinueReadingCard(previous, params.info)) return
+    const revision = ++this.resumeMiniBarRevision
+    const publish = (): void => { this.resumeMiniBarContent?.update(params) }
+    // HDS alone owns expand/collapse. Fade only the changed content of an
+    // already displayed work, never an item removed by the privacy policy.
+    if (!previous || !params.info || change.dirty.includes('resumeMiniBarExpanded') ||
+      !this.rootNavigation.visible || !this.canOpenLibraryComic(previous.comicId) ||
+      connectLibraryCoverLayout().layoutMotion === 'off') {
+      publish()
+      return
+    }
+    const ui = this.getUIContext()
+    ui.postFrameCallback(new IndexFrameCallback((): void => {
+      if (!this.resumeMiniBarContent || revision !== this.resumeMiniBarRevision) return
+      if (!this.rootNavigation.visible || connectLibraryCoverLayout().layoutMotion === 'off') publish()
+      else ui.animateTo({ duration: appMotion().duration(200), curve: Curve.EaseInOut }, publish)
+    }))
   }
 
   private queueReadingPresentation(comicIds?: string[]): void {
@@ -5036,18 +5060,29 @@ struct Index {
     return this.detailTransition.owns(param.transitionToken)
   }
 
+  private readerBackdrop(owner?: Object): ReaderEntrySurface | undefined {
+    const entry = this.readButtonTransition?.chrome
+    if (entry instanceof ReaderCardEntry && entry.owner === owner) return entry
+    return owner === undefined ? this.miniBarEntry : undefined
+  }
+
+  private ownsReaderEntry(source: NavContentInfo, entry: ReaderEntrySurface): boolean {
+    if (entry instanceof ReaderCardEntry && entry.owner !== undefined) return source.param === entry.owner
+    if (entry instanceof ReaderCardEntry || entry === this.miniBarEntry) return source.index === -1 || !source.name
+    return source.name === RouteName.MANGA_DETAIL && source.param !== undefined &&
+      RouterHelper.ensureMangaDetailRouteChrome(source.param as MangaDetailRouteParam) === entry
+  }
+
   private readerNavTransition(from: NavContentInfo, to: NavContentInfo,
     operation: NavigationOperation): NavigationAnimatedTransition | undefined {
     const flight = this.readButtonTransition
     if (flight !== undefined) {
       const opening = operation === NavigationOperation.PUSH && to.name === RouteName.READER
       const closing = operation === NavigationOperation.POP && from.name === RouteName.READER
-      const detail = opening ? from : to
-      const ownsSource = flight.chrome === this.miniBarEntry
-        ? detail.index === -1 || !detail.name
-        : detail.name === RouteName.MANGA_DETAIL && detail.param !== undefined &&
-          RouterHelper.ensureMangaDetailRouteChrome(detail.param as MangaDetailRouteParam) === flight.chrome
-      if ((opening || closing) && ownsSource) {
+      if ((opening || closing) && this.ownsReaderEntry(opening ? from : to, flight.chrome)) {
+        // Navigation can still supply its ordinary POP here. Once the custom
+        // transition has started, the retained entry is measured again.
+        if (closing && flight.card && !flight.chrome.readButtonBounds?.()) return undefined
         return flight.transition(this.getUIContext(), opening, (run: () => void) => this.afterTwoFrames(run))
       }
     }
@@ -5400,7 +5435,7 @@ struct Index {
           MangaDetailPage({
             onRelinkLocalArchive: (comic: Comic) => this.relinkLocalArchive(comic),
             params: param as MangaDetailRouteParam,
-            readerBackdropColor: this.mangaDetailBackdropColor(
+            readerBackdropColor: this.sourceBackdropColor(
               RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).readerBackdropBrightness),
             transitionCoverId: this.ownsDetailTransition(param as MangaDetailRouteParam) && this.detailTransition.isCoverExpand()
             ? this.detailTransition.targetCoverComponentId : '',
@@ -6264,7 +6299,7 @@ struct Index {
       this.detailTransition.seamlessReturnReusesSourceSnapshot()
   }
 
-  private mangaDetailBackdropColor(brightness: number): ResourceColor {
+  private sourceBackdropColor(brightness: number): ResourceColor {
     if (brightness === 1) {
       return ThemeConstants.BG_SUB
     }
@@ -6524,6 +6559,8 @@ struct Index {
           }
         }
         .width('100%').height('100%')
+        .scale({ x: this.readerBackdrop(chrome)?.readerBackdropScale ?? 1, y: this.readerBackdrop(chrome)?.readerBackdropScale ?? 1 })
+        .brightness(this.readerBackdrop(chrome)?.readerBackdropBrightness ?? 1)
       } else {
         Column() {
           LibraryPrivacyUnlockButton({
@@ -6536,7 +6573,7 @@ struct Index {
         .backgroundColor(ThemeConstants.BG_SUB)
       }
     }
-    .backgroundColor(ThemeConstants.BG_SUB)
+    .backgroundColor(this.sourceBackdropColor(this.readerBackdrop(chrome)?.readerBackdropBrightness ?? 1))
     .titleBar(this.privateShelfTitleBarOptions(chrome))
     .hideTitleBar(this.libraryPrivacy.independentShelfVisible && chrome.header.enabled && !chrome.titleBar.selectionMode)
     .bindToScrollable(chrome.header.enabled && !chrome.titleBar.selectionMode ?
@@ -6580,8 +6617,8 @@ struct Index {
       onOpenMangaDetail: (comicId: ComicId) => {
         this.openLibraryMangaDetail(comicId)
       },
-      onContinueReading: (comicId: ComicId) => {
-        this.openLibraryContinueReading(comicId, privateChrome !== undefined)
+      onContinueReading: (comicId: ComicId, bounds: ReaderCardBounds) => {
+        this.openLibraryContinueReading(comicId, privateChrome !== undefined, new ReaderCardEntry(bounds, privateChrome))
       },
       onProgressStoreReloadRequested: () => {
         this.reloadReaderSessionStore('bootstrap_sync')
@@ -6810,8 +6847,8 @@ struct Index {
               .attributeModifier(this.rootTabMotion.pose(TabIndex.SETTINGS))
           }
           .id(MANGA_DETAIL_ROOT_TABS_ID)
-          .scale({ x: this.miniBarEntry.readerBackdropScale, y: this.miniBarEntry.readerBackdropScale })
-          .brightness(this.miniBarEntry.readerBackdropBrightness)
+          .scale({ x: this.readerBackdrop()?.readerBackdropScale ?? 1, y: this.readerBackdrop()?.readerBackdropScale ?? 1 })
+          .brightness(this.readerBackdrop()?.readerBackdropBrightness ?? 1)
           .onTouch((event: TouchEvent): void => {
             if (event.type !== TouchType.Move) noteRootTouch()
           })
@@ -6885,7 +6922,10 @@ struct Index {
         .position({ x: this.mangaDetailWindowClipActive() ? -this.detailTransition.clipX : 0,
           y: this.mangaDetailWindowClipActive() ? -this.detailTransition.clipY : 0 })
         .id(MANGA_DETAIL_ROOT_ID)
-        .backgroundColor(this.detailTransition.eligible ? Color.Transparent : $r('sys.color.ohos_id_color_sub_background'))
+        // The fixed window behind the shrinking Tabs must share its dimming,
+        // including MiniBar launches. Brightness on Tabs alone leaves a rim.
+        .backgroundColor(this.detailTransition.eligible ? Color.Transparent :
+          this.sourceBackdropColor(this.readerBackdrop()?.readerBackdropBrightness ?? 1))
         }
         .width(this.mangaDetailWindowClipActive() ? Math.max(1, this.detailTransition.clipWidth) : '100%')
         .height(this.mangaDetailWindowClipActive() ? Math.max(1, this.detailTransition.clipHeight) : '100%')
@@ -7074,7 +7114,7 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(this.mangaDetailBackdropColor(this.detailTransition.sourceSurfaceBrightness))
+    .backgroundColor(this.sourceBackdropColor(this.detailTransition.sourceSurfaceBrightness))
   }
 
   private isModernLibraryTab(): boolean {

@@ -525,7 +525,7 @@ test('a visible ordinary shelf updates its download filter on completion and rem
   active: true, rootNavigation: { visible: true }, filterAvailability: 'downloaded',
   modernGridModifier: { nestedScroll() {} },
   getUIContext: () => ({ getHostContext: () => ({ filesDir }) }), selectedSmartCategory: () => undefined,
-  restoreInitialFilterPreferences() {}, syncDisplayedSnapshotFromProps() {}, updateGridRows() {}, publishTitleBar() {},
+  restoreInitialFilterPreferences() {}, syncDisplayedSnapshotFromProps() {}, updateResumeCards() {}, updateGridRows() {}, publishTitleBar() {},
   downloadedComicAvailability: () => availability,
   refreshDisplayedSnapshotFromStore() { this.visibleIds = Array.from(this.filterAvailabilityComics([comic]), row => row.id) },
  })

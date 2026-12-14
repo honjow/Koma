@@ -3,7 +3,7 @@ import { MANGA_DETAIL_SOURCE_SURFACE_SCALE, MANGA_DETAIL_SOURCE_SURFACE_DIMMED_B
 import { AnimatorResult, UIContext, UIUtils, curves } from '@kit.ArkUI'
 import { connectLayoutSafeArea } from '../state/LayoutSafeAreaState'
 import { screenCornerRadii } from '../utils/ScreenCorners'
-import { ReaderEntrySurface } from '../state/ReaderEntrySurface'
+import { ReaderCardEntry, ReaderEntrySurface } from '../state/ReaderEntrySurface'
 import { beginAppMotion } from '../state/RootScrollActivity'
 import {
   mangaDetailBrightnessAnimation, detailMotionDuration,
@@ -19,6 +19,7 @@ interface ReadAnchor {
   height: number
   viewportWidth: number
   viewportHeight: number
+  radius: number
   screenRadius: number | BorderRadiuses
 }
 
@@ -41,6 +42,7 @@ export class ReadButtonTransition {
     this.openingAnimator = undefined
     animator?.cancel()
   }
+  get card(): boolean { return this.chrome instanceof ReaderCardEntry }
   get tint(): ResourceColor { return this.anchor.tint }
   get labelWidth(): number { return this.anchor.width }
   get labelHeight(): number { return this.anchor.height }
@@ -65,7 +67,7 @@ export class ReadButtonTransition {
   private constructor(chrome: ReaderEntrySurface, anchor: ReadAnchor) {
     this.chrome = chrome
     this.anchor = anchor
-    this.radius = Math.min(anchor.width, anchor.height) / 2
+    this.radius = anchor.radius
   }
 
   get viewportWidth(): number | undefined { return this.active ? this.anchor.viewportWidth : undefined }
@@ -165,6 +167,7 @@ export class ReadButtonTransition {
     if (!(pill.width > 0 && pill.height > 0 && pill.left >= 0 && y >= 0 &&
       pill.left + pill.width <= viewport.width + 1 && pill.bottom >= 0)) return undefined
     return { artworkId: pill.artworkId, tint: pill.tint, x: pill.left, y, width: pill.width, height: pill.height,
+      radius: pill.radius ?? Math.min(pill.width, pill.height) / 2,
       viewportWidth: viewport.width, viewportHeight: viewport.height, screenRadius: screenCornerRadii(ui) }
   }
 
@@ -172,7 +175,7 @@ export class ReadButtonTransition {
     const anchor = ReadButtonTransition.measure(ui, chrome)
     if (!anchor) return undefined
     const flight = new ReadButtonTransition(chrome, anchor)
-    flight.captureLabel(ui, anchor)
+    if (!flight.card) flight.captureLabel(ui, anchor)
     return flight
   }
 
@@ -194,11 +197,11 @@ export class ReadButtonTransition {
         const animate = (): void => {
           if (!current()) return
           if (!opening && !reversing) {
-            // Re-mount only the button before onShown. Its own placement policy
-            // resolves the latest grip, insets and title width after reading.
+            // Resolve after the covered page has published the latest reading
+            // position. Do not reuse a slot now occupied by another work.
             const target = ReadButtonTransition.measure(ui, this.chrome)
             if (target === undefined) { proxy.finishTransition(); return }
-            this.captureLabel(ui, target)
+            if (!this.card) this.captureLabel(ui, target)
             UIUtils.applySync((): void => {
               this.chrome.readerBackdropScale = MANGA_DETAIL_SOURCE_SURFACE_SCALE
               this.chrome.readerBackdropBrightness = MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS
@@ -208,14 +211,31 @@ export class ReadButtonTransition {
               this.active = true
             })
           }
+          // A reversed PUSH still owns a Navigation proxy. Acknowledge its
+          // completion, but let only the newest leg restore the source.
+          const finish = (): void => { if (!ended) proxy.finishTransition() }
+          const scale = opening ? MANGA_DETAIL_SOURCE_SURFACE_SCALE : 1
+          const brightness = opening ? MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS : 1
+          if (this.card) {
+            // The background, including the exposed rim, must dim exactly
+            // as it recedes. The detail route's shorter dim timer would
+            // leave a dark, almost stationary shelf before this card opens.
+            ui.animateTo({ duration, curve: Curve.FastOutSlowIn, onFinish: finish }, (): void => {
+              this.chrome.readerBackdropScale = scale
+              this.chrome.readerBackdropBrightness = brightness
+              this.x = opening ? 1 : 0
+              this.y = this.x
+              this.opacity = this.x
+              this.radius = opening ? this.anchor.screenRadius : this.anchor.radius
+            })
+            return
+          }
           ui.animateTo(mangaDetailBrightnessAnimation(opening, duration), (): void => {
-            this.chrome.readerBackdropBrightness = opening ? MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS : 1
+            this.chrome.readerBackdropBrightness = brightness
           })
           const curve = opening ? MANGA_DETAIL_OPEN_CURVE : MANGA_DETAIL_CLOSE_CURVE
-          this.morph(ui, opening, duration, curve, (): void => { if (current()) proxy.finishTransition() }, reversing)
-          ui.animateTo({ duration, curve }, (): void => {
-            this.chrome.readerBackdropScale = opening ? MANGA_DETAIL_SOURCE_SURFACE_SCALE : 1
-          })
+          this.morph(ui, opening, duration, curve, finish, reversing)
+          ui.animateTo({ duration, curve }, (): void => { this.chrome.readerBackdropScale = scale })
         }
         this.chrome.readButtonInTransition = true
         if (opening || reversing) animate()
@@ -223,8 +243,9 @@ export class ReadButtonTransition {
       },
       onTransitionEnd: (success: boolean): void => {
         releaseMotion?.()
-        if (!current()) return
+        if (ended) return
         ended = true
+        if (id !== this.transitionId) return
         this.stopOpening()
         this.chrome.readerBackdropScale = 1
         this.chrome.readerBackdropBrightness = 1

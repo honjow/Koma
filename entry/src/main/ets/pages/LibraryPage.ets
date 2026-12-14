@@ -33,6 +33,7 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { RootNavigationState } from '../state/RootNavigationState'
 import { appMotion } from '../state/AppMotion'
+import { ReadButtonBounds, ReaderCardBounds, readerCardBounds } from '../state/ReaderEntrySurface'
 import {
   beginAppMotion, ROOT_COLD_WORK_QUIET_MS, rootColdWorkRemainingMs, rootInteractionRemainingMs,
 } from '../state/RootScrollActivity'
@@ -56,6 +57,7 @@ import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/Lib
 import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import {
   ContinueReadingCardViewModel,
+  sameContinueReadingCard,
   LibraryComicPresentation,
   LibraryPresentationByComicId,
   createLibraryComicCard,
@@ -354,6 +356,7 @@ const CONTINUE_READING_COVER_HEIGHT = 102
 
 @ComponentV2
 struct ContinueReadingShelfCard {
+  @Param artworkId: string = ''
   @Param compactList: boolean = false
   @Param info: ContinueReadingCardViewModel = {
     title: '',
@@ -407,11 +410,14 @@ struct ContinueReadingShelfCard {
           .fontColor(ThemeConstants.TEXT_PRIMARY)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.info.detail)
-          .fontSize(ThemeConstants.FONT_SIZE_BODY)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        ForEach([this.info.detail], (label: string) => {
+          Text(label)
+            .fontSize(ThemeConstants.FONT_SIZE_BODY)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .transition(TransitionEffect.OPACITY)
+        }, (label: string): string => label)
         Progress({ value: this.info.progress, total: 100, type: ProgressType.Linear })
           .height(4)
           .color(ThemeConstants.BRAND_PRIMARY)
@@ -422,6 +428,8 @@ struct ContinueReadingShelfCard {
     }
     .width('100%')
     .padding(this.compactList ? ThemeConstants.SPACE_MD : ThemeConstants.SPACE_LG)
+    .id(this.artworkId)
+    .transition(TransitionEffect.OPACITY)
     .borderRadius(ThemeConstants.RADIUS_CARD)
     .backgroundColor(ThemeConstants.CARD)
     .onClick(() => {
@@ -553,7 +561,7 @@ export struct LibraryPage {
   @Param sourceRegistry: SourceRuntimeRegistry = appSourceRuntimeRegistry
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
   @Event onOpenMangaDetail: (comicId: ComicId) => void = (_comicId: ComicId) => {}
-  @Event onContinueReading: (comicId: ComicId) => void = (_comicId: ComicId) => {}
+  @Event onContinueReading: (comicId: ComicId, bounds: ReaderCardBounds) => void = (_id, _bounds) => {}
   @Event onProgressStoreReloadRequested: () => void = () => {}
   @Event onReadingStateChanged: (comicIds: string[]) => void = () => {}
   @Event onRefresh: (category?: LibraryUpdateCategoryTarget) => Promise<void> = async () => {}
@@ -711,7 +719,11 @@ export struct LibraryPage {
         return category.id !== previous.id || category.name !== previous.name || category.locked !== previous.locked
       })) this.modernHeader.categories = categories
     this.syncModernPanes(categories)
-    const hasCards = this.showContinueReadingCard && this.modernContinueReadingCards.length > 0
+    this.syncResumeHeight()
+  }
+
+  private syncResumeHeight(): void {
+    const hasCards = this.resumeCards.length > 0
     if (hasCards !== this.modernHeroPresent || !this.modernHeaderReady) {
       this.modernHeroPresent = hasCards
       this.modernHeaderReady = true
@@ -722,6 +734,48 @@ export struct LibraryPage {
 
   private modernHeroPresent: boolean = false
   private modernHeaderReady: boolean = false
+  @Local private resumeCards: ContinueReadingCardViewModel[] = []
+  private resumeScope: string = ''
+  private resumeRevision: number = 0
+
+  // Publish the header and its space in the same transaction. Covered pages
+  // must settle immediately so Reader can remeasure the new slot on POP.
+  @Monitor('continueReadingCard', 'scopedContinueReadingCard', 'modernContinueReadingCards', 'layoutMode',
+    'showContinueReadingCard', 'filterCategory', 'privacy.categoryId', 'privacy.unlocked', 'privacy.presenting',
+    'privacy.independentShelfOpen', 'libraryRevision')
+  private updateResumeCards(): void {
+    const modern = this.layoutMode === 'modern'
+    const cards: ContinueReadingCardViewModel[] = modern ?
+      (this.showContinueReadingCard ? this.modernContinueReadingCards : []) :
+      (this.canShowContinueReading() ? [this.visibleContinueReadingCard()] : [])
+    const scope = this.layoutMode + ':' + this.filterCategory + ':' + this.visiblePrivacyCategoryId
+    const revision = ++this.resumeRevision
+    const previous = this.resumeCards
+    const animate = this.resumeScope === scope && this.active && this.rootNavigation.visible &&
+      this.coverLayout.layoutMotion !== 'off' && this.hasLibraryContent && this.privacy.presenting &&
+      previous.every((item: ContinueReadingCardViewModel): boolean => this.resumeWorkVisible(item.comicId))
+    this.resumeScope = this.hasLibraryContent ? scope : ''
+    if (previous.length === cards.length &&
+      previous.every((item: ContinueReadingCardViewModel, index: number): boolean => sameContinueReadingCard(item, cards[index]))) return
+    const publish = (): void => {
+      this.resumeCards = cards
+      if (modern && this.modernHeaderReady) this.syncResumeHeight()
+    }
+    if (!animate) {
+      publish()
+      return
+    }
+    const ui = this.getUIContext()
+    ui.postFrameCallback(new LibraryGridFrame((): void => {
+      if (revision !== this.resumeRevision) return
+      if (!this.active || !this.rootNavigation.visible || this.coverLayout.layoutMotion === 'off') {
+        publish()
+        return
+      }
+      const duration = appMotion().duration(240)
+      ui.animateTo({ duration, curve: Curve.EaseInOut, onFinish: beginAppMotion(duration + 100) }, publish)
+    }))
+  }
   private centerModernAfterDock: boolean = false
   @Local private modernPanes: LibraryCategoryPane[] = []
   @Local private activeModernPane?: LibraryCategoryPane = undefined
@@ -2134,7 +2188,7 @@ export struct LibraryPage {
   }
 
   private workGroup(mode: LibraryViewMode): number {
-    return mode === 'list' && this.layoutMode === 'simple' ? (this.canShowContinueReading() ? 3 : 2) : 0
+    return mode === 'list' && this.layoutMode === 'simple' ? (this.resumeCards.length > 0 ? 3 : 2) : 0
   }
 
   private shelfCaption(): ShelfCaption {
@@ -3809,7 +3863,7 @@ export struct LibraryPage {
   @Builder
   private SimpleEmptyContent() {
     Column({ space: this.viewMode === 'list' ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG }) {
-      if (this.canShowContinueReading()) this.LibraryContinueReadingCard(this.viewMode === 'list')
+      if (this.resumeCards.length > 0) this.LibraryContinueReadingCard(this.viewMode === 'list')
       if (this.hasLibraryContent) {
         this.LibraryViewControls()
       } else {
@@ -3934,12 +3988,35 @@ export struct LibraryPage {
 
   @Builder
   private LibraryContinueReadingCard(compactList: boolean = false) {
-    ContinueReadingShelfCard({
-      compactList: compactList,
-      info: this.visibleContinueReadingCard(),
-      onOpenReader: (comicId: ComicId) => {
-        if (!this.selectionMode) this.onContinueReading(comicId)
-      },
+    ForEach(this.resumeCards.slice(0, 1), (card: ContinueReadingCardViewModel) => {
+      ContinueReadingShelfCard({
+        artworkId: this.detailTransitionScope + '-resume:' + card.comicId,
+        compactList: compactList,
+        info: this.resumeCards[0] ?? card,
+        onOpenReader: (comicId: ComicId) => { this.resumeShelfCard(comicId) },
+      })
+    }, (card: ContinueReadingCardViewModel): string => card.comicId)
+  }
+
+  private hasResumeTarget(id: ComicId): boolean {
+    if (!this.active || this.selectionMode || !this.showContinueReadingCard) return false
+    if (this.layoutMode === 'simple') return this.visibleContinueReadingCard().comicId === id && this.canShowContinueReading()
+    return this.modernContinueReadingCards.some((card: ContinueReadingCardViewModel): boolean => card.comicId === id) &&
+      this.resumeWorkVisible(id)
+  }
+
+  private resumeWorkVisible(id: ComicId): boolean {
+    const comic = this.libraryStore.getComicSummary(id)
+    return this.privateShelf ? this.privacy.independentShelfVisible && isPrivateLibraryComic(comic, this.privateCategoryIds) :
+      showLibraryComic(comic, this.privateCategoryIds, this.privacy.visibleCategoryId)
+  }
+
+  private resumeShelfCard(id: ComicId): void {
+    if (!this.hasResumeTarget(id)) return
+    const artwork = this.detailTransitionScope + '-resume:' + id
+    this.onContinueReading(id, (): ReadButtonBounds | undefined => {
+      if (!this.hasResumeTarget(id)) return undefined
+      return readerCardBounds(this.getUIContext(), artwork, ThemeConstants.RADIUS_CARD, this.shelfTitleInset())
     })
   }
 
@@ -3991,7 +4068,7 @@ export struct LibraryPage {
   private LibraryGridHeader() {
     Column({ space: ThemeConstants.SPACE_LG }) {
       Blank().height(this.shelfTitleInset()).width('100%')
-      if (this.canShowContinueReading()) this.LibraryContinueReadingCard()
+      if (this.resumeCards.length > 0) this.LibraryContinueReadingCard()
       this.LibraryViewControls()
     }
     .width('100%')
@@ -4000,21 +4077,15 @@ export struct LibraryPage {
 
   @Builder
   private ModernCarousel() {
-    if (this.showContinueReadingCard && this.modernContinueReadingCards.length > 0) {
+    if (this.resumeCards.length > 0) {
       LibraryModernResumeCarousel({
-        cards: this.modernContinueReadingCards,
+        artworkPrefix: this.detailTransitionScope + '-resume:',
+        cards: this.resumeCards,
         exitOffset: this.modernHeader.heroExitOffset,
         viewportWidth: this.containerWidth,
         startInset: this.modernCarouselStartInset(),
         endInset: this.modernCarouselEndInset(),
-        resume: (comicId: string): void => {
-          if (this.selectionMode) return
-          const comic = this.libraryStore.getComicSummary(comicId)
-          const visible = this.privateShelf
-            ? this.privacy.independentShelfVisible && isPrivateLibraryComic(comic, this.privateCategoryIds)
-            : showLibraryComic(comic, this.privateCategoryIds, this.privacy.visibleCategoryId)
-          if (visible) this.onContinueReading(comicId)
-        },
+        resume: (comicId: string): void => { this.resumeShelfCard(comicId) },
       })
         .zIndex(1)
     }
@@ -4633,12 +4704,14 @@ export struct LibraryPage {
       new TrackerPreferencesStore(context).subscribeMappings(refreshSmart)]
     this.restoreInitialFilterPreferences()
     this.syncDisplayedSnapshotFromProps()
+    this.updateResumeCards()
     this.updateGridRows()
     this.publishTitleBar()
     if (this.layoutMode === 'modern') this.syncModernHeader()
   }
 
   aboutToDisappear(): void {
+    this.resumeRevision++
     this.gridMotion.reset()
     this.gridUpdateGeneration++
     this.smartSubscriptions.forEach((unsubscribe: () => void): void => { unsubscribe() })
@@ -4681,7 +4754,7 @@ export struct LibraryPage {
           }
         } else if (this.hasLibraryContent) {
           if (this.layoutMode === 'simple') {
-            if (this.canShowContinueReading()) {
+            if (this.resumeCards.length > 0) {
               ListItem() {
                 this.LibraryContinueReadingCard(this.viewMode === 'list')
               }
