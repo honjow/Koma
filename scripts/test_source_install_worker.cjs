@@ -420,13 +420,10 @@ test('settings response validation retains operation, network and array-shape bo
 // Execute the production registry, keeping native filesystem calls observable.
 // The import guards and localized-name rules also come from production code.
 function persistenceFixture() {
-  const importerSource=fs.readFileSync(path.join(root,'sourceRuntime/SourcePackageMetadata.ets'),'utf8')
-  const tree=ts.createSourceFile('importer',importerSource,ts.ScriptTarget.Latest,true)
-  const pattern=tree.statements.filter(ts.isVariableStatement).flatMap(n=>[...n.declarationList.declarations])
-    .find(n=>n.name.getText(tree)==='SOURCE_PACKAGE_MIN_APP_VERSION_PATTERN').initializer.getText(tree)
-  const guards=functions('sourceRuntime/SourcePackageImporter.ets',
-    ['isValidSourcePackageMinAppVersion','normalizeSourceOperationCapabilityToken','normalizeSourceOperationCapabilityTokens','validSourceWebSessionOrigins','normalizeSourceHomepage'],
-    {SOURCE_PACKAGE_MIN_APP_VERSION_PATTERN:new Function('return ('+pattern+')')(),url:{URL:class extends URL {static parseURL(value){return new URL(value)}}}})
+  const ark = {url:{URL:class extends URL {static parseURL(value){return new URL(value)}}}}
+  const guards = evaluate('sourceRuntime/SourcePackageMetadata.ets', () => ark)
+  Object.assign(guards, functions('sourceRuntime/SourcePackageImporter.ets',
+    ['normalizeSourceOperationCapabilityToken','normalizeSourceOperationCapabilityTokens','validSourceWebSessionOrigins'], ark))
   const chapterOrder = evaluate('sourceRuntime/SourceChapterOrder.ets',()=>{throw Error('unexpected order dependency')})
   const requiredDecode = evaluate('sourceRuntime/SourceRequiredImageDecodeDeclaration.ets', name => {
     throw Error('unexpected decode declaration dependency ' + name)
@@ -453,7 +450,6 @@ function persistenceFixture() {
     openSync:p=>{if(unreadable.has(p))throw Error('unreadable');opened.push(p);return {fd:p}},closeSync:f=>closed.push(f.fd),
     readSync:(fd,buffer)=>{reads.push(fd);const bytes=files.get(fd);new Uint8Array(buffer).set(bytes);return bytes.length},
     mkdirSync:()=>{throw Error('unexpected directory creation')}}
-  const ark = {url:{URL:class extends URL {static parseURL(value){return new URL(value)}}}}
   const requestPolicy = evaluate('sourceRuntime/SourceRequestPolicy.ets', () => ark)
   const websitePolicy = evaluate('sourceRuntime/SourceWebsitePolicy.ets', () => ark)
   Object.assign(guards, requestPolicy, websitePolicy)
@@ -497,6 +493,35 @@ function persistenceFixture() {
   }
   return {registry,add,files,reads,writes,opened,closed,directories,unreadable,api,guards,names,set writeFails(value){writeFails=value}}
 }
+test('Browse reads only requested icons, shares shortcut rows and revalidates the same ID on refresh', () => {
+  const { registry, files, add, api } = persistenceFixture()
+  const { BrowseSourceCatalog } = evaluate('viewmodel/BrowseSourceCatalog.ets', () => api)
+  const catalog = new BrowseSourceCatalog()
+  for (const id of ['shown', 'folded']) {
+    add(id, { archive: '/packages/' + id + '/source.koma' })
+    const entry = registry.lookup(id).entry
+    entry.wasmPath = '/packages/' + id + '/package/source.wasm'
+    entry.packageIconPath = '/packages/' + id + '/package/icon.png'
+    files.set(entry.packageIconPath, new Uint8Array([1]))
+  }
+  const checked = []
+  files.has = name => { checked.push(name); return Map.prototype.has.call(files, name) }
+  assert.deepEqual(catalog.reload(registry).map(item => item.sourceId), ['shown', 'folded'])
+  assert.deepEqual(checked, [])
+  const row = catalog.row(registry, 'shown')
+  const icon = registry.lookup('shown').entry.packageIconPath
+  assert.equal(row.icon, 'file://' + icon)
+  assert.equal(catalog.row(registry, 'shown'), row)
+  assert.deepEqual(checked, [icon])
+  catalog.reload(registry)
+  assert.equal(catalog.row(registry, 'shown'), row)
+  files.delete(icon)
+  catalog.reload(registry)
+  assert.equal(catalog.row(registry, 'shown').icon, undefined)
+  registry.setEnabled('shown', false)
+  assert.deepEqual(catalog.reload(registry).map(item => item.sourceId), ['folded'])
+  assert.equal(catalog.row(registry, 'shown'), undefined)
+})
 test('cold reload uses the installed manifest over old registry fields and isolates a damaged manifest', () => {
   const f = persistenceFixture()
   const metadataPath = '/files/registry.json'

@@ -173,12 +173,22 @@ export interface SourceRuntimeRegistryReloadResult {
   reloadedSourceCount: number
 }
 
-export interface SourceRuntimeRegistryInstalledSourceSummary {
+// Only the names and filter fields of the already validated installation.
+// Callers must treat its localized resources as read-only. Use a complete
+// installed summary for visible rows, navigation and source operations.
+export interface SourceRuntimeCatalogItem {
   sourceId: string
   displayName: string
   localizedNames?: Record<string, string>
   presentation?: SourcePresentation
   version: string
+  enabled: boolean
+  language: string
+  nsfw: boolean
+  contentRating?: string
+}
+
+export interface SourceRuntimeRegistryInstalledSourceSummary extends SourceRuntimeCatalogItem {
   wasmByteCount: number
   importStatus: SourceRuntimeRegistryRouteStatus
   networkEnabled: boolean
@@ -188,10 +198,6 @@ export interface SourceRuntimeRegistryInstalledSourceSummary {
   requiredImageDecodes?: string[]
   requestLimits?: SourceRateLimitRule[]
   websitePolicy?: SourceWebsitePolicy
-  enabled: boolean
-  language: string
-  nsfw: boolean
-  contentRating?: string
   status: string
   capabilities: string[]
   homepage?: string
@@ -721,6 +727,28 @@ export class SourceRuntimeRegistry {
       }
     }
     return undefined
+  }
+
+  listInstalledSourceCatalog(): SourceRuntimeCatalogItem[] {
+    const items: SourceRuntimeCatalogItem[] = []
+    for (const entry of this.entries) {
+      if (!entry.enabled) continue
+      // Registration and the startup worker already normalized both sets of
+      // names. There is no need to walk each translated description, build
+      // credentials or touch a package file just to group and order sources.
+      items.push({
+        sourceId: entry.sourceId,
+        displayName: entry.manifestName,
+        localizedNames: entry.localizedNames,
+        presentation: entry.presentation,
+        version: entry.manifestVersion,
+        enabled: entry.enabled,
+        language: entry.language,
+        nsfw: entry.nsfw,
+        contentRating: entry.packageContentRating,
+      })
+    }
+    return items
   }
 
   listInstalledSourceSummaries(): SourceRuntimeRegistryInstalledSourceSummary[] {

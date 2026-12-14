@@ -23,9 +23,10 @@ import { ListDisclosureContent, ListDisclosureMotion } from '../components/ui/Li
 import { WIDE_PAIR_SIZE, WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { BrowseSourceCatalog } from '../viewmodel/BrowseSourceCatalog'
 import { BrowseViewModel } from '../viewmodel/BrowseViewModel'
 import { appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
-import { SourceRuntimeRegistry, SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
+import { SourceRuntimeRegistry, SourceRuntimeCatalogItem, SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { RouterHelper } from '../common/RouterHelper'
 import { common } from '@kit.AbilityKit'
@@ -70,7 +71,7 @@ interface BrowseLanguageRow {
   key: string
   language: string
   count: number
-  sources: SourceRuntimeRegistryInstalledSourceSummary[]
+  sources: SourceRuntimeCatalogItem[]
   index: number
   first: boolean
   last: boolean
@@ -132,7 +133,7 @@ export struct BrowsePage {
     return usesWideTwoColumnLayout(this.browseSafeArea.windowWidthVp)
   }
 
-  private runtimeSourceSignature(source: SourceRuntimeRegistryInstalledSourceSummary): string[] {
+  private runtimeSourceSignature(source: SourceRuntimeCatalogItem): string[] {
     return [source.sourceId, source.version, sourceDisplayName(source.sourceId, source.displayName)]
   }
 
@@ -152,40 +153,40 @@ export struct BrowsePage {
 
   @Computed
   private get catalogLanguages(): string[] {
-    return Array.from(new Set(this.installedSources.map((source: SourceRuntimeRegistryInstalledSourceSummary): string =>
+    return Array.from(new Set(this.installedSources.map((source: SourceRuntimeCatalogItem): string =>
       sourceCatalogLanguage(source.language)))).sort()
   }
 
   @Computed
   private get hasAdultSources(): boolean {
-    return this.installedSources.some((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
+    return this.installedSources.some((source: SourceRuntimeCatalogItem): boolean =>
       source.enabled && sourceCatalogRating(source.nsfw, source.contentRating) === 'adult')
   }
 
   @Computed
-  private get sourcesByLanguage(): Record<string, SourceRuntimeRegistryInstalledSourceSummary[]> {
-    const result: Record<string, SourceRuntimeRegistryInstalledSourceSummary[]> = {}
+  private get sourcesByLanguage(): Record<string, SourceRuntimeCatalogItem[]> {
+    const result: Record<string, SourceRuntimeCatalogItem[]> = {}
     const pinned = new Set(this.catalogFilters.pinnedSourceIds)
-    groupSourcesByLanguage(this.enabledRuntimeSources.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
+    groupSourcesByLanguage(this.enabledRuntimeSources.filter((source: SourceRuntimeCatalogItem): boolean =>
       !pinned.has(source.sourceId)),
-      (source: SourceRuntimeRegistryInstalledSourceSummary): string => source.language)
-      .forEach((group: SourceLanguageGroup<SourceRuntimeRegistryInstalledSourceSummary>): void => {
+      (source: SourceRuntimeCatalogItem): string => source.language)
+      .forEach((group: SourceLanguageGroup<SourceRuntimeCatalogItem>): void => {
         result[group.language] = group.items
       })
     return result
   }
 
   @Computed
-  private get enabledRuntimeSourcesById(): Map<string, SourceRuntimeRegistryInstalledSourceSummary> {
-    const byId = new Map<string, SourceRuntimeRegistryInstalledSourceSummary>()
-    this.enabledRuntimeSources.forEach((source: SourceRuntimeRegistryInstalledSourceSummary): void => {
+  private get enabledRuntimeSourcesById(): Map<string, SourceRuntimeCatalogItem> {
+    const byId = new Map<string, SourceRuntimeCatalogItem>()
+    this.enabledRuntimeSources.forEach((source: SourceRuntimeCatalogItem): void => {
       byId.set(source.sourceId, source)
     })
     return byId
   }
 
-  private runtimeSourcesInOrder(ids: string[]): SourceRuntimeRegistryInstalledSourceSummary[] {
-    const sources: SourceRuntimeRegistryInstalledSourceSummary[] = []
+  private runtimeSourcesInOrder(ids: string[]): SourceRuntimeCatalogItem[] {
+    const sources: SourceRuntimeCatalogItem[] = []
     const byId = this.enabledRuntimeSourcesById
     ids.forEach((id: string): void => {
       const source = byId.get(id)
@@ -195,12 +196,12 @@ export struct BrowsePage {
   }
 
   @Computed
-  private get pinnedRuntimeSources(): SourceRuntimeRegistryInstalledSourceSummary[] {
+  private get pinnedRuntimeSources(): SourceRuntimeCatalogItem[] {
     return this.runtimeSourcesInOrder(this.catalogFilters.pinnedSourceIds)
   }
 
   @Computed
-  private get recentRuntimeSources(): SourceRuntimeRegistryInstalledSourceSummary[] {
+  private get recentRuntimeSources(): SourceRuntimeCatalogItem[] {
     // This shortcut group shares the live catalog filters. Pins and language
     // groups continue to own their existing rows regardless of the last visit.
     return this.runtimeSourcesInOrder(this.catalogFilters.recentSourceIds)
@@ -242,7 +243,7 @@ export struct BrowsePage {
         const start = index * WIDE_PAIR_SIZE
         const pair = sources.slice(start, start + WIDE_PAIR_SIZE)
         cardRows.push({ key: language + ':' + this.pairRowKey(pair,
-          (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)),
+          (source: SourceRuntimeCatalogItem): string[] => this.runtimeSourceSignature(source)),
           language, count: sources.length, sources: pair, index,
           first: index === 0, last: start + WIDE_PAIR_SIZE >= sources.length,
           leadingSpace: index === 0 ? ThemeConstants.SPACE_XS : 0 })
@@ -261,13 +262,13 @@ export struct BrowsePage {
   }
 
   private appendShortcutRows(target: BrowseLanguageRow[], shortcut: BrowseShortcut,
-    pairs: SourceRuntimeRegistryInstalledSourceSummary[][]): void {
+    pairs: SourceRuntimeCatalogItem[][]): void {
     if (pairs.length === 0) return
     target.push({ key: shortcut + ':heading', shortcut, language: '', count: 0, sources: [], index: 0,
       first: false, last: false, leadingSpace: target.length === 0 ? 0 : ThemeConstants.SPACE_SM })
-    pairs.forEach((pair: SourceRuntimeRegistryInstalledSourceSummary[], index: number): void => {
+    pairs.forEach((pair: SourceRuntimeCatalogItem[], index: number): void => {
       target.push({ key: shortcut + ':' + this.pairRowKey(pair,
-        (source: SourceRuntimeRegistryInstalledSourceSummary): string[] => this.runtimeSourceSignature(source)),
+        (source: SourceRuntimeCatalogItem): string[] => this.runtimeSourceSignature(source)),
         shortcut, language: '', count: 0, sources: pair, index, first: index === 0,
         last: index === pairs.length - 1, leadingSpace: index === 0 ? ThemeConstants.SPACE_XS : 0 })
     })
@@ -292,13 +293,9 @@ export struct BrowsePage {
 
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private sourceRuntimeState: SourceRuntimeState = connectSourceRuntimeState()
-  @Local private viewModel: BrowseViewModel = new BrowseViewModel()
-  // Rows read this array instead of the view model's own @Trace field. @Local
-  // tracks the view model reference, not mutations inside it, so an uninstall
-  // that only rewrites viewModel.sources would leave the group count new but
-  // the rows stale. Publishing the array here keeps both in one update.
-  @Local private installedSources: SourceRuntimeRegistryInstalledSourceSummary[] = []
-  @Local private sourcesLoading: boolean = false
+  private readonly sourceCatalog: BrowseSourceCatalog = new BrowseSourceCatalog()
+  // Counts and rows observe one new array per revision, including uninstall.
+  @Local private installedSources: SourceRuntimeCatalogItem[] = []
   @Local private komgaAvailability: RemoteServerAvailability = 'missing'
   @Local private kavitaAvailability: RemoteServerAvailability = 'missing'
   @Local private opdsAvailability: RemoteServerAvailability = 'missing'
@@ -407,24 +404,24 @@ export struct BrowsePage {
   // Rows, their dividers and the heading share one derived order. Sorting in
   // each row's builder repeats the whole list's work during every refresh.
   @Computed
-  private get enabledRuntimeSources(): SourceRuntimeRegistryInstalledSourceSummary[] {
+  private get enabledRuntimeSources(): SourceRuntimeCatalogItem[] {
     const locale = this.languageState.effectiveLocale
     const filters = this.catalogFilters.filtersForCatalog(this.hasAdultSources)
-    const sources = this.installedSources.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.enabled &&
+    const sources = this.installedSources.filter((source: SourceRuntimeCatalogItem): boolean => source.enabled &&
       sourceMatchesCatalogFilters(source.language, source.nsfw, source.contentRating, filters))
     // A package update also invalidates this retained Browse projection. Resolve
     // names once per source, as in the manager's single-row refresh, rather than
     // revalidating localized metadata in every sort comparison. Keep this map
     // local so a locale or source change always computes the original order.
     const displayNames = new Map<string, string>()
-    sources.forEach((source: SourceRuntimeRegistryInstalledSourceSummary): void => {
+    sources.forEach((source: SourceRuntimeCatalogItem): void => {
       displayNames.set(source.sourceId, resolveSourceLocalizedName(source.displayName, source.localizedNames, locale, source.presentation))
     })
     const collator = new Intl.Collator('zh-CN')
-    return sources.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
+    return sources.filter((source: SourceRuntimeCatalogItem): boolean =>
       sourceMatchesCatalogSearch(this.chrome.search.query, displayNames.get(source.sourceId) ?? source.displayName,
         source.displayName, source.localizedNames, source.sourceId, source.presentation))
-      .sort((left: SourceRuntimeRegistryInstalledSourceSummary, right: SourceRuntimeRegistryInstalledSourceSummary): number =>
+      .sort((left: SourceRuntimeCatalogItem, right: SourceRuntimeCatalogItem): number =>
       compareSourceNames(displayNames.get(left.sourceId) ?? left.displayName, left.sourceId,
         displayNames.get(right.sourceId) ?? right.displayName, right.sourceId, collator))
   }
@@ -434,10 +431,10 @@ export struct BrowsePage {
     KomaEmptyState({
       icon: $r('sys.symbol.compass'),
       title: s(this.chrome.search.query.trim().length > 0 ? 'source_catalog_search_no_matches' :
-        this.installedSources.some((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.enabled) ?
+        this.installedSources.some((source: SourceRuntimeCatalogItem): boolean => source.enabled) ?
           'source_catalog_no_matches' : 'browse_empty_title'),
       message: s(this.chrome.search.query.trim().length > 0 ? 'source_catalog_search_hint' :
-        this.installedSources.some((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.enabled) ?
+        this.installedSources.some((source: SourceRuntimeCatalogItem): boolean => source.enabled) ?
           'source_catalog_no_matches_hint' : 'browse_empty_message'),
       showAction: false,
     })
@@ -482,19 +479,21 @@ export struct BrowsePage {
   }
 
   @Builder
-  private RuntimeSourceRow(source: SourceRuntimeRegistryInstalledSourceSummary, disclosureLanguage?: string) {
-    SourceListItem({ source, subtitle: `v${source.version}`, languageBadge: '',
-      detailed: this.catalogFilters.listStyle === 'detailed',
-      description: this.catalogFilters.listStyle === 'detailed' ?
-        sourceDisplayDescription(source.sourceId, source.description ?? '').trim() : '',
-      accentColor: ThemeConstants.SOURCE_WASM_COLOR, showSearchButton: false, showPinButton: this.catalogFilters.loaded,
-      pinned: this.catalogFilters.pinnedSourceIds.includes(source.sourceId),
-      // Warm icons can still miss ArkUI's decoded cache when virtual rows are
-      // recreated. Keep decoding off the UI thread during ordinary scrolling.
-      allowSynchronousIconReload: disclosureLanguage !== undefined &&
-        this.languageMotion.iconHandoffSection === disclosureLanguage,
-      onSourceTap: (selected: SourceRuntimeRegistryInstalledSourceSummary): void => { this.openSource(selected) },
-      onPinToggle: (id: string): void => { this.toggleSourcePin(id) } })
+  private RuntimeSourceRow(source: SourceRuntimeRegistryInstalledSourceSummary | undefined, disclosureLanguage?: string) {
+    if (source !== undefined) {
+      SourceListItem({ source, subtitle: `v${source.version}`, languageBadge: '',
+        detailed: this.catalogFilters.listStyle === 'detailed',
+        description: this.catalogFilters.listStyle === 'detailed' ?
+          sourceDisplayDescription(source.sourceId, source.description ?? '').trim() : '',
+        accentColor: ThemeConstants.SOURCE_WASM_COLOR, showSearchButton: false, showPinButton: this.catalogFilters.loaded,
+        pinned: this.catalogFilters.pinnedSourceIds.includes(source.sourceId),
+        // Warm icons can still miss ArkUI's decoded cache when virtual rows are
+        // recreated. Keep decoding off the UI thread during ordinary scrolling.
+        allowSynchronousIconReload: disclosureLanguage !== undefined &&
+          this.languageMotion.iconHandoffSection === disclosureLanguage,
+        onSourceTap: (selected: SourceRuntimeRegistryInstalledSourceSummary): void => { this.openSource(selected) },
+        onPinToggle: (id: string): void => { this.toggleSourcePin(id) } })
+    }
   }
 
   // Row source for each merged group. The builders below take no data
@@ -502,12 +501,12 @@ export struct BrowsePage {
   // handed in as an argument keeps rendering its first-frame rows and pins,
   // removals and filter updates never reach the list.
   @Computed
-  private get pinnedRowGroups(): SourceRuntimeRegistryInstalledSourceSummary[][] {
+  private get pinnedRowGroups(): SourceRuntimeCatalogItem[][] {
     return this.pairRows(this.pinnedRuntimeSources)
   }
 
   @Computed
-  private get recentRowGroups(): SourceRuntimeRegistryInstalledSourceSummary[][] {
+  private get recentRowGroups(): SourceRuntimeCatalogItem[][] {
     return this.pairRows(this.recentRuntimeSources)
   }
 
@@ -530,16 +529,16 @@ export struct BrowsePage {
   }
 
   @Builder
-  private RuntimeSourcePair(row: SourceRuntimeRegistryInstalledSourceSummary[], language?: string) {
+  private RuntimeSourcePair(row: SourceRuntimeCatalogItem[], language?: string) {
     WidePairRow({
       twoColumns: this.usesWideSourceRows,
       topAligned: this.catalogFilters.listStyle === 'detailed',
       singleDivider: row.length > 1,
       dividerLeftMargin: ThemeConstants.SPACE_XL,
       trailingCellSurface: ThemeConstants.CARD,
-      first: () => { this.RuntimeSourceRow(row[0], language) },
+      first: () => { this.RuntimeSourceRow(this.sourceCatalog.row(this.sourceRegistry, row[0].sourceId), language) },
       second: () => {
-        if (row.length > 1) this.RuntimeSourceRow(row[1], language)
+        if (row.length > 1) this.RuntimeSourceRow(this.sourceCatalog.row(this.sourceRegistry, row[1].sourceId), language)
       },
     })
   }
@@ -587,10 +586,20 @@ export struct BrowsePage {
     }
   }
 
+  // Only the open sheet needs all pinned icons, including its offscreen rows.
+  private pinnedOrderSources(): SourceRuntimeRegistryInstalledSourceSummary[] {
+    const rows: SourceRuntimeRegistryInstalledSourceSummary[] = []
+    for (const item of this.pinnedRuntimeSources) {
+      const source = this.sourceCatalog.row(this.sourceRegistry, item.sourceId)
+      if (source !== undefined) rows.push(source)
+    }
+    return rows
+  }
+
   @Builder
   private PinnedOrderSheet() {
     PinnedSourceOrderSheet({
-      sources: this.pinnedRuntimeSources,
+      sources: this.pinnedOrderSources(),
       onSave: (order: string[]): Promise<void> => this.catalogFilters.reorderPinnedSources(order),
       onClose: (): void => { this.pinnedOrderShown = false },
     })
@@ -657,16 +666,12 @@ export struct BrowsePage {
   // The page owns the published row array so one state write updates the
   // groups, their counts and their rows together.
   private reloadInstalledSources(): void {
-    this.sourcesLoading = true
-    this.viewModel.loadInstalledSources()
-    this.installedSources = this.viewModel.sources
-    this.sourcesLoading = this.viewModel.loadingSources
+    this.installedSources = this.sourceCatalog.reload(this.sourceRegistry)
   }
 
   aboutToAppear(): void {
     // EntryAbility validates installed packages before the root page opens.
     // The initial catalog and subsequent revisions share that live registry.
-    this.viewModel = new BrowseViewModel(this.sourceRegistry)
     this.catalogPageMounted = true
     this.reloadInstalledSources()
     this.publishLanguageRows()
@@ -735,7 +740,6 @@ export struct BrowsePage {
     const sourceRevision = this.sourceRuntimeState.revision
     if (this.displayedSourceRevision !== sourceRevision) {
       const sourceMetadataReloaded = reloadInstalledSourcePackages(context)
-      this.viewModel = new BrowseViewModel(this.sourceRegistry)
       this.reloadInstalledSources()
       this.displayedSourceRevision = sourceRevision
       if (!sourceMetadataReloaded) {
@@ -766,7 +770,7 @@ export struct BrowsePage {
     }) {
       if (this.rootSection === 'libraries') {
         this.PrivateLibraryListItems()
-      } else if (this.sourcesLoading || (!this.catalogEntryComplete && this.catalogFirstRows === 0)) {
+      } else if (!this.catalogEntryComplete && this.catalogFirstRows === 0) {
         ListItem() {
           Row() {
             LoadingProgress()

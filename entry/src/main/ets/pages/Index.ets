@@ -1428,7 +1428,7 @@ struct Index {
     if (!appSourceHealthBatch.running) {
       // A transient search in Browse cannot narrow an application-wide scheduled check.
       const filters = this.catalogFilters.filters
-      const sources = this.sourceRegistry.listInstalledSourceSummaries().filter((source): boolean => source.enabled &&
+      const sources = this.sourceRegistry.listInstalledSourceCatalog().filter((source): boolean => source.enabled &&
         sourceMatchesCatalogFilters(source.language, source.nsfw, source.contentRating, filters))
       const names = new Map<string, string>()
       sources.forEach((source): void => { names.set(source.sourceId, sourceDisplayName(source.sourceId, source.displayName)) })

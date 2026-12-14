@@ -8,7 +8,7 @@ import { clearSourceRejectedRequest } from '../sourceRuntime/SourceRuntimeHttpTr
 import { SourcePrivateSessionHost } from '../sourceRuntime/SourcePrivateSessionHost'
 import { markAutomaticSourceProbe, newSourceRuntimeOperationGuardId, recordSourceRuntimeChallenge, registerSourceRuntimeOperationGuard,
   trackSourceRuntimeChallenge } from '../sourceRuntime/SourceRuntimeOperationGuard'
-import { SourceRuntimeRegistryEntry, SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
+import { SourceRuntimeRegistryEntry, SourceRuntimeCatalogItem } from '../sourceRuntime/SourceRuntimeRegistry'
 import { appSourceSettingsStore } from '../sourceRuntime/SourceSettingsStore'
 import { appSourceWebSessionStore, loadSourceWebTokenRevision, sourceWebPackageIdentity,
   sourceSessionStorageIdentity, sourceWebTokenRevision } from '../sourceRuntime/SourceWebSessionStore'
@@ -366,7 +366,7 @@ export class SourceHealthCheck {
     guardId: string, automatic: boolean): Promise<void> {
     this.stage = 'browse'
     this.sample = undefined
-    const summary = appSourceRuntimeRegistry.listInstalledSourceSummaries().find((item): boolean => item.sourceId === this.sourceId)
+    const summary = appSourceRuntimeRegistry.installedSourceSummaryForId(this.sourceId)
     const items = summary === undefined ? undefined :
       await new BrowseViewModel().sampleSourceBrowse(summary, current, MAX_CATALOG_SAMPLES, automatic)
     if (!current()) return
@@ -534,7 +534,7 @@ export class SourceHealthBatch {
 export const appSourceHealthBatch: SourceHealthBatch = new SourceHealthBatch()
 
 /** The input already follows the catalog's localized order and filtering. */
-export function catalogHealthCheckOrder(sources: SourceRuntimeRegistryInstalledSourceSummary[], pinnedIds: string[],
+export function catalogHealthCheckOrder(sources: SourceRuntimeCatalogItem[], pinnedIds: string[],
   isCollapsed: (language: string) => boolean): string[] {
   const eligible = new Set(sources.map((source): string => source.sourceId))
   const pinned = new Set(pinnedIds)

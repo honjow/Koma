@@ -134,7 +134,7 @@ test('source health samples across home sections and skips title-level unavailab
   const source = { sourceId: 'sample-source' }
   const { SourceHealthCheck } = productionModule('model/SourceHealthCheck.ets', {
     ...errors,
-    appSourceRuntimeRegistry: { listInstalledSourceSummaries: () => [source] },
+    appSourceRuntimeRegistry: { installedSourceSummaryForId: id => id === source.sourceId ? source : undefined },
     BrowseViewModel: class { async sampleSourceBrowse() { return samples } },
     appSourceSettingsStore: { loadForSource: () => ({}) },
     fetchSourceMangaDetail: async (_source, id) => {
