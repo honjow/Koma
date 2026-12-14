@@ -27,6 +27,7 @@ function fixture() {
     '@kit.CoreFileKit': { fileIo: io }, './SourceSettingObservations': values,
   })
   const imports = { './SourceSettingObservations': values,
+    './SourcePreferencePersistence': load('sourceRuntime/SourcePreferencePersistence.ets'),
     '../model/BackupRestoreActivity': { BackupRestoreActivity: activity },
     './SourceSettingObservationFile': worker, '@kit.ArkTS': { taskpool: { execute: async (fn, p, payload) => {
       if (payload !== undefined) writes++
@@ -109,10 +110,16 @@ test('ordinary catalog learns real candidates and the async settings consumer re
   try {
     const entry = { sourceId: 'source.A', enabled: true, wasmBytes: Uint8Array.of(1) }
     const registry = { lookup: () => ({ entry }) }
-    const host = load('sourceRuntime/SourceHostFeatures.ets')
+    const host = load('sourceRuntime/SourceHostFeatures.ets', {
+      './SourceLocale': load('sourceRuntime/SourceLocale.ets'),
+      './SourceWebsitePolicy': load('sourceRuntime/SourceWebsitePolicy.ets'),
+      './SourceRequiredImageDecodeDeclaration': load('sourceRuntime/SourceRequiredImageDecodeDeclaration.ets'),
+    })
     const observationImport = { appSourceSettingObservationStore: f.store }
     const settings = load('sourceRuntime/SourceSettingsStore.ets', {
       '@kit.CoreFileKit': { fileIo: f.io }, './SourceSettingObservationStore': observationImport,
+      './SourcePreferencePersistence': load('sourceRuntime/SourcePreferencePersistence.ets'),
+      './SourceRuntimeEnvironment': { sourceRuntimeLocaleRevision: () => 'fixture-locale' },
       './SourceRuntimeService': { runRegisteredSourceRequestByIdAsync: async (_registry, _sourceId, json) => {
         const request = JSON.parse(json)
         assert.deepEqual(request.args.settingObservations, groups(['甲组', 'Beta']))
@@ -211,7 +218,15 @@ test('checkpoint recovery reads existing v1/v2 files and rolls back the added ob
     const { BackupRestoreCheckpoint: Checkpoint } = load('model/BackupRestoreCheckpoint.ets', {
       '@kit.CoreFileKit': { fileIo: f.io }, '@kit.ArkData': { preferences },
       './ApplicationSettingsBackup': { APPLICATION_SETTINGS_BACKUP_STORES: ['koma_manga_migration_v1', 'koma_search_history_v1'] },
-      './LibraryPersistence': { AppFilesLibraryStorePersistenceAdapter: Adapter },
+      './LibraryPersistence': { AppFilesLibraryStorePersistenceAdapter: Adapter,
+        LIBRARY_STORE_PERSISTENCE_FILE_NAME: 'library-store.v1.json', usesLibraryDatabase: () => false },
+      './ReaderSessionStore': { READER_PROGRESS_PERSISTENCE_FILE_NAME: 'reader-sessions.v1.json', usesReaderDatabase: () => false },
+      './OfflineDownloadQueueStore': { SANDBOX_CONTENT_QUEUE_PATH: 'downloads/queue.v1.json',
+        PUBLIC_CONTENT_QUEUE_PRIVATE_PATH: 'download-queue/queue.v1.json', usesOfflineQueueDatabase: () => false },
+      '../sourceRuntime/SourcePreferencePersistence': load('sourceRuntime/SourcePreferencePersistence.ets'),
+      '../sourceRuntime/SourceRegistryDatabase': { SOURCE_REGISTRY_PATH: 'source-runtime/source-runtime-registry.json' },
+      '../sourceRuntime/SourceConfigurationDatabases': { usesSourceConfigurationDatabase: () => false },
+      './MigratedPreferenceRecords': { recoverMigratedCheckpointPreferences: async () => new Set() },
       './BackupRestoreActivity': { BackupRestoreActivity: f.activity },
     })
     const checkpointFile = path.join(f.directory, 'backup-restore-checkpoint.v1.json')

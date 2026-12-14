@@ -43,14 +43,15 @@ function fixture() {
     'safeSourceBrowseErrorText', 'BrowseLoadIntent', 'BrowseContentState', 'appendUniqueSourceManga',
     'sourceFiltersForQuery', 'appSourceFilterPreferencesStore', 'sourceWebPackageIdentity', 'appSourceWebSessionStore',
     'SourcePrivateSessionHost', 'BROWSE_DESTINATION_CACHE_LIMIT', 'sourceRuntimeLocale', 'sourceRuntimeLocaleRevision',
-    'searchTitleMatcher', compile(source))(
+    'searchTitleMatcher', 'appSourceBrowseDestinationPreferences', compile(source))(
     exports, SourceRuntimeError, SourceAuthenticationRequest, { revisionForSource: () => revision }, error => ({ userText: error.userText }),
     error => error.userText, intents, { CONTENT: 'content', LOADING: 'loading', ERROR: 'error', EMPTY: 'empty', UNRESOLVED: 'unresolved' }, (a,b) => a.concat(b),
     sourceFiltersForQuery, {
       loadForSource: (id, kind) => { preferenceReads.push([id, kind]); return kind === 'search' ? savedSearchFilters : {} },
       saveForSource: (...args) => preferenceWrites.push(args),
     }, () => 'test-package', { status: () => ({ sessionId: '' }) },
-    { authenticationRevision: () => String(sessionRevision) }, 12, () => 'fixture-locale', () => 'fixture-locale', searchTitleMatcher)
+    { authenticationRevision: () => String(sessionRevision) }, 12, () => 'fixture-locale', () => 'fixture-locale', searchTitleMatcher,
+    moduleFrom('model/SourceBrowseDestinationPreferences', () => ({ MigratedPreferenceRecords: class {} })).appSourceBrowseDestinationPreferences)
   const model = new exports.Model(), calls = [], replies = []
   const sourceSummary = { sourceId: 'test', version: '1', wasmByteCount: 12, webSessionOrigins: ['https://test.invalid'], capabilities: ['home'] }
   Object.assign(model, { selectedSource: sourceSummary, registry: { lookup: () => ({ ok: true, entry }) },
@@ -554,7 +555,7 @@ function sheetFixture(loginUserAgent, websitePolicy, nativeUserAgent = 'Web UA')
     policy => typeof policy?.renderedDocumentFallback === 'object' ? policy.renderedDocumentFallback.readySelector ?? '' : '',
     () => {}, policy => policy?.renderedDocumentFallback === true || typeof policy?.renderedDocumentFallback === 'object')
   const sheet = new exports.Sheet(), initialUrl = 'https://test.invalid/catalog'
-  Object.assign(sheet, { params: {url:initialUrl,sourceSession:{sourceId:'test',sessionId:'attempt1'}},
+  Object.assign(sheet, { mode:'challenge', params: {url:initialUrl,sourceSession:{sourceId:'test',sessionId:'attempt1'}},
     autoRetryOnClearance:true,canProbeOriginal:()=>true,active:true,epoch:1,controllerReady:true,loading:false,completing:false,completed:false,
     autoRetryStarted:false,autoDocumentAttempt:0,pageRevision:0,pageUrl:'',pageFailed:false,clearanceBaseline:undefined,webTokenStorageKey:'',
     controller:{loadUrl:()=>pageLoads.push(sheet.customUa),getUrl:()=>sheet.pageUrl,getCustomUserAgent:()=>sheet.customUa??'',
@@ -600,7 +601,7 @@ test('session readiness keeps fallback priority and excludes login while retaini
   assert.equal(fallback.staged.length, 1)
   assert.ok(fallback.selectors.length > 0 && fallback.selectors.every(selector => selector === '.rendered'))
   const login = sheetFixture(undefined, { webSessionReadySelector: '.session' })
-  login.sheet.autoRetryOnClearance = false; login.readySelector('.session')
+  login.sheet.mode = 'login'; login.sheet.autoRetryOnClearance = false; login.readySelector('.session')
   login.sheet.pageEnded({ url: login.initialUrl }); await settled()
   assert.equal(login.granted.length, 0)
   assert.equal(login.selectors.length, 0)
@@ -872,12 +873,15 @@ test('verification console keeps only a standard challenge code and never page t
   f.sheet.consoleMessage({message:{getMessage:()=> '[Cloudflare Turnstile] Error: 110600.'}})
   assert.equal(f.events.length,1)
 })
-test('verification resource diagnostics keep numeric stage and host classification without exposing URL', () => {
+// #256 removes host-specific classifications (4ca658dcd), including from diagnostics.
+test('verification resource diagnostics keep numeric stage and frame scope without identifying a host or URL', () => {
   const f=sheetFixture();f.events.length=0
   const sub={isMainFrame:()=>false,getRequestUrl:()=> 'https://challenges.cloudflare.com/private?token=secret'}
   f.sheet.resourceFailed(sub,'transport',-105)
   assert.equal(f.sheet.pageFailed,false)
-  assert.deepEqual(f.events,[['source_web_session','resource_failed','revision=1 kind=transport code=-105 mainFrame=false matchingDocument=false challengeHost=true']])
+  assert.deepEqual(f.events,[['source_web_session','resource_failed','revision=1 kind=transport code=-105 mainFrame=false matchingDocument=false']])
+  f.sheet.resourceFailed({ ...sub, getRequestUrl: () => 'https://other.invalid/private?token=secret' },'transport',-105)
+  assert.deepEqual(f.events[1],f.events[0])
   assert.equal(JSON.stringify(f.events).includes('secret'),false)
   f.sheet.resourceFailed({isMainFrame:()=>true,getRequestUrl:()=>f.initialUrl},'http',403)
   assert.equal(f.sheet.pageFailed,true)
@@ -1093,12 +1097,13 @@ function crossWebFixture(ids) {
   new Function('exports','SourceWebChallengeGate','SourceRuntimeError','appSourceRuntimeRegistry','appSourceSettingsStore',
     'DiagnosticLogger','AppStrings','safeSearchDiagnostic','searchStateUserText','SOURCE_PAGE_SIZE','isCrossSearchQueryMeaningful',
     'newSourceRuntimeOperationGuardId','clearSourceRejectedRequest','selectSourceRejectedRequest',
-    'parseLibrarySearchQuery','DEFAULT_SEARCH_MATCH_MODE',
+    'parseLibrarySearchQuery','DEFAULT_SEARCH_MATCH_MODE','appSourceCatalogFilters','sourceCatalogRating',
     compile(classText(crossOwner,crossAst,crossMethods)))(exports,SourceWebChallengeGate,SourceRuntimeError,registry,
     {revisionForSource:id=>revisions.get(id)},
     {begin:()=>({finish(){},fail(){}}),info(){},error(){}},{get:key=>key},
     error=>({code:error.diagnostic?.code??'unknown',userText:error.userText??'failed'}),()=>'',20,q=>q.length>0,
-    ()=>`search-${++guardSequence}`,()=>{},()=>{},moduleFrom('model/LibrarySearchQuery').parseLibrarySearchQuery, DEFAULT_SEARCH_MATCH_MODE)
+    ()=>`search-${++guardSequence}`,()=>{},()=>{},moduleFrom('model/LibrarySearchQuery').parseLibrarySearchQuery, DEFAULT_SEARCH_MATCH_MODE,
+    { showAdult: false },moduleFrom('model/SourceCatalogPresentation').sourceCatalogRating)
   const service=new exports.Owner(), replies=new Map(), calls=[]
   Object.assign(service,{pagedSearchRuns:[],webChallengeGates:new Map(),webChallengeHandles:new Map(),sortSearchResultItems:(_q,items)=>items,
     sourceViewModel:{searchSource:async(source,query,page,cursor,active,handle)=>{
@@ -1113,11 +1118,11 @@ function crossWebFixture(ids) {
   const pageExports={}; let session=0
   new Function('exports','SourceAuthenticationRequest','isCrossSearchQueryMeaningful','safeSearchDiagnostic','DiagnosticLogger',
     'appSourceWebSessionStore','cancelSourceWebProbe','prepareSourceWebSession',
-    'parseLibrarySearchQuery','appDeviceSync',
+    'parseLibrarySearchQuery','appDeviceSync','appSourceCatalogFilters',
     compile(classText(pageOwner,pageAst,pageMethods)))(pageExports,SourceAuthenticationRequest,q=>q.length>0,()=>({userText:'failed',code:'failed'}),
     {error(){}},{cancel(){}},()=>{},(sourceId,title,requestHandle)=>({url:'https://source.invalid/',title,
       sourceSession:{sourceId,sessionId:String(++session),requestHandle}}),moduleFrom('model/LibrarySearchQuery').parseLibrarySearchQuery,
-      {view:{connected:false,selected:[]}})
+      {view:{connected:false,selected:[]}},{loaded:true,pinnedSourceIds:[],showAdult:false})
   const page=new pageExports.Owner()
   Object.assign(page,{service,routeEpoch:1,routeActive:true,chrome:{visible:true},searchSerial:0,sections:[],
     automaticallyOpenWebChallenge:true,
