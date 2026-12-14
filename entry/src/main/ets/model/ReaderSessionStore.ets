@@ -1260,6 +1260,21 @@ export abstract class ReaderSessionStore {
     return this.storedChapterState(comicId, chapterId)?.isRead === true
   }
 
+  // Only for a single synchronous pass over one work. Most starts stop at
+  // the first unread chapter. Longer scans use the same persisted flags and
+  // live overrides as the detail page, without hydrating every saved position.
+  chapterReadLookup(comicId: ComicId): (chapterId: ChapterId) => boolean {
+    let probes = 0
+    let flags: ((chapterId: ChapterId) => ChapterReadingFlags | undefined) | undefined = undefined
+    return (chapterId: ChapterId): boolean => {
+      if (flags === undefined) {
+        if (++probes <= 4) return this.isChapterRead(comicId, chapterId)
+        flags = this.chapterDisplayFlags(comicId)
+      }
+      return flags(chapterId)?.isRead === true
+    }
+  }
+
   prepareShelfReadingFacts(_comics: Comic[]): boolean { return false }
 
   async prepareShelfReadingFactsAsync(_comics: Comic[], _isCurrent: () => boolean,

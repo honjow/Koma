@@ -1208,7 +1208,7 @@ struct Index {
       return progress.chapterId
     }
     return firstReaderChapter(chapterReadingChaptersFor(comic.id, comic.chapters), sourceChapterOrderFor(comic.sourceRuntimeId),
-      (id: string): boolean => this.readerSessionStore.isChapterRead(comic.id, id), chapterReadingSortFor(comic.id))?.id
+      this.readerSessionStore.chapterReadLookup(comic.id), chapterReadingSortFor(comic.id))?.id
   }
 
   private openLibraryContinueReading(comicId: ComicId, privateShelf: boolean = false,
@@ -1596,7 +1596,7 @@ struct Index {
       return progress.chapterId
     }
     const firstChapter = firstReaderChapter(chapterReadingChaptersFor(comic.id, comic.chapters), sourceChapterOrderFor(comic.sourceRuntimeId),
-      (id: string): boolean => this.readerSessionStore.isChapterRead(comic.id, id), chapterReadingSortFor(comic.id))
+      this.readerSessionStore.chapterReadLookup(comic.id), chapterReadingSortFor(comic.id))
     return firstChapter?.id
   }
 

@@ -160,6 +160,12 @@ test('cold reading reads scoped positions and saves before loading history witho
     const afterFlags = queries.length
     assert.equal(session.chapterDisplayFlags('display')('c1').bookmarked, true)
     assert.equal(queries.length, afterFlags)
+    const choose = session.chapterReadLookup('display')
+    for (let i = 0; i < 20; i++) assert.equal(choose('missing-' + i), false)
+    const shortScan = queries.length
+    for (let i = 20; i < 2000; i++) assert.equal(choose('missing-' + i), false)
+    assert.equal(choose('c1'), true)
+    assert.equal(queries.length, shortScan, 'scanning additional chapters must reuse the work flags')
     assert.deepEqual(plain(session.listChapterStates('display')[0].position), position('display', 4))
     assert.deepEqual([...session.shelfPositions(['keep', 'absent']).values()], [reader.readPositions(['keep'])[0]])
     assert.deepEqual(session.latestMatchingProgress(row => !row.comicId.startsWith('hidden-'))

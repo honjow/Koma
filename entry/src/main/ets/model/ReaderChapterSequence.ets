@@ -138,6 +138,22 @@ export function selectedChapterIdsInReadingOrder(
   return ordered
 }
 
+// The generated catalog has its own chronology even if there are also
+// legacy groups. Find the earliest position before consulting storage, so
+// a reversed display does not require an isRead query for each candidate.
+function firstCatalogChapter(chapters: ReaderChapterDescriptor[],
+  isRead?: (chapterId: string) => boolean): ReaderChapterDescriptor | undefined {
+  let first: ReaderChapterDescriptor | undefined = undefined
+  for (const chapter of chapters) {
+    if (chapter.continuationEligible !== true || chapter.readingGroup !== 'source-catalog') continue
+    const position = chapter.readingOrder
+    if (position === undefined || !Number.isFinite(position) ||
+      (first !== undefined && position >= (first.readingOrder as number))) continue
+    if (!isRead?.(chapter.id)) first = chapter
+  }
+  return first
+}
+
 /** Initial reading follows published chapter metadata, never the display-list direction. */
 export function firstReaderChapter(
   chapters: ReaderChapterDescriptor[],
@@ -155,26 +171,29 @@ export function firstReaderChapter(
     }
     return first
   }
-  const eligible = chapters.filter((chapter: ReaderChapterDescriptor): boolean => chapter.continuationEligible === true)
-  const generated = eligible.filter((chapter: ReaderChapterDescriptor): boolean =>
-    chapter.readingGroup === 'source-catalog' && chapter.readingOrder !== undefined && Number.isFinite(chapter.readingOrder))
-  const sequence = generated.length > 0 ? generated : eligible
-  const group = sequence[0]?.readingGroup
-  const positions = new Set<number>()
-  let first: ReaderChapterDescriptor | undefined = undefined
-  // A single complete reading group can name its own positions. Several
-  // groups or alternative editions have independent positions and no shared start.
-  if (group && sequence.every((chapter: ReaderChapterDescriptor): boolean => {
-    const position = chapter.readingOrder
-    if (position === undefined) return false
-    if (generated.length === 0 && (chapter.readingGroup !== group || chapter.readingVariantGroup !== undefined ||
-      chapter.readingVariantSequence !== undefined || !Number.isFinite(position) || position < 0 || positions.has(position))) return false
-    positions.add(position)
-    if ((isRead === undefined || !isRead(chapter.id)) &&
-      (first === undefined || position < (first.readingOrder as number))) first = chapter
-    return true
-  })) {
-    return first
+  const generated = firstCatalogChapter(chapters)
+  if (generated !== undefined) {
+    // An exhausted generated catalog must not fall through to other editions.
+    return isRead?.(generated.id) ? firstCatalogChapter(chapters, isRead) : generated
+  }
+
+  // Only a single, complete legacy group can name its own positions.
+  const group = chapters.find((chapter: ReaderChapterDescriptor): boolean =>
+    chapter.continuationEligible === true)?.readingGroup
+  if (group) {
+    const positions = new Set<number>()
+    let first: ReaderChapterDescriptor | undefined = undefined
+    const complete = chapters.every((chapter: ReaderChapterDescriptor): boolean => {
+      if (chapter.continuationEligible !== true) return true
+      const position = chapter.readingOrder
+      if (position === undefined || chapter.readingGroup !== group || chapter.readingVariantGroup !== undefined ||
+        chapter.readingVariantSequence !== undefined || !Number.isFinite(position) || position < 0 ||
+        positions.has(position)) return false
+      positions.add(position)
+      if ((first === undefined || position < (first.readingOrder as number)) && !isRead?.(chapter.id)) first = chapter
+      return true
+    })
+    if (complete) return first
   }
   // Adopted Mihon rule: chronology belongs to the source contract, not the
   // user's display direction or inferred numbers. Existing resume/explicit

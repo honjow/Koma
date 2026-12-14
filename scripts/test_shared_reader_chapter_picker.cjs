@@ -864,7 +864,9 @@ test('ordinary first-read owners keep explicit chapter and resume before earlies
  const comic={id:'work',sourceRuntimeId:'declared',chapters:[
   {id:'down',title:'第1话下',chapterNumber:1},{id:'up',title:'第1话上',chapterNumber:1}]}
  let progress,read=new Set()
- const store={getProgress:()=>progress,getComicProgress:()=>progress,isChapterRead:(_work,id)=>read.has(id)}
+ const ReadLookup=subject('../model/ReaderSessionStore.ets','ReaderSessionStore',['chapterReadLookup'])
+ const store=Object.assign(new ReadLookup(),{getProgress:()=>progress,getComicProgress:()=>progress,
+  isChapterRead:(_work,id)=>read.has(id),chapterDisplayFlags:()=>id=>({isRead:read.has(id)})})
  const Index=subject('../pages/Index.ets','Index',['readerChapterIdForOpen','readerChapterIdForComic'],globals)
  const index=new Index();index.readerSessionStore=store
  assert.equal(index.readerChapterIdForOpen(comic),'up')
