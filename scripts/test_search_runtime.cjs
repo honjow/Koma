@@ -153,7 +153,8 @@ async function historyScope() {
   const { SearchHistoryStore, SEARCH_HISTORY_QUERIES_KEY, SEARCH_SOURCE_FILTER_KEY, recentSearchHistoryEntries,
     parseStoredSearchHistory } =
     load('SearchHistoryStore')
-  const { projectDatabaseSearchSnapshot, verifyDatabaseSearchRevision } = load('../deviceSync/DeviceSyncSearchSnapshot')
+  const { prepareDatabaseSearchEdit, projectDatabaseSearchSnapshot, verifyDatabaseSearchRevision } =
+    load('../deviceSync/DeviceSyncSearchSnapshot')
   persisted.set(SEARCH_HISTORY_QUERIES_KEY, JSON.stringify([{ query: 'legacy', updatedAt: 1 }]))
   persisted.set(SEARCH_SOURCE_FILTER_KEY, 'private')
   const context = { filesDir: '/fixture/library-search' }
@@ -251,6 +252,26 @@ async function historyScope() {
   assert.equal(inRange('all', afterDelete).some(isSharedTitle), false)
   assert.equal(inRange('local', afterDelete).filter(isSharedTitle).length, 1)
   assert.equal(inRange('private', afterDelete).filter(isSharedTitle).length, 1)
+  // A legacy removal exposes the next scope. A subsequent update to that
+  // word preserves the scope, and rollback must restore both originals.
+  const prior = [
+    { query: 'Été', sourceFilter: 'source', syncSourceSet: 'org.example.a', updatedAt: 6 },
+    { query: 'été', sourceFilter: 'local', librarySource: { key: 'source:a', name: '书架' }, updatedAt: 5 },
+    { query: 'token=stay-here', updatedAt: 4 },
+  ]
+  await recent.applyDeviceSyncEntries(prior)
+  const edit = await recent.captureDeviceSyncSnapshot(prepareDatabaseSearchEdit, [
+    { key: JSON.stringify(['query', 'été', 'org.example.a']), value: '' },
+    { key: JSON.stringify(['query', 'été']), value: JSON.stringify({ text: 'ÉTÉ', date: 7 }) },
+  ])
+  assert.deepEqual(plain(edit.previous), prior)
+  historyRdb.failNextCommit('interrupted term merge')
+  await assert.rejects(recent.applyDeviceSyncEntries(edit.next), /interrupted term merge/)
+  assert.deepEqual(plain(await fresh.load()), prior)
+  await recent.applyDeviceSyncEntries(edit.next)
+  assert.deepEqual(plain(await fresh.load()), [{ ...prior[1], query: 'ÉTÉ', updatedAt: 7 }, prior[2]])
+  await recent.applyDeviceSyncEntries(edit.previous)
+  assert.deepEqual(plain(await fresh.load()), prior)
   console.log('PASS: RDB history migration and retry, source scopes, rollback, and clear without legacy replay')
 
   const { SourceCatalogFilterState } = load('../state/SourceCatalogFilterState')

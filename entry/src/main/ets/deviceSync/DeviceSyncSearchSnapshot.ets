@@ -1,16 +1,78 @@
 import { common } from '@kit.AbilityKit'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import {
-  fingerprintSearchHistoryRows, normalizeSearchHistoryForSync, readSearchHistoryRows, searchHistorySyncLocale,
+  fingerprintSearchHistoryRows, normalizeSearchHistoryEntries, normalizeSearchHistoryForSync, readSearchHistoryRows, searchHistorySyncLocale,
   SearchHistoryEntry, SearchHistorySyncRevision,
 } from '../model/SearchHistoryStore'
-import { safeSyncSearch, syncKey, syncSearchIdentity, SyncSearchValue } from './DeviceSyncData'
+import { safeSyncSearch, syncKey, syncKeyParts, syncSearchIdentity, SyncSearchValue } from './DeviceSyncData'
 import type { SyncLocalSnapshot, SyncLocalValue } from './DeviceSyncStorage'
 import { syncDigest } from './DeviceSyncWire'
 
 export interface DatabaseSearchSnapshot {
   snapshot: SyncLocalSnapshot
   hint?: SearchHistorySyncRevision
+}
+
+export interface DatabaseSearchEdit {
+  previous: SearchHistoryEntry[]
+  next: SearchHistoryEntry[]
+}
+
+/** Keep both images for rollback. Do not merge against the portable projection,
+ * which omits local scopes and unsafe words.
+ * @throws 不完整的查询或无效变更中止本轮，不能用部分结果覆盖原库。 */
+@Concurrent
+export async function prepareDatabaseSearchEdit(context: common.UIAbilityContext,
+  changes?: SyncLocalValue[]): Promise<DatabaseSearchEdit> {
+  const previous = normalizeSearchHistoryForSync(await readSearchHistoryRows(context))
+  hiTraceMeter.startSyncTrace(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaDeviceSyncMergeSearch')
+  try {
+    // The wire identity and the UI's locale/scope key differ. Keep the original
+    // row order until all edits have run. In particular, a legacy source-set
+    // deletion may expose another local representative of the same word.
+    const next = previous.slice()
+    const positions = new Map<string, number[]>()
+    const removed = new Set<number>()
+    for (let i = 0; i < next.length; i++) {
+      const term = syncSearchIdentity(next[i].query)
+      const slots = positions.get(term)
+      if (slots === undefined) positions.set(term, [i])
+      else slots.push(i)
+    }
+    for (const change of changes ?? []) {
+      const key = syncKeyParts(change.key)
+      const term = key[1]
+      const slots = positions.get(term)
+      if (change.value === '') {
+        if (slots === undefined) continue
+        const kept = slots.filter((i: number): boolean => {
+          if (key.length === 3 && next[i].syncSourceSet !== key[2]) return true
+          removed.add(i)
+          return false
+        })
+        if (kept.length === 0) positions.delete(term)
+        else positions.set(term, kept)
+        continue
+      }
+      const value = JSON.parse(change.value) as SyncSearchValue
+      if (slots === undefined) {
+        positions.set(term, [next.length])
+        next.push(key.length === 3 ? { query: value.text, updatedAt: value.date, sourceFilter: 'source', syncSourceSet: key[2] } :
+          { query: value.text, updatedAt: value.date })
+      } else {
+        const current = next[slots[0]]
+        if ((key.length === 2 || current.updatedAt < value.date) &&
+          (current.updatedAt !== value.date || current.query !== value.text)) {
+          next[slots[0]] = { query: value.text, updatedAt: value.date, sourceFilter: current.sourceFilter,
+            librarySource: current.librarySource }
+        }
+      }
+    }
+    const kept = next.filter((_entry: SearchHistoryEntry, i: number): boolean => !removed.has(i))
+    return { previous, next: normalizeSearchHistoryEntries(kept) }
+  } finally {
+    hiTraceMeter.finishSyncTrace(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL)
+  }
 }
 
 /** Read, normalize and project in one task. The revision still covers the

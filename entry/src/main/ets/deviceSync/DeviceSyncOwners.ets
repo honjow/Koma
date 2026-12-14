@@ -24,7 +24,7 @@ import {
 } from '../model/ReaderPreferencesStore'
 import { ReadingDirection, ReadingProgress } from '../model/ComicModels'
 import { SourceReadHistoryEntry } from '../model/SourceReaderSession'
-import { normalizeSearchHistoryEntries, SearchHistoryEntry, SearchHistoryStore, SearchHistorySyncRevision } from '../model/SearchHistoryStore'
+import { SearchHistoryEntry, SearchHistoryStore, SearchHistorySyncRevision } from '../model/SearchHistoryStore'
 import { sourceLibraryComicId } from '../model/SourceLibraryComic'
 import type { LibrarySmartCategory, LibrarySmartFilter } from '../model/LibrarySmartCategory'
 import { SourceIndexDeviceSyncSnapshot, SourceIndexService } from '../sourceRuntime/SourceIndexService'
@@ -32,9 +32,9 @@ import { isValidHttpUrl, normalizeIndexUrl, SourceIndexRepository, subscriptionI
 import { DeviceSyncOwner, SyncApplyGroup } from './DeviceSyncOwner'
 import { isSyncReplica, SyncEdit, SyncFact, SyncGroup } from './DeviceSyncFacts'
 import {
-  CATEGORY_SYNC_PREFIX, syncCatalogAddress, syncCatalogRecordKey, syncCoverAddress, SyncChapterCatalog, SyncPositionValue, SyncReaderMode, SyncRecentValue, SyncSearchValue, SyncSubscription,
+  CATEGORY_SYNC_PREFIX, syncCatalogAddress, syncCatalogRecordKey, syncCoverAddress, SyncChapterCatalog, SyncPositionValue, SyncReaderMode, SyncRecentValue, SyncSubscription,
   SyncWorkLabel, syncKey, syncKeyParts, syncPublicLabel, syncReadingIdentity, syncReadingPosition,
-  syncSearchIdentity, syncShelfLabel, syncShelfMove, syncShelfMoveDestination,
+  syncShelfLabel, syncShelfMove, syncShelfMoveDestination,
   syncGroupVisibleValue, SyncShelfMove, SyncSmartCategory,
 } from './DeviceSyncData'
 import { DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision, SyncPreparedReceipt, SyncReadingReceipt, SyncSavedConnection,
@@ -45,7 +45,7 @@ import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCapturedReadingEd
 import { syncDigest } from './DeviceSyncWire'
 import { packInputRows } from './DeviceSyncPlanner'
 import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
-import { projectDatabaseSearchSnapshot, verifyDatabaseSearchRevision } from './DeviceSyncSearchSnapshot'
+import { prepareDatabaseSearchEdit, projectDatabaseSearchSnapshot, verifyDatabaseSearchRevision } from './DeviceSyncSearchSnapshot'
 import {
   appendReadingChapter, appendReadingProgress, buildSyncReadingSnapshot, recentFromLocal, readingLibrarySnapshot,
   databaseReadingRevision, databaseReadingShelfRevision, readingRowsRevision,
@@ -1257,30 +1257,6 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     })
   }
 
-  private applySearch(changes: SyncLocalValue[], entries: SearchHistoryEntry[]): SearchHistoryEntry[] {
-    let next = entries.slice()
-    changes.forEach((change: SyncLocalValue): void => {
-      const key = syncKeyParts(change.key)
-      const term = key[1]
-      if (change.value === '') {
-        next = next.filter((item: SearchHistoryEntry): boolean => syncSearchIdentity(item.query) !== term ||
-          (key.length === 3 && item.syncSourceSet !== key[2]))
-        return
-      }
-      const value = JSON.parse(change.value) as SyncSearchValue
-      const current = next.find((item: SearchHistoryEntry): boolean => syncSearchIdentity(item.query) === term)
-      if (current === undefined) {
-        next.push(key.length === 3 ? { query: value.text, updatedAt: value.date, sourceFilter: 'source', syncSourceSet: key[2] } :
-          { query: value.text, updatedAt: value.date })
-      } else if ((key.length === 2 || current.updatedAt < value.date) &&
-        (current.updatedAt !== value.date || current.query !== value.text)) {
-        next[next.indexOf(current)] = { query: value.text, updatedAt: value.date, sourceFilter: current.sourceFilter,
-          librarySource: current.librarySource }
-      }
-    })
-    return normalizeSearchHistoryEntries(next)
-  }
-
   private applySubscriptions(changes: SyncLocalValue[], snapshot: SourceIndexDeviceSyncSnapshot): SourceIndexDeviceSyncSnapshot {
     let repositories = snapshot.repositories.slice()
     changes.forEach((change: SyncLocalValue): void => {
@@ -1442,8 +1418,10 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
           nextPreferences = clonePrefs(previousPreferences)
           this.applyPreferences(group.changes, nextPreferences)
         } else if (group.group === 'search-history') {
-          previousSearch = await new SearchHistoryStore(this.context).load()
-          nextSearch = this.applySearch(group.changes, previousSearch)
+          const edit = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(prepareDatabaseSearchEdit,
+            group.changes)
+          previousSearch = edit.previous
+          nextSearch = edit.next
         } else if (group.group === 'source-subscriptions') {
           previousSubscriptions = await new SourceIndexService(this.context).captureDeviceSyncSnapshot()
           nextSubscriptions = this.applySubscriptions(group.changes, previousSubscriptions)

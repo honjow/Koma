@@ -223,6 +223,7 @@ export async function readSearchHistoryRows(context: common.UIAbilityContext): P
         if (!result.isColumnNull(7)) value.syncSourceSet = result.getString(7)
         rows.push({ key: result.getString(0), table: result.getString(8), order: result.getLong(3), value })
       }
+      if (rows.length !== result.rowCount) throw new Error('incomplete_search_history')
     } finally {
       result.close()
     }
@@ -368,11 +369,11 @@ export class SearchHistoryStore {
 
   /** Keep snapshot reads ordered with migration and edits. The worker returns
    * the projection directly so the caller never assembles a history payload. */
-  captureDeviceSyncSnapshot<T>(project: (context: common.UIAbilityContext, hint?: SearchHistorySyncRevision) => Promise<T>,
-    hint?: SearchHistorySyncRevision): Promise<T> {
+  captureDeviceSyncSnapshot<T, Input = SearchHistorySyncRevision>(
+    project: (context: common.UIAbilityContext, input?: Input) => Promise<T>, input?: Input): Promise<T> {
     return this.ordered(async (): Promise<T> => {
       await this.historyStore()
-      return taskpool.execute(project, this.context, hint) as Promise<T>
+      return taskpool.execute(project, this.context, input) as Promise<T>
     })
   }
 
