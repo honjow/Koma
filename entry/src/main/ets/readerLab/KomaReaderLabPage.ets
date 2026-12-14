@@ -2375,7 +2375,17 @@ export struct KomaReaderLabPage {
     HdsNavDestination() {
       Stack() {
         Stack() {
-          if (this.readButtonTransition?.active && !this.readButtonTransition.card) {
+          if (this.readButtonTransition?.active && this.readButtonTransition.card) {
+            // The painted card is the button plate. Keep it opaque while
+            // the reader fades over it. Fading both exposes a second title
+            // on the shelf between the two layers.
+            if (this.readButtonTransition.label !== undefined) {
+              Image(this.readButtonTransition.label)
+                .syncLoad(true).objectFit(ImageFit.Cover)
+                .width('100%').height('100%')
+                .hitTestBehavior(HitTestMode.None)
+            }
+          } else if (this.readButtonTransition?.active) {
             Stack() {
               // Paint the button tint over the blur so its material cannot wash out the accent.
               Column() {}.width('100%').height('100%').backgroundColor(this.readButtonTransition.tint)

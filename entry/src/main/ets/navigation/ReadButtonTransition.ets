@@ -52,7 +52,7 @@ export class ReadButtonTransition {
   get labelScaleX(): number { return Math.min(3, this.frameWidth / this.anchor.width) }
   get labelScaleY(): number { return Math.min(this.labelScaleX * 1.3, this.frameHeight / this.anchor.height) }
 
-  // Capture just the transparent label and icon, never the old rounded plate.
+  // A pill supplies transparent ink. A card owns its whole painted face.
   private captureLabel(ui: UIContext, anchor: ReadAnchor): void {
     try {
       this.label = ui.getComponentSnapshot().getSync(anchor.artworkId)
@@ -92,8 +92,9 @@ export class ReadButtonTransition {
   private morph(ui: UIContext, opening: boolean, duration: number, curve: curves.ICurve, finish: () => void,
     reversing: boolean = false): void {
     const a = this.anchor
+    const card = this.card
     const screen = a.screenRadius
-    const start = Math.min(a.width, a.height) / 2
+    const start = a.radius
     const dx = Math.max(0, Math.min(a.x, a.viewportWidth - a.x - a.width))
     const dy = Math.max(0, Math.min(a.y, a.viewportHeight - a.y - a.height))
     const growX = a.viewportWidth / a.width - 1
@@ -108,7 +109,10 @@ export class ReadButtonTransition {
       const phase = opening ? Math.pow(time, 1.6) : time
       const travel = Math.min(1, Math.max(0, curve.interpolate(phase)))
       const progress = opening ? travel : from * Math.sqrt(1 - travel)
-      const long = progress * (ratio + (1 - ratio) * progress * progress)
+      // A card already has a full face. Both edges move together while
+      // the artwork fills the clip at its own aspect ratio. Only the
+      // button needs the longer axis to catch up after its initial stretch.
+      const long = card ? progress : progress * (ratio + (1 - ratio) * progress * progress)
       const x = growX > growY ? long : progress
       const y = growY > growX ? long : progress
       // Radius growth must fit the travel of the near edges. Using a
@@ -116,13 +120,15 @@ export class ReadButtonTransition {
       const mix = opening ? time : fromTime * (1 - time)
       const clearance = Math.min(dx, dy)
       const corner = (end: number): number =>
-        start + Math.min(dx * x, dy * y) + (end - start - clearance) * mix
+        card ? start + (end - start) * progress :
+          start + Math.min(dx * x, dy * y) + (end - start - clearance) * mix
       const radii: number | BorderRadiuses = typeof screen === 'number' ? corner(screen) : {
         topLeft: corner(Number(screen.topLeft)), topRight: corner(Number(screen.topRight)),
         bottomLeft: corner(Number(screen.bottomLeft)), bottomRight: corner(Number(screen.bottomRight)),
       }
       const fadeSpan = opening ? 0.44 : Math.max(0.001, Math.min(0.36, from - 0.30))
-      const fade = fromOpacity * Math.max(0, Math.min(1, (progress - 0.30) / fadeSpan))
+      const fade = card ? Math.min(1, progress / 0.45) :
+        fromOpacity * Math.max(0, Math.min(1, (progress - 0.30) / fadeSpan))
       return (): void => {
         this.x = x
         this.y = y
@@ -135,6 +141,9 @@ export class ReadButtonTransition {
       const animator = ui.createAnimator({ duration, easing: 'linear', delay: 0, fill: 'forwards',
         direction: 'normal', iterations: 1, begin: 0, end: 1 })
       this.openingAnimator = animator
+      // A POP can interrupt the PUSH before its final frame. Release the
+      // old proxy without letting it overwrite the pose where we reversed.
+      animator.onCancel = finish
       animator.onFrame = (time: number): void => {
         if (this.openingAnimator !== animator) return
         this.openingTime = time
@@ -175,7 +184,8 @@ export class ReadButtonTransition {
     const anchor = ReadButtonTransition.measure(ui, chrome)
     if (!anchor) return undefined
     const flight = new ReadButtonTransition(chrome, anchor)
-    if (!flight.card) flight.captureLabel(ui, anchor)
+    flight.captureLabel(ui, anchor)
+    if (flight.card && !flight.label) return undefined
     return flight
   }
 
@@ -201,7 +211,8 @@ export class ReadButtonTransition {
             // position. Do not reuse a slot now occupied by another work.
             const target = ReadButtonTransition.measure(ui, this.chrome)
             if (target === undefined) { proxy.finishTransition(); return }
-            if (!this.card) this.captureLabel(ui, target)
+            this.captureLabel(ui, target)
+            if (this.card && !this.label) { proxy.finishTransition(); return }
             UIUtils.applySync((): void => {
               this.chrome.readerBackdropScale = MANGA_DETAIL_SOURCE_SURFACE_SCALE
               this.chrome.readerBackdropBrightness = MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS
@@ -220,19 +231,10 @@ export class ReadButtonTransition {
           ui.animateTo(mangaDetailBrightnessAnimation(opening, duration), (): void => {
             this.chrome.readerBackdropBrightness = opening ? MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS : 1
           })
-          const scale = opening ? MANGA_DETAIL_SOURCE_SURFACE_SCALE : 1
-          if (this.card) {
-            ui.animateTo({ duration, curve, onFinish: finish }, (): void => {
-              this.chrome.readerBackdropScale = scale
-              this.x = opening ? 1 : 0
-              this.y = this.x
-              this.opacity = this.x
-              this.radius = opening ? this.anchor.screenRadius : this.anchor.radius
-            })
-            return
-          }
           this.morph(ui, opening, duration, curve, finish, reversing)
-          ui.animateTo({ duration, curve }, (): void => { this.chrome.readerBackdropScale = scale })
+          ui.animateTo({ duration, curve }, (): void => {
+            this.chrome.readerBackdropScale = opening ? MANGA_DETAIL_SOURCE_SURFACE_SCALE : 1
+          })
         }
         this.chrome.readButtonInTransition = true
         if (opening || reversing) animate()

@@ -184,12 +184,19 @@ test('a reader card returns to the same visible work after relayout and never ta
   const { ReaderCardEntry, readerCardBounds } = load('state/ReaderEntrySurface')
   load('state/LayoutSafeAreaState').connectLayoutSafeArea().windowSizeVp = { width: 440, height: 720 }
   let position = { x: 12, y: 107 }
+  const captured = [], released = []
   const ui = {
     px2vp: px => px / 3,
+    getComponentSnapshot: () => ({ getSync(id) {
+      captured.push([id, position.x])
+      return { release: async () => { released.push(id) } }
+    } }),
     getFrameNodeById: id => id === 'work-a' && position && {
       getPositionToWindowWithTransform: () => position,
       getMeasuredSize: () => ({ width: 600, height: 528 }),
     },
+    createAnimator: () => ({ play() { this.onFrame(1); this.onFinish() } }),
+    keyframeAnimateTo(options, frames) { frames.forEach(frame => frame.event()); options.onFinish() },
     animateTo(options, apply) { apply(); options.onFinish?.() },
   }
   const source = new ReaderCardEntry(() => readerCardBounds(ui, 'work-a', 24, 95, 72))
@@ -206,9 +213,14 @@ test('a reader card returns to the same visible work after relayout and never ta
   assert.equal(flight.offsetX + (440 - flight.width) / 2, 228)
   assert.equal(flight.offsetY + (720 - flight.height) / 2, 147)
   assert.equal(flight.radius, 24)
+  assert.deepEqual(captured, [['work-a', 12], ['work-a', 228]])
+  assert.deepEqual(released, ['work-a', 'work-a'])
   for (position of [{ x: 436, y: 110 }, { x: 0, y: 45 }, { x: 12, y: 512 }, undefined]) {
     assert.equal(ReadButtonTransition.capture(ui, source), undefined)
   }
+  position = { x: 12, y: 107 }
+  ui.getComponentSnapshot = () => ({ getSync() { throw new Error('node recycled') } })
+  assert.equal(ReadButtonTransition.capture(ui, source), undefined)
 })
 
 test('interrupting a card expansion completes both navigation proxies without ending the return early', () => {
@@ -217,13 +229,22 @@ test('interrupting a card expansion completes both navigation proxies without en
   const { ReaderCardEntry } = load('state/ReaderEntrySurface')
   load('state/LayoutSafeAreaState').connectLayoutSafeArea().windowSizeVp = { width: 440, height: 720 }
   const finished = [], callbacks = []
-  const ui = { animateTo(options, apply) { apply(); if (options.onFinish) callbacks.push(options.onFinish) } }
+  const ui = {
+    getComponentSnapshot: () => ({ getSync: () => ({ release: async () => {} }) }),
+    animateTo(_options, apply) { apply() },
+    createAnimator: () => ({ play() { this.onFrame(0.4) }, cancel() { callbacks.push(this.onCancel) } }),
+    keyframeAnimateTo(options, frames) { frames.forEach(frame => frame.event()); callbacks.push(options.onFinish) },
+  }
   const source = new ReaderCardEntry(() => ({ artworkId: 'one', left: 12, bottom: 300,
     width: 200, height: 176, radius: 24 }))
   const flight = ReadButtonTransition.capture(ui, source)
   for (const opening of [true, false]) {
     const nav = flight.transition(ui, opening)
     nav.transition({ finishTransition() { finished.push(opening); nav.onTransitionEnd(true) } })
+    if (opening) {
+      assert.ok(flight.width > 200 && flight.height > 176)
+      assert.ok(flight.label && flight.opacity > 0 && flight.opacity < 1)
+    }
   }
   callbacks.shift()()
   assert.deepEqual(finished, [true])
