@@ -4951,7 +4951,11 @@ export struct LibraryPage {
       this.updateModernPaneSeparation()
     })
     .onDidScroll((_offset: number, state: ScrollState): void => {
-      this.modernOuterOffset = this.modernOuterScroller.currentOffset().yOffset
+      const offset = this.modernOuterScroller.currentOffset().yOffset
+      const dock = this.modernHeader.dockTarget()
+      // Pixel rounding can leave the outer Scroll short of the nominal header height.
+      // Only its actual end completes docking, for both glass and reverse-drag reveal.
+      this.modernOuterOffset = offset > 0 && offset < dock && this.modernOuterScroller.isAtEnd() ? dock : offset
       this.updateModernPaneSeparation()
       this.onModernScroll(state)
     })
