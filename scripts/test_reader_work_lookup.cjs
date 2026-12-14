@@ -7,11 +7,22 @@ const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
 
 test('the hosted reader resolves the selected work even when a full library read would fail', () => {
   const work = { id: 'shelf-book', title: 'Test book', chapters: [{ id: 'chapter', title: 'Test chapter' }] }
-  const core = require('../third_party/reader-kit/tests/load-core.cjs')('ReaderSession')
+  const core = require('../third_party/reader-kit/tests/load-core.cjs')
+  function load(name, dependencies = {}) {
+    const source = fs.readFileSync(path.resolve(__dirname, '../entry/src/main/ets/' + name + '.ets'), 'utf8')
+    const code = ts.transpileModule(source, { compilerOptions: {
+      target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
+    } }).outputText
+    const exports = {}
+    new Function('exports', 'require', code)(exports, id => dependencies[id] ?? {})
+    return exports
+  }
   const modules = {
-    '@reader-kit/core': core,
+    '@reader-kit/core': { ...core('ReaderSession'), ...core('ReaderContent') },
+    '../model/RemoteImageCacheStore': load('model/RemoteImageCacheStore'),
     '../model/LibraryStore': { InMemoryLibraryStore: class {} },
     '../model/LibraryPersistence': {
+      LibraryStorePersistenceService: load('model/LibraryPersistence').LibraryStorePersistenceService,
       AppFilesLibraryStorePersistenceAdapter: class {
         load() { throw new Error('unavailable compatibility snapshot') }
       },
@@ -22,14 +33,7 @@ test('the hosted reader resolves the selected work even when a full library read
     },
     './KomaReaderLabThumbnailProvider': { KomaReaderLabThumbnailProvider: class {} },
   }
-  const exported = {}
-  const source = fs.readFileSync(path.resolve(__dirname,
-    '../entry/src/main/ets/readerLab/KomaReaderLabAdapter.ets'), 'utf8')
-  const code = ts.transpileModule(source, { compilerOptions: {
-    target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
-  } }).outputText
-  new Function('exports', 'require', code)(exported, name => modules[name] ?? {})
-  const Adapter = exported.KomaReaderLabAdapter
+  const Adapter = load('readerLab/KomaReaderLabAdapter', modules).KomaReaderLabAdapter
   const adapter = new Adapter('/files', '/cache', 100, {
     initial: () => null,
     work: id => id === work.id ? work : undefined,
