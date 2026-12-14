@@ -270,8 +270,8 @@ const trackerMappingCodec = orderedPreferenceRecords(['comicId', 'providerId'], 
 export const trackerMappingRecords = new MigratedPreferenceRecords('koma_tracker_preferences_v1', 'tracker.comicMappings',
   [], trackerMappingCodec)
 
-/** @throws 旧数据迁移或单书查询失败须中断本次追踪。 */
-export async function readTrackerMappingsForComic(context: common.Context, comicId: string): Promise<string | undefined> {
+/** @throws 旧数据迁移、绑定校验或单书查询失败须中断本次追踪。 */
+export async function readTrackerMappingsToValidate(context: common.Context, comicId?: string): Promise<string | undefined> {
   const records = await trackerMappingRecords.prepare(context)
   return trackerMappingCodec.encode(records.trackerMappingEntries(comicId))
 }

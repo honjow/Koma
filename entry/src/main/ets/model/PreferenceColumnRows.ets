@@ -239,19 +239,23 @@ export class PreferenceColumnRows {
   // the winning row in the original list order. Keep malformed unrelated
   // rows so validation still prevents sending from a damaged collection.
   /** @throws 单书查询失败向追踪同步传播，不能视作未绑定。 */
-  trackerMappingEntries(comicId: string): UserRecordValues | undefined {
+  trackerMappingEntries(comicId?: string): UserRecordValues | undefined {
     const layout = this.layout
     if (layout?.table !== 'tracker_mappings') throw new Error('tracker_mappings_required')
     if (!this.collectionExists()) return undefined
     // Numeric affinity keeps non-numeric input as text. NOT BETWEEN also
     // catches such values and infinities, while allowing optional NULLs.
     const invalidNumber = ' NOT BETWEEN -1.7976931348623157e308 AND 1.7976931348623157e308'
-    const filter = ' WHERE (instr(comic_id, ?) > 0 AND trim(comic_id, ?) = ?)' +
-      ' OR comic_id IS NULL OR provider_id IS NULL OR provider_title_id IS NULL OR mapping_state IS NULL' +
+    // The account screen needs only malformed rows to preserve the same
+    // load failure. A single-comic consumer also needs its actual mappings.
+    const match = comicId === undefined ? '' : '(instr(comic_id, ?) > 0 AND trim(comic_id, ?) = ?) OR '
+    const args = comicId === undefined ? [] : [comicId, TRIM_SPACES, comicId]
+    const filter = ' WHERE ' + match +
+      'comic_id IS NULL OR provider_id IS NULL OR provider_title_id IS NULL OR mapping_state IS NULL' +
       ' OR user_confirmed IS NULL OR created_at IS NULL' +
       ' OR created_at' + invalidNumber + ' OR confidence' + invalidNumber + ' OR updated_at' + invalidNumber
     const entries: UserRecordValues = new Map()
-    for (const row of this.recordRows(layout, filter, [comicId, TRIM_SPACES, comicId])) entries.set(row.key, row.value)
+    for (const row of this.recordRows(layout, filter, args)) entries.set(row.key, row.value)
     return entries
   }
 

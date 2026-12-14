@@ -46,7 +46,12 @@ const fresh = () => JSON.parse(JSON.stringify(model.DEFAULT_TRACKER_PREFERENCES)
 function fixture(providerId = '') {
   let preferences = fresh(), loads = 0, failLoad = false
   const store = {
-    async load() { loads++; if (failLoad) throw Error('fixture'); return preferences },
+    async loadAccountSettings() {
+      loads++
+      if (failLoad) throw Error('fixture')
+      const { accounts, providerOAuthConfigs, autoSyncEnabled, updateStrategy } = preferences
+      return { accounts, providerOAuthConfigs, autoSyncEnabled, updateStrategy }
+    },
     async saveProviderOAuthConfig(providerId, clientId, redirectUri) {
       preferences.providerOAuthConfigs = [{ providerId, clientId, redirectUri }]
       return preferences

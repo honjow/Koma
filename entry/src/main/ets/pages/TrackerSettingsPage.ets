@@ -21,7 +21,7 @@ import {
   TrackerAccount,
   TrackerCredentialSecretStore,
   TrackerPreferencesStore,
-  TrackerPreferences,
+  TrackerAccountSettings,
   TrackerProviderConfig,
   TrackerProviderId,
   TrackerProviderOAuthConfig,
@@ -140,7 +140,7 @@ export struct TrackerSettingsPage {
     void this.reloadSettings()
   }
 
-  private applyPreferences(preferences: TrackerPreferences): void {
+  private applyPreferences(preferences: TrackerAccountSettings): void {
     this.accounts = preferences.accounts
     this.providerOAuthConfigs = preferences.providerOAuthConfigs
   }
@@ -154,10 +154,10 @@ export struct TrackerSettingsPage {
     this.authPreparationMessageKey = 'tracker_message_loading'
     this.secureStorageAvailable = this.credentialSecretStore.isAvailable()
     try {
-      const preferences = await this.trackerPreferencesStore().load()
+      const preferences = await this.trackerPreferencesStore().loadAccountSettings()
       this.applyPreferences(preferences)
       this.authPreparationMessageKey = this.secureStorageAvailable ? '' : 'tracker_message_connect_unavailable'
-      console.info('[TrackerSettings] step=load accounts=' + preferences.accounts.length + ' mappings=' + preferences.comicMappings.length)
+      console.info('[TrackerSettings] step=load accounts=' + preferences.accounts.length)
     } catch (_error) {
       this.authPreparationMessageKey = 'tracker_message_load_failed'
       this.showToast(s(this.authPreparationMessageKey))
@@ -323,7 +323,7 @@ export struct TrackerSettingsPage {
         this.showToast(s(this.authPreparationMessageKey))
         return
       }
-      this.applyPreferences(await store.load())
+      this.applyPreferences(await store.loadAccountSettings())
       this.preparedAuthorizationProviderId = result.providerId
       this.preparedAuthorizationUrl = result.authorizationUrl
       this.authPreparationMessageKey = ''

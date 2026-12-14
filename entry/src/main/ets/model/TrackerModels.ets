@@ -8,7 +8,7 @@ import { secureRandomBytes } from '../SecureRandom'
 import { createSha256 } from '../Sha256'
 import { ComicId } from './ComicModels'
 import { AppStrings } from '../i18n/AppStrings'
-import { readTrackerMappingsForComic, trackerMappingRecords } from './MigratedPreferenceRecords'
+import { readTrackerMappingsToValidate, trackerMappingRecords } from './MigratedPreferenceRecords'
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -188,9 +188,12 @@ export interface TrackerComicPreferences extends TrackerSyncPreferences {
   comicMappings: ComicTrackerMapping[]
 }
 
-export interface TrackerPreferences extends TrackerComicPreferences {
+export interface TrackerAccountSettings extends TrackerSyncPreferences {
+  accounts: TrackerAccount[]
   providerOAuthConfigs: TrackerProviderOAuthConfig[]
 }
+
+export interface TrackerPreferences extends TrackerComicPreferences, TrackerAccountSettings {}
 
 export const TRACKER_PREFERENCES_STORE_NAME: string = 'koma_tracker_preferences_v1'
 export const TRACKER_ACCOUNTS_KEY: string = 'tracker.accounts'
@@ -1137,15 +1140,38 @@ export class TrackerPreferencesStore {
     const store = await this.preferences()
     const accountsJson = await store.get(TRACKER_ACCOUNTS_KEY, JSON.stringify(DEFAULT_TRACKER_ACCOUNTS)) as string
     const saved = comicId === undefined ? await trackerMappingRecords.readBackupValue(this.context) :
-      await readTrackerMappingsForComic(this.context, comicId)
+      await readTrackerMappingsToValidate(this.context, comicId)
     const mappings = normalizeComicTrackerMappings(this.parseMappings(saved ?? '[]'))
     if (comicId === undefined) trackerMappingSnapshots.set(this.context.filesDir, mappings)
+    const settings = await this.readAccountSettings(store, accountsJson)
+    return {
+      accounts: settings.accounts,
+      comicMappings: comicId === undefined ? normalizeComicTrackerMappings(mappings) :
+        mappings.filter((mapping: ComicTrackerMapping): boolean => mapping.comicId === comicId),
+      providerOAuthConfigs: settings.providerOAuthConfigs,
+      autoSyncEnabled: settings.autoSyncEnabled,
+      updateStrategy: settings.updateStrategy,
+    }
+  }
+
+  // Validate the same records as a full load, but never publish a partial
+  // mapping snapshot to smart categories or use it to write a backup.
+  loadAccountSettings(): Promise<TrackerAccountSettings> {
+    return this.write(async (): Promise<TrackerAccountSettings> => {
+      const store = await this.preferences()
+      const accountsJson = await store.get(TRACKER_ACCOUNTS_KEY, JSON.stringify(DEFAULT_TRACKER_ACCOUNTS)) as string
+      const issues = await readTrackerMappingsToValidate(this.context)
+      normalizeComicTrackerMappings(this.parseMappings(issues ?? '[]'))
+      return this.readAccountSettings(store, accountsJson)
+    })
+  }
+
+  /** @throws 账号、授权配置和同步策略读取失败保留原来的错误提示。 */
+  private async readAccountSettings(store: preferences.Preferences, accountsJson: string): Promise<TrackerAccountSettings> {
     const providerOAuthConfigsJson = await store.get(TRACKER_PROVIDER_OAUTH_CONFIGS_KEY, JSON.stringify([])) as string
     const policy = await this.readSyncPreferences(store)
     return {
       accounts: mergeTrackerAccounts(this.parseAccounts(accountsJson), this.secretStore.isAvailable()),
-      comicMappings: comicId === undefined ? normalizeComicTrackerMappings(mappings) :
-        mappings.filter((mapping: ComicTrackerMapping): boolean => mapping.comicId === comicId),
       providerOAuthConfigs: normalizeTrackerProviderOAuthConfigs(this.parseProviderOAuthConfigs(providerOAuthConfigsJson)),
       autoSyncEnabled: policy.autoSyncEnabled,
       updateStrategy: policy.updateStrategy,
