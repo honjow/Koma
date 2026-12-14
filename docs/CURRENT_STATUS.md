@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-15T00:19:12+08:00",
+  "updatedAt": "2026-12-15T01:13:28+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -663,9 +663,9 @@
       "kind": "verified",
       "reportedDate": "2026-12-13",
       "reportedAtSource": "用户要求封面圆角和分段拖动对比，随后要求封面也能触摸联动、缩短按钮行程，并明确不用红色。指定 201 验证。随后要求减少加载和分段预留的空白，避免切换时跳动。",
-      "updatedAt": "2026-12-13T08:29:04+08:00",
+      "updatedAt": "2026-12-15T01:13:28+08:00",
       "status": "201 已实测双向拖动，并确认半模态缩短 52 vp 后预览和主按钮位置稳定",
-      "result": "201 竖屏系统图像增强临时预览中，触摸封面显示白色竖线，左侧增强、右侧原图，越过中点时下方选项随即切换。拖动分段从一个选项中心到另一个中心即可对比整幅封面。松手恢复所选整图，退出未应用封面。原图参数、进度和取消、对比分段共用一行。201 录屏中封面、模型和主按钮在这三个状态下位置一致。",
+      "result": "201 竖屏系统图像增强临时预览中，触摸封面显示白色竖线，左侧增强、右侧原图，越过中点时下方选项随即切换。拖动分段从一个选项中心到另一个中心即可对比整幅封面。松手恢复所选整图，退出未应用封面。原图参数、进度和取消、对比分段共用一行。201 录屏中封面、模型和主按钮在这三个状态下位置一致。 b7359444b 消除小数边距造成的误切。197 增强预览在原图、增强图两侧分别点中线，选择均保持，偏 1 px 能切换。未应用封面。更换封面复用相同判断，未另走真机入口。",
       "remaining": "布局调整未发布。新布局未在已有增强图上重新处理，也未实测横屏、动图或其他增强模型。",
       "evidence": [
         ".hvigor/outputs/compact-sr/stages.jpg",
@@ -676,7 +676,9 @@
         ".hvigor/outputs/cover-split/preview-201.mp4",
         ".hvigor/outputs/cover-split/device201__LMR-AL00-portrait-1276x2848-20261212-231107-945b5540/compare-recording/summary.json",
         ".hvigor/outputs/cover-touch/preview-201.mp4",
-        ".hvigor/outputs/cover-touch/device201__LMR-AL00-portrait-1276x2848-20261212-232127-b2ea3c58/linked-recording/summary.json"
+        ".hvigor/outputs/cover-touch/device201__LMR-AL00-portrait-1276x2848-20261212-232127-b2ea3c58/linked-recording/summary.json",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/geo-cover-d1/flow.mp4",
+        ".hvigor/outputs/geometry-audit-1215/cover-final.log"
       ]
     },
     {
@@ -2715,9 +2717,9 @@
       "reportedAt": null,
       "reportedDate": "2026-12-02",
       "reportedAtSource": "用户报告键盘开启时点书源搜索结果会展开到内容区，要求收键盘与卡片展开同步，并让预填搜索直接显示结果时保持失焦。",
-      "updatedAt": "2026-12-02T22:21:46+08:00",
+      "updatedAt": "2026-12-15T01:13:28+08:00",
       "status": "197 逐帧核对两种转场同步起步、全屏进场及返场",
-      "result": "197 从 MangaDex 页内搜索 Yotsuba 并在键盘开启时点击结果。旧版按键盘避让后的 1661 像素高画面展开，最后跳到 2720 像素。最终候选先取得完整的 1260 × 2720 像素画面，详情在准备时暂缓获取焦点，卡片展开时发起系统收键盘。两种模式录到起步约一帧内，均连续到达窗口底边并返回同一结果。一镜到底在键盘关闭时进返场也已复测。作品作者入口直接显示预填搜索结果且失焦，手动打开空搜索仍出现键盘。候选包留在 197，改动在本地。",
+      "result": "197 从 MangaDex 页内搜索 Yotsuba 并在键盘开启时点击结果。旧版按键盘避让后的 1661 像素高画面展开，最后跳到 2720 像素。最终候选先取得完整的 1260 × 2720 像素画面，详情在准备时暂缓获取焦点，卡片展开时发起系统收键盘。两种模式录到起步约一帧内，均连续到达窗口底边并返回同一结果。一镜到底在键盘关闭时进返场也已复测。作品作者入口直接显示预填搜索结果且失焦，手动打开空搜索仍出现键盘。候选包留在 197，改动在本地。 a677a88a3 按物理像素核对恢复高度。低密度用例差 2 px 时仍等待，差 1 px 时可取图，取消后避让恢复。197 最近书源弹出网页验证，已退出并恢复书架，未完成本轮键盘详情往返。",
       "remainingActions": [],
       "relatedItems": ["DETAIL_CREATOR_SEARCH_SHORTCUTS"],
       "evidence": [
@@ -2725,7 +2727,9 @@
         ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/source-grid/focused-destination-roundtrip",
         ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/cover-expand/focused-destination-roundtrip",
         ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/prefilled-search/final-author/layout.json",
-        ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/prefilled-search/final-manual-empty/layout.json"
+        ".hvigor/outputs/source-search-ime-20261202/device197__ALN-AL80/not-applicable/portrait-1260x2720/prefilled-search/final-manual-empty/layout.json",
+        ".hvigor/outputs/geometry-audit-1215/keyboard-after.log",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/geo-ime-e1/recent-source.info"
       ]
     },
     {
@@ -3564,7 +3568,7 @@
       "reportedAt": null,
       "reportedDate": "2026-11-30",
       "reportedAtSource": "用户确认保留 #374 后要求接入书架，允许切回原布局。",
-      "result": "按用户最新要求，未保存选项时默认使用现代模式，「书架分类徽标」默认关闭。显式保存的模式与徽标开关继续生效；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。主书架和独立隐私书架在分类下方共用随分类吸顶的工具栏。左侧只显示当前作品数，筛选时显示命中数和总数；点击循环三种卡片样式，图标原位衔接，右上角保留直接选择。右侧排序与筛选随背景反色，按容器宽度依次收起筛选文字、使用排序短名，方向与条件数保留。列表不再挪动续读区和分类。 智能分类的统计按当前规则过滤后的可见作品计算。作品数按数位翻滚，图标不移，增减位数与胶囊宽度同步，跟随应用速度及布局动效开关。 现代书架以外层滚动的实际终点确认吸顶，布局取整少一个像素时，分类和工具栏也能一起切换玻璃效果。在正文中回拉可重新展开标题和操作按钮，续读卡留在原处。 发布前检查已加入两台真机遇到的取整情形，同时保留仍可滚动时的普通底色。",
+      "result": "按用户最新要求，未保存选项时默认使用现代模式，「书架分类徽标」默认关闭。显式保存的模式与徽标开关继续生效；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。主书架和独立隐私书架在分类下方共用随分类吸顶的工具栏。左侧只显示当前作品数，筛选时显示命中数和总数；点击循环三种卡片样式，图标原位衔接，右上角保留直接选择。右侧排序与筛选随背景反色，按容器宽度依次收起筛选文字、使用排序短名，方向与条件数保留。列表不再挪动续读区和分类。 智能分类的统计按当前规则过滤后的可见作品计算。作品数按数位翻滚，图标不移，增减位数与胶囊宽度同步，跟随应用速度及布局动效开关。 现代书架以外层滚动的实际终点确认吸顶，布局取整少一个像素时，分类和工具栏也能一起切换玻璃效果。在正文中回拉可重新展开标题和操作按钮，续读卡留在原处。 发布前检查已加入两台真机遇到的取整情形，同时保留仍可滚动时的普通底色。 fa3ea9dce 修复点分类剩余不足半个 vp 时的漏滚。197 验证全部与国漫来回切换、吸顶和回拉。正好差 1 px 用实际回调重放。103 本轮两次重连失败，未装本轮包。",
       "remaining": "核对正式书架分类切换时的选中颜色过渡、胶囊自动到可见位置以及点击和横滑各自的收起时序。吸顶后连续横滑并轻触或竖滑，检查正文是否贴住胶囊、轮播是否跳回。复测轮播展开时横滑到另一分类再点全部的迟滞和抖动，以及切换根标签、从续读返回书架时的胶囊叠层。197 现代模式切到日漫仍有约 52 毫秒的应用帧。隐私分类向两侧切换和少分类居中已有候选，仍待真机验证。本轮独立隐私书架工具栏用内存分类和作品核对，未验个人分类认证。",
       "relatedItems": ["COLLAPSING_CATEGORIES_LAB", "LIBRARY_MODERN_SCROLL_JANK", "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH", "WIDE_STACKED_SUBMENU_POSITION", "MODERN_LIBRARY_ROTATION_HANDOFF", "MODERN_LIBRARY_RESUME_INITIAL_ALIGNMENT"],
       "boundaries": [
@@ -3629,9 +3633,11 @@
         "scripts/check_release_preflight.sh",
         ".hvigor/outputs/shelf-dock-1214/baseline-host.log",
         ".hvigor/outputs/shelf-dock-1214/dock-preflight.log",
-        ".hvigor/outputs/shelf-dock-1214/audit-recheck.txt"
+        ".hvigor/outputs/shelf-dock-1214/audit-recheck.txt",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/pixel197-tap1/flow.mp4",
+        ".hvigor/outputs/geometry-audit-1215/dock-now.log"
       ],
-      "updatedAt": "2026-12-15T00:19:12+08:00"
+      "updatedAt": "2026-12-15T01:13:28+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -4009,10 +4015,10 @@
       "reportedAt": null,
       "reportedDate": "2026-11-25",
       "reportedAtSource": "用户在当前会话要求新增左右连续阅读、按 Mihon 提示方向，随后要求转圈下显示实际准备阶段，并将最终验收设备改为 237。",
-      "updatedAt": "2026-11-25T04:01:36+08:00",
+      "updatedAt": "2026-12-15T01:13:28+08:00",
       "closedAt": "2026-11-25T04:01:36+08:00",
       "status": "237 真机验收通过",
-      "result": "阅读方向菜单新增从左到右连续和从右到左连续，采用左右箭头图标。入场短提示显示实际生效方向，本章准备转圈按离线文件检查、本地文件准备、书源页表、网站验证和阅读设置显示对应文字。237 签名包实测线上章节显示「正在获取本章图片列表」和原方向提示，随后上游章节未能加载。用已下载的《葬送的芙莉莲 作品集》第 1 话实际滑动核对两种横向模式、页间连续、右到左从第 2 页到第 3 页、退出重进续读第 3 页和当前方向提示。测试作品恢复跟随全局及第 2 页，恢复原 10 秒超时并释租。197 在改用 237 前已验两个方向滑动，随后恢复跟随全局及原超时并释租。",
+      "result": "阅读方向菜单新增从左到右连续和从右到左连续，采用左右箭头图标。入场短提示显示实际生效方向，本章准备转圈按离线文件检查、本地文件准备、书源页表、网站验证和阅读设置显示对应文字。237 签名包实测线上章节显示「正在获取本章图片列表」和原方向提示，随后上游章节未能加载。用已下载的《葬送的芙莉莲 作品集》第 1 话实际滑动核对两种横向模式、页间连续、右到左从第 2 页到第 3 页、退出重进续读第 3 页和当前方向提示。测试作品恢复跟随全局及第 2 页，恢复原 10 秒超时并释租。197 在改用 237 前已验两个方向滑动，随后恢复跟随全局及原超时并释租。 共享库 851b999 已推送，Koma 本地接入 50d1f4bac。纵向和两种横向重放贴边、裁掉 1 px 和留出 1 px。197 只读三页样本往返 1、2、3、2、1，末页底边距屏底 20 px。精确贴边仅数值验证。",
       "stage": "方向切换、连续滑动、续读和加载提示已验收",
       "remainingActions": [],
       "boundaries": [
@@ -4028,7 +4034,9 @@
         ".hvigor/outputs/user-flow-audit/koma-horizontal-continuous-237/device237__VDE-AL00/unfolded/portrait-1320x2120/recorded-horizontal-modes/summary.json",
         ".hvigor/outputs/user-flow-audit/koma-horizontal-continuous-237/device237__VDE-AL00/unfolded/portrait-1320x2120/recorded-resume/summary.json",
         ".hvigor/outputs/user-flow-audit/koma-horizontal-continuous-237/device237__VDE-AL00/unfolded/portrait-1320x2120/restore-offline-position/original-page-layout.json",
-        "Koma 1.6.2 code28 签名 HAP SHA-256 6dbe591bad911417130b1828705546cac84dddad911af00b1809c46068be74bf；共享依赖 bdfca32。"
+        "Koma 1.6.2 code28 签名 HAP SHA-256 6dbe591bad911417130b1828705546cac84dddad911af00b1809c46068be74bf；共享依赖 bdfca32。",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/geo-read-e2/flow.mp4",
+        ".hvigor/outputs/geometry-audit-1215/end-koma.log"
       ]
     },
     {
@@ -14662,6 +14670,54 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "pixel-review-20261215-375",
+      "at": "2026-12-15T01:13:28+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "verification",
+      "title": "补齐点分类时吸顶前的最后一像素",
+      "detail": "fa3ea9dce 修复点分类剩余不足半个 vp 时的漏滚。197 验证全部与国漫来回切换、吸顶和回拉。正好差 1 px 用实际回调重放。103 本轮两次重连失败，未装本轮包。",
+      "evidence": [
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/pixel197-tap1/flow.mp4",
+        ".hvigor/outputs/geometry-audit-1215/dock-now.log"
+      ]
+    },
+    {
+      "id": "pixel-review-20261215-366",
+      "at": "2026-12-15T01:13:28+08:00",
+      "itemId": "READER_HORIZONTAL_CONTINUOUS_ENTRY_20261125",
+      "kind": "verification",
+      "title": "连续阅读短末页完整可见时更新页码",
+      "detail": "共享库 851b999 已推送，Koma 本地接入 50d1f4bac。纵向和两种横向重放贴边、裁掉 1 px 和留出 1 px。197 只读三页样本往返 1、2、3、2、1，末页底边距屏底 20 px。精确贴边仅数值验证。",
+      "evidence": [
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/geo-read-e2/flow.mp4",
+        ".hvigor/outputs/geometry-audit-1215/end-koma.log"
+      ]
+    },
+    {
+      "id": "pixel-review-20261215-482",
+      "at": "2026-12-15T01:13:28+08:00",
+      "itemId": "COVER_ENHANCEMENT_PREVIEW_CORNERS",
+      "kind": "verification",
+      "title": "封面对比平分时保留当前选择",
+      "detail": "b7359444b 消除小数边距造成的误切。197 增强预览在原图、增强图两侧分别点中线，选择均保持，偏 1 px 能切换。未应用封面。更换封面复用相同判断，未另走真机入口。",
+      "evidence": [
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/geo-cover-d1/flow.mp4",
+        ".hvigor/outputs/geometry-audit-1215/cover-final.log"
+      ]
+    },
+    {
+      "id": "pixel-review-20261215-415",
+      "at": "2026-12-15T01:13:28+08:00",
+      "itemId": "SOURCE_SEARCH_IME_DETAIL_TRANSITION",
+      "kind": "verification",
+      "title": "键盘避让恢复后容许一像素布局取整差",
+      "detail": "a677a88a3 按物理像素核对恢复高度。低密度用例差 2 px 时仍等待，差 1 px 时可取图，取消后避让恢复。197 最近书源弹出网页验证，已退出并恢复书架，未完成本轮键盘详情往返。",
+      "evidence": [
+        ".hvigor/outputs/geometry-audit-1215/keyboard-after.log",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/geo-ime-e1/recent-source.info"
+      ]
+    },
     {
       "id": "library-outer-dock-regression-20261215",
       "at": "2026-12-15T00:19:12+08:00",
