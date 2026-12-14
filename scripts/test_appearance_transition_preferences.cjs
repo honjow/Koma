@@ -247,6 +247,30 @@ test('restoring all sources exchanges a full screen without waiting on a match b
   frame.onFrame()
   assert.deepEqual(list.data.getData(1).item.sources, ['a', 'b'])
   finish()
+
+  // On 237, typing past the last match used to restart that row's exit
+  // on every keystroke and briefly bring it back. No stale row should
+  // remain addressable when the next no-match query arrives.
+  list.publish(ui, [group('all'), pair('a')])
+  frame.onFrame()
+  let departing
+  list.data.registerDataChangeListener({ onDatasetChange() {
+    list.motion.item(scroller, 'b').applyNormalAttribute({ translate() {}, scale() {}, opacity(v) { departing = v } })
+  } })
+  list.publish(ui, [])
+  finish()
+  assert.equal(list.empty, true)
+  assert.equal(departing, 0, 'an earlier departure must stay invisible when the last match exits')
+  list.publish(ui, [])
+  assert.equal(list.data.totalCount(), 0)
+  const buffer = []
+  const sample = () => list.motion.item(scroller, 'b').applyNormalAttribute({
+    translate() {}, scale() {}, opacity(value) { buffer.push(value) },
+  })
+  sample()
+  finish()
+  sample()
+  assert.deepEqual(buffer, [0, 1], 'ArkUI still draws outgoing rows until the transition ends')
 })
 
 test('filtered rows fade before reuse and a later choice or privacy change supersedes the pending list', () => {

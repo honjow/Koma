@@ -222,6 +222,7 @@ class LayoutStep {
 @ObservedV2
 class LayoutSequence {
   scroller: Scroller
+  phase: 'move' | 'exit' | 'handoff' = 'move'
   items: Map<number | string, LayoutStep> = new Map()
   cards: Map<string, LayoutStep> = new Map()
 
@@ -402,7 +403,6 @@ export class LibraryGridMotion {
   private revision: number = 0
   private endMotion?: () => void
   private pendingReorder?: ReorderBatch
-  private removing?: LayoutSequence
   private transferringCells?: Set<string>
   private readonly batches: CoverDecodeBatch[] = [
     new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch()
@@ -505,7 +505,7 @@ export class LibraryGridMotion {
     return current?.scroller === scroller ? current.items.get(index) : undefined
   }
 
-  movingItems(): boolean { return this.sequence !== undefined && this.sequence !== this.removing }
+  movingItems(): boolean { return this.sequence?.phase === 'move' }
 
   transferringCell(key: string): boolean { return this.transferringCells?.has(key) === true }
 
@@ -662,8 +662,7 @@ export class LibraryGridMotion {
 
   cancelReorder(): void {
     this.pendingReorder = undefined
-    if (this.removing && this.sequence === this.removing) this.sequence = undefined
-    this.removing = undefined
+    if (this.sequence?.phase === 'exit') this.sequence = undefined
   }
 
   // In a V2 monitor the projection and its transforms would be flushed as
@@ -747,7 +746,19 @@ export class LibraryGridMotion {
       commit()
       return
     }
-    if (view.replaceRange?.(removed)) return
+    if (view.replaceRange?.(removed)) {
+      // ArkUI keeps drawing the outgoing subtree during an opacity
+      // transition. Do not restore cells already faded by a prior filter.
+      const exit = this.sequence
+      if (exit?.phase === 'exit') exit.phase = 'handoff'
+      const duration = appMotion().duration(220)
+      const finish = beginAppMotion(duration + 100)
+      ui.animateTo({ duration, curve: Curve.EaseInOut, onFinish: (): void => {
+        if (exit?.phase === 'handoff' && this.sequence === exit) this.sequence = undefined
+        finish()
+      } }, (): void => { publish() })
+      return
+    }
     // Repeat can recycle the old slot as soon as the array changes. Fade
     // only departures in place before giving their slots to surviving rows.
     // A second edit replaces the pending publication, including during exit.
@@ -763,13 +774,20 @@ export class LibraryGridMotion {
     before = before.filter((item: LayoutItem): boolean => !removed.has(item.id))
     const batch: ReorderBatch = { publish: commit }
     this.pendingReorder = batch
-    this.removing = exit
+    exit.phase = 'exit'
     const profile = appMotion()
     ui.animateTo({ duration: profile.duration(90), delay: profile.duration(view.exitDelay?.(removed) ?? 0),
       curve: Curve.EaseOut, onFinish: (): void => {
       if (this.pendingReorder !== batch) return
-      this.cancelReorder()
-      batch.publish()
+      this.pendingReorder = undefined
+      // An intervening search can hand the exiting cells to the next
+      // transaction. Index-based slots must be released before reuse.
+      if (!view.cellIdsAt || batch.publish === commit) this.cancelReorder()
+      try {
+        batch.publish()
+      } finally {
+        if (this.sequence === exit && exit.phase === 'exit') this.sequence = undefined
+      }
     } }, (): void => { this.sequence = exit })
   }
 
