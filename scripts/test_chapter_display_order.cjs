@@ -164,6 +164,13 @@ test('reader picker and neighbors share all four forward bases regardless of det
     const sort=basis===SOURCE?undefined:{basis,locale:'en'}
     const expected=reading.continuationChapterIds(rows,'first',true,sort)
     const ids=()=>reading.readerChapterPickerChapters(rows,'newest_first',sort).map(c=>c.id)
+    for(const catalog of [rows,rows.slice().reverse()]){
+      const navigation=reading.readerChapterNavigation(catalog,'first','newest_first',sort)
+      assert.deepEqual(navigation.chapterIds,expected)
+      assert.deepEqual(navigation.continuationChapterIds,expected)
+      assert.notEqual(navigation.chapterIds,navigation.continuationChapterIds)
+    }
+    assert.equal(reading.readerChapterNavigation(rows,undefined,'newest_first',sort).continuationChapterIds,undefined)
     const o=make(rows);o.setSortBasis(basis)
     for(const direction of [FORWARD,REVERSE]){
       o.setSortDirection(direction)
@@ -180,6 +187,9 @@ test('reader picker keeps all editions and locked entries while each independent
     chapter('b2',2,{readingOrder:1,readingGroup:'b'}),chapter('b1',1,{readingOrder:0,readingGroup:'b'}),
   ])
   assert.deepEqual(reading.readerChapterPickerChapters(rows).map(c=>c.id),['a1','locked','a2','b1','b2'])
+  const navigation=reading.readerChapterNavigation(rows.map(c=>({...c,continuationEligible:c.id!=='locked'})),'a1')
+  assert.deepEqual(navigation.chapterIds,['a1','locked','a2','b1','b2'])
+  assert.deepEqual(navigation.continuationChapterIds,['a1','a2'])
   const variants=[chapter('v2',2,{readingOrder:1,readingGroup:'g1',readingVariantSequence:'zh'}),
     chapter('v1b',1,{readingOrder:0,readingGroup:'g2',readingVariantSequence:'zh'}),
     chapter('v1a',1,{readingOrder:0,readingGroup:'g1',readingVariantSequence:'zh'})]

@@ -13,7 +13,7 @@ import { writeAppTextFile } from './AppFileTextPersistence'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
-import { continuationChapterIds, firstReaderChapter, needsSourceCatalogChronology, readerChapterPickerChapters, ReaderChapterOpenIntent } from './ReaderChapterSequence'
+import { firstReaderChapter, needsSourceCatalogChronology, readerChapterNavigation, ReaderChapterOpenIntent } from './ReaderChapterSequence'
 import { chapterReadingChaptersFor, chapterReadingMetadataPendingFor, chapterReadingSortFor } from './ChapterListPreferencesStore'
 import {
   Chapter,
@@ -3167,16 +3167,16 @@ export function createReaderSessionConfigFromComic(
   const pages = preparedPages ?? chapter?.pages ?? []
   // Downloads resolve images for one chapter and do not open the reader's
   // chapter picker or cross-chapter navigation.
-  const picker = includeChapterNavigation ? readerChapterPickerChapters(readingChapters,
-    sourceChapterOrderFor(comic.sourceRuntimeId), sort) : []
+  const navigation = includeChapterNavigation ? readerChapterNavigation(readingChapters, targetChapterId,
+    sourceChapterOrderFor(comic.sourceRuntimeId), sort) : undefined
   return {
     comicId: comic.id,
     chapterId: targetChapterId,
-    chapterIds: picker.map((item) => item.id),
-    continuationChapterIds: includeChapterNavigation ? continuationChapterIds(readingChapters, targetChapterId, true, sort) : undefined,
+    chapterIds: navigation?.chapterIds ?? [],
+    continuationChapterIds: navigation?.continuationChapterIds,
     sourceChapterChronologyPending: comic.sourceRuntimeId !== undefined &&
       (needsSourceCatalogChronology(chapter, true) || chapterReadingMetadataPendingFor(comic.id, chapter)),
-    chapterTitles: picker.map((item) => readerChapterDisplayTitle(item)),
+    chapterTitles: navigation?.picker.map((item: Chapter): string => readerChapterDisplayTitle(item)) ?? [],
     title: comic.title,
     chapterTitle: chapter === undefined ? undefined : readerChapterDisplayTitle(chapter),
     readingFormat: readerFormatFromTags(comic.sourceMetadata?.tags),

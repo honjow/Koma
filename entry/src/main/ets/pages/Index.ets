@@ -45,7 +45,6 @@ import { bindRemoteProgressLibrary } from '../model/RemoteProgressBootstrapSync'
 import { SourcePackageManagerCache, appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { komaDialogMaterial, komaMenuOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
-import { firstReaderChapter, readerChapterPickerChapters } from '../model/ReaderChapterSequence'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { connectDownloadCbzConversionQueue } from '../state/DownloadCbzConversionQueue'
@@ -151,8 +150,9 @@ import {
   ReaderChapterDescriptor,
   ReaderChapterOpenIntent,
   cloneReaderChapterDescriptor,
-  continuationChapterIds,
+  firstReaderChapter,
   needsSourceCatalogChronology,
+  readerChapterNavigation,
 } from '../model/ReaderChapterSequence'
 import { SourceBrowsePage } from './SourceBrowsePage'
 import { chapterReadingChaptersFor, chapterReadingMetadataPendingFor, chapterReadingSortFor } from '../model/ChapterListPreferencesStore'
@@ -1902,15 +1902,15 @@ struct Index {
     const readingChapters = chapterReadingChaptersFor(request.comicId,
       chapterIds.map((id: string, index: number): ReaderChapterDescriptor =>
         metadata.get(id) ?? { id, title: chapterTitles[index] }), request.chapterId)
-    const picker = readerChapterPickerChapters(readingChapters, sourceChapterOrderFor(request.sourceId),
-      chapterReadingSortFor(request.comicId))
+    const navigation = readerChapterNavigation(readingChapters,
+      request.chaptersResolved === true && request.chapters !== undefined ? request.chapterId : undefined,
+      sourceChapterOrderFor(request.sourceId), chapterReadingSortFor(request.comicId))
     return {
       comicId: request.comicId,
       chapterId: request.chapterId,
-      chapterIds: picker.map((chapter: ReaderChapterDescriptor): string => chapter.id),
-      chapterTitles: picker.map((chapter: ReaderChapterDescriptor): string => chapter.title),
-      continuationChapterIds: request.chaptersResolved === true && request.chapters !== undefined
-        ? continuationChapterIds(readingChapters, request.chapterId, true, chapterReadingSortFor(request.comicId)) : undefined,
+      chapterIds: navigation.chapterIds,
+      chapterTitles: navigation.picker.map((chapter: ReaderChapterDescriptor): string => chapter.title),
+      continuationChapterIds: navigation.continuationChapterIds,
       sourceChapterChronologyPending: needsSourceCatalogChronology(metadata.get(request.chapterId)) ||
         chapterReadingMetadataPendingFor(request.comicId, metadata.get(request.chapterId)),
       title: request.title,
@@ -2183,12 +2183,12 @@ struct Index {
       sourceMangaDetailSnapshotCache.rememberVerifiedReaderCatalog(lookup.entry, source.mangaId, source.mangaUrl,
         settingsRevision, catalog.chapters, catalog.excludedChapterIds)
       const readingChapters = chapterReadingChaptersFor(target.work, catalog.chapters, target.unit)
-      const picker = readerChapterPickerChapters(readingChapters, sourceChapterOrderFor(source.sourceId),
-        chapterReadingSortFor(target.work))
+      const navigation = readerChapterNavigation(readingChapters, target.unit,
+        sourceChapterOrderFor(source.sourceId), chapterReadingSortFor(target.work))
       return {
-        continuation: continuationChapterIds(readingChapters, target.unit, true, chapterReadingSortFor(target.work)),
-        chapterIds: picker.map((chapter: ReaderChapterDescriptor): string => chapter.id),
-        chapterTitles: picker.map((chapter: ReaderChapterDescriptor): string => chapter.title),
+        continuation: navigation.continuationChapterIds,
+        chapterIds: navigation.chapterIds,
+        chapterTitles: navigation.picker.map((chapter: ReaderChapterDescriptor): string => chapter.title),
       }
     }
     const sourceId = this.readerComicForOpen(target.work)?.sourceRuntimeId

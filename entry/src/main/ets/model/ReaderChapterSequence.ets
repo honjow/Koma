@@ -292,15 +292,20 @@ export function continuationChapterIds(
   for (let start = 0; start < eligible.length;) {
     let end = start + 1
     while (end < eligible.length && compare(eligible[start], eligible[end]) === 0) end += 1
-    const slot = eligible.slice(start, end)
-    const first = slot[0]
+    const first = eligible[start]
     const variant = preferScanlator ? first.readingVariantGroup : undefined
     // Only source-declared alternatives at the same explicit ordinal are
     // interchangeable for next/previous. Keep all IDs in the manual catalog.
     if (variant !== undefined && seenVariantGroups.has(variant)) return [currentId]
     if (variant !== undefined) seenVariantGroups.add(variant)
-    if (slot.length > 1 && (!preferScanlator || !explicitOrder || variant === undefined || variant.length === 0 ||
-      !slot.every((chapter: ReaderChapterDescriptor): boolean => chapter.readingVariantGroup === variant))) return [currentId]
+    if (end === start + 1) {
+      sequence.push(first.id)
+      start = end
+      continue
+    }
+    const slot = eligible.slice(start, end)
+    if (!preferScanlator || !explicitOrder || variant === undefined || variant.length === 0 ||
+      !slot.every((chapter: ReaderChapterDescriptor): boolean => chapter.readingVariantGroup === variant)) return [currentId]
     const chosen = slot.find((chapter: ReaderChapterDescriptor): boolean => chapter.id === currentId) ??
       (versionSequence !== undefined ?
         slot.find((chapter: ReaderChapterDescriptor): boolean => chapter.readingGroup === group) :
@@ -317,4 +322,50 @@ export function continuationChapterIds(
   return included
     .sort((left: ReaderChapterDescriptor, right: ReaderChapterDescriptor): number => compareChapterSort(left, right, sort))
     .map((chapter: ReaderChapterDescriptor): string => chapter.id)
+}
+
+export interface ReaderChapterNavigation<T extends ReaderChapterDescriptor> {
+  picker: T[]
+  chapterIds: string[]
+  continuationChapterIds?: string[]
+}
+
+// In one complete edition with distinct, monotone source positions, the
+// picker and the automatic sequence start from the exact same order. Never
+// infer this from a chapter number, a title, or the user's display direction.
+function singleChapterStream<T extends ReaderChapterDescriptor>(chapters: T[], sort?: ChapterSortPolicy): T[] | undefined {
+  const group = chapters[0]?.readingGroup
+  if (!group || group.trim().length === 0 || chapters.length < 2) return undefined
+  const seen = new Set<string>()
+  let previous: number = -1
+  let descending = false
+  for (let i = 0; i < chapters.length; i++) {
+    const chapter = chapters[i]
+    const position = chapter.readingOrder
+    if (chapter.continuationEligible !== true || chapter.readingGroup !== group ||
+      chapter.readingVariantGroup !== undefined || chapter.readingVariantSequence !== undefined ||
+      position === undefined || !Number.isFinite(position) || position < 0 || seen.has(chapter.id)) return undefined
+    if (i === 1) descending = position < previous
+    if (i > 0 && (descending ? position >= previous : position <= previous)) return undefined
+    previous = position
+    seen.add(chapter.id)
+  }
+  const ordered = chapters.slice()
+  if (descending) ordered.reverse()
+  if (sort !== undefined) ordered.sort((left: T, right: T): number => compareChapterSort(left, right, sort))
+  return ordered
+}
+
+/** Undefined target means the full catalog has not been verified yet. */
+export function readerChapterNavigation<T extends ReaderChapterDescriptor>(chapters: T[],
+  currentId: string | undefined, sourceOrder?: SourceChapterOrder, sort?: ChapterSortPolicy): ReaderChapterNavigation<T> {
+  const shared = currentId === undefined ? undefined : singleChapterStream(chapters, sort)
+  const picker = shared ?? readerChapterPickerChapters(chapters, sourceOrder, sort)
+  const chapterIds = picker.map((chapter: T): string => chapter.id)
+  let automatic: string[] | undefined
+  if (currentId !== undefined) {
+    if (shared === undefined) automatic = continuationChapterIds(chapters, currentId, true, sort)
+    else if (chapterIds.includes(currentId)) automatic = chapterIds.slice()
+  }
+  return { picker, chapterIds, continuationChapterIds: automatic }
 }
