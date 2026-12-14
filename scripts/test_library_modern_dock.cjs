@@ -28,7 +28,8 @@ function shelfLogic() {
     header.text.slice(header.statements.find(ts.isVariableStatement).getStart(), state.end),
     'export class Shelf {',
     'outerScrolled = ' + outer.getText() + ';',
-    ...['onModernScroll', 'paneScrolled', 'updateModernPaneSeparation'].map(name => method(name).getText()),
+    ...['onModernScroll', 'paneScrolled', 'updateModernPaneSeparation', 'dockModernCategory']
+      .map(name => method(name).getText()),
     '}',
   ].join('\n')
   const code = ts.transpileModule(source, { compilerOptions: {
@@ -40,6 +41,30 @@ function shelfLogic() {
 }
 
 const { Shelf, LibraryModernHeaderState, LIBRARY_CHIP_ROW_HEIGHT } = shelfLogic()
+
+test('tapping a category still completes the last physical pixel of docking', () => {
+  const header = new LibraryModernHeaderState()
+  header.setHeader(true, 0, 40)
+  const target = header.dockTarget()
+  let yOffset = target - 1 / 3
+  let requests = 0
+  const shelf = Object.assign(new Shelf(), {
+    modernHeader: header, shelfStatusInset: () => 40, onRootScroll() {}, warmModernNeighbors() {},
+    modernOuterScroller: {
+      currentOffset: () => ({ yOffset }), isAtEnd: () => yOffset === target,
+      scrollTo(options) { requests++; yOffset = options.yOffset },
+    },
+  })
+  shelf.outerScrolled(0, ScrollState.Scroll)
+  assert.equal(header.docked, false)
+  shelf.dockModernCategory()
+  assert.equal(yOffset, target)
+  shelf.outerScrolled(0, ScrollState.Scroll)
+  assert.equal(header.docked, true)
+  assert.ok(!shelf.modernDocking, 'a tiny move must not depend on an animation stop callback')
+  shelf.dockModernCategory()
+  assert.equal(requests, 1, 'an already docked header stays put')
+})
 
 // A 256 vp header stopped at 831/832 px on 197 and 607/608 px on 103.
 // The same offset just before the end must not turn on the docked materials.

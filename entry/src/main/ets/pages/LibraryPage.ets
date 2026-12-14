@@ -1296,12 +1296,17 @@ export struct LibraryPage {
   }
 
   private dockModernCategory(): void {
-    if (this.modernOuterOffset < this.modernHeader.dockTarget() - 0.5) {
+    const dock = this.modernHeader.dockTarget()
+    const remaining = dock - this.modernOuterOffset
+    if (remaining > 0.5) {
       this.modernDocking = true
       this.centerModernAfterDock = true
-      this.modernOuterScroller.scrollTo({ xOffset: 0, yOffset: this.modernHeader.dockTarget(),
+      this.modernOuterScroller.scrollTo({ xOffset: 0, yOffset: dock,
         animation: { duration: 260, curve: curves.cubicBezierCurve(0.24, 0.70, 0.32, 1) } })
     } else {
+      // Half a vp only decides whether to animate. A tap must still move the
+      // last pixel, without waiting for a tiny animation to report a stop.
+      if (remaining > 0) this.modernOuterScroller.scrollTo({ xOffset: 0, yOffset: dock, animation: false })
       this.modernHeader.centerRevision++
       this.warmModernNeighbors()
     }
