@@ -23,6 +23,7 @@ import {
 import { DeviceSyncWebDav, SyncConnectionDraft, SyncRemoteManifest, SyncRequestGuard } from './DeviceSyncWebDav'
 import { DeviceSyncMetrics, DeviceSyncSliceBudget, SyncRoundMetrics, syncMetricUptime } from './DeviceSyncMetrics'
 import { SyncShardCachePort } from './DeviceSyncShardCache'
+import { prepareSyncEditIndex, SyncEditRows } from './DeviceSyncStateDelta'
 import { DeviceSyncOwner, SyncApplyGroup } from './DeviceSyncOwner'
 import { rewritePageDeltaShard } from './DeviceSyncPageDelta'
 import {
@@ -2615,8 +2616,13 @@ export class DeviceSyncEngine {
   async recordReadingEdits(actions: DeviceSyncLocalEdit[], receipt: SyncReadingReceipt, guard: () => void): Promise<SyncVersion | undefined> {
     let version: SyncVersion | undefined
     await this.storage.updateInBackground(async (state: SyncLocalDocument): Promise<boolean> => {
-      await prepareSyncGroup(state.active?.groups.find((group: SyncGroupState): boolean => group.id === 'reading'),
-        new DeviceSyncSliceBudget(guard))
+      const group = state.active?.groups.find((row: SyncGroupState): boolean => row.id === 'reading')
+      const budget = new DeviceSyncSliceBudget(guard)
+      await prepareSyncGroup(group, budget)
+      if (group !== undefined && actions.length > 0) {
+        await prepareSyncEditIndex(group.facts, budget)
+        await prepareSyncEditIndex(group.baseline, budget)
+      }
       guard()
       const toValidate: SyncFact[] = []
       const change = this.prepareEdits(state, 'reading', actions, receipt, toValidate)
@@ -2638,9 +2644,9 @@ export class DeviceSyncEngine {
     const previous = active.groups.find((item: SyncGroupState): boolean => item.id === group)
     if (previous === undefined || (actions.length === 0 && receipt === undefined) ||
       current.readingReceipts?.some((item: SyncReadingReceipt): boolean => item.key === receipt?.key && item.id === receipt?.id)) return
-    const facts = bySyncFact(syncGroupFacts(previous))
-    const baseline = byLocalValue(syncGroupBaseline(previous))
-    const pending = previous.pending.slice()
+    const facts = new SyncEditRows<SyncFact>(actions.length === 0 ? [] : syncGroupFacts(previous))
+    const baseline = new SyncEditRows<SyncLocalValue>(actions.length === 0 ? [] : syncGroupBaseline(previous))
+    const pending: SyncPendingEdit[] = []
     const version: SyncVersion = { replica: current.replica, sequence: current.counter + 1 }
     actions.forEach((action: DeviceSyncLocalEdit): void => {
       const old = facts.get(action.key) ?? emptySyncFact(action.key)
@@ -2648,19 +2654,19 @@ export class DeviceSyncEngine {
       const updated = applySyncEdit(old, { version, observed: action.observed ?? old.seen, kind: action.kind, value: action.value })
       if (toValidate === undefined) checkSyncGroupFact(group, updated)
       else toValidate.push(updated)
-      facts.set(action.key, updated)
+      facts.set(updated)
       pending.push({ key: action.key, version })
       if (action.value === '') baseline.delete(action.key)
-      else baseline.set(action.key, action.value)
+      else baseline.set({ key: action.key, value: action.value })
     })
-    const changed = pending.length !== previous.pending.length
+    const changed = pending.length > 0
     if (!changed && receipt === undefined) return
-    const rows: SyncLocalValue[] = []
-    baseline.forEach((value: string, key: string): void => { rows.push({ key, value }) })
-    const next: SyncGroupState = { id: previous.id, facts: Array.from(facts.values()), pending, baseline: rows,
-      deferred: previous.deferred, deferredRoots: previous.deferredRoots }
+    const next: SyncGroupState | undefined = changed ? {
+      id: previous.id, facts: facts.finish(), pending: previous.pending.concat(pending), baseline: baseline.finish(),
+      deferred: previous.deferred, deferredRoots: previous.deferredRoots,
+    } : undefined
     const apply = (state: SyncLocalDocument): void => {
-      if (changed) {
+      if (next !== undefined) {
         state.counter = version.sequence
         if (state.active !== undefined) state.active.groups = replaceGroup(active.groups, next)
       }

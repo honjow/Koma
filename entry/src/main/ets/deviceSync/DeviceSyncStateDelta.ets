@@ -83,6 +83,103 @@ export function sameSyncStateValue(a?: Object, b?: Object): boolean {
   return defined === 0
 }
 
+interface KeyedSyncRow {
+  key: string
+}
+
+// Facts and baselines are immutable snapshots. Share offsets only when every
+// slot kept its key. A journal hint belongs to one exact source/result pair,
+// never to a version number or just a group id (writes may race or retry).
+const rowOffsets = new WeakMap<Object[], Map<string, number>>()
+const rowChanges = new WeakMap<Object[], WeakMap<Object[], SyncStateDelta>>()
+
+export async function prepareSyncEditIndex<T extends KeyedSyncRow>(rows: T[], budget: DeviceSyncSliceBudget): Promise<void> {
+  if (rowOffsets.has(rows)) return
+  const offsets = new Map<string, number>()
+  for (let i = 0; i < rows.length; i++) {
+    const pause = budget.yieldIfNeeded()
+    if (pause !== undefined) await pause
+    offsets.set(rows[i].key, i)
+  }
+  rowOffsets.set(rows, offsets)
+}
+
+// A page turn usually replaces only a position and a recent record. Hold
+// those edits separately so validation can fail without changing the source.
+export class SyncEditRows<T extends KeyedSyncRow> {
+  private readonly rows: T[]
+  private readonly offsets: Map<string, number>
+  private readonly edits: Map<string, T> = new Map<string, T>()
+  private expanded?: Map<string, T>
+
+  constructor(rows: T[]) {
+    this.rows = rows
+    let offsets = rowOffsets.get(rows)
+    if (offsets === undefined) {
+      offsets = new Map<string, number>()
+      for (let i = 0; i < rows.length; i++) offsets.set(rows[i].key, i)
+      rowOffsets.set(rows, offsets)
+    }
+    this.offsets = offsets
+    // Older duplicate rows keep their first slot and last value on an edit.
+    if (offsets.size !== rows.length) this.expand()
+  }
+
+  private expand(): Map<string, T> {
+    if (this.expanded !== undefined) return this.expanded
+    const ordered = new Map<string, T>()
+    for (const row of this.rows) ordered.set(row.key, row)
+    for (const row of this.edits.values()) ordered.set(row.key, row)
+    this.expanded = ordered
+    return ordered
+  }
+
+  get(key: string): T | undefined {
+    if (this.expanded !== undefined) return this.expanded.get(key)
+    const row = this.edits.get(key)
+    if (row !== undefined) return row
+    const index = this.offsets.get(key)
+    return index === undefined ? undefined : this.rows[index]
+  }
+
+  set(row: T): void {
+    if (this.expanded !== undefined) this.expanded.set(row.key, row)
+    else this.edits.set(row.key, row)
+  }
+
+  delete(key: string): void {
+    // Removing and re-adding an old key changes its position. Leave all
+    // reordering and legacy duplicate comparisons to the general journal.
+    if (this.expanded !== undefined || this.offsets.has(key)) this.expand().delete(key)
+    else this.edits.delete(key)
+  }
+
+  finish(): T[] {
+    if (this.expanded !== undefined) return Array.from(this.expanded.values())
+    if (this.edits.size === 0) return this.rows
+    const next = this.rows.slice()
+    const changed: StateRowDelta[] = []
+    const added: StateRowDelta[] = []
+    for (const row of this.edits.values()) {
+      const index = this.offsets.get(row.key)
+      if (index === undefined) next.push(row)
+      else next[index] = row
+      // Larger batches use the normal budgeted comparison.
+      if (this.edits.size > 64) continue
+      if (index === undefined) added.push({ key: row.key, change: { value: row } })
+      else if (!sameSyncStateValue(this.rows[index], row)) changed.push({ key: row.key, change: { value: row } })
+    }
+    if (next.length === this.rows.length) rowOffsets.set(next, this.offsets)
+    if (this.edits.size > 64) return next
+    if (changed.length === 0 && added.length === 0) return this.rows
+    changed.sort((a: StateRowDelta, b: StateRowDelta): number => this.offsets.get(a.key)! - this.offsets.get(b.key)!)
+    const results = rowChanges.get(this.rows) ?? new WeakMap<Object[], SyncStateDelta>()
+    results.set(next, { rows: { keyField: 'key', changed: changed.concat(added), removed: [] } })
+    rowChanges.set(this.rows, results)
+    return next
+  }
+}
+
 function keyFieldFor(field: string): string {
   if (field === 'facts' || field === 'baseline' || field === 'readingReceipts') return 'key'
   if (field === 'groups' || field === 'staged') return 'id'
@@ -115,6 +212,10 @@ async function indexRows(rows: Object[], field: string, budget: DeviceSyncSliceB
 async function rowsDelta(oldRows: Object[], nextRows: Object[], field: string, root: SyncLocalDocument,
   budget: DeviceSyncSliceBudget): Promise<SyncStateDelta | undefined> {
   const keyField = keyFieldFor(field)
+  if (field === 'facts' || field === 'baseline') {
+    const direct = rowChanges.get(oldRows)?.get(nextRows)
+    if (direct !== undefined) return direct
+  }
   let old = await indexRows(oldRows, keyField, budget)
   let next = await indexRows(nextRows, keyField, budget)
   const occurrenceKeys = field === 'baseline' && (old === undefined || next === undefined)

@@ -7,14 +7,15 @@ const ts = require(process.env.KOMA_TYPESCRIPT_PATH ??
   '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 
 const root = path.resolve(__dirname, '../entry/src/main/ets/deviceSync')
-let deferredRows
+let deferredRows, sharedDelta
 function compile(file, ports = {}, globals = {}) {
   if (file === 'DeviceSyncStorage' || file === 'DeviceSyncStateDelta') {
     deferredRows ??= compile('DeviceSyncDeferredRows', { './DeviceSyncMetrics': metrics })
     ports = { './DeviceSyncDeferredRows': deferredRows, './DeviceSyncMetrics': metrics, ...ports }
   }
-  if (file === 'DeviceSyncPlanner' || file === 'DeviceSyncStorage') {
-    ports = { './DeviceSyncStateDelta': compile('DeviceSyncStateDelta'), ...ports }
+  if (file === 'DeviceSyncPlanner' || file === 'DeviceSyncStorage' || file === 'DeviceSyncEngine') {
+    sharedDelta ??= compile('DeviceSyncStateDelta')
+    ports = { './DeviceSyncStateDelta': sharedDelta, ...ports }
   }
   if (file === 'DeviceSyncStorage') {
     const { fileIo } = ports['@kit.CoreFileKit']
@@ -153,6 +154,25 @@ test('the worker plan preserves pending receipts and restores one shared fact ta
   assert.strictEqual(result.groups[0].pending, prepared[0].previous.pending)
   assert.deepEqual(result.remaining[0].pending, plan.remaining[0].pending)
   assert.deepEqual(result.groups[0].pending, plan.groups[0].pending)
+})
+
+test('a page edit replays both directly and over an earlier durable state when two writes coalesce', async () => {
+  const { store, engine } = engineFixture().replica(A)
+  const other = data.syncKey(['position', ...data.syncKeyParts(key).slice(1, 3), 'ch:other'])
+  store.update(state => {
+    state.active = { selected: ['reading'], groups: [{ id: 'reading', facts: [], baseline: [], pending: [] }] }
+  })
+  const durable = store.load()
+  engine.recordEdits('reading', [{ key: other, kind: 'set', value: position(3) }])
+  const intermediate = store.load()
+  engine.recordEdits('reading', [{ key, kind: 'set', value: position(5) }])
+  assert.equal(intermediate.active.groups[0].facts.length, 1)
+  for (const base of [intermediate, durable]) {
+    const change = await sharedDelta.createSyncStateDelta(base, store.load(), new metrics.DeviceSyncSliceBudget(() => {}))
+    const result = sharedDelta.applySyncStateDelta(base, JSON.parse(JSON.stringify(change)))
+    assert.deepEqual(result.active.groups[0].baseline, [{ key: other, value: position(3) }, { key, value: position(5) }])
+    assert.deepEqual(JSON.parse(JSON.stringify(result)), JSON.parse(JSON.stringify(store.load())))
+  }
 })
 
 test('a later reread does not let a concurrent stale page escape the reset', () => {
