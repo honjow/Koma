@@ -542,16 +542,20 @@ export function remotePathRows(entries: RemoteReadHistoryEntry[]): ReaderRemoteP
 }
 
 /** @throws 读取远程历史失败时向调用者传播。 */
-export function readRemoteHistory(store: LocalDataReader, comicId?: string): RemoteReadHistoryEntry[] {
-  const filter = comicId === undefined ? undefined : 'comic_id = ?'
-  const args = comicId === undefined ? undefined : [comicId]
+export function readRemoteHistory(store: LocalDataReader, comicId?: string | string[]): RemoteReadHistoryEntry[] {
+  const args = comicId === undefined ? undefined : (Array.isArray(comicId) ? comicId : [comicId])
+  if (args?.length === 0) return []
+  const filter = args === undefined ? undefined : (args.length === 1 ? 'comic_id = ?' :
+    'comic_id IN (' + args.map((): string => '?').join(', ') + ')')
   const paths = new Map<string, string[]>()
-  for (const part of readerRemotePaths.read(store, filter, args)) {
+  const parts = args === undefined ? readerRemotePaths.read(store) : readerRemotePaths.readComplete(store, filter, args)
+  for (const part of parts) {
     const path = paths.get(part.comicId)
     if (path === undefined) paths.set(part.comicId, [part.segment])
     else path.push(part.segment)
   }
-  return readerRemoteHistory.read(store, filter, args).map((record: ReaderRemoteRow): RemoteReadHistoryEntry => {
+  const rows = args === undefined ? readerRemoteHistory.read(store) : readerRemoteHistory.readComplete(store, filter, args)
+  return rows.map((record: ReaderRemoteRow): RemoteReadHistoryEntry => {
     if (record.hasPath) record.entry.pathSegments = paths.get(record.entry.comicId) ?? []
     return record.entry
   })

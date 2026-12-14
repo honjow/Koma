@@ -2524,23 +2524,80 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return false
   }
 
+  /** Entries without a position or source can still have a valid private-library
+   * path or just reading time. Do not fetch every timed session to test existence.
+   * @throws 路径或阅读时长查询失败时不允许发布部分删除。 */
+  private additionalHistory(ids: ComicId[]): Set<ComicId> {
+    const database = this.deferredReadingDatabase
+    const found = new Set<ComicId>()
+    const pending: ComicId[] = []
+    for (const id of ids) {
+      const remote = this.remoteHistoryByComicId.get(id)
+      if ((remote !== undefined && copyRemoteReadHistoryEntry(remote) !== undefined) || super.hasReadingSessions(id)) {
+        found.add(id)
+      } else if (database !== undefined) pending.push(id)
+    }
+    if (database === undefined) return found
+    for (let start = 0; start < pending.length; start += 200) {
+      const batch = pending.slice(start, start + 200)
+      if (!this.remoteHistoryComplete) {
+        const entries = readReaderRecords('remote_entry', () => database.readRemoteHistory(batch))
+        for (const entry of entries) {
+          if (copyRemoteReadHistoryEntry(entry) !== undefined) found.add(entry.comicId)
+        }
+      }
+      if (!this.readingSessionsComplete) {
+        const missing = batch.filter((id: ComicId): boolean => !found.has(id))
+        for (const id of readReaderRecords('work_sessions', () => database.readSessionWorkIds(missing))) found.add(id)
+      }
+    }
+    return found
+  }
+
+  // A cached chapter may supersede even a matching DB row. Bound this
+  // check by the selected works, never walk a long unrelated catalog.
+  private stableHistorySources(sources: Map<ComicId, SourceReadHistoryEntry>): Map<ComicId, SourceReadHistoryEntry> {
+    if (this.chapterStates.size === 0) return sources
+    if (this.chapterStates.size > sources.size) return new Map<ComicId, SourceReadHistoryEntry>()
+    const stable = new Map<ComicId, SourceReadHistoryEntry>(sources)
+    this.chapterStates.forEach((state: ChapterReadingState): void => {
+      const source = stable.get(state.comicId)
+      if (source !== undefined && (state.sourceIdentity?.source !== source.sourceId ||
+        state.sourceIdentity.work !== source.mangaId)) stable.delete(state.comicId)
+    })
+    return stable
+  }
+
   private removeDatabaseHistory(database: ReaderRdbStorage, ids: Set<ComicId>, clear: boolean): boolean {
     if (BackupRestoreActivity.hasPendingRecovery() || !this.flush()) return false
     let affected: ComicId[]
     const chapters: ChapterReadingState[] = []
-    const actions = Array.from(ids).map((comicId: ComicId): SyncReadingSignal => ({
+    const requested = Array.from(ids)
+    const actions = requested.map((comicId: ComicId): SyncReadingSignal => ({
       comicId, chapterId: '', kind: clear ? 'clear-history' : 'remove-history',
     }))
     try {
-      this.preparePositions(Array.from(ids))
-      affected = Array.from(ids).filter((id: ComicId): boolean => this.progressByComicId.has(id) ||
-        this.getSourceHistory(id) !== undefined || this.getRemoteHistory(id) !== undefined || this.hasReadingSessions(id))
-      if (affected.length === 0) return true
-      for (const id of affected) {
+      this.preparePositions(requested)
+      this.prepareSourceEntries(requested)
+      const sources = new Map<ComicId, SourceReadHistoryEntry>()
+      const remaining: ComicId[] = []
+      for (const id of requested) {
         const source = this.getSourceHistory(id)
-        if (source === undefined) continue
-        // Keep each chapter's independent position and portable identity after deleting its recent item.
-        for (const previous of database.readWorkForSync(id).chapters) {
+        if (source !== undefined) sources.set(id, source)
+        else if (!this.progressByComicId.has(id)) remaining.push(id)
+      }
+      const additional = this.additionalHistory(remaining)
+      affected = requested.filter((id: ComicId): boolean => sources.has(id) ||
+        this.progressByComicId.has(id) || additional.has(id))
+      if (affected.length === 0) return true
+      // Removing the recent item keeps each chapter's own position and source.
+      const works = Array.from(sources.keys())
+      const stable = this.stableHistorySources(sources)
+      for (let start = 0; start < works.length; start += 200) {
+        const batch = works.slice(start, start + 200)
+        for (const previous of database.readHistoryChapters(batch, stable)) {
+          const id = previous.comicId
+          const source = sources.get(id) as SourceReadHistoryEntry
           const state = this.chapterStates.get(chapterStateKey(id, previous.chapterId)) ?? previous
           if (state.sourceIdentity?.source === source.sourceId && state.sourceIdentity.work === source.mangaId) continue
           chapters.push({ comicId: id, chapterId: state.chapterId, position: state.position, isRead: state.isRead,

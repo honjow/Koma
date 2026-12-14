@@ -247,7 +247,9 @@ function inSyncOrder<T>(keys: string[], rows: T[], identity: (row: T) => string)
   const ordered: T[] = []
   for (const key of keys) {
     const matches = grouped.get(key)
-    if (matches !== undefined) ordered.push(...matches)
+    if (matches !== undefined) {
+      for (const row of matches) ordered.push(row)
+    }
   }
   return ordered
 }
@@ -428,12 +430,21 @@ export class ReaderRdbStorage {
   readSourceHistory(comicId?: string | string[]): SourceReadHistoryEntry[] {
     if (Array.isArray(comicId)) return readerSourceHistory.readWorks(this.store, comicId)
     return comicId === undefined ? readerSourceHistory.read(this.store) :
-      readerSourceHistory.read(this.store, 'comic_id = ?', [comicId])
+      readerSourceHistory.readComplete(this.store, 'comic_id = ?', [comicId])
   }
 
   /** @throws 查询远程历史失败时向调用者传播。 */
-  readRemoteHistory(comicId?: string): RemoteReadHistoryEntry[] {
+  readRemoteHistory(comicId?: string | string[]): RemoteReadHistoryEntry[] {
     return readRemoteHistory(this.store, comicId)
+  }
+
+  /** @throws 查询不完整时不能把仅有阅读时长的作品当成没有历史。 */
+  readSessionWorkIds(ids: string[]): string[] {
+    if (ids.length === 0) return []
+    const slots = ids.map((): string => '?').join(', ')
+    return collectLocalRows(this.store.querySqlSync(
+      'SELECT DISTINCT comic_id FROM reader_sessions WHERE comic_id IN (' + slots + ')', ids),
+      (row: relationalStore.ResultSet): string => row.getString(0), true)
   }
 
   /** @throws 查询阅读会话失败时向调用者传播。 */
@@ -598,6 +609,25 @@ export class ReaderRdbStorage {
       resumeChapterId: r.isColumnNull(7) ? undefined : r.getString(7),
       resumeChapterTitle: r.isColumnNull(8) ? undefined : r.getString(8),
     }))
+  }
+
+  /** At most 200 IDs per batch. An old chapter can lack either source
+   * field, so NULL must be handled separately from the tuple comparison.
+   * @throws 任一批结果不完整时不得移除用于恢复章节来源的历史。 */
+  readHistoryChapters(ids: string[], stable: Map<string, SourceReadHistoryEntry>): ChapterReadingState[] {
+    const args = ids.slice()
+    let filter = 'comic_id IN (' + ids.map((): string => '?').join(', ') + ')'
+    const checked = ids.filter((id: string): boolean => stable.has(id))
+    if (checked.length > 0) {
+      filter += ' AND (source_id IS NULL OR source_work_id IS NULL OR ' +
+        '(comic_id, source_id, source_work_id) NOT IN (VALUES ' + checked.map((): string => '(?, ?, ?)').join(', ') + '))'
+      for (const id of checked) {
+        const source = stable.get(id) as SourceReadHistoryEntry
+        args.push(id, source.sourceId, source.mangaId)
+      }
+    }
+    return inSyncOrder(ids, readerChapterStates.readComplete(this.store, filter, args),
+      (row: ChapterReadingState): string => row.comicId)
   }
 
   /** @throws 读取作品同步数据失败时向调用者传播。 */
@@ -902,12 +932,17 @@ export class ReaderRdbStorage {
       const scope = new ReadingScope(reading)
       this.putSelectedChapters(reading.chapters, scope)
       for (const position of reading.progress) this.putPosition(position, scope)
-      for (const id of removedHistory) {
-        readerPositions.remove(this.store, [id])
-        readerSourceHistory.remove(this.store, [id])
-        readerRemoteHistory.remove(this.store, [id])
-        this.store.executeSync('DELETE FROM reader_remote_history_paths WHERE comic_id = ?', [id])
-        this.store.executeSync('DELETE FROM reader_sessions WHERE comic_id = ?', [id])
+      // The caller has already checked visibility. Use only those IDs, even
+      // for Clear All. Retain chapter state and commit the outbox atomically.
+      for (let start = 0; start < removedHistory.length; start += 200) {
+        const ids = removedHistory.slice(start, start + 200)
+        const filter = ids.length === 1 ? ' WHERE comic_id = ?' :
+          ' WHERE comic_id IN (' + ids.map((): string => '?').join(', ') + ')'
+        for (const table of ['reader_current_positions', 'reader_current_positions_local',
+          'reader_source_history', 'reader_source_history_local', 'reader_remote_history',
+          'reader_remote_history_paths', 'reader_sessions']) {
+          this.store.executeSync('DELETE FROM ' + table + filter, ids)
+        }
       }
       new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? [], keepActions).replace(this.store)
     })
@@ -1064,6 +1099,6 @@ export class ReaderRdbStorage {
       'SELECT comic_id FROM reader_source_history_all UNION ' +
       'SELECT comic_id FROM reader_remote_history UNION ' +
       'SELECT DISTINCT comic_id FROM reader_sessions'),
-      (row: relationalStore.ResultSet): string => row.getString(0))
+      (row: relationalStore.ResultSet): string => row.getString(0), true)
   }
 }

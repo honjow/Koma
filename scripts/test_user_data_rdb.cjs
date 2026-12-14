@@ -1601,6 +1601,50 @@ test('chapter actions and one history deletion preserve other works and the sync
   }
 })
 
+test('clearing public history requires complete chapter reads and preserves independent positions', async () => {
+  const env = fixture(new Map(), new Map([
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}], ['./ChapterListPreferencesStore', {}],
+  ]))
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/clear-history' })
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { PersistentReaderSessionStore } = env.load('ReaderSessionStore')
+    const history = Array.from({ length: 202 }, (_, i) => ({ comicId: 'test.koma:/' + i, sourceId: 'test.koma',
+      mangaId: '/' + i, title: 'Book ' + i, chapterId: 'c' }))
+    const target = history[200].comicId
+    const retained = history[201].comicId
+    const position = { comicId: target, chapterId: 'c', pageIndex: 1, totalPages: 3,
+      progressRatio: 0.5, completed: false, updatedAt: 12 }
+    const duration = { comicId: 'time', chapterId: 'one', startedAt: 1, endedAt: 100, pagesRead: 1 }
+    let interrupt = false
+    const reader = new ReaderRdbStorage({ ...db, querySqlSync(sql, args) {
+      const rows = db.querySqlSync(sql, args)
+      if (interrupt && sql.includes('reader_chapter_states_all') && args?.includes(target)) {
+        interrupt = false
+        return { ...rows, goToNextRow: () => false }
+      }
+      return rows
+    } })
+    await reader.migrate({ progress: [], sourceHistory: history, readingSessions: [duration],
+      chapters: [{ comicId: target, chapterId: 'c', isRead: false, bookmarked: true, position }] })
+    const session = new PersistentReaderSessionStore({ activityDatabase: () => reader })
+    const selected = history.slice(0, 201).map(entry => entry.comicId).concat(duration.comicId)
+    const before = reader.read()
+    interrupt = true
+    assert.equal(session.removeHistoryEntries(selected, true), false)
+    assert.deepEqual(reader.read(), before)
+    assert.equal(session.getSourceHistory(target).mangaId, '/200')
+    assert.equal(session.removeHistoryEntries(selected, true), true)
+    assert.deepEqual(reader.allHistoryComicIds(), [retained])
+    const saved = reader.read().chapters[0]
+    assert.deepEqual(saved.sourceIdentity, { source: 'test.koma', work: '/200' })
+    assert.deepEqual(plain(saved.position), position)
+    assert.equal(saved.bookmarked, true)
+  } finally {
+    env.close()
+  }
+})
+
 test('local shelf edits keep unrelated catalog rows and atomically save the affected memberships', async () => {
   const env = fixture()
   try {
