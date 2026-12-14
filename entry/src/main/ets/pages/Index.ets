@@ -197,7 +197,7 @@ import {
   SourceRelatedRouteParam,
   SourceSearchRouteParam,
 } from '../common/RouterHelper'
-import { KomaTabIcon } from '../components/KomaTabIcon'
+import { KomaTabBounce, KomaTabIcon } from '../components/KomaTabIcon'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor, optionalColor } from '../theme/OptionalColor'
 import {
@@ -426,7 +426,8 @@ struct Index {
   private libraryUpdateBadgeRevision: number = 0
   @Local private enhancementModelsRevision: number = 0
 
-  @Local private tabIconBounceTriggers: number[] = [-1, -1, -1, -1]
+  private readonly tabBounces: KomaTabBounce[] = [new KomaTabBounce(), new KomaTabBounce(),
+    new KomaTabBounce(), new KomaTabBounce()]
   @Local private readerLabLaunch: ReaderLabLaunchState = connectReaderLabLaunch()
   @Local private sharedReaderRequest: ReaderLabRequest = new ReaderLabRequest('', '', 0)
   private sharedReaderCatalogHost: KomaReaderCatalogHost | null = null
@@ -855,7 +856,6 @@ struct Index {
   private bottomBarVisibleByScroll: boolean = true
   private bottomBarOffsets: number[] = [0, 0, 0, 0]
   private bottomBarAnimationTimer: number = -1
-  @Local private titleScroller: Scroller = this.rootTabScrollers[TabIndex.LIBRARY]
   private tabBarHiddenForKeyboard: boolean = false
   private readerSessionStore: ReaderSessionStore = readerSessionStore
   private persistentReaderSessionStore: PersistentReaderSessionStore | undefined = undefined
@@ -4236,7 +4236,6 @@ struct Index {
     this.leaveLibrarySelection(index)
     this.changeSelectedTab(index)
     this.rootNavigation.libraryTabActive = index === TabIndex.LIBRARY
-    this.titleScroller = this.rootTabScrollers[index]
     this.tabController.changeIndex(index)
   }
 
@@ -5014,8 +5013,8 @@ struct Index {
     KomaTabIcon({
       title: title,
       idx: idx,
-      currentIndex: this.selectedTab,
-      bounceTrigger: this.tabIconBounceTriggers[idx] ?? -1,
+      selected: this.selectedTab === idx,
+      bounce: this.tabBounces[idx],
       badgeCount: idx === TabIndex.BROWSE ? this.catalogUpdateCount() : 0,
     })
   }
@@ -6828,16 +6827,13 @@ struct Index {
             this.applyBottomBarDisplayMode()
           })
           .onTabBarClick((index: number) => {
-            if (index < 0 || index >= this.tabIconBounceTriggers.length) return
-            const triggers = this.tabIconBounceTriggers.slice()
-            triggers[index] += 1
-            this.tabIconBounceTriggers = triggers
+            if (index < 0 || index >= this.tabBounces.length) return
+            this.tabBounces[index].trigger += 1
           })
           .onChange((index: number) => {
             this.leaveLibrarySelection(index)
             this.changeSelectedTab(index)
             this.rootNavigation.libraryTabActive = index === TabIndex.LIBRARY
-            this.titleScroller = this.rootTabScrollers[index]
             this.restoreBottomBar()
             if (index === TabIndex.HISTORY) appDeviceSync.historyOpened()
             if (index === TabIndex.LIBRARY) appDeviceSync.bookshelfOpened()
@@ -6849,9 +6845,11 @@ struct Index {
           this.isModernLibraryTab() ? { statusBarContentColor: optionalColor(ThemeConstants.TEXT_PRIMARY)?.color } : undefined,
           this.isModernLibraryTab() ? { statusBarContentColor: optionalColor(ThemeConstants.TEXT_PRIMARY)?.color } : undefined
         )
+        // RootTabMotion flushes the new selection immediately. Bind the same
+        // tab's title blur in that pass, including programmatic switches.
         .bindToScrollable(this.isModernLibraryTab()
-          ? (this.libraryTitleBar.selectionMode ? [this.libraryModernHeader.shelfScroller ?? this.titleScroller] : [])
-          : [this.titleScroller])
+          ? (this.libraryTitleBar.selectionMode ? [this.libraryModernHeader.shelfScroller ?? this.libraryScroller] : [])
+          : [this.rootTabScrollers[this.selectedTab]])
         .titleMode(HdsNavigationTitleMode.MINI)
         .hideBackButton(this.selectedTab !== TabIndex.LIBRARY || !this.libraryTitleBar.selectionMode)
         .dynamicHideTitleBar({
