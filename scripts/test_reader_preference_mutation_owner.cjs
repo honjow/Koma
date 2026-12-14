@@ -94,6 +94,22 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  const syncStore=new mod.ReaderPreferencesStore(syncContext);
  const missing=await syncStore.captureDeviceSyncPreferences();
  assert.deepEqual(missing.unsetFields,['mode','animation','page-number','image-fit']);
+ const syncDb=await database.openUserDataDatabase(syncContext);
+ for (const id of ['known','horizontal']) {
+  syncDb.executeSync('INSERT INTO reader_source_history (comic_id) VALUES (?)',[id]);
+ }
+ const page={pageMode:'double_page',readingDirection:ReadingDirection.RIGHT_TO_LEFT};
+ const modes={known:page,unknown:page,horizontal:{...page,pageMode:'horizontal_continuous_scroll'}};
+ await syncStore.applyDeviceSyncPreferences({...await syncStore.captureLocalSyncPreferences(),books:modes});
+ const tableIds=table=>{
+  const rows=syncDb.querySqlSync('SELECT comic_id FROM '+table+' ORDER BY rowid');
+  const ids=[];
+  try {while(rows.goToNextRow())ids.push(rows.getString(0))} finally {rows.close()}
+  return ids;
+ };
+ assert.deepEqual(tableIds('book_reader_modes'),['known']);
+ assert.deepEqual(tableIds('book_reader_modes_local'),['unknown','horizontal']);
+ assert.deepEqual((await syncStore.captureDeviceSyncPreferences()).unsetFields,missing.unsetFields);
  const legacySyncContext={filesDir:'/owned-memory/legacy-sync-preferences'};
  const syncData=new Map(); data.set(legacySyncContext.filesDir,syncData);
  syncData.set('reader.pageMode','auto_page');

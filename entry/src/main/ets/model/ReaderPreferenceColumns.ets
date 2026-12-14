@@ -1,5 +1,5 @@
 import type { relationalStore } from '@kit.ArkData'
-import { LocalColumnValue, booleanValue } from './LocalDataRows'
+import { booleanValue, LocalColumnValue, LocalDataRows, textColumn } from './LocalDataRows'
 import { ReaderDisplaySettings, ReaderFilterBlendMode, ReaderPaperTexturePreset,
   parseReaderDisplaySettings } from './ReaderDisplaySettings'
 
@@ -142,6 +142,112 @@ const LOCAL_FIELDS = fields.filter((field: ReaderPreferenceField): boolean =>
 
 export function isDeviceLocalReaderPageMode(mode: Object | null | undefined): boolean {
   return mode === 'auto_page' || mode === 'horizontal_continuous_scroll'
+}
+
+export interface ReaderBookModeRow {
+  comicId: string
+  pageMode?: string
+  readingDirection?: string
+}
+
+function bookModeTable(name: string): LocalDataRows<ReaderBookModeRow> {
+  return new LocalDataRows<ReaderBookModeRow>(name, ['comic_id'], ['page_mode', 'reading_direction'],
+    'storage_order, comic_id',
+    (mode: ReaderBookModeRow): LocalColumnValue[] => [mode.comicId, mode.pageMode ?? null, mode.readingDirection ?? null],
+    (row: relationalStore.ResultSet): ReaderBookModeRow => {
+      return { comicId: row.getString(0), pageMode: textColumn(row, 1), readingDirection: textColumn(row, 2) }
+    })
+}
+
+/** @throws 本机与共享模式必须一起读完整，不能用半份记录覆盖数据库。 */
+export function readReaderBookModes(store: relationalStore.RdbStore): ReaderBookModeRow[] {
+  return bookModeTable('book_reader_modes_all').readComplete(store)
+}
+
+interface BookModeLocation {
+  eligible: boolean
+  shared: boolean
+  local: boolean
+}
+
+/** Resolve the same shelf/history/chapter evidence as a single-book edit.
+ * Read both current locations, including any overlap from cloud recovery.
+ * @throws 身份或分表位置读取不完整时中止，不能将缺少的结果当作本机书。 */
+function bookModeLocations(store: relationalStore.RdbStore, rows: ReaderBookModeRow[]): Map<string, BookModeLocation> {
+  const ids = rows.map((row: ReaderBookModeRow): string => row.comicId)
+  const slots = '(?)' + ', (?)'.repeat(ids.length - 1)
+  const result = store.querySqlSync('WITH requested(comic_id) AS (VALUES ' + slots + ') SELECT r.comic_id, ' +
+    'EXISTS (SELECT 1 FROM shelf_works WHERE comic_id = r.comic_id) OR ' +
+    'EXISTS (SELECT 1 FROM reader_source_history WHERE comic_id = r.comic_id) OR ' +
+    'EXISTS (SELECT 1 FROM reader_chapter_states WHERE comic_id = r.comic_id), ' +
+    'EXISTS (SELECT 1 FROM book_reader_modes WHERE comic_id = r.comic_id), ' +
+    'EXISTS (SELECT 1 FROM book_reader_modes_local WHERE comic_id = r.comic_id) FROM requested r', ids)
+  const matches = new Map<string, BookModeLocation>()
+  try {
+    while (result.goToNextRow()) {
+      matches.set(result.getString(0), { eligible: result.getLong(1) !== 0, shared: result.getLong(2) !== 0,
+        local: result.getLong(3) !== 0 })
+    }
+    if (matches.size !== ids.length || result.rowCount !== ids.length) throw new Error('incomplete_local_rows')
+  } finally {
+    result.close()
+  }
+  return matches
+}
+
+
+/** @throws 删除失败时由设置事务回滚。 */
+function removeBookModes(store: relationalStore.RdbStore, table: string, ids: string[]): void {
+  if (ids.length === 0) return
+  const slots = '?' + ', ?'.repeat(ids.length - 1)
+  store.executeSync('DELETE FROM ' + table + ' WHERE comic_id IN (' + slots + ')', ids)
+}
+
+/** Keep the order of moves between tables: storage_order is the rowid in
+ * each table. Grouping all local writes ahead of all shared writes could
+ * change the next assigned rowid after a move deletes a table's last row.
+ * @throws 变更中任意查询或写入失败时，和全局设置一起回滚。 */
+export function writeReaderBookModes(store: relationalStore.RdbStore, removed: string[], changes: ReaderBookModeRow[]): void {
+  for (let start = 0; start < removed.length; start += 900) {
+    const ids = removed.slice(start, start + 900)
+    removeBookModes(store, 'book_reader_modes', ids)
+    removeBookModes(store, 'book_reader_modes_local', ids)
+  }
+  if (changes.length === 0) return
+  const shared = bookModeTable('book_reader_modes')
+  const local = bookModeTable('book_reader_modes_local')
+  for (let start = 0; start < changes.length; start += 300) {
+    const batch = changes.slice(start, start + 300)
+    const locations = bookModeLocations(store, batch)
+    const sharedRows: ReaderBookModeRow[] = []
+    const localRows: ReaderBookModeRow[] = []
+    const removeShared: string[] = []
+    const removeLocal: string[] = []
+    const flush = (): void => {
+      shared.putMany(store, sharedRows)
+      local.putMany(store, localRows)
+      removeBookModes(store, 'book_reader_modes', removeShared)
+      removeBookModes(store, 'book_reader_modes_local', removeLocal)
+      sharedRows.length = 0
+      localRows.length = 0
+      removeShared.length = 0
+      removeLocal.length = 0
+    }
+    for (const row of batch) {
+      const location = locations.get(row.comicId)
+      if (location === undefined) throw new Error('incomplete_local_rows')
+      if (location.eligible && !isDeviceLocalReaderPageMode(row.pageMode)) {
+        if (!location.shared && removeShared.length > 0) flush()
+        sharedRows.push(row)
+        if (location.local) removeLocal.push(row.comicId)
+      } else {
+        if (!location.local && removeLocal.length > 0) flush()
+        localRows.push(row)
+        if (location.shared) removeShared.push(row.comicId)
+      }
+    }
+    flush()
+  }
 }
 
 // The shared table keeps the older clients' page modes. New layouts that

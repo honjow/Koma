@@ -15,7 +15,8 @@ import { DEFAULT_READER_PRELOAD_PAGES, READER_SUPER_RESOLUTION_AUTO_INPUT, Reade
   ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeState'
 import { connectAppearanceState } from '../state/AppearanceState'
 import {
-  BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode, READER_SHARED_KEYS,
+  BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode,
+  READER_SHARED_KEYS, ReaderBookModeRow, readReaderBookModes, writeReaderBookModes,
 } from './ReaderPreferenceColumns'
 
 import {
@@ -1050,16 +1051,6 @@ export class ReaderPreferencesStore {
       if (readerModeForDeviceSync(current.pageMode) !== state.mode.pageMode) {
         current.pageMode = state.mode.pageMode
       }
-      const localBooks = await this.readSeriesModeOverrides()
-      const overrides: UserRecordValues = new Map()
-      for (const id of Object.keys(state.books)) {
-        const localMode = localBooks[id]?.pageMode
-        const incoming = state.books[id]
-        const pageMode = localMode !== undefined && readerModeForDeviceSync(localMode) === incoming.pageMode ?
-          localMode : incoming.pageMode
-        const mode: ReaderSeriesModeOverride = { pageMode, readingDirection: incoming.readingDirection }
-        overrides.set(id, JSON.stringify(mode))
-      }
       current.readingDirection = state.mode.readingDirection
       current.pageTurnAnimation = state.pageTurnAnimation
       current.showPageNumber = state.showPageNumber
@@ -1082,7 +1073,29 @@ export class ReaderPreferencesStore {
           const next = state.missingKeys?.includes(key) ? undefined : value
           if (saved?.get(key) !== next) global.putInTransaction(key, next)
         })
-        modes.replaceInTransaction(overrides)
+        // Compare in the same transaction. Only actual changes need the
+        // portable-owner check or a write, including a change of direction.
+        const existing = new Map<string, ReaderBookModeRow>()
+        const local = new Map<string, string>()
+        for (const row of readReaderBookModes(database)) {
+          existing.set(row.comicId, row)
+          if (row.pageMode !== undefined && row.readingDirection !== undefined) {
+            local.set(row.comicId.trim(), row.pageMode)
+          }
+        }
+        const changes: ReaderBookModeRow[] = []
+        for (const id of Object.keys(state.books)) {
+          const incoming = state.books[id]
+          const layout = local.get(id)
+          const pageMode = incoming.pageMode === 'single_page' && layout !== undefined && isDeviceLocalReaderPageMode(layout) ?
+            layout : incoming.pageMode
+          const old = existing.get(id)
+          existing.delete(id)
+          if (old !== undefined && old.pageMode === pageMode && old.readingDirection === incoming.readingDirection) continue
+          changes.push({ comicId: id, pageMode, readingDirection: incoming.readingDirection })
+        }
+        modes.ensureCollectionInTransaction()
+        writeReaderBookModes(database, Array.from(existing.keys()), changes)
       })
       return normalized
     })
@@ -1525,8 +1538,20 @@ export class ReaderPreferencesStore {
       '{' + JSON.stringify(key) + ':' + raw + '}')[key]
   }
 
+  /** @throws 读不完整时中止快照，不发布无独立模式的默认状态。 */
   private async readSeriesModeOverrides(): Promise<Record<string, ReaderSeriesModeOverride>> {
-    return normalizeReaderSeriesModeOverrides(await readerModeRecords.readBackupValue(this.context) ?? '')
+    await readerModeRecords.prepare(this.context)
+    const database = await openUserDataDatabase(this.context)
+    const books: Record<string, ReaderSeriesModeOverride> = {}
+    for (const row of readReaderBookModes(database)) {
+      const key = row.comicId.trim()
+      if (key.length === 0 || row.pageMode === undefined || row.readingDirection === undefined) continue
+      books[key] = {
+        pageMode: normalizeReaderPageMode(row.pageMode),
+        readingDirection: normalizeReaderDirection(row.readingDirection, DEFAULT_READER_PREFERENCES.readingDirection),
+      }
+    }
+    return books
   }
 
   /** @throws 读取失败时中止加载或迁移，不能将故障解释为作品未设置覆盖。 */
