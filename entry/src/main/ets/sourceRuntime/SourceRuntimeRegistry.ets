@@ -188,18 +188,21 @@ export interface SourceRuntimeCatalogItem {
   contentRating?: string
 }
 
-export interface SourceRuntimeRegistryInstalledSourceSummary extends SourceRuntimeCatalogItem {
+export interface SourceRuntimeSearchSource extends SourceRuntimeCatalogItem {
+  webSessionOrigins?: string[]
+  authentication?: SourceAuthenticationDescriptor
+  capabilities: string[]
+}
+
+export interface SourceRuntimeRegistryInstalledSourceSummary extends SourceRuntimeSearchSource {
   wasmByteCount: number
   importStatus: SourceRuntimeRegistryRouteStatus
   networkEnabled: boolean
   httpEnabled: boolean
-  webSessionOrigins?: string[]
-  authentication?: SourceAuthenticationDescriptor
   requiredImageDecodes?: string[]
   requestLimits?: SourceRateLimitRule[]
   websitePolicy?: SourceWebsitePolicy
   status: string
-  capabilities: string[]
   homepage?: string
   description?: string
   icon?: string
@@ -749,6 +752,40 @@ export class SourceRuntimeRegistry {
       })
     }
     return items
+  }
+
+  // Pending sections, dispatch and verification retries do not render package
+  // artwork. Keep the operation's permission snapshot, without opening icons.
+  listInstalledSearchSources(onlyIds?: Set<string>): SourceRuntimeSearchSource[] {
+    const items: SourceRuntimeSearchSource[] = []
+    if (onlyIds !== undefined) {
+      // Migration/replay IDs are exact. A normalized lookup here could select a
+      // different source than the one the user picked.
+      for (const id of onlyIds) {
+        const entry = this.byId.get(id)
+        if (entry?.enabled) items.push(this.searchSource(entry))
+      }
+    } else {
+      for (const entry of this.entries) {
+        if (entry.enabled) items.push(this.searchSource(entry))
+      }
+    }
+    return items
+  }
+
+  private searchSource(entry: SourceRuntimeRegistryEntry): SourceRuntimeSearchSource {
+    return {
+      sourceId: entry.sourceId,
+      displayName: entry.manifestName,
+      version: entry.manifestVersion,
+      enabled: entry.enabled,
+      language: entry.language,
+      nsfw: entry.nsfw,
+      contentRating: entry.packageContentRating,
+      webSessionOrigins: entry.webSessionOrigins ?? [],
+      authentication: sourceAuthenticationDescriptor(entry.authentication),
+      capabilities: entry.capabilities,
+    }
   }
 
   listInstalledSourceSummaries(): SourceRuntimeRegistryInstalledSourceSummary[] {

@@ -340,7 +340,7 @@ async function historyScope() {
   vm.runInNewContext(code, { exports: subjectExports, parseLibrarySearchQuery, DEFAULT_SEARCH_MATCH_MODE,
     matchWebDavTitles, taskpool: { execute: (...args) => executeSearchTask(...args) },
     appSourceCatalogFilters: catalogFilters, sourceCatalogRating: load('SourceCatalogPresentation').sourceCatalogRating,
-    appSourceRuntimeRegistry: { listInstalledSourceSummaries: () => [
+    appSourceRuntimeRegistry: { listInstalledSearchSources: () => [
       ...installedIds.map(sourceId => ({ sourceId, displayName: sourceId })), adultSource,
     ] },
     isCrossSearchQueryMeaningful: value => load('CrossSearchText').normalizeSearchText(value).length > 0,

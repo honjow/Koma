@@ -356,7 +356,7 @@ test('migration search uses only selected sources in saved order and publishes e
   vm.runInNewContext(js, { exports, console,
     DEFAULT_SEARCH_MATCH_MODE: load('model/SearchMatchMode').DEFAULT_SEARCH_MATCH_MODE,
     DiagnosticLogger: { begin: () => ({ finish() {}, fail() {} }) },
-    AppStrings: { get: k => k }, appSourceRuntimeRegistry: { listInstalledSourceSummaries: () => registry },
+    AppStrings: { get: k => k }, appSourceRuntimeRegistry: { listInstalledSearchSources: () => registry },
     isCrossSearchQueryMeaningful: q => q.trim().length > 0 })
   const service = new exports.Subject(), started = [], published = [], complete = new Map()
   service.cancelPendingSearch = () => { service.pagedSearchRuns = [] }

@@ -50,7 +50,7 @@ import {
 import { DavComicCandidateKind, DavResource } from '../remote/WebDavModels'
 import { WebDavClient } from '../remote/WebDavClient'
 import { appSourceRuntimeRegistry, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
-import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
+import { SourceRuntimeSearchSource } from '../sourceRuntime/SourceRuntimeRegistry'
 import {
   CrossSearchSectionState,
   SearchDiagnostic,
@@ -203,9 +203,9 @@ export class CrossSearchService {
     this.pagedSearchRuns.push(sourceRun)
     const sourcePlan = this.sourceMatchesFilter('wasm', sourceFilter) ?
       this.selectedSourceSummaries(sourceIds, pinnedIds, sourceFilter === 'pinned') : []
-    onSourcePlan?.(sourcePlan.map((source: SourceRuntimeRegistryInstalledSourceSummary): string => source.sourceId))
+    onSourcePlan?.(sourcePlan.map((source: SourceRuntimeSearchSource): string => source.sourceId))
     const sourceTasks: Promise<SourceSearchOutcome>[] =
-      sourcePlan.map((source: SourceRuntimeRegistryInstalledSourceSummary) => {
+      sourcePlan.map((source: SourceRuntimeSearchSource) => {
         // Use the same execution and HTTP deadlines as source-internal search.
         return this.searchWasmSource(source, normalizedQuery, sourceRun, onSectionResolved)
       })
@@ -305,7 +305,7 @@ export class CrossSearchService {
     }
   }
 
-  private sourceWebChallengeGuard(source: SourceRuntimeRegistryInstalledSourceSummary, run: PagedSearchRun): () => boolean {
+  private sourceWebChallengeGuard(source: SourceRuntimeSearchSource, run: PagedSearchRun): () => boolean {
     const entry = appSourceRuntimeRegistry.lookup(source.sourceId).entry
     const settingsRevision = appSourceSettingsStore.revisionForSource(source.sourceId)
     return (): boolean => !run.cancelled && entry !== undefined && entry.enabled &&
@@ -319,17 +319,19 @@ export class CrossSearchService {
   }
 
   private selectedSourceSummaries(sourceIds: string[] | undefined, pinnedIds: string[],
-    pinnedOnly: boolean): SourceRuntimeRegistryInstalledSourceSummary[] {
-    const allInstalled = appSourceRuntimeRegistry.listInstalledSourceSummaries()
+    pinnedOnly: boolean): SourceRuntimeSearchSource[] {
+    const requested = sourceIds ?? (pinnedOnly ? pinnedIds : undefined)
+    const allInstalled = appSourceRuntimeRegistry.listInstalledSearchSources(
+      requested === undefined ? undefined : new Set<string>(requested))
     // Discovery follows the opt-in. Explicit source IDs still belong to migration or replay.
     const installed = sourceIds === undefined && !appSourceCatalogFilters.showAdult ?
-      allInstalled.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
+      allInstalled.filter((source: SourceRuntimeSearchSource): boolean =>
         sourceCatalogRating(source.nsfw, source.contentRating) !== 'adult') : allInstalled
     const priority = sourceIds ?? pinnedIds
     if (sourceIds === undefined && priority.length === 0 && !pinnedOnly) return installed
-    const byId = new Map<string, SourceRuntimeRegistryInstalledSourceSummary>()
-    installed.forEach((source: SourceRuntimeRegistryInstalledSourceSummary): void => { byId.set(source.sourceId, source) })
-    const ordered: SourceRuntimeRegistryInstalledSourceSummary[] = []
+    const byId = new Map<string, SourceRuntimeSearchSource>()
+    installed.forEach((source: SourceRuntimeSearchSource): void => { byId.set(source.sourceId, source) })
+    const ordered: SourceRuntimeSearchSource[] = []
     for (const id of priority) {
       const source = byId.get(id)
       if (source !== undefined) {
@@ -362,7 +364,7 @@ export class CrossSearchService {
     }
     if (this.sourceMatchesFilter('wasm', sourceFilter)) {
       this.selectedSourceSummaries(sourceIds, pinnedIds, sourceFilter === 'pinned')
-        .forEach((source: SourceRuntimeRegistryInstalledSourceSummary) => {
+        .forEach((source: SourceRuntimeSearchSource) => {
           sections.push(this.sourceSupportsSearch(source) ?
             this.stateSection(`wasm:${source.sourceId}`, source.displayName, 'wasm', 'running') :
             this.stateSection(`wasm:${source.sourceId}`, source.displayName, 'wasm', 'unsupported', 'search_not_supported'))
@@ -703,7 +705,7 @@ export class CrossSearchService {
   }
 
   private async searchWasmSource(
-    source: SourceRuntimeRegistryInstalledSourceSummary,
+    source: SourceRuntimeSearchSource,
     query: string,
     run: PagedSearchRun,
     onSectionResolved: ((section: CrossSearchSection) => void) | undefined = undefined,
@@ -1057,7 +1059,7 @@ export class CrossSearchService {
     return hash.toString(16).padStart(8, '0').slice(-8)
   }
 
-  private sourceSupportsSearch(source: SourceRuntimeRegistryInstalledSourceSummary): boolean {
+  private sourceSupportsSearch(source: SourceRuntimeSearchSource): boolean {
     return source.enabled && source.capabilities.indexOf('search') >= 0
   }
 }

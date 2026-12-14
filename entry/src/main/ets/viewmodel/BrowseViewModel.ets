@@ -41,6 +41,7 @@ import {
   SourceRuntimeRegistryEntry,
   SourceRuntimeRegistry,
   SourceRuntimeRegistryInstalledSourceSummary,
+  SourceRuntimeSearchSource,
 } from '../sourceRuntime/SourceRuntimeRegistry'
 
 import { sourceRuntimeLocale, sourceRuntimeLocaleRevision } from '../sourceRuntime/SourceRuntimeEnvironment'
@@ -1540,7 +1541,7 @@ export class BrowseViewModel {
   }
 
   async searchSource(
-    source: SourceRuntimeRegistryInstalledSourceSummary,
+    source: SourceRuntimeSearchSource,
     query: string,
     page: number,
     cursor: string = '',

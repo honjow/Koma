@@ -1091,7 +1091,7 @@ function crossWebFixture(ids) {
   const entries=new Map(ids.map(id=>[id,{enabled:true}])), revisions=new Map(ids.map(id=>[id,0]))
   const sources=ids.map(sourceId=>({sourceId,displayName:sourceId,enabled:true,version:'1',wasmByteCount:12,
     capabilities:['search'],webSessionOrigins:['https://source.invalid']}))
-  const registry={lookup:id=>({entry:entries.get(id)}),listInstalledSourceSummaries:()=>sources}
+  const registry={lookup:id=>({entry:entries.get(id)}),listInstalledSearchSources:()=>sources}
   let guardSequence=0
   const exports={}
   new Function('exports','SourceWebChallengeGate','SourceRuntimeError','appSourceRuntimeRegistry','appSourceSettingsStore',
