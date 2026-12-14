@@ -403,6 +403,7 @@ export class LibraryGridMotion {
   private endMotion?: () => void
   private pendingReorder?: ReorderBatch
   private removing?: LayoutSequence
+  private transferringCells?: Set<string>
   private readonly batches: CoverDecodeBatch[] = [
     new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch()
   ]
@@ -505,6 +506,8 @@ export class LibraryGridMotion {
   }
 
   movingItems(): boolean { return this.sequence !== undefined && this.sequence !== this.removing }
+
+  transferringCell(key: string): boolean { return this.transferringCells?.has(key) === true }
 
   item(scroller: Scroller, index: number | string): AttributeModifier<CommonAttribute> {
     const step = this.itemAt(scroller, index)
@@ -713,7 +716,17 @@ export class LibraryGridMotion {
       return
     }
     const commit = (): void => {
-      ui.animateTo({ duration: 0 }, (): void => { view.itemCount = publish() })
+      // A changed native pair can recreate a visible cell even when its id
+      // survives. Only lend the just-painted identities to that layout pass.
+      // A later scroll or a newly visible cell must not force a sync decode.
+      if (view.cellIdsAt && rootScrollRemainingMs() === 0) {
+        this.transferringCells = new Set(before.map((item: LayoutItem): string => item.id))
+      }
+      try {
+        ui.animateTo({ duration: 0 }, (): void => { view.itemCount = publish() })
+      } finally {
+        this.transferringCells = undefined
+      }
       if (view.itemCount === 0 || rootScrollRemainingMs() > 0) return
       this.moveItems(ui, view, before, Math.min(pivot, view.itemCount - 1), true)
     }

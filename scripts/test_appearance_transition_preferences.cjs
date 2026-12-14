@@ -185,9 +185,11 @@ test('filtering one half of a source pair measures the surviving entry in its ne
   const scroller = { getItemRect: () => ({ x: 0, y: 187, width: 408, height: 258 }) }
   const list = new SourceCatalogRows(() => scroller, row => row.sources)
   const nodes = new Map()
+  let warmIcons
   list.data.registerDataChangeListener({ onDatasetChange() {
     // 237 kept the outgoing pair addressable through the layout transaction.
     const row = list.data.getData(0)
+    warmIcons = row.item.sources.filter(key => list.motion.transferringCell(key))
     row.item.sources.forEach((key, i) => {
       const id = list.id(row.slot, key)
       if (!nodes.has(id)) nodes.set(id, {
@@ -218,6 +220,8 @@ test('filtering one half of a source pair measures the surviving entry in its ne
   frame.onFrame()
   assert.deepEqual(start, [{ y: 118, alpha: 1 }, { y: 0, alpha: 0 }])
   assert.deepEqual(read('b'), { y: 0, alpha: 1 })
+  assert.deepEqual(warmIcons, ['b'])
+  assert.equal(list.motion.transferringCell('b'), false, 'later scrolls load asynchronously')
 })
 
 test('restoring all sources exchanges a full screen without waiting on a match below the viewport', t => {

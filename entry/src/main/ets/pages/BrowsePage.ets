@@ -530,7 +530,8 @@ export struct BrowsePage {
   }
 
   @Builder
-  private RuntimeSourceRow(source: SourceRuntimeRegistryInstalledSourceSummary | undefined, disclosureLanguage?: string) {
+  private RuntimeSourceRow(source: SourceRuntimeRegistryInstalledSourceSummary | undefined, key: string,
+    disclosureLanguage?: string) {
     if (source !== undefined) {
       SourceListItem({ source, subtitle: `v${source.version}`, languageBadge: '',
         detailed: this.catalogStyle.detailed,
@@ -540,8 +541,8 @@ export struct BrowsePage {
         pinned: this.catalogFilters.pinnedSourceIds.includes(source.sourceId),
         // Warm icons can still miss ArkUI's decoded cache when virtual rows are
         // recreated. Keep decoding off the UI thread during ordinary scrolling.
-        allowSynchronousIconReload: disclosureLanguage !== undefined &&
-          this.languageMotion.iconHandoffSection === disclosureLanguage,
+        allowSynchronousIconReload: this.catalogListData.motion.transferringCell(key) ||
+          (disclosureLanguage !== undefined && this.languageMotion.iconHandoffSection === disclosureLanguage),
         onSourceTap: (selected: SourceRuntimeRegistryInstalledSourceSummary): void => { this.openSource(selected) },
         onPinToggle: (id: string): void => { this.toggleSourcePin(id) } })
     }
@@ -583,6 +584,7 @@ export struct BrowsePage {
   private RuntimeSourceCell(item: SourceRuntimeCatalogItem, row: BrowseLanguageRow, slot: number) {
     Column() {
       this.RuntimeSourceRow(this.sourceCatalog.row(this.sourceRegistry, item.sourceId),
+        browseSourceKey(item.sourceId, row.shortcut),
         row.shortcut === undefined ? row.language : undefined)
     }
     .width('100%')

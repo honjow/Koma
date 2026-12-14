@@ -2986,10 +2986,10 @@ export struct SourcePackageManagerPage {
   private PackageCard(params: SourceManagerCardParams) {
     SourcePackageListItem({
       source: params.card.installed!,
-      // As on Browse, only the animated group can hand a warm icon to
-      // its replacement row. A known URI can still require disk decoding.
-      allowSynchronousIconReload: params.disclosureSection !== undefined &&
-        this.languageMotion.iconHandoffSection === params.disclosureSection,
+      // Reuse only an icon in the current handoff. A known URI can still
+      // require disk decoding during ordinary scrolling.
+      allowSynchronousIconReload: this.installedListData.motion.transferringCell(params.card.id) ||
+        (params.disclosureSection !== undefined && this.languageMotion.iconHandoffSection === params.disclosureSection),
       detailed: this.catalogStyle.detailed,
       // An update row describes the same offer as its version and update action.
       description: this.catalogStyle.detailed ?

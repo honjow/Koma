@@ -338,6 +338,7 @@ test('update cards use the offered version for the detailed description', () => 
     })
   Object.assign(page, {
     catalogStyle: new SourceCatalogStyle(),
+    installedListData: { motion: { transferringCell: () => false } },
     languageState: { effectiveLocale: 'zh-CN' },
     packageInstallTasks: { stateFor: () => ({ downloadProgress: 0 }) },
     packageInstallAdmissionBlocked: () => false,
