@@ -243,6 +243,34 @@ test('foreground progress keeps the selected chapter occurrence and respects a p
   }
 })
 
+test('deleting from a prepared resume page cannot skip the first eligible book of the next page', async () => {
+  const env = fixture()
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/resume-page' })
+    const { ReaderRdbStorage, RECENT_SHELF_PAGE_SIZE: size } = env.load('ReaderRdbStorage')
+    const storage = new ReaderRdbStorage(db)
+    const shelf = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(db)
+    const progress = Array.from({ length: size + 1 }, (_, i) => ({
+      comicId: 'book-' + i, chapterId: 'chapter', pageIndex: 0, totalPages: 2, progressRatio: 0.5,
+      completed: false, updatedAt: size + 1 - i,
+    }))
+    await storage.migrate({ progress, chapters: [], sourceHistory: [] })
+    await shelf.migrate({ schemaVersion: 1, comics: progress.map(row => ({ id: row.comicId, chapters: [] })) })
+    const session = new (env.load('ReaderSessionStore').PersistentReaderSessionStore)({ activityDatabase: () => storage })
+    session.acceptStartupPositions(storage, [], [], {
+      keys: storage.readRecentPositions(size, 0, []), current: () => true,
+    })
+    session.removeProgress(progress[0].comicId)
+    const target = progress[size].comicId
+    const found = session.latestMatchingProgress(row => row.comicId === target, 1, {
+      additions: [], isLoaded: () => true, filterStored: false,
+    })
+    assert.deepEqual(found.map(row => row.comicId), [target])
+  } finally {
+    env.close()
+  }
+})
+
 test('a queued history snapshot keeps positions and deletions made while loading', async () => {
   let releaseSnapshot
   let snapshotRead

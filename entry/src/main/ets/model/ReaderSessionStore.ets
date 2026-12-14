@@ -42,7 +42,8 @@ import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } 
 import type { RecentPositionKey } from './ReaderDataRows'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, queryReaderOutbox, ReaderOutboxChunks, ReaderOutboxRequest,
-  ReaderRdbStorage, ReaderSyncImages, ReaderSyncInputChunks, ReaderSyncWorkScope, ShelfChapterFacts } from './ReaderRdbStorage'
+  ReaderRdbStorage, ReaderSyncImages, ReaderSyncInputChunks, ReaderSyncWorkScope, RECENT_SHELF_PAGE_SIZE,
+  ShelfChapterFacts } from './ReaderRdbStorage'
 import type { ReaderTurnEdits } from './ReaderOutboxRows'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
@@ -1487,13 +1488,20 @@ function readReaderRecords<T>(operation: string, read: () => T): T {
   }
 }
 
+interface RecentShelfPage {
+  keys: RecentPositionKey[]
+  current?: () => boolean
+}
+
+export type StartupPositionReceiver = (works: Comic[], rows: ReadingProgress[], recent?: RecentShelfPage) => void
+
 export class PersistentReaderSessionStore extends ReaderSessionStore {
   private readonly adapter: ReaderSessionPersistenceAdapter
   private readonly progressByComicId: Map<ComicId, ReadingProgress> = new Map<ComicId, ReadingProgress>()
   private readonly queriedPositions = new Set<ComicId>()
   private readonly queriedSourceHistory = new Set<ComicId>()
   private deferredReadingDatabase?: ReaderRdbStorage
-  private recentShelfHead?: RecentPositionKey[]
+  private recentShelfHead?: RecentShelfPage
   private positionsComplete: boolean = true
   private sourceHistoryComplete: boolean = true
   private remoteHistoryComplete: boolean = true
@@ -1591,10 +1599,15 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
 
   // The worker started before Index acquired the app's reader. Never seed a
   // replacement session, a pending turn or a committed sync with older rows.
-  acceptStartupPositions(database: ReaderRdbStorage, works: Comic[], rows: ReadingProgress[]): void {
+  acceptStartupPositions(database: ReaderRdbStorage, works: Comic[], rows: ReadingProgress[], recent?: RecentShelfPage): void {
     if (this.deferredReadingDatabase !== database || this.positionsComplete || this.persistBarrier !== 0 ||
       this.persistRevision !== 0 || this.committedReadingRevision !== 0) return
     this.mergeShelfPositions(works.map((comic: Comic): ComicId => comic.id), rows)
+    if (recent?.current !== undefined) this.recentShelfHead = recent
+  }
+
+  finishStartupPositions(): void {
+    if (this.recentShelfHead?.current !== undefined) this.recentShelfHead = undefined
   }
 
   private mergeShelfPositions(missing: ComicId[], rows: ReadingProgress[]): void {
@@ -2142,18 +2155,23 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return super.shelfPositions(comicIds)
   }
 
-  // Mini bar, header and shelf may select different cards during the same
-  // synchronous render. Reuse only the first page of keys until JS yields.
-  // Each consumer still evaluates current progress, removals and privacy.
+  // In a live render, share only keys until JS yields. The first two frames
+  // can also use the startup transaction's keys while the shelf is unchanged.
+  // Every progress edit must invalidate both paths: deleting one record moves
+  // the first key of the next page. Visibility and positions stay live.
   private recentPositionKeys(database: ReaderRdbStorage, pageSize: number, offset: number,
     shelfAdditions?: ComicId[]): RecentPositionKey[] {
     const share = offset === 0 && shelfAdditions?.length === 0
-    if (share && this.recentShelfHead !== undefined) return this.recentShelfHead
+    const page = this.recentShelfHead
+    if (share && page !== undefined) {
+      if (page.current === undefined || page.current()) return page.keys
+      this.recentShelfHead = undefined
+    }
     const rows = readReaderRecords('recent_positions', () => database.readRecentPositions(pageSize, offset, shelfAdditions))
     if (share) {
-      this.recentShelfHead = rows
+      this.recentShelfHead = { keys: rows }
       Promise.resolve().then((): void => {
-        if (this.recentShelfHead === rows) this.recentShelfHead = undefined
+        if (this.recentShelfHead?.keys === rows) this.recentShelfHead = undefined
       })
     }
     return rows
@@ -2167,7 +2185,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     // Known includes both found and confirmed absent positions. Reading more
     // history cannot add a candidate when every shelf key is accounted for.
     if (shelf?.allPositionsKnown?.(this.queriedPositions)) return latest
-    const pageSize = 32
+    const pageSize = RECENT_SHELF_PAGE_SIZE
     for (let offset = 0; ; offset += pageSize) {
       const batch = this.recentPositionKeys(database, pageSize, offset, shelf?.additions)
       let eligible: Set<ComicId> | undefined = undefined
@@ -3031,12 +3049,12 @@ const appReaderSessionStores: Map<string, PersistentReaderSessionStore> = new Ma
 
 // Reusing a WindowStage can leave a reader with live edits. Only the first
 // launch may hand off positions, without creating a reader before recovery.
-export function startupPositionReceiver(filesDir: string): ((works: Comic[], rows: ReadingProgress[]) => void) | undefined {
+export function startupPositionReceiver(filesDir: string): StartupPositionReceiver | undefined {
   const key = normalizeReaderSessionFilePath(filesDir)
   const database = liveReaderStorage.get(filesDir)
   if (database === undefined || appReaderSessionStores.has(key)) return undefined
-  return (works: Comic[], rows: ReadingProgress[]): void => {
-    appReaderSessionStores.get(key)?.acceptStartupPositions(database, works, rows)
+  return (works: Comic[], rows: ReadingProgress[], recent?: RecentShelfPage): void => {
+    appReaderSessionStores.get(key)?.acceptStartupPositions(database, works, rows, recent)
   }
 }
 

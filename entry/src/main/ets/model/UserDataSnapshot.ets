@@ -12,13 +12,14 @@ import type { LibraryReadingMetadata } from './LibraryRdbStorage'
 import { LibraryLaunchSnapshot, liveLibraryWriteRevision, PersistedComic, PersistedLibraryStoreDocument,
   readLibraryLaunchSnapshot, summarizeShelfComic } from './LibraryPersistence'
 import { ProgressChapter, ProgressPage, queryRemoteWorks, queryRemoteChapters, queryRemotePage } from './RemoteProgressProjection'
-import { ReaderRdbStorage } from './ReaderRdbStorage'
-import { readReaderPositions } from './ReaderDataRows'
-import type { ReaderSessionDocumentSnapshot } from './ReaderSessionStore'
+import { ReaderRdbStorage, RECENT_SHELF_PAGE_SIZE } from './ReaderRdbStorage'
+import { readReaderPositions, readRecentReaderPositions, RecentPositionKey } from './ReaderDataRows'
+import type { ReaderSessionDocumentSnapshot, StartupPositionReceiver } from './ReaderSessionStore'
 
 interface StartupShelfData {
   library: LibraryLaunchSnapshot
   positions?: ReadingProgress[]
+  recent?: RecentPositionKey[]
 }
 
 /** @throws 必需数据缺失时不发布半份启动书架。 */
@@ -44,6 +45,19 @@ async function readStartupShelf(context: common.UIAbilityContext, category: stri
       } finally {
         hiTraceMeter.finishTrace('KomaStartupPositions', works.length)
       }
+      // With the full shelf every position is already known. A partial
+      // shelf still needs the newest keys from outside the loaded category.
+      if (library.category !== 'all' && result.positions !== undefined) {
+        hiTraceMeter.startTrace('KomaStartupRecentKeys', 0)
+        try {
+          result.recent = readRecentReaderPositions(snapshot, RECENT_SHELF_PAGE_SIZE, 0, [], true)
+        } catch (_error) {
+          // Never publish an incomplete page as the end of reading history.
+          console.warn('[Reader] step=startup_recent_keys_failed')
+        } finally {
+          hiTraceMeter.finishTrace('KomaStartupRecentKeys', 0)
+        }
+      }
       return result
     })
   } finally {
@@ -60,7 +74,7 @@ export interface StartupShelf {
  * WindowStage can take them, and only until the next committed shelf edit.
  * @throws 后台读取失败时由启动入口保留实时读取。 */
 export async function prepareStartupShelf(context: common.UIAbilityContext, category: string,
-  acceptPositions?: (works: Comic[], rows: ReadingProgress[]) => void): Promise<StartupShelf | undefined> {
+  acceptPositions?: StartupPositionReceiver): Promise<StartupShelf | undefined> {
   const directory = context.filesDir
   const revision = liveLibraryWriteRevision(directory)
   if (revision === undefined) return undefined
@@ -72,7 +86,11 @@ export async function prepareStartupShelf(context: common.UIAbilityContext, cate
       const ready = snapshot
       snapshot = undefined
       if (path !== directory || requested !== category || revision !== liveLibraryWriteRevision(directory)) return undefined
-      if (ready?.positions !== undefined) acceptPositions?.(ready.library.saved.comics, ready.positions)
+      if (ready?.positions !== undefined) {
+        acceptPositions?.(ready.library.saved.comics, ready.positions, ready.recent === undefined ? undefined : {
+          keys: ready.recent, current: (): boolean => revision === liveLibraryWriteRevision(directory),
+        })
+      }
       return ready?.library
     },
   }

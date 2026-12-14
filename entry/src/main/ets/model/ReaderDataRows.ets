@@ -168,8 +168,8 @@ export interface RecentPositionKey {
 /** Shelf cards cannot resume non-shelved history. Filter those IDs before
  * paging, and let the live owner resolve positions and visibility as before.
  * @throws 读取或关闭游标失败时向调用者传播，不把失败视为空历史。 */
-export function readRecentReaderPositions(store: relationalStore.RdbStore, limit: number, offset: number,
-  shelfAdditions?: string[]): RecentPositionKey[] {
+export function readRecentReaderPositions(store: LocalDataReader, limit: number, offset: number,
+  shelfAdditions?: string[], verifyCount: boolean = false): RecentPositionKey[] {
   let filter = ''
   if (shelfAdditions !== undefined) {
     // The indexed owner key is a superset of shelf_works_all. A shared row
@@ -185,7 +185,8 @@ export function readRecentReaderPositions(store: relationalStore.RdbStore, limit
   return collectLocalRows(store.querySqlSync(
     'SELECT comic_id, saved_at FROM reader_current_positions_all ' + filter +
     'ORDER BY saved_at DESC, storage_order, comic_id LIMIT ? OFFSET ?', args),
-    (row: relationalStore.ResultSet): RecentPositionKey => ({ comicId: row.getString(0), updatedAt: row.getLong(1) }))
+    (row: relationalStore.ResultSet): RecentPositionKey => ({ comicId: row.getString(0), updatedAt: row.getLong(1) }),
+    verifyCount)
 }
 
 const CHAPTER_KEYS: string[] = ['comic_id', 'chapter_id']

@@ -23,6 +23,9 @@ import { writeUserRecords } from './UserKeyedRecords'
 const OLD_READER_MIGRATION = 'reading-from-json-v1'
 const READER_MIGRATION = 'reader-relational-v1'
 
+// Live and startup cursors must agree on the offset of the second page.
+export const RECENT_SHELF_PAGE_SIZE: number = 32
+
 interface ReaderSyncOutbox {
   syncPositions?: SyncReadingCapture[]
   syncActions?: SyncReadingActionCapture[]

@@ -279,6 +279,7 @@ import {
 import {
   appReaderSessionStore,
   InMemoryReaderSessionStore,
+  PersistentReaderSessionStore,
   ReaderSessionConfig,
   ReadingPresentationChange,
   ReaderSessionStore,
@@ -857,7 +858,7 @@ struct Index {
   @Local private titleScroller: Scroller = this.rootTabScrollers[TabIndex.LIBRARY]
   private tabBarHiddenForKeyboard: boolean = false
   private readerSessionStore: ReaderSessionStore = readerSessionStore
-  private persistentReaderSessionStore: ReaderSessionStore | undefined = undefined
+  private persistentReaderSessionStore: PersistentReaderSessionStore | undefined = undefined
   private incognitoReaderSessionStore: ReaderSessionStore | undefined = undefined
   private libraryStore: LibraryStore = seededLibraryStore
   private presentationByComicId: LibraryPresentationByComicId = libraryPresentationByComicId
@@ -4878,6 +4879,7 @@ struct Index {
       }
     }
     this.afterTwoFrames((): void => {
+      this.persistentReaderSessionStore?.finishStartupPositions()
       this.continuationReadyForRestore = true
       this.tryStartPendingContinuationTask()
       if (!shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) {
