@@ -2,6 +2,7 @@ import { util } from '@kit.ArkTS'
 import {
   Chapter,
   ChapterId,
+  findObservedChapter,
   Comic,
   ComicId,
   ComicSourceKind,
@@ -373,6 +374,7 @@ export class InMemoryLibraryStore implements LibraryStore {
   private verifiedPositionCounts?: WeakMap<Set<ComicId>, number>
   private readonly missingLocalFolderWorks = new Set<ComicId>()
   private catalog?: LibraryCatalogReader
+  private readonly trackerChapterSlots = new WeakMap<Chapter[], number>()
   private customCategories: Map<string, CustomLibraryCategory> = new Map<string, CustomLibraryCategory>()
   private categoryDisplayStrategies: Map<string, LibraryCategoryDisplayStrategy> = new Map<string, LibraryCategoryDisplayStrategy>()
 
@@ -717,7 +719,7 @@ export class InMemoryLibraryStore implements LibraryStore {
     if (comic === undefined) return undefined
     const chapter = comic.chapterCatalogDeferred === true && this.catalog !== undefined
       ? this.catalog.ordinal(comicId, chapterId)
-      : comic.chapters.find((row: Chapter): boolean => row.id === chapterId)
+      : findObservedChapter(comic.chapters, chapterId, this.trackerChapterSlots, (row: Chapter): ChapterId => row.id)
     if (chapter === undefined || chapter.chapterNumber !== undefined) return chapter?.chapterNumber
     const local = comic.sourceKind === ComicSourceKind.LOCAL_FOLDER || comic.sourceKind === ComicSourceKind.LOCAL_ARCHIVE
     return local ? chapter.index + 1 : undefined

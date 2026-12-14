@@ -212,7 +212,8 @@ export interface ReaderSessionConfig {
   comicId: ComicId
   chapterId: ChapterId
   /** Complete manual picker in the selected basis's forward order; includes
-   * other editions and locked entries. Never use it to infer automatic adjacency. */
+   * other editions and locked entries. Never use it to infer automatic adjacency.
+   * Replace the array on update. A pending tracker event retains its published order. */
   chapterIds: string[]
   /** Verified forward reading sequence for the current chapter's edition. */
   continuationChapterIds?: string[]

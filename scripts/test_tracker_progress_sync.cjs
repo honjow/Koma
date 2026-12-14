@@ -680,6 +680,21 @@ async function runChapterCompletionBeforeClose() {
   await Promise.resolve()
   assert.deepEqual(submitted[1], { chapter: 'chapter34', trigger: 'on_chapter_complete', count: 34 })
   console.log('Chapter completion deferred by a failed local commit retries on the next page without closing the reader')
+
+  const order = ['chapter33', 'chapter34']
+  const received = []
+  const reader = new ReaderTrackerProgressCoordinator(
+    { flushAsync: async () => true, getChapterProgress: () => base },
+    { async pushReadingProgress(_progress, ids, trigger) {
+      received.push([trigger, ids.join('/')])
+      ids.reverse()
+      return { status: 'synced' }
+    } })
+  reader.observe(base, order, 33, 'published')
+  await Promise.resolve()
+  reader.close(true)
+  assert.deepEqual(received, [['on_chapter_complete', 'chapter33/chapter34'], ['on_reader_close', 'chapter33/chapter34']])
+  assert.deepEqual(order, ['chapter33', 'chapter34'], 'each submission must be independent of the published picker order')
 }
 async function runLongSearchQueries() {
   const query = '長い作品名'.repeat(30) + ' & 完結編'

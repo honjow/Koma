@@ -61,12 +61,16 @@ export class ReaderTrackerProgressCoordinator {
     this.pending.clear()
   }
 
-  observe(progress: ReadingProgress, chapterIds: string[], chapterNumber?: number): void {
+  // The Reader publishes a new ordered list when its catalog changes. Only
+  // that immutable list may be held until submission. Other callers retain
+  // the snapshot-at-observation contract even if they mutate their input.
+  observe(progress: ReadingProgress, chapterIds: string[], chapterNumber?: number,
+    order: 'snapshot' | 'published' = 'snapshot'): void {
     const snapshot: ObservedTrackerProgress = {
       progress: { comicId: progress.comicId, chapterId: progress.chapterId, pageId: progress.pageId,
         pageIndex: progress.pageIndex, totalPages: progress.totalPages, progressRatio: progress.progressRatio,
         completed: progress.completed, updatedAt: progress.updatedAt, columnMode: progress.columnMode },
-      chapterIds: chapterIds.slice(), chapterNumber,
+      chapterIds: order === 'published' ? chapterIds : chapterIds.slice(), chapterNumber,
     }
     this.latest = snapshot
     if (progress.completed) {
@@ -101,7 +105,7 @@ export class ReaderTrackerProgressCoordinator {
         pageId: saved.pageId, pageIndex: saved.pageIndex, totalPages: saved.totalPages,
         progressRatio: saved.progressRatio, completed: saved.completed, updatedAt: saved.updatedAt,
         columnMode: saved.columnMode }
-      this.submit({ progress: copied, chapterIds: latest.chapterIds.slice(),
+      this.submit({ progress: copied, chapterIds: latest.chapterIds,
         chapterNumber: latest.chapterNumber }, 'on_reader_close')
     }
   }
@@ -119,7 +123,8 @@ export class ReaderTrackerProgressCoordinator {
     const readingEpoch = this.readingEpoch
     const restoreEpoch = this.restoreEpoch
     const count = trackerChapterProgress(snapshot.progress, snapshot.chapterNumber)
-    void this.port.pushReadingProgress(snapshot.progress, snapshot.chapterIds, trigger, Date.now(), undefined, count ?? null)
+    // A provider or its retry queue gets its own list, never the live catalog.
+    void this.port.pushReadingProgress(snapshot.progress, snapshot.chapterIds.slice(), trigger, Date.now(), undefined, count ?? null)
       .then((result: TrackerProgressSyncResult): void => {
         DiagnosticLogger.info('tracker_reading_progress', 'sync_result',
           '[ReaderTracker] trigger=' + trigger + ' status=' + result.status +

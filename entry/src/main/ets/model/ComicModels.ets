@@ -14,6 +14,19 @@ export function chapterStateKey(comicId: ComicId, chapterId: ChapterId): string 
   return `${comicId.length}:${comicId}${chapterId}`
 }
 
+// Published catalogs replace their arrays when the order changes. Remember
+// one first match per live array and re-read that row for current metadata.
+export function findObservedChapter<T>(
+  chapters: T[], chapterId: ChapterId, slots: WeakMap<T[], number>, idOf: (row: T) => ChapterId,
+): T | undefined {
+  const last = slots.get(chapters)
+  if (last !== undefined && last < chapters.length && idOf(chapters[last]) === chapterId) return chapters[last]
+  const slot = chapters.findIndex((row: T): boolean => idOf(row) === chapterId)
+  if (slot < 0) return undefined
+  slots.set(chapters, slot)
+  return chapters[slot]
+}
+
 export enum LibraryItemKind {
   LOCAL_COMIC = 'local_comic',
 }

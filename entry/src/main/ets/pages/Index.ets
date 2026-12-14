@@ -214,6 +214,7 @@ import {
 } from '../model/MockLibraryData'
 import {
   Chapter,
+  findObservedChapter,
   Comic,
   ComicId,
   ComicSourceKind,
@@ -898,6 +899,7 @@ struct Index {
   }
 
   private readerTrackerProgress?: ReaderTrackerProgressCoordinator
+  private readonly observedSourceChapter = new WeakMap<ReaderChapterDescriptor[], number>()
   private readerBrightness: ReaderBrightnessController = new ReaderBrightnessController()
   @Local private displayPreview: ReaderDisplayPreviewState = connectReaderDisplayPreview()
   @Local private readerWorkDisplay: ReaderDisplaySettings | null = null
@@ -3463,13 +3465,14 @@ struct Index {
     void this.cleanupService().observe(this.getUIContext().getHostContext() as common.UIAbilityContext, progress)
       .catch((error: Error): void => { DiagnosticLogger.exception('downloads', 'read_cleanup_record_failed', error) })
     const source = this.activeSourceReaderRequest
-    const sourceChapter = source?.comicId === progress.comicId ? source.chapters?.find((item: ReaderChapterDescriptor): boolean =>
-      item.id === progress.chapterId) : undefined
-    const number = sourceChapter?.chapterNumber ??
-      this.libraryStore.trackerChapterNumber(progress.comicId, progress.chapterId)
-    // Read the session array outside ArkUI observation. The coordinator
-    // snapshots it for deferred completion and close after the local flush.
-    this.readerTrackerCoordinator().observe(progress, UIUtils.getTarget(this.readerSessionConfig.chapterIds), number)
+    const chapters = source?.comicId === progress.comicId ? source.chapters : undefined
+    const chapter = chapters === undefined ? undefined : findObservedChapter(chapters, progress.chapterId,
+      this.observedSourceChapter, (row: ReaderChapterDescriptor): string => row.id)
+    const number = chapter?.chapterNumber ?? this.libraryStore.trackerChapterNumber(progress.comicId, progress.chapterId)
+    // ReaderSessionConfig replaces its picker order. Hold the raw version
+    // observed here until the local flush, even if a new catalog arrives.
+    this.readerTrackerCoordinator().observe(progress, UIUtils.getTarget(this.readerSessionConfig.chapterIds),
+      number, 'published')
   }
 
   private observeReadingPages(comicId: string, chapterId: string, pages: number[]): void {
