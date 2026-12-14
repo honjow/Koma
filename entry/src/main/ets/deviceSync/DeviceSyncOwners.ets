@@ -19,7 +19,7 @@ import {
 } from '../model/ReaderSessionStore'
 import type { ReaderSyncWorkScope } from '../model/ReaderRdbStorage'
 import {
-  DEFAULT_READER_PREFERENCES, ReaderJournalPreferences, ReaderImageFitMode, ReaderPageMode, ReaderPreferencesStore,
+  DEFAULT_READER_PREFERENCES, ReaderDeviceSyncPreferences, ReaderJournalPreferences, ReaderImageFitMode, ReaderPageMode, ReaderPreferencesStore,
   ReaderSeriesModeOverride,
 } from '../model/ReaderPreferencesStore'
 import { ReadingDirection, ReadingProgress } from '../model/ComicModels'
@@ -209,6 +209,63 @@ function parseSyncLibrary(raw: string): PersistedLibraryStoreDocument {
 
 function row(values: SyncLocalValue[], key: string[], value: string | boolean | Object): void {
   values.push({ key: syncKey(key), value: JSON.stringify(value) })
+}
+
+interface ReaderSettingsSnapshotInput {
+  // undefined selects RDB. null denotes a missing legacy owner file.
+  shelfFile?: string | null
+  readingFile?: string | null
+  side?: string
+  aliases?: Map<string, string>
+  revisionOnly: boolean
+}
+
+/** Both planning and verification cover the exact same shelf and reading
+ * revisions as older pending intents. Neither transfers those databases to
+ * the caller. Verification also skips building labels and per-book values.
+ * @throws 任一所有者或投影读取、解析失败时中止，不以空书架或部分历史继续。 */
+@Concurrent
+async function projectReaderSettings(context: common.UIAbilityContext, input: ReaderSettingsSnapshotInput,
+  preferences: ReaderDeviceSyncPreferences, values: SyncLocalValue[], defaultKeys: string[]): Promise<SyncLocalSnapshot> {
+  if (input.side !== undefined) readSyncProjection(input.side, input.aliases)
+  const shelf = input.shelfFile === undefined ? await readShelfSyncDatabaseInput(context) : undefined
+  const library = shelf?.library ?? (input.shelfFile === null || input.shelfFile === undefined ?
+    emptySyncLibrary() : readLibraryStoreDocument(input.shelfFile))
+  const reading = input.readingFile === undefined ? (await readReadingSyncDatabaseInput(context)).reading :
+    new AppFilesReaderSessionPersistenceAdapter(context.filesDir).loadSnapshot(input.readingFile)
+  const readingRevision = input.readingFile === undefined ? readingRowsRevision(reading) : input.readingFile ?? ''
+  const revision = syncDigest([JSON.stringify(preferences), shelf?.revision ?? input.shelfFile ?? '', readingRevision].join(''))
+  if (input.revisionOnly) return { values: [], revision, skipped: 0 }
+
+  const ids = Object.keys(preferences.books)
+  const labels: Record<string, string> = {}
+  const retainedDeletionKeys = values.map((item: SyncLocalValue): string => item.key)
+  let skipped = 0
+  if (ids.length > 0) {
+    const identities = new Map<string, SyncLocalReadingWork>()
+    const titles = new Map<string, string>()
+    for (const comic of library.comics) {
+      rememberLibraryIdentity(identities, comic)
+      if (!titles.has(comic.id)) titles.set(comic.id, comic.title)
+    }
+    for (const chapter of reading.chapters) rememberChapterIdentity(identities, chapter)
+    for (const entry of reading.sourceHistory) rememberHistoryIdentity(identities, entry)
+    for (const id of ids) {
+      const identity = identities.get(id)
+      if (identity === undefined) {
+        skipped++
+        continue
+      }
+      const book = preferences.books[id]
+      const key = syncKey(['book-mode', identity.source, identity.work])
+      const label = titles.get(id)
+      if (label !== undefined) labels[key] = label
+      const value: SyncReaderMode = { mode: book.pageMode, direction: book.readingDirection }
+      values.push({ key, value: JSON.stringify(value) })
+    }
+  }
+  return { values, revision, skipped, labels, defaultKeys,
+    unsetKeys: preferences.unsetFields?.map((name: string): string => syncKey(['global', name])), retainedDeletionKeys }
 }
 
 // Sample the clock in small batches for cheap lookups. A shelf deletion
@@ -556,6 +613,43 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return result.get(comicId)
   }
 
+  /** @throws 尚未落库或快照发生变化时不继续生成或确认设置计划。 */
+  private async readerSettingsSnapshot(verify: boolean, revisionOnly: boolean, guard?: () => void): Promise<SyncLocalSnapshot> {
+    const dir = this.context.filesDir
+    if (verify && !BackupRestoreActivity.deviceSyncIsCommitting() &&
+      !await appReaderSessionStore(dir).flushAsync()) throw new Error('sync_local_busy')
+    guard?.()
+    const side = await readSnapshotFile(this.path(this.projectionName))
+    const input: ReaderSettingsSnapshotInput = {
+      side, aliases: side === undefined ? undefined : liveShelfCategoryAliases(dir), revisionOnly,
+      shelfFile: usesLibraryDatabase(dir) ? undefined : await this.readOwnerSnapshot(LIBRARY_STORE_PERSISTENCE_FILE_NAME) ?? null,
+      readingFile: usesReaderDatabase(dir) ? undefined : await this.readOwnerSnapshot(READER_PROGRESS_PERSISTENCE_FILE_NAME) ?? null,
+    }
+    const preferences = await new ReaderPreferencesStore(this.context).captureDeviceSyncPreferences()
+    guard?.()
+    const values: SyncLocalValue[] = []
+    const defaultKeys: string[] = []
+    if (!revisionOnly) {
+      const mode: SyncReaderMode = { mode: preferences.mode.pageMode, direction: preferences.mode.readingDirection }
+      row(values, ['global', 'mode'], mode)
+      row(values, ['global', 'animation'], preferences.pageTurnAnimation)
+      row(values, ['global', 'page-number'], preferences.showPageNumber)
+      row(values, ['global', 'image-fit'], preferences.imageFitMode)
+      // Global controls always have a real local value. A shared tombstone
+      // cannot remove that setting. Optional per-book overrides can be removed.
+      const defaults = DEFAULT_READER_PREFERENCES
+      if (mode.mode === defaults.pageMode && mode.direction === defaults.readingDirection) {
+        defaultKeys.push(syncKey(['global', 'mode']))
+      }
+      if (preferences.pageTurnAnimation === defaults.pageTurnAnimation) defaultKeys.push(syncKey(['global', 'animation']))
+      if (preferences.showPageNumber === defaults.showPageNumber) defaultKeys.push(syncKey(['global', 'page-number']))
+      if (preferences.imageFitMode === defaults.imageFitMode) defaultKeys.push(syncKey(['global', 'image-fit']))
+    }
+    const result = await taskpool.execute(projectReaderSettings, this.context, input, preferences, values, defaultKeys) as SyncLocalSnapshot
+    guard?.()
+    return result
+  }
+
   /** @throws 本地快照读取或校验失败、操作被取消时向同步流程传播，不能以不完整快照生成同步计划。 */
   async snapshot(group: SyncGroup, verify: boolean, guard?: () => void, shelfSpace?: string,
     includeReadingLabels: boolean = true, expectedRevision?: string, priorShelfKeys?: string[]): Promise<SyncLocalSnapshot> {
@@ -566,6 +660,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const values: SyncLocalValue[] = []
     const labels: Record<string, string> = {}
     let skipped = 0
+    if (group === 'reader-settings') return this.readerSettingsSnapshot(verify, false, guard)
     if (group === 'search-history') {
       const result = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)
       guard?.()
@@ -749,43 +844,6 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       factsByKey.set(fact.key, fact)
     })
     guard?.()
-    if (group === 'reader-settings') {
-      const preferences = await new ReaderPreferencesStore(this.context).captureDeviceSyncPreferences()
-      const mode: SyncReaderMode = { mode: preferences.mode.pageMode, direction: preferences.mode.readingDirection }
-      row(values, ['global', 'mode'], mode)
-      row(values, ['global', 'animation'], preferences.pageTurnAnimation)
-      row(values, ['global', 'page-number'], preferences.showPageNumber)
-      row(values, ['global', 'image-fit'], preferences.imageFitMode)
-      for (const id of Object.keys(preferences.books)) {
-        const identity = identities.get(id)
-        if (identity === undefined) {
-          skipped++
-          continue
-        }
-        const book = preferences.books[id]
-        const label = library.comics.find((comic: PersistedComic): boolean => comic.id === id)?.title
-        if (label !== undefined) labels[syncKey(['book-mode', identity.source, identity.work])] = label
-        row(values, ['book-mode', identity.source, identity.work],
-          { mode: book.pageMode, direction: book.readingDirection } as SyncReaderMode)
-      }
-      // Global controls always have a real local value; a shared tombstone
-      // cannot remove that setting. Optional per-book overrides can be removed.
-      const defaultKeys: string[] = []
-      const defaults = DEFAULT_READER_PREFERENCES
-      if (mode.mode === defaults.pageMode && mode.direction === defaults.readingDirection) {
-        defaultKeys.push(syncKey(['global', 'mode']))
-      }
-      if (preferences.pageTurnAnimation === defaults.pageTurnAnimation) defaultKeys.push(syncKey(['global', 'animation']))
-      if (preferences.showPageNumber === defaults.showPageNumber) defaultKeys.push(syncKey(['global', 'page-number']))
-      if (preferences.imageFitMode === defaults.imageFitMode) defaultKeys.push(syncKey(['global', 'image-fit']))
-      const revision = await taskpool.execute(hashSyncSnapshot, [JSON.stringify(preferences), shelfInput?.revision ?? rawLibrary ?? '',
-        readingInput === undefined ? rawReading ?? '' : readingRowsRevision(reading)]) as string
-      return { values, revision, skipped, labels,
-        defaultKeys,
-        unsetKeys: preferences.unsetFields?.map((name: string): string => syncKey(['global', name])),
-        retainedDeletionKeys: values.filter((item: SyncLocalValue): boolean => syncKeyParts(item.key)[0] === 'global')
-          .map((item: SyncLocalValue): string => item.key) }
-    }
     let readingOutsideScope = 0
     hiTraceMeter.traceByValue('KomaDeviceSyncReadingSnapshotFacts', factsByKey.size)
     for (const progress of reading.progress) {
@@ -1367,6 +1425,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         } else if (target.group === 'search-history') {
           const hint = this.searchHistoryRevision?.revision === target.revision ? this.searchHistoryRevision : undefined
           current = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(verifyDatabaseSearchRevision, hint)
+        } else if (target.group === 'reader-settings') {
+          current = (await this.readerSettingsSnapshot(false, true, checkReading)).revision
         } else {
           current = (await this.snapshot(target.group, false)).revision
         }
