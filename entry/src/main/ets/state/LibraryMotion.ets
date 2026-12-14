@@ -24,3 +24,24 @@ export class LibraryContentMotion {
     }))
   }
 }
+
+@ObservedV2
+export class SelectionControls {
+  @Trace visible: boolean = false
+  private readonly motion = new LibraryContentMotion()
+  private leaving?: Set<string>
+
+  checked(id: string, selected: Set<string>): boolean {
+    return this.visible && (this.leaving ?? selected).has(id)
+  }
+
+  show(enabled: boolean, selected: Set<string>, ui?: UIContext): void {
+    // Input exits immediately. Keep the old set only until the transaction
+    // removes the marks, so a checked row never flashes unchecked on exit.
+    this.leaving = !enabled && this.visible ? selected : undefined
+    this.motion.update(ui, 200, (): boolean => this.visible !== enabled, (): void => {
+      this.visible = enabled
+      this.leaving = undefined
+    })
+  }
+}

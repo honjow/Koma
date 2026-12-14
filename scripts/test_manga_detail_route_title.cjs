@@ -37,6 +37,7 @@ const code = ts.transpileModule(`
   }
   export class Index {
     libraryStore;
+    getUIContext() { return undefined }
     ${method('Index', 'mangaDetailTitle')}
     ${method('Index', 'mangaDetailTitleBarOpts')}
     sourceRouteTitleBarOpts(content) { return content }

@@ -4,6 +4,7 @@ import { komaContextMenuOptions, komaMenuOptions } from '../theme/KomaPopupOptio
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
+import { SelectionControls } from '../state/LibraryMotion'
 import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotion'
 import { KomaActionButton } from './ui/KomaActionButton'
 import { KomaEmptyState } from './ui/KomaEmptyState'
@@ -13,7 +14,7 @@ import { conciseCardOptions } from './ui/ConciseListRow'
 import { ChapterSortBasis, ChapterSortDirection, MangaChapterDownloadStatus, MangaChapterItem } from '../model/MangaDetailModels'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { common } from '@kit.AbilityKit'
-import { UIUtils } from '@kit.ArkUI'
+import { UIContext, UIUtils } from '@kit.ArkUI'
 import { HdsListItemCard, SuffixCustomBuilder } from '@kit.UIDesignKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ChapterListPreferencesStore, ChapterReadFilter } from '../model/ChapterListPreferencesStore'
@@ -61,6 +62,7 @@ export class ChapterListPresentation implements ChapterMetadataFilter {
   @Trace groupFilter: string = ''
   @Trace bookmarkFilter: 'all' | 'bookmarked' | 'unbookmarked' = 'all'
   @Trace selectionMode: boolean = false
+  readonly selectionControls = new SelectionControls()
   @Trace selectedChapterIds: Set<string> = new Set<string>()
 
   private readonly downloadProgress = new Map<string, ChapterDownloadProgressText>()
@@ -82,10 +84,11 @@ export class ChapterListPresentation implements ChapterMetadataFilter {
     return this.chapterDownloadProgress(chapterId).text
   }
 
-  // The route, title bar, and both chapter layouts share the same selection.
-  setSelectionMode(enabled: boolean): void {
-    this.selectedChapterIds = new Set<string>()
+  setSelectionMode(enabled: boolean, ui?: UIContext): void {
+    const changed = enabled !== this.selectionMode
     this.selectionMode = enabled
+    this.selectionControls.show(enabled, this.selectedChapterIds, changed ? ui : undefined)
+    this.selectedChapterIds = new Set<string>()
   }
 }
 
@@ -722,24 +725,27 @@ export struct ChapterListSection {
   @Builder
   private ChapterRowActions(ri: RepeatItem<MangaChapterItem>) {
     Row({ space: ThemeConstants.SPACE_XS }) {
-      Button({ type: ButtonType.Circle, stateEffect: true }) {
-        SymbolGlyph($r('sys.symbol.ellipsis_circle'))
-          .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
-          .fontColor([ThemeConstants.TEXT_SECONDARY])
+      if (!this.presentation.selectionControls.visible) {
+        Button({ type: ButtonType.Circle, stateEffect: true }) {
+          SymbolGlyph($r('sys.symbol.ellipsis_circle'))
+            .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
+            .fontColor([ThemeConstants.TEXT_SECONDARY])
+        }
+        .width(ThemeConstants.TOUCH_TARGET_SM)
+        .height(ThemeConstants.TOUCH_TARGET_SM)
+        .backgroundColor(Color.Transparent)
+        .accessibilityText(s('common_more_actions'))
+        .id(`chapter-row-more-${ri.item.id}`)
+        .onClick(() => { if (!this.presentation.selectionMode) this.readStateMenuChapterId = ri.item.id })
+        .bindContextMenu(this.readStateMenuChapterId === ri.item.id, this.ReadStateMenu(ri), komaContextMenuOptions({
+          placement: Placement.BottomRight,
+          hapticFeedbackMode: HapticFeedbackMode.DISABLED,
+          onDisappear: () => {
+            if (this.readStateMenuChapterId === ri.item.id) this.readStateMenuChapterId = ''
+          },
+        }))
+        .transition(TransitionEffect.OPACITY)
       }
-      .width(ThemeConstants.TOUCH_TARGET_SM)
-      .height(ThemeConstants.TOUCH_TARGET_SM)
-      .backgroundColor(Color.Transparent)
-      .accessibilityText(s('common_more_actions'))
-      .id(`chapter-row-more-${ri.item.id}`)
-      .onClick(() => { this.readStateMenuChapterId = ri.item.id })
-      .bindContextMenu(this.readStateMenuChapterId === ri.item.id, this.ReadStateMenu(ri), komaContextMenuOptions({
-        placement: Placement.BottomRight,
-        hapticFeedbackMode: HapticFeedbackMode.DISABLED,
-        onDisappear: () => {
-          if (this.readStateMenuChapterId === ri.item.id) this.readStateMenuChapterId = ''
-        },
-      }))
       this.ChapterDownloadAction(ri)
     }
     .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
@@ -773,7 +779,7 @@ export struct ChapterListSection {
   @Builder
   private ChapterDownloadAction(ri: RepeatItem<MangaChapterItem>) {
     if (this.shouldShowDownloadStatus(ri.item)) {
-      if (this.downloadActionsAvailable) {
+      if (this.downloadActionsAvailable && !this.presentation.selectionMode) {
         Button({ type: ButtonType.Circle, stateEffect: true }) {
           SymbolGlyph(this.downloadStatusIcon(ri.item.downloadStatus!))
             .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
@@ -783,7 +789,7 @@ export struct ChapterListSection {
         .height(ThemeConstants.TOUCH_TARGET_SM)
         .backgroundColor(Color.Transparent)
         .accessibilityText(this.downloadStatusLabel(ri.item.downloadStatus!))
-        .onClick(() => { this.downloadMenuChapterId = ri.item.id })
+          .onClick(() => { if (!this.presentation.selectionMode) this.downloadMenuChapterId = ri.item.id })
         .bindMenu(this.downloadMenuChapterId === ri.item.id, this.ChapterDownloadMenu(ri), komaMenuOptions({
           placement: Placement.BottomRight,
           onDisappear: () => { if (this.downloadMenuChapterId === ri.item.id) this.downloadMenuChapterId = '' },
@@ -791,7 +797,7 @@ export struct ChapterListSection {
       } else {
         this.DownloadStatusBadge(ri)
       }
-    } else if (this.downloadActionsAvailable) {
+    } else if (this.downloadActionsAvailable || this.presentation.selectionMode) {
       Button({ type: ButtonType.Circle, stateEffect: true }) {
         SymbolGlyph(ri.item.isDownloaded ? $r('sys.symbol.checkmark_circle') : $r('sys.symbol.arrow_down_to_line'))
           .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
@@ -800,9 +806,10 @@ export struct ChapterListSection {
       .width(ThemeConstants.TOUCH_TARGET_SM)
       .height(ThemeConstants.TOUCH_TARGET_SM)
       .backgroundColor(Color.Transparent)
+      .enabled(!this.presentation.selectionMode)
       .accessibilityText(s(ri.item.isDownloaded ? 'downloads_status_downloaded' : 'manga_detail_action_download_chapter'))
       .onClick(() => {
-        if (!ri.item.isDownloaded) {
+        if (!this.presentation.selectionMode && !ri.item.isDownloaded) {
           this.onDownloadChapter(ri.item.id)
         }
       })
@@ -813,7 +820,7 @@ export struct ChapterListSection {
   private ChapterText(ri: RepeatItem<MangaChapterItem>) {
     Column({ space: ThemeConstants.SPACE_XS }) {
       Row({ space: ThemeConstants.SPACE_XS }) {
-        if (ri.item.isBookmarked) {
+        if (!this.presentation.selectionControls.visible && ri.item.isBookmarked) {
           SymbolGlyph($r('sys.symbol.bookmark_fill'))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .fontColor([ThemeConstants.TEXT_SECONDARY])
@@ -834,16 +841,47 @@ export struct ChapterListSection {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
     }
-    .width('100%')
+    .layoutWeight(1)
     .alignItems(HorizontalAlign.Start)
     // HDS measures the text slot independently of a custom suffix. Keep the
     // 36vp minimum while allowing long chapter names to grow the row.
     .constraintSize({ minHeight: this.shouldShowDownloadStatus(ri.item) ? 0 : ThemeConstants.TOUCH_TARGET_SM })
     .justifyContent(FlexAlign.Center)
+    .onClick(this.presentation.selectionMode ? (): void => {
+      this.setChapterSelected(ri.item.id, !this.presentation.selectedChapterIds.has(ri.item.id))
+    } : undefined)
+  }
+
+  @Builder
+  private ChapterContent(ri: RepeatItem<MangaChapterItem>) {
+    // Keep the native card, both text lines and the trailing download slot
+    // mounted. Only the controls that change roles enter or leave the row.
+    Row({ space: ThemeConstants.SPACE_SM }) {
+      if (this.presentation.selectionControls.visible) {
+        Checkbox({ name: ri.item.id })
+          .select(this.presentation.selectionControls.checked(ri.item.id, this.presentation.selectedChapterIds))
+          .selectedColor(ThemeConstants.BRAND_PRIMARY)
+          .unselectedColor(ThemeConstants.TEXT_SECONDARY)
+          .width(24)
+          .height(24)
+          .margin(0)
+          .responseRegion({ x: -6, y: -6, width: 36, height: 36 })
+          .accessibilityText(this.chapterTitle(ri.item))
+          .onChange((selected: boolean) => {
+            this.setChapterSelected(ri.item.id, selected)
+          })
+          // Grow from the leading edge with the space granted by the row.
+          // A full-size mark would cover the title on its way back.
+          .transition(TransitionEffect.scale({ x: 0, y: 0, centerX: 0 }).combine(TransitionEffect.OPACITY))
+      }
+      this.ChapterText(ri)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
   }
 
   private openChapterMenuFromLongPress(chapterId: string): void {
-    if (this.readStateMenuChapterId.length > 0) return
+    if (this.presentation.selectionMode || this.readStateMenuChapterId.length > 0) return
     this.readStateMenuChapterId = chapterId
     playLongPressHaptic()
   }
@@ -854,10 +892,10 @@ export struct ChapterListSection {
     // the two slots already owned by this list.
     Column() {
       HdsListItemCard(conciseCardOptions({
-        textItem: { customBuilder: () => { this.ChapterText(ri) } },
+        textItem: { customBuilder: () => { this.ChapterContent(ri) } },
         suffixItem: new SuffixCustomBuilder(() => { this.ChapterRowActions(ri) }),
         onClick: () => {
-          if (this.readStateMenuChapterId !== ri.item.id) this.onOpenChapter(ri.item.id)
+          if (!this.presentation.selectionMode && this.readStateMenuChapterId !== ri.item.id) this.onOpenChapter(ri.item.id)
         },
       }))
     }
@@ -866,60 +904,6 @@ export struct ChapterListSection {
     // Only the recognized long press requests a light pulse. Opening the same menu by tapping is quiet.
     .priorityGesture(LongPressGesture({ duration: CHAPTER_MENU_HOLD_MS })
       .onAction(() => { this.openChapterMenuFromLongPress(ri.item.id) }))
-  }
-
-  @Builder
-  private SelectedChapterRow(ri: RepeatItem<MangaChapterItem>) {
-    Row({ space: ThemeConstants.SPACE_SM }) {
-      Checkbox({ name: ri.item.id })
-        .select(this.presentation.selectedChapterIds.has(ri.item.id))
-        .selectedColor(ThemeConstants.BRAND_PRIMARY)
-        .unselectedColor(ThemeConstants.TEXT_SECONDARY)
-        .width(24)
-        .height(24)
-        .margin(0)
-        .responseRegion({ x: -6, y: -6, width: 36, height: 36 })
-        .accessibilityText(this.chapterTitle(ri.item))
-        .onChange((selected: boolean) => {
-          this.setChapterSelected(ri.item.id, selected)
-        })
-
-      Column({ space: ThemeConstants.SPACE_XS }) {
-        Text(this.chapterTitle(ri.item))
-          .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
-          .fontColor(ri.item.isRead ? $r('sys.color.font_tertiary') : $r('sys.color.font_primary'))
-          .fontWeight(ri.item.isRead ? FontWeight.Regular : FontWeight.Medium)
-        if (this.chapterSubtitle(ri.item).length > 0) {
-          Text(this.chapterSubtitle(ri.item))
-            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-            .fontColor($r('sys.color.font_secondary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      .onClick(() => {
-        this.setChapterSelected(ri.item.id, !this.presentation.selectedChapterIds.has(ri.item.id))
-      })
-
-      if (this.shouldShowDownloadStatus(ri.item)) {
-        this.DownloadStatusBadge(ri)
-      } else {
-        Button({ type: ButtonType.Circle, stateEffect: true }) {
-          SymbolGlyph(ri.item.isDownloaded ? $r('sys.symbol.checkmark_circle') : $r('sys.symbol.arrow_down_to_line'))
-            .fontSize(CHAPTER_ACTION_SYMBOL_SIZE)
-            .fontColor([ri.item.isDownloaded ? ThemeConstants.BRAND_PRIMARY : $r('sys.color.font_tertiary')])
-        }
-        .width(ThemeConstants.TOUCH_TARGET_SM)
-        .height(ThemeConstants.TOUCH_TARGET_SM)
-        .backgroundColor(Color.Transparent)
-        .enabled(false)
-      }
-    }
-    .width('100%')
-    .alignItems(VerticalAlign.Center)
-    .padding({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM, left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
   }
 
   @Builder
@@ -990,11 +974,7 @@ export struct ChapterListSection {
         Repeat<MangaChapterItem>(this.displayedChapters)
           .each((ri: RepeatItem<MangaChapterItem>) => {
             ListItem() {
-              if (this.presentation.selectionMode) {
-                this.SelectedChapterRow(ri)
-              } else {
-                this.ChapterRow(ri)
-              }
+              this.ChapterRow(ri)
             }
             .width('100%')
             .padding({

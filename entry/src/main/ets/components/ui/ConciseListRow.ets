@@ -229,6 +229,7 @@ export struct ConciseListRow {
   @Param actionButtonProgress: number | undefined = undefined
   @Param trailingMaxLines: number = 1
   @Param selectionChecked?: boolean = undefined
+  @Param selectionReplacesText: boolean = false
   @Param trailingTextFontSize: Resource | number = ThemeConstants.FONT_SIZE_CAPTION
   @Param trailingTextPaddingRight: number = 0
   @Param leadingImageUrl: string = ''
@@ -663,23 +664,53 @@ export struct ConciseListRow {
   }
 
   @Builder
+  private SelectableRowText() {
+    // HDS reserves a minimum width for a custom suffix, even when empty.
+    // Keep the label and checkbox in this same layout. Swapping the HDS
+    // suffix also destroys the label before the handoff can finish.
+    Row() {
+      Column({ space: 2 }) {
+        this.ExtendedRowHeading()
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      if (this.selecting) {
+        Stack() {
+          this.SelectionSuffix()
+        }
+        .width(40)
+        .padding({ left: ThemeConstants.SPACE_LG, top: ThemeConstants.SPACE_SM })
+        .transition(TransitionEffect.OPACITY)
+      } else if (this.trailingText) {
+        Text(this.trailingText)
+          .attributeModifier(this.trailingTextModifier())
+          .fontSize($r('sys.float.Body_M'))
+          .margin({ left: ThemeConstants.SPACE_SM })
+          .transition(TransitionEffect.OPACITY)
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
   private SelectionSuffix() {
     // The whole native row owns selection, including taps on the mark.
     Checkbox()
       .select(this.selectionChecked === true)
       .selectedColor(ThemeConstants.BRAND_PRIMARY)
-      .margin({ right: this.suffixPaddingRight })
+      .margin(this.selectionReplacesText ? 0 : { right: this.suffixPaddingRight })
       .hitTestBehavior(HitTestMode.None)
       .focusable(false)
       .accessibilityLevel('no')
   }
 
-  // HDS reapplies the prefix as well when its options change. Only changing
-  // selection mode changes the suffix type. The checkbox observes its own value.
+  // HDS also reapplies the prefix when its options change. Let the checkbox
+  // observe its own value without rebuilding the rest of the row.
   @Computed
   private get selecting(): boolean { return this.selectionChecked !== undefined }
 
   private suffixItem(): SuffixTextAndArrow | SuffixText | SuffixCustomBuilder | SuffixSwitch | SuffixButton | SuffixIcon | SuffixSubIcon | undefined {
+    if (this.selectionReplacesText) return undefined
     if (this.selecting) {
       if (this.selectionSuffixItem === undefined) {
         this.selectionSuffixItem = new SuffixCustomBuilder(() => { this.SelectionSuffix() })
@@ -1133,7 +1164,9 @@ export struct ConciseListRow {
 
   @Builder
   private WrappedTextBuilder() {
-    if (this.textBuilderParam) {
+    if (this.selectionReplacesText) {
+      this.SelectableRowText()
+    } else if (this.textBuilderParam) {
       this.textBuilderParam()
     } else if (this.showVipBadge) {
       this.VipTitle()
@@ -1156,7 +1189,8 @@ export struct ConciseListRow {
   private RowContent() {
     HdsListItemCard(conciseCardOptions({
       textItem: {
-        customBuilder: this.textBuilderParam || this.titlePreviewBuilder || this.showVipBadge ? () => { this.WrappedTextBuilder() }
+        customBuilder: this.textBuilderParam || this.titlePreviewBuilder || this.showVipBadge || this.selectionReplacesText
+          ? () => { this.WrappedTextBuilder() }
           : (this.subtitleContentRating || this.description.length > 0 || this.healthStatus !== undefined
             ? () => { this.ExtendedRowText() } : undefined),
         primaryText: this.textBuilderParam ? undefined : {

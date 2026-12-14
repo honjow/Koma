@@ -17,10 +17,13 @@ const getters = owner.members.filter(n => ts.isGetAccessorDeclaration(n) &&
   ['sortedChapters', 'sortedChapterIds', 'catalogDirection', 'defaultSortDirection'].includes(n.name.getText(tree)))
 const presentation = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'ChapterListPresentation')
 const presentationSource = presentation.getText(tree).replace(/@(?:ObservedV2|Trace)\s+/g,'')
+const motionSource = fs.readFileSync(path.join(base, 'state/LibraryMotion.ets'), 'utf8')
+  .replace(/^import .*$/gm, '').replace(/@(?:ObservedV2|Trace)\s+/g, '')
 const model = fs.readFileSync(path.join(base, 'model/MangaDetailModels.ets'), 'utf8')
 const modelTree = ts.createSourceFile('models.ts', model, ts.ScriptTarget.Latest, true)
 const enums = modelTree.statements.filter(n => ts.isEnumDeclaration(n) && ['ChapterSortBasis','ChapterSortDirection'].includes(n.name.text))
-const js = ts.transpileModule(enums.map(n=>n.getText(modelTree)).join('\n') + '\n' + presentationSource + '\nclass Owner {' +
+const js = ts.transpileModule(enums.map(n=>n.getText(modelTree)).join('\n') + '\n' + motionSource + '\n' +
+  presentationSource + '\nclass Owner {' +
   getters.map(n => n.getText(tree).replace(/@Computed\s+/g,'')).join('\n') +
   methods.map(n => n.getText(tree).replace(/@Monitor\([^)]*\)\s+/g,'')).join('\n') +
   '} exports.make=()=>{ const o=new Owner();o.presentation=new ChapterListPresentation();return o };',

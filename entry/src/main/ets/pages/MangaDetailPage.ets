@@ -1289,7 +1289,7 @@ export struct MangaDetailPage {
 
   private runTitleAction(action: MangaDetailTitleAction): void {
     if (action === MangaDetailTitleAction.SELECT_CHAPTERS && this.chrome.hasDisplayedChapters) {
-      this.chapterPresentation.setSelectionMode(true)
+      this.chapterPresentation.setSelectionMode(true, this.getUIContext())
       return
     }
     if (action === MangaDetailTitleAction.SELECT_ALL_CHAPTERS) {
@@ -3086,7 +3086,7 @@ export struct MangaDetailPage {
         ChapterBatchScope.SELECTED)
     } })
     items.push({ label: s('chapter_list_menu_enter_selection'),
-      action: () => { this.chapterPresentation.setSelectionMode(true) } })
+      action: () => { this.chapterPresentation.setSelectionMode(true, this.getUIContext()) } })
     items.push({ label: s('route_downloads_title'), action: () => { RouterHelper.pushDownloads() } })
     return [{ id: 'detail-downloads', items }]
   }
@@ -5030,6 +5030,8 @@ export struct MangaDetailPage {
     Stack({ alignContent: Alignment.Bottom }) {
       this.RefreshableDetail(inChapterPane)
       if (this.chapterPresentation.selectionMode) {
+        // The toolbar owns its transition and transparent full-screen host.
+        // A second transition creates a hit-testable wrapper over all rows.
         KomaSelectionToolbar({ actions: this.chapterToolbarActions, bottomInset: this.detailSafeArea.bottomAvoidHeight })
       }
     }

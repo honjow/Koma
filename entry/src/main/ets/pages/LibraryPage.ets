@@ -1,5 +1,5 @@
 import { resumeLabel } from '../components/ResumeCardContent'
-import { LibraryContentMotion } from '../state/LibraryMotion'
+import { LibraryContentMotion, SelectionControls } from '../state/LibraryMotion'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
 import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID } from '../navigation/MangaDetailTransitionCoordinator'
 import {
@@ -485,6 +485,7 @@ export struct LibraryPage {
   private displayedSessionStore?: ReaderSessionStore
   @Local private projectionState: LibraryProjectionState = LibraryProjectionState.READY
   @Local private selectionMode: boolean = false
+  @Local private selectionControls: SelectionControls = new SelectionControls()
   @Local private selectedIds: Set<ComicId> = new Set<ComicId>()
   @Local private batchDownloadBusy: boolean = false
   @Local private suppressOpenComicId: ComicId = ''
@@ -2942,11 +2943,21 @@ export struct LibraryPage {
     this.selectedIds = nextSelectedIds
   }
 
+  private showSelection(selected?: Set<ComicId>): void {
+    const enabled = selected !== undefined
+    const animate = this.selectionMode !== enabled && this.active && this.rootNavigation.visible &&
+      this.privacy.presenting && (!this.privateShelf || this.privacy.independentShelfVisible)
+    // Publish native navigation and input mode before opening the transaction.
+    // HDS otherwise animates a fresh overflow button from its default blue.
+    this.selectionMode = enabled
+    this.selectionControls.show(enabled, this.selectedIds, animate ? this.getUIContext() : undefined)
+    if (selected || this.selectedIds.size > 0) this.selectedIds = selected ?? new Set<ComicId>()
+  }
+
   private beginSelectionMode(): void {
     this.comicActionMenuKey = ''
     this.closeTitleMenu()
-    this.selectedIds = new Set<ComicId>()
-    this.selectionMode = true
+    this.showSelection(new Set<ComicId>())
   }
 
   private enterSelectionMode(comicId: ComicId, fromLongPress: boolean = false): void {
@@ -2954,10 +2965,7 @@ export struct LibraryPage {
       return
     }
     const enteringByLongPress = fromLongPress && !this.selectionMode
-    const nextSelectedIds = new Set<ComicId>()
-    nextSelectedIds.add(comicId)
-    this.selectedIds = nextSelectedIds
-    this.selectionMode = true
+    this.showSelection(new Set<ComicId>([comicId]))
     this.comicActionMenuKey = ''
     this.closeTitleMenu()
     this.suppressOpenComicId = comicId
@@ -2970,8 +2978,7 @@ export struct LibraryPage {
     this.comicActionMenuKey = ''
     // Leaving the tab also closes its menus outside selection mode. In that
     // case preserve the empty selection so every grid cell stays clean.
-    if (this.selectedIds.size > 0) this.selectedIds = new Set<ComicId>()
-    this.selectionMode = false
+    if (this.selectionMode || this.selectedIds.size > 0) this.showSelection()
   }
 
   private isComicSelected(comicId: ComicId): boolean {
@@ -3877,7 +3884,7 @@ export struct LibraryPage {
   private ComicSelectionCheckbox(params: LibraryCheckboxBuilderParams) {
     Stack({ alignContent: params.onCover ? Alignment.TopEnd : Alignment.Center }) {
       Checkbox({ name: params.comic.id })
-        .select(this.isComicSelected(params.comic.id))
+        .select(this.selectionControls.checked(params.comic.id, this.selectedIds))
         .selectedColor(ThemeConstants.BRAND_PRIMARY)
         .unselectedColor(ThemeConstants.TEXT_SECONDARY)
         .width(LIBRARY_SELECTION_CHECKBOX_SIZE)
@@ -3900,6 +3907,7 @@ export struct LibraryPage {
     .alignSelf(params.onCover ? ItemAlign.Auto : ItemAlign.Start)
     .id(params.layoutId + ':action')
     .attributeModifier(this.gridMotion.part(params.layoutId, 'action'))
+    .transition(TransitionEffect.OPACITY)
   }
 
   @Builder
@@ -3915,9 +3923,9 @@ export struct LibraryPage {
         subtitle: this.chapterCountForCover(readComic().id, pane),
         titleOnCover: this.viewMode === 'cover_grid',
         showCategoryLabels: this.showLibraryBadges,
-        hasTopRightControl: this.selectionMode || this.canRemoveComic(readComic().id),
+        hasTopRightControl: this.selectionControls.visible || this.canRemoveComic(readComic().id),
         unreadBadgeCount: this.unreadForCover(readComic().id, pane),
-        selected: this.isComicSelected(readComic().id),
+        selected: this.selectionControls.checked(readComic().id, this.selectedIds),
         reuseAcrossWorks: true,
         cacheUnreadBackdrop: LIBRARY_UNREAD_BADGE_FROSTING_ENABLED,
         coverDecodeMaxEdge: this.gridCellDecodeEdge(slot),
@@ -3939,7 +3947,7 @@ export struct LibraryPage {
             })
         ))
 
-      if (this.selectionMode) {
+      if (this.selectionControls.visible) {
         this.ComicSelectionCheckbox({ comic: this.gridCardForComic(readComic()), onCover: true,
           layoutId: this.detailCardId('layout', readComic().id, pane) })
       } else if (this.canRemoveComic(readComic().id)) {
@@ -3951,10 +3959,11 @@ export struct LibraryPage {
           iconOffset: { x: LIBRARY_COVER_MENU_ICON_OFFSET, y: -LIBRARY_COVER_MENU_ICON_OFFSET },
           action: () => {
             const comicId = this.publishedGridComicId(slot, pane)
-            if (comicId !== undefined) this.comicActionMenuKey = this.detailCardId('grid', comicId, pane)
+            if (!this.selectionMode && comicId !== undefined) this.comicActionMenuKey = this.detailCardId('grid', comicId, pane)
           },
         })
           .id(this.detailCardId('layout', readComic().id, pane) + ':action')
+          .transition(TransitionEffect.OPACITY)
           .attributeModifier(this.gridMotion.part(this.detailCardId('layout', readComic().id, pane), 'action'))
           .opacity(this.detailTransition.hidesSource(this.detailCardId('grid', readComic().id, pane)) ? 0 : 1)
           .bindMenu(this.comicActionMenuKey === this.detailCardId('grid', readComic().id, pane),
@@ -4535,7 +4544,7 @@ export struct LibraryPage {
       }
     }
     .width('100%')
-    .padding({ right: this.libraryListTextEndPadding(this.selectionMode || this.canRemoveComic(readCard().id)) })
+    .padding({ right: this.libraryListTextEndPadding(this.selectionControls.visible || this.canRemoveComic(readCard().id)) })
     .height(this.libraryListCoverHeight(this.rowDensity(pane, row)))
     .constraintSize({ maxHeight: this.libraryListCoverHeight(this.rowDensity(pane, row)) })
     .justifyContent(FlexAlign.SpaceBetween)
@@ -4575,7 +4584,7 @@ export struct LibraryPage {
             })
         ))
 
-      if (this.selectionMode) {
+      if (this.selectionControls.visible) {
         this.ComicSelectionCheckbox({ comic: readCard(), onCover: false,
           layoutId: this.rowLayoutId(row, pane) })
       } else if (this.canRemoveComic(readCard().id)) {
@@ -4585,10 +4594,11 @@ export struct LibraryPage {
           controlSize: ThemeConstants.TOUCH_TARGET_SM,
           iconSize: ThemeConstants.FONT_SIZE_H3,
           action: () => {
-            this.comicActionMenuKey = this.detailCardId('list', readCard().id, pane)
+            if (!this.selectionMode) this.comicActionMenuKey = this.detailCardId('list', readCard().id, pane)
           },
         })
           .id(this.rowLayoutId(row, pane) + ':action')
+          .transition(TransitionEffect.OPACITY)
           .attributeModifier(this.gridMotion.part(this.rowLayoutId(row, pane), 'action'))
           .bindMenu(this.comicActionMenuKey === this.detailCardId('list', readCard().id, pane),
             this.ComicActionMenu({ comic: readCard() }), komaMenuOptions({
@@ -4608,7 +4618,7 @@ export struct LibraryPage {
     // padding would leave unpressed bands above and below this separate card.
     .borderRadius(ThemeConstants.LIST_ROW_RADIUS)
     .backgroundColor(this.gridMotion.background(this.rowLayoutId(row, pane),
-      this.isComicSelected(readCard().id) ? ThemeConstants.SOFT_TINT : ThemeConstants.CARD))
+      this.selectionControls.checked(readCard().id, this.selectedIds) ? ThemeConstants.SOFT_TINT : ThemeConstants.CARD))
     .alignItems(VerticalAlign.Center)
   }
 

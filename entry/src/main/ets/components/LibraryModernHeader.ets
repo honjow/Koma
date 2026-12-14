@@ -687,6 +687,7 @@ export struct LibraryModernHeader {
         })
         .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
         .position({ x: 0, y: LIBRARY_CHIP_ROW_HEIGHT })
+        .transition(TransitionEffect.OPACITY)
       }
     }
     .width('100%').height(LIBRARY_RAIL_HEIGHT + PAINT_ROOM)

@@ -1533,7 +1533,7 @@ struct Index {
     // Clearing the override restores the system back button after selection.
     const close: Record<string, Object> = {
       'label': AppStrings.get('common_cancel'), 'icon': $r('sys.symbol.xmark'), 'isEnabled': !chrome.busy,
-      'action': (): void => { if (!chrome.busy) chrome.exitSelection() },
+      'action': (): void => { if (!chrome.busy) chrome.exitSelection(this.getUIContext()) },
     }
     content['backIcon'] = chrome.selecting ? close : {} as Record<string, Object>
     if (chrome.selecting) {
@@ -5486,7 +5486,7 @@ struct Index {
       .bindToScrollable(this.mangaDetailScrollers(param as MangaDetailRouteParam))
       .onBackPressed((): boolean => {
         const selection = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).chapterPresentation
-        if (selection.selectionMode) { selection.setSelectionMode(false); return true }
+        if (selection.selectionMode) { selection.setSelectionMode(false, this.getUIContext()); return true }
         return MangaDetailTransitionCoordinator.preparePop(this.getUIContext(),
           (param as MangaDetailRouteParam).transitionToken, (): void => { this.appPathStack.pop() },
           this.mangaDetailReturnsToShelf())
@@ -5636,7 +5636,7 @@ struct Index {
       .onBackPressed((): boolean => {
         const chrome = param as LibraryUpdatesChrome
         if (!chrome.selecting) return false
-        if (!chrome.busy) chrome.exitSelection()
+        if (!chrome.busy) chrome.exitSelection(this.getUIContext())
         return true
       })
       .onShown((): void => { this.markLibraryUpdatesSeen() })
@@ -7779,7 +7779,7 @@ struct Index {
         'backIcon': {
           'label': AppStrings.get('common_cancel'),
           'icon': $r('sys.symbol.xmark'),
-          'action': (): void => { selection.setSelectionMode(false) },
+          'action': (): void => { selection.setSelectionMode(false, this.getUIContext()) },
         } as Record<string, Object>,
         'menu': { 'value': selectionMenu, 'maxCount': 3 } as Record<string, Object>,
       })

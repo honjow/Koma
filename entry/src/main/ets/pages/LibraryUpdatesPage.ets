@@ -351,7 +351,10 @@ export struct LibraryUpdatesPage {
     if (this.chrome.busy) return
     // An in-flight scan must not continue against a set edited in place.
     if (this.selectionTimer !== -1 || this.chrome.action !== 'download') this.cancelPendingSelection()
-    this.chrome.selecting = true
+    if (!this.chrome.selecting) {
+      this.chrome.enterSelection(updateRowKey(row), this.getUIContext())
+      return
+    }
     const current = UIUtils.getTarget(this.chrome.selectedKeys)
     const key = updateRowKey(row)
     // Only a verified, idle selection may be edited in place. Use the
@@ -558,7 +561,7 @@ export struct LibraryUpdatesPage {
     } finally {
       if (large) this.chrome.busy = false
     }
-    this.chrome.exitSelection()
+    this.chrome.exitSelection(this.getUIContext())
     this.onReadingStateChanged(Array.from(affected))
     this.toast('manga_detail_marked_count_read', changed)
   }
@@ -588,7 +591,7 @@ export struct LibraryUpdatesPage {
         this.toast('manga_detail_no_matching_chapters')
         return
       }
-      this.chrome.exitSelection()
+      this.chrome.exitSelection(this.getUIContext())
       this.toast('library_download_enqueued', count)
     } catch (error) {
       DiagnosticLogger.exception('library_updates', 'batch_download_failed', error as Error)
@@ -836,12 +839,13 @@ struct ChapterUpdateCard {
   build() {
     ConciseListRow({ title: this.row.comic.title,
       subtitle: libraryUpdateRowSubtitle(this.row.comic, this.row.chapterTitle),
-      trailingText: !this.chrome.selecting && (this.read || this.readAlpha > 0)
+      trailingText: this.read || this.readAlpha > 0
         ? AppStrings.get('chapter_list_filter_read') : '', showChevron: false,
       trailingTextColor: this.badgeColor(),
       prefixBuilderParam: () => { this.Cover() },
-      // Pass the live value so the existing row can update its native suffix in place.
-      selectionChecked: this.chrome.selecting ? this.chrome.selectedKeys.has(updateRowKey(this.row)) : undefined,
+      selectionReplacesText: true,
+      selectionChecked: this.chrome.selectionControls.visible ?
+        this.chrome.selectionControls.checked(updateRowKey(this.row), this.chrome.selectedKeys) : undefined,
       action: (): void => {
         if (this.chrome.selecting) this.toggleSelection(this.row)
         else this.onOpenReader(this.row.comic.id, this.row.chapterId)
