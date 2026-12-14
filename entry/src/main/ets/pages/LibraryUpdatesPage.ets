@@ -17,6 +17,7 @@ import { LibraryChapterSelectionCheck, LibraryChapterTargets, LibraryChapterUpda
   cachedLibraryChapterUpdates, initialLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { LibraryUpdateFailureDetails,
   LibraryUpdateResultStore } from '../model/LibraryUpdateResultStore'
+import { loadLibraryUpdateNotices } from '../model/LibraryUpdateSettingsStatus'
 import { LibraryUpdateComicResult } from '../model/LibraryUpdateService'
 import { ChapterDisplayRow, ChapterUpdateGroups, libraryUpdateComicTitle, libraryUpdateFailureText,
   libraryUpdateRowSubtitle, updateRowKey } from '../model/LibraryUpdatePresentation'
@@ -127,7 +128,7 @@ export struct LibraryUpdatesPage {
         if (this.loading) this.records = []
         this.loading = false; this.error = true
       })
-    void store.loadFailureDetails().then((failures: LibraryUpdateFailureDetails): void => {
+    void loadLibraryUpdateNotices(store).then((failures: LibraryUpdateFailureDetails): void => {
       if (revision === this.loadRevision) this.failures = failures
     }).catch((error: Error): void => {
       DiagnosticLogger.exception('library_updates', 'notice_load_failed', error)

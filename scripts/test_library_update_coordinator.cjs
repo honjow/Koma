@@ -358,7 +358,7 @@ async function main() {
   report.results[4].providerKind = 'local'
   report.results[5].message = 'Missing source manga ID'
   await resultStore.save(report)
-  const opened = await resultStore.loadFailureDetails()
+  const opened = await active.settings.loadLibraryUpdateNotices(resultStore)
   assert.deepEqual(opened.skipped.map(row => row.comicId), ['comic-5'])
   await resultStore.dismissNotice(opened.reportAt, true)
   const cold = await environment()
@@ -372,24 +372,35 @@ async function main() {
   cold.results.mergeLibraryUpdateStatus(newerFailure)
   cold.results.mergeLibraryUpdateStatus(status.job, status.summary)
   assert.equal(cold.results.getLibraryUpdateJobStatus().updatedAt, newerFailure.updatedAt)
-  const remaining = await reopened.loadFailureDetails()
+  const remaining = await cold.settings.loadLibraryUpdateNotices(reopened)
   assert.equal(remaining.skipped, undefined)
   assert.equal(remaining.results.length, 1)
   await reopened.dismissNotice(remaining.reportAt, false)
-  assert.equal((await resultStore.loadFailureDetails()).results.length, 0)
+  assert.equal((await active.settings.loadLibraryUpdateNotices(resultStore)).results.length, 0)
   assert.equal((await reopened.load()).skippedCount, 5)
   assert.equal(await reopened.hasUnseenChapterUpdates(), true)
   await reopened.save({ ...report, checkedAt: report.checkedAt + 1 })
   await resultStore.dismissNotice(opened.reportAt, true)
-  const next = await reopened.loadFailureDetails()
+  const next = await cold.settings.loadLibraryUpdateNotices(reopened)
   assert.equal(next.results.length, 1)
   assert.equal(next.skipped.length, 1)
   await reopened.saveJobSnapshot({ state: 'failed', updatedAt: report.checkedAt + 2,
     failureCode: 'network_error', providerSummaries: [] })
-  const failedJob = await reopened.loadFailureDetails()
+  const failedJob = await cold.settings.loadLibraryUpdateNotices(reopened)
   assert.equal(failedJob.checkFailureCode, 'network_error')
   await reopened.dismissNotice(failedJob.reportAt, false)
-  assert.equal((await reopened.loadFailureDetails()).checkFailureCode, undefined)
+  assert.equal((await cold.settings.loadLibraryUpdateNotices(reopened)).checkFailureCode, undefined)
+
+  // A widespread outage can require several deliveries. Preserve report order,
+  // optional counts and the full history independently of the notice projection.
+  const outage = summary(Array.from({ length: 602 }, (_, i) => i % 5 === 0 ? 'unchanged' : 'failed'))
+  outage.checkedAt = report.checkedAt + 3
+  outage.results[271].addedChapterCount = 2
+  await reopened.save(outage)
+  const notices = await cold.settings.loadLibraryUpdateNotices(reopened)
+  const full = await reopened.load()
+  assert.equal(full.results.length, outage.totalCount)
+  assert.deepEqual(notices.results, full.results.filter(row => row.status === 'failed'))
 
   for (const [statuses, state, count] of [
     [['failed', 'skipped'], 'backed-off', 1], [['updated', 'failed'], 'failed', 0],

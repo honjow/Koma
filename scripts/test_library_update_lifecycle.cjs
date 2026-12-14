@@ -309,8 +309,8 @@ async function main() {
   }`, {
     LibraryUpdateResultStore: class {
       loadChapterUpdates() { return recordsRead.promise }
-      loadFailureDetails() { return failureRead.promise }
     },
+    loadLibraryUpdateNotices() { return failureRead.promise },
   }).Updates
   const updates = new Updates()
   updates.aboutToAppear()

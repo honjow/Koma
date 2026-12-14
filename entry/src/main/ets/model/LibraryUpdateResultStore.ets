@@ -8,7 +8,8 @@ import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { MigratedPreferenceRecords, orderedPreferenceRecords, LegacyPreferenceValue,
   PreferenceRecordCodec } from './MigratedPreferenceRecords'
 import { openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
-import { LibraryDiscoverySnapshot, readDiscoveryData, readDiscoveryRows } from './LibraryUpdateReportRows'
+import { LibraryDiscoverySnapshot, readDiscoveryData, readDiscoveryRows,
+  readLibraryUpdateJobRow, readLibraryUpdateSummaryRow } from './LibraryUpdateReportRows'
 import { UserRecordValues, writeUserRecords } from './UserKeyedRecords'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { notificationManager } from '@kit.NotificationKit'
@@ -961,10 +962,96 @@ export interface LibraryUpdateFailureDetails {
   checkFailureCode?: string
 }
 
+// A notice is not a persistable summary. Its rows can omit every successful
+// result, but only after the entire saved report (including providers) passed
+// the ordinary hydration checks. Keep job and report clocks independent.
+interface NoticeReport {
+  checkedAt: number
+  failedCount: number
+  rows: LibraryUpdateComicResult[]
+}
+
+interface NoticeJob extends LibraryUpdateJobStatus {
+  failureCode?: string
+  summary?: NoticeReport
+}
+
+export interface SavedNotices {
+  job?: NoticeJob
+  standalone?: NoticeReport
+  chunks?: string[]
+}
+
+function noticeReport(summary?: LibraryUpdateSummary): NoticeReport | undefined {
+  if (summary === undefined) return undefined
+  return { checkedAt: summary.checkedAt, failedCount: summary.failedCount, rows: summary.results }
+}
+
+function noticeJob(job?: LibraryUpdateJobSnapshot): NoticeJob | undefined {
+  if (job === undefined) return undefined
+  return { state: job.state, updatedAt: job.updatedAt, failureCode: job.failureCode, summary: noticeReport(job.summary) }
+}
+
+/** @throws 打开、查询或关闭失败时由入口回退至实时库。 */
+export async function readSavedNotices(context: common.UIAbilityContext): Promise<SavedNotices> {
+  const database = await openUserDataSnapshotDatabase(context)
+  try {
+    const jobRow = readLibraryUpdateJobRow(database)
+    const job = jobRow === undefined ? undefined : noticeJob(hydrateLibraryUpdateJobSnapshotObject(jobRow))
+    const saved: SavedNotices = { job }
+    if (job?.summary === undefined) {
+      const row = readLibraryUpdateSummaryRow(database)
+      if (row !== undefined) saved.standalone = noticeReport(hydrateLibraryUpdateSummaryObject(row))
+    }
+    const report = job?.summary ?? saved.standalone
+    if (report !== undefined) {
+      report.rows = report.rows.filter((row: LibraryUpdateComicResult): boolean =>
+        row.status === 'failed' || needsSkipNotice(row))
+      // If every provider failed, the notices themselves can be as large
+      // as the report. Avoid materializing thousands of objects in one
+      // taskpool callback. Small reports take the direct path.
+      if (report.rows.length > 256) {
+        saved.chunks = []
+        for (let i = 0; i < report.rows.length; i += 128) {
+          saved.chunks.push(JSON.stringify(report.rows.slice(i, i + 128)))
+        }
+        report.rows = []
+      }
+    }
+    return saved
+  } finally {
+    await database.close()
+  }
+}
+
+/** @throws 传输内容异常时丢弃这次快照，改读实时库。 */
+async function unpackSavedNotices(saved: SavedNotices): Promise<void> {
+  const report = saved.job?.summary ?? saved.standalone
+  if (report === undefined || saved.chunks === undefined) return
+  let started = Date.now()
+  for (const chunk of saved.chunks) {
+    if (Date.now() - started >= 2) {
+      await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0) })
+      started = Date.now()
+    }
+    const rows = JSON.parse(chunk) as LibraryUpdateComicResult[]
+    for (const row of rows) {
+      // JSON omits an unset count; the ordinary loader exposes it as undefined.
+      if (row.addedChapterCount === undefined) row.addedChapterCount = undefined
+      report.rows.push(row)
+    }
+  }
+  saved.chunks = undefined
+}
+
 export function libraryUpdateFailureDetails(
   summary?: LibraryUpdateSummary,
   job?: LibraryUpdateJobSnapshot,
 ): LibraryUpdateFailureDetails {
+  return resolveFailureDetails(noticeReport(summary), noticeJob(job))
+}
+
+function resolveFailureDetails(summary?: NoticeReport, job?: NoticeJob): LibraryUpdateFailureDetails {
   const jobSummary = job?.summary
   const latest = jobSummary !== undefined && (summary === undefined || jobSummary.checkedAt >= summary.checkedAt)
     ? jobSummary : summary
@@ -975,8 +1062,8 @@ export function libraryUpdateFailureDetails(
     }
     if (job.state === 'success') return { results: [] }
   }
-  const results = latest?.results.filter((row: LibraryUpdateComicResult): boolean => row.status === 'failed') ?? []
-  const skipped = latest?.results.filter(needsSkipNotice) ?? []
+  const results = latest?.rows.filter((row: LibraryUpdateComicResult): boolean => row.status === 'failed') ?? []
+  const skipped = latest?.rows.filter(needsSkipNotice) ?? []
   const details: LibraryUpdateFailureDetails = {
     results, checkFailureCode: results.length === 0 && (latest?.failedCount ?? 0) > 0 ? 'unknown' : undefined,
   }
@@ -1014,20 +1101,32 @@ export class LibraryUpdateResultStore {
   }
 
   /** @throws 清除标记读取失败时交由更新页处理。 */
-  async loadFailureDetails(): Promise<LibraryUpdateFailureDetails> {
-    const savedJob = await this.loadJobSnapshot()
-    const savedSummary = savedJob?.summary ?? await this.load()
-    const cachedJob = latestLibraryUpdateJobSnapshot
-    const cachedSummary = latestLibraryUpdateSummary
+  async loadFailureDetails(read: (context: common.UIAbilityContext) => Promise<SavedNotices>):
+    Promise<LibraryUpdateFailureDetails> {
+    const fields = await updateFields.prepare(this.context)
+    let saved: SavedNotices
+    try {
+      saved = await read(this.context)
+      if (saved.chunks !== undefined) await unpackSavedNotices(saved)
+    } catch (_error) {
+      console.warn('[LibraryUpdates] step=notice_snapshot_failed')
+      const liveJob = noticeJob(await this.loadJobSnapshot())
+      saved = { job: liveJob, standalone: liveJob?.summary === undefined ? noticeReport(await this.load()) : undefined }
+    }
+    // A newer run can finish during the read. Prefer live values on equal
+    // timestamps, then prefer the chosen job's report on a report-clock tie.
+    const savedJob = saved.job
+    const savedSummary = savedJob?.summary ?? saved.standalone
+    const cachedJob = noticeJob(latestLibraryUpdateJobSnapshot)
+    const cachedSummary = noticeReport(latestLibraryUpdateSummary)
     const job = cachedJob !== undefined && cachedJob.updatedAt >= (savedJob?.updatedAt ?? 0) ? cachedJob : savedJob
     const summary = cachedSummary !== undefined && cachedSummary.checkedAt >= (savedSummary?.checkedAt ?? 0)
       ? cachedSummary : savedSummary
-    const details = libraryUpdateFailureDetails(summary, job)
+    const details = resolveFailureDetails(summary, job)
     // 运行中的任务仍显示上次报告，只有整次检查失败才用任务时间。
     const checkedAt = Math.max(summary?.checkedAt ?? 0, job?.summary?.checkedAt ?? 0)
     details.reportAt = job !== undefined && (job.state === 'failed' || job.state === 'backed-off')
       ? Math.max(checkedAt, job.updatedAt) : checkedAt
-    const fields = await updateFields.prepare(this.context)
     if (details.reportAt === Number(fields.get(FAILURE_DISMISSED))) {
       details.results = []
       details.checkFailureCode = undefined

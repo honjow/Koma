@@ -4,7 +4,8 @@ import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { readLibraryUpdateJobRow, readLibraryUpdateSummaryRow } from './LibraryUpdateReportRows'
 import { LibraryUpdateJobStatus, LibraryUpdateResultStore, hydrateLibraryUpdateJobSnapshotObject,
-  hydrateLibraryUpdateSummaryObject, libraryUpdateTotals } from './LibraryUpdateResultStore'
+  hydrateLibraryUpdateSummaryObject, libraryUpdateTotals, LibraryUpdateFailureDetails,
+  readSavedNotices, SavedNotices } from './LibraryUpdateResultStore'
 import type { LibraryUpdateTotals } from './LibraryUpdateReport'
 
 export interface LibraryUpdateSettingsStatus {
@@ -57,4 +58,17 @@ export async function loadLibraryUpdateSettingsStatus(context: common.UIAbilityC
     if (summary !== undefined) status.summary = libraryUpdateTotals(summary)
     return status
   }
+}
+
+/** @throws 快照读取失败交由实时库处理。 */
+@Concurrent
+async function readNoticeSnapshot(context: common.UIAbilityContext): Promise<SavedNotices> {
+  return readSavedNotices(context)
+}
+
+/** @throws 清除标记读取失败时由更新页处理。 */
+export function loadLibraryUpdateNotices(store: LibraryUpdateResultStore): Promise<LibraryUpdateFailureDetails> {
+  return store.loadFailureDetails(async (context: common.UIAbilityContext): Promise<SavedNotices> => {
+    return await taskpool.execute(readNoticeSnapshot, context) as SavedNotices
+  })
 }
