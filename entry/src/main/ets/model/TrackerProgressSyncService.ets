@@ -301,7 +301,6 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
       const pending = await this.pendingStore.loadPendingProgress()
       const normalizedLimit = Math.max(0, Math.min(50, Math.floor(limit)))
       const entries = pending.slice(0, normalizedLimit)
-      const preferences = await this.preferencesStore().load()
       const summary: TrackerPendingProgressDrainSummary = {
         scannedCount: entries.length,
         syncedCount: 0,
@@ -309,6 +308,11 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
         failedCount: 0,
         skippedCount: 0,
       }
+      // Startup checks this queue even when there is nothing to send. Read
+      // the queue first so its failures remain visible, but don't open every
+      // account and mapping just to report an empty batch.
+      if (entries.length === 0) return summary
+      const preferences = await this.preferencesStore().load()
       if (!allowWhenAutoSyncDisabled && !preferences.autoSyncEnabled) {
         summary.retainedCount = entries.length
         summary.skippedCount = entries.length

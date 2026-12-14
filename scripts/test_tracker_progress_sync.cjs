@@ -450,6 +450,13 @@ async function runPreferenceOwner() {
   assert.deepEqual(raw, original, 'failed commit must restore cache values and original missing keys')
   const mapping = id => ({ comicId: id, providerId: 'anilist', providerTitleId: id,
     mappingState: 'candidate', userConfirmed: false, createdAt: 1 })
+  // Repeated legacy entries share a slot only within one provider. A newer
+  // suggestion cannot displace a confirmed match, and the last tie wins.
+  const confirmed = { ...mapping('a:b'), mappingState: 'confirmed', userConfirmed: true, updatedAt: 3 }
+  const other = { ...mapping('a:b'), providerId: 'kitsu' }
+  const last = { ...confirmed, providerTitleId: 'final' }
+  assert.deepEqual(clone(model.normalizeComicTrackerMappings([mapping(' a:b '), other, confirmed,
+    { ...confirmed, updatedAt: 2 }, last, { ...mapping('a:b'), updatedAt: 4 }])), [last, other])
   await Promise.all([store().upsertComicMapping(mapping('1')), store().upsertComicMapping(mapping('2'))])
   assert.equal((await store().load()).comicMappings.length, 2)
   await store().confirmComicMapping('1', 'anilist', 2)

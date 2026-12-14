@@ -515,6 +515,9 @@ export function normalizeComicTrackerMappings(values: ComicTrackerMapping[]): Co
     throw new Error('tracker_mappings_invalid')
   }
   const mappings: ComicTrackerMapping[] = []
+  // Keep the first slot for a work/provider pair. A later record can win
+  // by confirmation or timestamp without moving that slot in the result.
+  const positions = new Map<string, number>()
   values.forEach((mapping: ComicTrackerMapping) => {
     const provider = getTrackerProviderConfig(mapping.providerId)
     if (provider === undefined || mapping.comicId.trim().length === 0 || mapping.providerTitleId.trim().length === 0) {
@@ -538,10 +541,12 @@ export function normalizeComicTrackerMappings(values: ComicTrackerMapping[]): Co
     if (mapping.updatedAt !== undefined && mapping.updatedAt > 0) {
       next.updatedAt = mapping.updatedAt
     }
-    const existingIndex = mappings.findIndex((item: ComicTrackerMapping): boolean => {
-      return item.comicId === next.comicId && item.providerId === next.providerId
-    })
-    if (existingIndex < 0) {
+    // providerId is a validated member of the fixed provider list, while
+    // comicId can contain punctuation (including colons).
+    const key = next.providerId + ':' + next.comicId
+    const existingIndex = positions.get(key)
+    if (existingIndex === undefined) {
+      positions.set(key, mappings.length)
       mappings.push(next)
     } else if (shouldReplaceComicTrackerMapping(mappings[existingIndex], next)) {
       mappings[existingIndex] = next
