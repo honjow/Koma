@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T23:50:34+08:00",
+  "updatedAt": "2026-12-15T00:02:28+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -3349,9 +3349,9 @@
       "reportedAt": null,
       "reportedDate": "2026-12-01",
       "reportedAtSource": "用户反馈已完结的作品仍参与检查，要求对比 Mihon 后完善检查范围和单部作品策略。",
-      "updatedAt": "2026-12-12T20:30:00+08:00",
-      "status": "197 已验证正常跳过提醒消失和两类提醒清除动画，分类清除已通过数据库回归",
-      "result": "普通批量检查应用全局分类和作品跳过条件。在指定分类下拉只查该分类，仍应用作品跳过条件。设置里的完整检查覆盖全书架，仍尊重单部作品的「仅手动检查」。详情菜单可查看当前策略、跳过原因或预计检查日期，更新页仅提示异常跳过。检查失败和异常跳过可分别在明细右上角清除本轮提醒，关闭明细时保留提醒。修正还没有章节目录的作品被误判为未开读，以及设置写入失败后候选值提前生效。",
+      "updatedAt": "2026-12-15T00:02:28+08:00",
+      "status": "237 已复测清除两类提醒的上移动画和写入失败，197 已验证正常跳过不提示，分类清除已通过数据库回归",
+      "result": "普通批量检查应用全局分类和作品跳过条件。在指定分类下拉只查该分类，仍应用作品跳过条件。设置里的完整检查覆盖全书架，仍尊重单部作品的「仅手动检查」。详情菜单可查看当前策略、跳过原因或预计检查日期，更新页仅提示异常跳过。检查失败和异常跳过可分别在明细右上角清除本轮提醒，关闭明细时保留提醒。修正还没有章节目录的作品被误判为未开读，以及设置写入失败后候选值提前生效。 清除成功后，原提醒带着原数量淡出，下方提醒、日期和章节一起平滑补位。保存失败时保留明细供重试。",
       "remainingActions": [
         "197 已用临时样本点验两类垃圾桶，真实异常报告的写入与重启组合仍待真机覆盖。",
         "后台系统实际唤醒及全书架完整检查只核对了公共规则和接线路径，未在 197 单独运行。"
@@ -14656,6 +14656,22 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-update-notice-async-motion-237-20261215",
+      "at": "2026-12-15T00:02:28+08:00",
+      "itemId": "LIBRARY_UPDATE_SCOPE_AND_WORK_POLICY",
+      "kind": "validation",
+      "title": "清除更新提醒后，剩余内容连续上移",
+      "detail": "12 月 14 日反馈更新页清除检查失败或异常跳过提醒后列表跳动。早期 197 样本跳过了异步保存，未覆盖真实时序。237 用当前宿主重编早期和章节重排前的更新页，保留等待都能复现。当前页面绕过等待也会漏报。现在等清除成功并核对报告后，在原动画内同步更新对应提醒。两类提醒按两种顺序清除，首个日期从一帧上移 186 像素恢复为经过 12 个中间位置，保留原数量淡出。没有新章时空页随动。模拟写入失败后明细可重试，点关闭仍保留两栏。最终验证使用隔离的提醒和章节记录，保留异步等待，清除标记只写入内存。设备真实提醒和查看标记未改动。已装回无样本的同签包。",
+      "evidence": [
+        "2e7545e5e",
+        "scripts/test_library_update_coordinator.cjs",
+        ".hvigor/outputs/update-notice-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/01-clear-failure.gif",
+        ".hvigor/outputs/update-notice-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/02-clear-last.gif",
+        ".hvigor/outputs/update-notice-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/motion-summary.json",
+        ".hvigor/outputs/update-notice-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/ntTryAgain/shotResponse.jpg"
+      ]
+    },
     {
       "id": "library-modern-dock-actual-end-20261214",
       "at": "2026-12-14T23:50:34+08:00",
