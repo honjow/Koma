@@ -102,11 +102,11 @@ export struct SourceSearchPage {
   private webChallengeId: number = 0
   private webChallengeScope: SourceWebChallengeScope = 'browse'
 
-  @Monitor('chrome.visible', 'viewModel.browseWebChallenge', 'viewModel.searchWebChallenge')
+  @Monitor('chrome.visible', 'chrome.formRouteActive', 'viewModel.browseWebChallenge', 'viewModel.searchWebChallenge')
   private handleWebChallenge(): void {
     if (!this.chrome.visible) {
       this.viewModel.cancelFilterDataLoad()
-      this.closeWebChallenge()
+      if (!this.chrome.formRouteActive) this.closeWebChallenge()
       return
     }
     if (this.webChallengeShown || this.webChallengeClosing) return
@@ -145,7 +145,7 @@ export struct SourceSearchPage {
     this.webChallengeClosing = true
     this.webChallengeId = 0
     this.webChallengeShown = false
-    if (id > 0) void this.viewModel.completeWebChallenge(scope, id, this.chrome.visible)
+    if (id > 0) void this.viewModel.completeWebChallenge(scope, id, this.chrome.formRouteActive)
   }
 
   private finishWebChallengeDismiss(): void {

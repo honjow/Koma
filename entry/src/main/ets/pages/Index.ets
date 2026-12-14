@@ -5253,8 +5253,8 @@ struct Index {
         })
       }
     }
-    .onShown(() => { RouterHelper.ensureSearchRouteChrome(param).visible = true })
-    .onHidden(() => { RouterHelper.ensureSearchRouteChrome(param).visible = false })
+    .onShown(() => { RouterHelper.ensureSearchRouteChrome(param).setRouteVisibility(true) })
+    .onHidden((reason: VisibilityChangeReason) => { RouterHelper.ensureSearchRouteChrome(param).setRouteVisibility(false, reason === VisibilityChangeReason.CONTENT_COVER) })
     .titleBar(this.searchTitleBarOpts(param))
     .hideTitleBar(param.privateShelf === true && !this.privateShelfSearchAllowed())
     .onDisAppear(() => {
@@ -5285,8 +5285,8 @@ struct Index {
     .titleBar(this.migrationSearchTitleBarOpts(param.chrome, param.fromMihon, true, (): void => {
       if (this.closeMigrationSearch(param)) param.onChooseSources()
     }))
-    .onShown((): void => { param.chrome.visible = true })
-    .onHidden((): void => { param.chrome.visible = false })
+    .onShown((): void => { param.chrome.setRouteVisibility(true) })
+    .onHidden((reason: VisibilityChangeReason): void => { param.chrome.setRouteVisibility(false, reason === VisibilityChangeReason.CONTENT_COVER) })
     .onDisAppear((): void => { this.disposeSearchFieldContent(param.chrome) })
   }
 
@@ -5492,10 +5492,10 @@ struct Index {
           this.mangaDetailReturnsToShelf())
       })
       .onShown(() => {
-        RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).visible = true
+        RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).setRouteVisibility(true)
       })
-      .onHidden(() => {
-        RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).visible = false
+      .onHidden((reason: VisibilityChangeReason) => {
+        RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).setRouteVisibility(false, reason === VisibilityChangeReason.CONTENT_COVER)
         this.detailMenu.close()
       })
     } else if (name === RouteName.MANGA_MIGRATION) {

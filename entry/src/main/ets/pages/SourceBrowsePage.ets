@@ -136,11 +136,11 @@ export struct SourceBrowsePage {
   private webChallengeId: number = 0
   private webChallengeScope: SourceWebChallengeScope = 'browse'
 
-  @Monitor('chrome.visible', 'viewModel.browseWebChallenge', 'viewModel.searchWebChallenge')
+  @Monitor('chrome.visible', 'chrome.formRouteActive', 'viewModel.browseWebChallenge', 'viewModel.searchWebChallenge')
   private handleWebChallenge(): void {
     if (!this.chrome.visible) {
       this.viewModel.cancelFilterDataLoad()
-      this.closeWebChallenge()
+      if (!this.chrome.formRouteActive) this.closeWebChallenge()
       return
     }
     if (this.webChallengeShown || this.webChallengeClosing) return
@@ -185,7 +185,7 @@ export struct SourceBrowsePage {
       // The root host owns the WebView; browse only hands over the granted URL.
       requestSourceWebFetchBridgeHost(bridgeSource, bridgeUrl)
     }
-    if (id > 0) void this.viewModel.completeWebChallenge(scope, id, this.chrome.visible)
+    if (id > 0) void this.viewModel.completeWebChallenge(scope, id, this.chrome.formRouteActive)
   }
 
   private finishWebChallengeDismiss(): void {

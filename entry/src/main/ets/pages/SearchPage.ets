@@ -109,8 +109,8 @@ export struct SearchPage {
     const receipt = section.authentication
     if (receipt === undefined || service === undefined || !service.claimWebChallenge(receipt, this.routeActive && this.chrome.visible)) return
     this.authentication = new SourceAuthenticationRequest(receipt.sourceId,
-      (): boolean => service === this.service && service.canRetryWebChallenge(receipt, this.routeActive && this.chrome.visible),
-      async (): Promise<void> => { await service.completeWebChallenge(receipt, this.routeActive && this.chrome.visible) },
+      (): boolean => service === this.service && service.canRetryWebChallenge(receipt, this.routeActive && this.chrome.formRouteActive),
+      async (): Promise<void> => { await service.completeWebChallenge(receipt, this.routeActive && this.chrome.formRouteActive) },
       (): void => {
         if (section.authentication?.id === receipt.id) {
           section.authentication = service.releaseAuthentication(receipt)
@@ -281,9 +281,11 @@ export struct SearchPage {
     }
   }
 
-  @Monitor('chrome.visible')
+  @Monitor('chrome.visible', 'chrome.formRouteActive')
   private synchronizeWebChallengeVisibility(): void {
-    if (!this.chrome.visible) this.invalidateWebChallenges()
+    if (!this.chrome.visible) {
+      if (!this.chrome.formRouteActive) this.invalidateWebChallenges()
+    }
     else if (this.candidate !== undefined) this.previewShown = true
     else this.handleWebChallenges()
   }
@@ -353,7 +355,7 @@ export struct SearchPage {
     try {
       // Finish this original read before another source can acquire the single
       // native verification probe. Other ordinary search results still arrive.
-      await service.completeWebChallenge(receipt, this.routeActive && this.chrome.visible)
+      await service.completeWebChallenge(receipt, this.routeActive && this.chrome.formRouteActive)
     } finally {
       if (retrySerial === this.webChallengeRetrySerial) {
         this.webChallengeRetryPending = false
@@ -515,7 +517,7 @@ export struct SearchPage {
         this.handleWebChallenges()
         console.info(`[Search] step=ui_section_resolved serial=${serial} source=${section.id} state=${section.state}`)
       }, (): boolean => this.ownsRoute(routeEpoch) && serial === this.searchSerial &&
-        webChallengeEpoch === this.webChallengeEpoch && this.chrome.visible,
+        webChallengeEpoch === this.webChallengeEpoch && this.chrome.formRouteActive,
         sourceIds, this.librarySource, undefined, this.resultsMatchMode, pinnedIds, this.privateShelfAccess)
       if (!this.ownsRoute(routeEpoch) || serial !== this.searchSerial) {
         console.info(`[Search] step=ui_search_stale serial=${serial}`)
@@ -1539,7 +1541,7 @@ export struct SearchPage {
             } else this.handleWebChallenges()
           },
         }))
-      SourceAuthenticationSheetHost({ request: this.authentication, active: this.routeActive && this.chrome.visible })
+      SourceAuthenticationSheetHost({ request: this.authentication, active: this.routeActive && this.chrome.formRouteActive })
       SecondaryListScaffold({
         listSpace: ThemeConstants.SPACE_MD,
         // Horizontal result rows own their end insets inside the scrollable

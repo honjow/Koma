@@ -1073,7 +1073,7 @@ const crossMethods = ['search','cancelPendingSearch','cancelWebChallenges','clai
   'searchWasmSource','section','stateSection','errorSection','sourceSupportsSearch','selectedSourceSummaries']
 const pageAst = ts.createSourceFile('page.ts', read('pages/SearchPage').replace('struct SearchPage', 'class SearchPage'), ts.ScriptTarget.Latest, true)
 const pageOwner = pageAst.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'SearchPage')
-const pageMethods = ['authenticateSection','ownsRoute','runSearch','prepareSearchResults','hasMeaningfulSearchQuery','effectiveSourceFilter',
+const pageMethods = ['synchronizeWebChallengeVisibility','authenticateSection','ownsRoute','runSearch','prepareSearchResults','hasMeaningfulSearchQuery','effectiveSourceFilter',
   'loadMatchMode','consumeChromeQuery','handleSearchSubmit','runImmediateQuery',
   'libraryQueryActive','invalidateWebChallenges','cancelCurrentWebSession','cancelPresentedWebChallenge',
   'handleWebChallenges','closeWebChallenge','completeWebChallenge','finishWebChallengeDismiss']
@@ -1119,12 +1119,16 @@ function crossWebFixture(ids) {
   new Function('exports','SourceAuthenticationRequest','isCrossSearchQueryMeaningful','safeSearchDiagnostic','DiagnosticLogger',
     'appSourceWebSessionStore','cancelSourceWebProbe','prepareSourceWebSession',
     'parseLibrarySearchQuery','appDeviceSync','appSourceCatalogFilters',
-    compile(classText(pageOwner,pageAst,pageMethods)))(pageExports,SourceAuthenticationRequest,q=>q.length>0,()=>({userText:'failed',code:'failed'}),
+    compile(classText(pageOwner,pageAst,pageMethods).replace(/@Monitor\([^)]*\)/g, '')))(pageExports,SourceAuthenticationRequest,q=>q.length>0,()=>({userText:'failed',code:'failed'}),
     {error(){}},{cancel(){}},()=>{},(sourceId,title,requestHandle)=>({url:'https://source.invalid/',title,
       sourceSession:{sourceId,sessionId:String(++session),requestHandle}}),moduleFrom('model/LibrarySearchQuery').parseLibrarySearchQuery,
       {view:{connected:false,selected:[]}},{loaded:true,pinnedSourceIds:[],showAdult:false})
   const page=new pageExports.Owner()
-  Object.assign(page,{service,routeEpoch:1,routeActive:true,chrome:{visible:true},searchSerial:0,sections:[],
+  const routes = {}
+  new Function('exports',compile(read('state/SearchRouteChromeState').replace(/@ObservedV2|@Trace/g,'')))(routes)
+  const chrome = new routes.SearchRouteChromeState()
+  chrome.setRouteVisibility(true)
+  Object.assign(page,{service,routeEpoch:1,routeActive:true,chrome,searchSerial:0,sections:[],
     automaticallyOpenWebChallenge:true,
     sourceFilter:'source',matchMode:DEFAULT_SEARCH_MATCH_MODE,resultsQuery:'',resultsSourceFilter:'source',webChallengeEpoch:0,webChallengeRetrySerial:0,
     webChallengeRetryPending:false,webChallengeClosing:false,webChallengeShown:false,webChallengeParams:{url:'',title:''},
@@ -1166,6 +1170,24 @@ test('global explicit login recovers only its source and canceled forms cannot r
   await f.page.authentication.complete()
   assert.equal(f.section('one').state, 'ready'); assert.equal(f.section('two').state, 'ready')
   assert.deepEqual(f.calls.map(c => c[0]), ['one', 'two', 'one'])
+})
+
+test('system cover retains the same verification session until real navigation', async () => {
+  const f = crossWebFixture(['one'])
+  f.reply('one','q',challenge())
+  await f.page.runSearch('q')
+  const session = f.page.webChallengeParams.sourceSession
+  assert.ok(session)
+  for (const shown of [false, true, false]) {
+    f.page.chrome.setRouteVisibility(shown, !shown)
+    f.page.synchronizeWebChallengeVisibility()
+    assert.equal(f.page.webChallengeShown, true)
+    assert.equal(f.page.webChallengeParams.sourceSession, session)
+  }
+  f.page.chrome.setRouteVisibility(false)
+  f.page.synchronizeWebChallengeVisibility()
+  assert.equal(f.page.webChallengeShown, false)
+  assert.equal(f.page.webChallengeReceipt, undefined)
 })
 
 test('global verification serializes sources, retains independent results and only replays the verified source', async () => {

@@ -545,9 +545,9 @@ export struct MangaDetailPage {
     const receipt = this.detailAuthentication
     if (receipt === null || !this.detailAuthenticationGate.claim(receipt.id, this.chrome.visible)) return
     this.authentication = new SourceAuthenticationRequest(receipt.sourceId,
-      (): boolean => this.chrome.visible && this.detailAuthenticationGate.isCurrentClaim(receipt.id),
+      (): boolean => this.chrome.formRouteActive && this.detailAuthenticationGate.isCurrentClaim(receipt.id),
       async (): Promise<void> => {
-        try { await this.detailAuthenticationGate.complete(receipt.id, this.chrome.visible) }
+        try { await this.detailAuthenticationGate.complete(receipt.id, this.chrome.formRouteActive) }
         finally { if (this.detailAuthentication?.id === receipt.id) this.detailAuthentication = null }
       }, (): void => {
         const next = this.detailAuthenticationGate.releaseLogin(receipt.id)
@@ -572,9 +572,12 @@ export struct MangaDetailPage {
     if (handle !== undefined && sourceId.length > 0) clearSourceRejectedRequest(sourceId, handle)
   }
 
-  @Monitor('chrome.visible', 'detailWebChallenge')
+  @Monitor('chrome.visible', 'chrome.formRouteActive', 'detailWebChallenge')
   private handleDetailWebChallenge(): void {
-    if (!this.chrome.visible) { this.closeDetailWebChallenge(); return }
+    if (!this.chrome.visible) {
+      if (!this.chrome.formRouteActive) this.closeDetailWebChallenge()
+      return
+    }
     if (this.detailWebChallengeShown || this.detailWebChallengeClosing) return
     const receipt = this.detailWebChallenge
     if (receipt === null || receipt.sourceId !== this.params.sourceId?.trim() ||
@@ -616,7 +619,7 @@ export struct MangaDetailPage {
     this.detailWebChallengeShown = false
     if (id <= 0) return
     if (this.detailWebChallenge?.id === id) this.detailWebChallenge = null
-    void this.detailWebChallengeGate.complete(id, this.chrome.visible)
+    void this.detailWebChallengeGate.complete(id, this.chrome.formRouteActive)
   }
 
   private finishDetailWebChallengeDismiss(): void {
@@ -5160,7 +5163,7 @@ export struct MangaDetailPage {
   build() {
     if (this.languageState.effectiveLocale.length >= 0) {
       Stack({ alignContent: Alignment.TopEnd }) {
-        SourceAuthenticationSheetHost({ request: this.authentication, active: this.chrome.visible })
+        SourceAuthenticationSheetHost({ request: this.authentication, active: this.chrome.formRouteActive })
         Column() {}.width(0).height(0)
           .bindSheet($$this.favoriteMatchesShown, this.FavoriteMatchesSheet, komaSheetOptions({
             height: SheetSize.MEDIUM, detents: [SheetSize.MEDIUM, SheetSize.LARGE],

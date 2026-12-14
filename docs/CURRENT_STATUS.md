@@ -5053,7 +5053,9 @@
       "status": "197 已验证保存、回填和表单保留",
       "result": "Komiic 账号表单打开和退出保险箱时保留。用虚构账号模拟书源成功回执，系统弹出保存提示；重开表单点输入框，选系统推荐并验证身份，账号和密码均回填。已删除测试记录、恢复无锁屏密码和原电源。",
       "remaining": "待验证真实书源登录成功后的保存提示，以及 API 23–25 的系统保存和回填。",
+      "verificationFollowUp": "2026-12-14 197 NoyAcg 0.1.21，首次自动验证及网页验证重进均可打开系统密码保险箱，选手动输入后保留原表单和键盘。未使用已存凭证。单源浏览按 formRouteActive 保留已展示会话，搜索及详情同规则，跨源切换由回归用例验证。",
       "evidence": [
+        ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/form1214/autovault",
         ".hvigor/outputs/reader-auto-pagination/qa/source-vault-299-vault-open-path",
         ".hvigor/outputs/reader-auto-pagination/qa/source-vault-299-request-return-path",
         ".hvigor/outputs/reader-auto-pagination/qa/source-vault-299-request-explicit-close-path",

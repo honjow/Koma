@@ -13,6 +13,14 @@ export class SearchRouteChromeState {
   readonly resultModeAnchorId: string
   @Trace resultsOnly: boolean = false
   @Trace visible: boolean = false
+  // 系统密码保险箱只遮盖当前路由。保留已打开的表单，仍由 visible 控制新验证。
+  @Trace formRouteActive: boolean = false
+
+  setRouteVisibility(shown: boolean, covered: boolean = false): void {
+    if (!covered) this.formRouteActive = shown
+    this.visible = shown
+  }
+
   @Trace query: string = ''
   @Trace queryChangeSeq: number = 0
   @Trace querySubmitSeq: number = 0
