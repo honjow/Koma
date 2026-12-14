@@ -177,6 +177,45 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
   assert.equal(commits, 4)
 })
 
+test('filtered rows fade before reuse and a later choice or privacy change supersedes the pending list', () => {
+  const { LibraryGridMotion, removeRetainedKeys } = fixture().load('state/LibraryGridMotion')
+  const motion = new LibraryGridMotion()
+  const scroller = { getItemRect: i => ({ x: 0, y: i * 36, width: 240, height: 36 }) }
+  let frame, finish
+  const ui = {
+    postFrameCallback(callback) { frame = callback },
+    animateTo(options, update) {
+      update()
+      if (options.onFinish) finish = options.onFinish
+    },
+  }
+  let rows = ['a', 'b', 'c']
+  const show = list => motion.reorder(ui, {
+    scroller, itemCount: rows.length, motion: 'staggered', comicIdAt: i => rows[i],
+    removeRetained: removeRetainedKeys(list, key => key),
+  }, 0, () => { rows = list; return list.length })
+  const opacity = () => rows.map((_, i) => {
+    let value
+    motion.item(scroller, i).applyNormalAttribute({ translate() {}, scale() {}, opacity(v) { value = v } })
+    return value
+  })
+  show(['a', 'c'])
+  frame.onFrame()
+  assert.deepEqual(opacity(), [1, 0, 1])
+  show(['a', 'b', 'c'])
+  finish()
+  assert.deepEqual(rows, ['a', 'b', 'c'])
+  assert.deepEqual(opacity(), [1, 1, 1])
+  show([])
+  frame.onFrame()
+  assert.deepEqual(opacity(), [0, 0, 0])
+  motion.reset()
+  rows = ['public']
+  finish()
+  assert.deepEqual(rows, ['public'])
+  assert.deepEqual(opacity(), [1])
+})
+
 function completeDetailEntry(f, sampler, token, options = {}) {
   const mode = options.mode ?? 'seamless'
   sampler.start(token, mode)

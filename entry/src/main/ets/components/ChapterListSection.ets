@@ -3,6 +3,8 @@ import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { komaContextMenuOptions, komaMenuOptions } from '../theme/KomaPopupOptions'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
+import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
+import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotion'
 import { KomaActionButton } from './ui/KomaActionButton'
 import { KomaEmptyState } from './ui/KomaEmptyState'
 import { KomaMenuChip } from './ui/KomaMenuChip'
@@ -98,6 +100,12 @@ export struct ChapterListSection {
   @Param sourceOrder: SourceChapterOrder | undefined = undefined
   @Local private languageState: LanguageState = connectLanguageState()
   @Param presentation: ChapterListPresentation = new ChapterListPresentation()
+  @Param scroller: ListScroller = new ListScroller()
+  @Param groupIndex: number = 0
+  @Event firstVisibleChapter: () => number = (): number => -1
+  @Local private displayedChapters: MangaChapterItem[] = []
+  private displayedComicId: string = ''
+  private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
   @Local private readStateMenuChapterId: string = ''
   @Local private downloadMenuChapterId: string = ''
   @Param downloadActionsAvailable: boolean = true
@@ -156,6 +164,33 @@ export struct ChapterListSection {
     // Share the list's own ordering with the route. Selection operations can
     // derive IDs on demand without copying the whole catalog on first layout.
     this.onDisplayOrderChange(this.sortedChapters)
+  }
+
+  // Selection, playback and persistence use sortedChapters immediately.
+  // Keep only the rendered array at the old order until List has supplied
+  // its actual row rectangles. Reuse never starts a new transition.
+  @Monitor('sortedChapters')
+  private displayChapterRows(): void {
+    const next = UIUtils.getTarget(this.sortedChapters)
+    const first = this.firstVisibleChapter()
+    if (this.displayedComicId !== this.comicId || first < 0) {
+      this.rowMotion.reset()
+      this.displayedComicId = this.comicId
+      this.displayedChapters = next
+      return
+    }
+    this.rowMotion.reorder(this.getUIContext(), {
+      scroller: this.scroller,
+      listGroup: (): number => this.groupIndex,
+      itemCount: this.displayedChapters.length,
+      motion: connectLibraryCoverLayout().layoutMotion,
+      comicIdAt: (index: number): string | undefined => this.displayedChapters[index]?.id,
+      removeRetained: next.length < this.displayedChapters.length ?
+        removeRetainedKeys(next, (chapter: MangaChapterItem): string => chapter.id) : undefined,
+    }, first, (): number => {
+      this.displayedChapters = next
+      return next.length
+    })
   }
 
   @Monitor('chapters', 'catalogResolved')
@@ -421,6 +456,12 @@ export struct ChapterListSection {
     this.restorePreferences()
     this.rebuildDataSource()
     this.reportDisplayOrder()
+    this.displayedComicId = this.comicId
+    this.displayedChapters = this.sortedChapters
+  }
+
+  aboutToDisappear(): void {
+    this.rowMotion.reset()
   }
 
   @Monitor('comicId')
@@ -942,12 +983,12 @@ export struct ChapterListSection {
 
   build() {
     ListItemGroup({ header: this.SectionHeader(), space: 0 }) {
-      if (this.sortedChapters.length === 0) {
+      if (this.displayedChapters.length === 0) {
         ListItem() {
           this.EmptyChapters()
         }
       } else {
-        Repeat<MangaChapterItem>(this.sortedChapters)
+        Repeat<MangaChapterItem>(this.displayedChapters)
           .each((ri: RepeatItem<MangaChapterItem>) => {
             ListItem() {
               if (this.presentation.selectionMode) {
@@ -963,16 +1004,18 @@ export struct ChapterListSection {
               top: ri.index === 0 ? ThemeConstants.LIST_SECTION_INSET : 0,
               // The native group reserves the separator's own stroke height;
               // a second per-cell spacer would increase every row.
-              bottom: ri.index === this.sortedChapters.length - 1 ? ThemeConstants.LIST_SECTION_INSET : 0,
+              bottom: ri.index === this.displayedChapters.length - 1 ? ThemeConstants.LIST_SECTION_INSET : 0,
             })
             .backgroundColor(ThemeConstants.CARD)
             .borderRadius({
               topLeft: ri.index === 0 ? ThemeConstants.RADIUS_CARD : 0,
               topRight: ri.index === 0 ? ThemeConstants.RADIUS_CARD : 0,
-              bottomLeft: ri.index === this.sortedChapters.length - 1 ? ThemeConstants.RADIUS_CARD : 0,
-              bottomRight: ri.index === this.sortedChapters.length - 1 ? ThemeConstants.RADIUS_CARD : 0,
+              bottomLeft: ri.index === this.displayedChapters.length - 1 ? ThemeConstants.RADIUS_CARD : 0,
+              bottomRight: ri.index === this.displayedChapters.length - 1 ? ThemeConstants.RADIUS_CARD : 0,
             })
             .clip(true)
+            .attributeModifier(this.rowMotion.item(this.scroller, ri.index))
+            .zIndex(this.rowMotion.itemZIndex(this.scroller, ri.index))
           })
           .key((chapter: MangaChapterItem): string => chapter.id)
           .virtualScroll()

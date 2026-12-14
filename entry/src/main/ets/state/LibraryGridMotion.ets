@@ -25,6 +25,18 @@ interface ReorderBatch {
   publish: () => void
 }
 
+// Only a change of membership can remove a row. A sort can send a
+// measured item outside the viewport without removing it. Keep the set
+// bounded by the old visible range, even on a long catalog.
+export function removeRetainedKeys<T>(rows: T[], key: (row: T) => string): (keys: Set<string>) => void {
+  return (keys: Set<string>): void => {
+    for (const row of rows) {
+      keys.delete(key(row))
+      if (keys.size === 0) break
+    }
+  }
+}
+
 interface GridAnchor {
   scroller: Scroller
   index: number
@@ -61,6 +73,7 @@ interface LayoutViewport {
   // the simple shelf moves its controls out of the group in list mode.
   listGroup?: () => number
   comicIdAt: (index: number) => string | undefined
+  removeRetained?: (keys: Set<string>) => void
 }
 
 export interface CoverViewport extends LayoutViewport {
@@ -363,6 +376,7 @@ export class LibraryGridMotion {
   private revision: number = 0
   private endMotion?: () => void
   private pendingReorder?: ReorderBatch
+  private removing?: LayoutSequence
   private readonly batches: CoverDecodeBatch[] = [
     new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch(), new CoverDecodeBatch()
   ]
@@ -610,6 +624,8 @@ export class LibraryGridMotion {
 
   cancelReorder(): void {
     this.pendingReorder = undefined
+    if (this.removing && this.sequence === this.removing) this.sequence = undefined
+    this.removing = undefined
   }
 
   // In a V2 monitor the projection and its transforms would be flushed as
@@ -661,9 +677,39 @@ export class LibraryGridMotion {
       publish()
       return
     }
-    ui.animateTo({ duration: 0 }, (): void => { view.itemCount = publish() })
-    if (view.itemCount === 0) return
-    this.moveItems(ui, view, before, Math.min(pivot, view.itemCount - 1), true)
+    const commit = (): void => {
+      ui.animateTo({ duration: 0 }, (): void => { view.itemCount = publish() })
+      if (view.itemCount === 0 || rootScrollRemainingMs() > 0) return
+      this.moveItems(ui, view, before, Math.min(pivot, view.itemCount - 1), true)
+    }
+    if (!view.removeRetained || before.length === 0) {
+      commit()
+      return
+    }
+    const removed = new Set<string>(before.map((item: LayoutItem): string => item.id))
+    view.removeRetained(removed)
+    if (removed.size === 0) {
+      commit()
+      return
+    }
+    // Repeat can recycle the old slot as soon as the array changes. Fade
+    // only departures in place before giving their slots to surviving rows.
+    // A second edit replaces the pending publication, including during exit.
+    const exit = new LayoutSequence(view.scroller)
+    for (const item of before) {
+      if (!removed.has(item.id)) continue
+      const step = new LayoutStep()
+      step.item = ENTER
+      exit.items.set(item.index, step)
+    }
+    const batch: ReorderBatch = { publish: commit }
+    this.pendingReorder = batch
+    this.removing = exit
+    ui.animateTo({ duration: appMotion().duration(90), curve: Curve.EaseOut, onFinish: (): void => {
+      if (this.pendingReorder !== batch) return
+      this.cancelReorder()
+      batch.publish()
+    } }, (): void => { this.sequence = exit })
   }
 
   changeColumns(ui: UIContext, pinch: CoverViewport, oldEdge: number, apply: () => void,

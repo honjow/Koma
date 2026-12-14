@@ -4709,6 +4709,10 @@ export struct MangaDetailPage {
       .transition(detailEntrySkeletonExit())
     } else if (this.shouldRenderChapterList()) {
       ChapterListSection({
+        scroller: this.usesDetailPanes ? this.chapterScroller : this.detailScroller,
+        groupIndex: this.chapterGroupIndex(this.usesDetailPanes),
+        firstVisibleChapter: (): number => !this.chrome.visible || this.chapterScrolling ||
+          this.chapterToRestore !== undefined ? -1 : this.visibleChapterIndex,
         sourceOrder: sourceChapterOrderFor(this.manga?.sourceId),
         chapterCommentsAvailable: this.sourceCommentsAvailable('chapter'),
         onChapterComments: (chapterId: string, title: string) => { this.openSourceComments(chapterId, title) },
