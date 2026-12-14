@@ -147,7 +147,8 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
  })
  const updates = new Map([['a', 20], ['b', 10], ['c', 30]])
  let frame = 0
- const Shelf = shelfSubject(['setSortBy', 'refreshDisplayedSnapshotFromStore', 'applyCategorySort', 'effectiveSortForCategory',
+ const Shelf = shelfSubject(['setSortBy', 'refreshShelfChoice', 'showShelfChoice', 'sheetCoversWorks', 'reorderShelf',
+  'refreshDisplayedSnapshotFromStore', 'applyCategorySort', 'effectiveSortForCategory',
   'prepareShelfReadingFacts', 'projectShelfWorks', 'canDisplayPrivateCategory', 'visiblePrivacyCategoryId',
   'publishShelfProjection', 'invalidateModernNeighbors',
   'orderedShelfComics', 'shelfComicsForOptions', 'orderedShelfCategories', 'orderedCategoryComics', 'currentListOptions',
@@ -171,6 +172,7 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
  const pass = comics => comics
  Object.assign(shelf, {
   active: true, rootNavigation: { visible: true },
+  coverLayout: { layoutMotion: 'off' }, gridMotion: { cancelReorder() {} },
   libraryStore: library, libraryRevision: 1, readerSessionStore: reader, readerProgressRevision: 1,
   libraryPageUpdates: new LibraryPageUpdateState(),
   privacy: { visibleCategoryId: '' }, privateCategoryIds: new Set(),

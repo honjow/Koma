@@ -51,7 +51,7 @@ import { componentColor } from '../theme/OptionalColor'
 import { gridFallbackContainerWidth } from '../utils/GridColumns'
 import { libraryCoverGridColumnCount, libraryCoverGridGap } from '../utils/LibraryCoverLayout'
 import { LibraryCoverGridAdjustment } from '../state/LibraryCoverGridAdjustment'
-import { LibraryGridFrame, LibraryGridMotion, ShelfCaption } from '../state/LibraryGridMotion'
+import { LibraryGridFrame, LibraryGridMotion, removeRetainedKeys, ShelfCaption } from '../state/LibraryGridMotion'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
 import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import {
@@ -231,6 +231,13 @@ interface LibraryShelfProjection {
   comics: Comic[]
   positions: Map<ComicId, ReadingProgress>
   deferredFacts: boolean
+}
+
+interface ShelfRefresh {
+  allowRemovalProjection?: boolean
+  factsPrepared?: boolean
+  deferReturnFacts?: boolean
+  choice?: boolean
 }
 
 @ObservedV2
@@ -499,6 +506,7 @@ export struct LibraryPage {
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
   @Local private gridAdjustment: LibraryCoverGridAdjustment = new LibraryCoverGridAdjustment()
   private readonly gridMotion: LibraryGridMotion = new LibraryGridMotion()
+  private pendingShelfChoice?: LibraryShelfProjection
   @Local private layoutSafeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Param libraryScroller: ListScroller = new ListScroller()
   @Event onRootScroll: (offset: number, state: ScrollState) => void = (_offset: number, _state: ScrollState) => {}
@@ -1350,14 +1358,31 @@ export struct LibraryPage {
     // Only a live data change within the same visible shelf can reuse its
     // old positions. Tab activation, category switches and detail return
     // already own their transitions.
+    if (change.dirty.includes('rootNavigation.visible') || change.dirty.includes('rootNavigation.libraryTabActive')) {
+      this.gridMotion.cancelReorder()
+      this.syncDisplayedSnapshotFromProps()
+      return
+    }
+    if (this.pendingShelfChoice) {
+      // Membership can change visibility while a sheet is still open.
+      // Never hold old private works for an exit or reuse a stale sort.
+      if (this.displayedLibraryStore !== this.libraryStore || this.displayedLibraryRevision !== this.libraryRevision) {
+        this.refreshDisplayedSnapshotFromStore()
+      } else this.refreshShelfChoice()
+      return
+    }
+    this.reorderShelf((): void => { this.syncDisplayedSnapshotFromProps() })
+  }
+
+  private reorderShelf(publish: () => void, target?: Comic[]): void {
     const pane = this.layoutMode === 'modern' ? this.activeModernPane : undefined
-    if (!this.active || !this.rootNavigation.visible || change.dirty.includes('rootNavigation.visible') ||
-      change.dirty.includes('rootNavigation.libraryTabActive') || this.displayedCategory !== this.filterCategory ||
-      !this.displayedComics.length || this.isProjectionPending() || this.lockedCategoryWorks() ||
+    if (this.coverLayout.layoutMotion === 'off' || !this.active || !this.rootNavigation.visible ||
+      this.displayedCategory !== this.filterCategory || (!this.displayedComics.length && !target) ||
+      this.isProjectionPending() || this.lockedCategoryWorks() ||
       (this.layoutMode === 'modern' && (!pane?.attached || pane.id !== this.filterCategory || pane.restoring ||
         this.modernPageAnimating || this.modernDocking || this.modernDockPage !== undefined))) {
       this.gridMotion.cancelReorder()
-      this.syncDisplayedSnapshotFromProps()
+      publish()
       return
     }
     this.gridMotion.reorder(this.getUIContext(), {
@@ -1366,8 +1391,10 @@ export struct LibraryPage {
       motion: this.coverLayout.layoutMotion,
       listGroup: (): number => this.workGroup(this.viewMode),
       comicIdAt: (index: number): string | undefined => this.displayedComics[index]?.id,
+      removeRetained: target && target.length < this.displayedComics.length ?
+        removeRetainedKeys(target, (comic: Comic): string => comic.id) : undefined,
     }, pane?.firstVisible ?? this.firstVisible, (): number => {
-      this.syncDisplayedSnapshotFromProps()
+      publish()
       return this.displayedComics.length
     })
   }
@@ -1375,6 +1402,10 @@ export struct LibraryPage {
   private syncDisplayedSnapshotFromProps(): void {
     this.shelfFactsTabActive = this.active
     if (!this.active || !this.rootNavigation.visible) return
+    if (this.pendingShelfChoice) {
+      this.refreshDisplayedSnapshotFromStore()
+      return
+    }
     // Initial grid presentation uses the same visible-work batches as the
     // modern category pager. Keep using them on the startup snapshot refresh.
     const preferVisibleFacts = this.viewMode !== 'list' &&
@@ -1391,7 +1422,7 @@ export struct LibraryPage {
     }
     hiTraceMeter.startTrace('KomaShelfProjection', this.libraryRevision)
     try {
-      this.refreshDisplayedSnapshotFromStore(true, false, deferReturnFacts)
+      this.refreshDisplayedSnapshotFromStore({ allowRemovalProjection: true, deferReturnFacts })
     } finally {
       hiTraceMeter.finishTrace('KomaShelfProjection', this.libraryRevision)
     }
@@ -1514,8 +1545,39 @@ export struct LibraryPage {
     if (!this.privateShelf && this.privacy.visibleCategoryId === this.filterCategory) this.refreshDisplayedSnapshotFromStore()
   }
 
-  private refreshDisplayedSnapshotFromStore(allowRemovalProjection: boolean = false, factsPrepared: boolean = false,
-    deferReturnFacts: boolean = false): void {
+  private refreshShelfChoice(): void {
+    this.refreshDisplayedSnapshotFromStore({ choice: true })
+  }
+
+  // A full-width sheet can hide every cover below the resume card.
+  // Preserve live previews whenever any part of the works is visible.
+  private sheetCoversWorks(): boolean {
+    if (!this.filtersShown || this.coverLayout.layoutMotion === 'off') return false
+    try {
+      const ui = this.getUIContext()
+      const sheet = ui.getFrameNodeById(this.detailTransitionScope + '-filters')
+      const shelf = ui.getFrameNodeById(this.detailTransitionScope)
+      if (!sheet || !shelf || sheet.getMeasuredSize().width < shelf.getMeasuredSize().width) return false
+      const pane = this.layoutMode === 'modern' ? this.activeModernPane : undefined
+      const first = this.displayedComics[pane?.firstVisible ?? this.firstVisible]
+      if (!first) return this.displayedComics.length === 0
+      const cover = ui.getFrameNodeById(this.detailCardId('layout', first.id, pane) + ':cover')
+      // HDS places the sheet by translation after layout.
+      return !!cover && cover.getPositionToWindowWithTransform().y >= sheet.getPositionToWindowWithTransform().y
+    } catch (_error) {
+      // A detached sheet must never block applying a choice.
+      return false
+    }
+  }
+
+  private showShelfChoice(): void {
+    const projection = this.pendingShelfChoice
+    if (!projection) return
+    this.reorderShelf((): void => { this.publishShelfProjection(projection) }, projection.comics)
+  }
+
+  private refreshDisplayedSnapshotFromStore(options: ShelfRefresh = {}): void {
+    const allowRemovalProjection = options.allowRemovalProjection === true
     const category = this.validCategoryFilter()
     const strategy = this.libraryStore.getCategoryDisplayStrategy(this.filterCategory)
     this.applyCategorySort(strategy)
@@ -1551,13 +1613,13 @@ export struct LibraryPage {
     // commit. Keep reading facts for other works from the existing projection.
     const changed = scopedLink ? scoped.filter((comic: Comic): boolean => link.comicIds.includes(comic.id)) : scoped
     const smartCategory = this.selectedSmartCategory()
-    const deferDisplayFacts = deferReturnFacts && smartCategory === undefined && this.filterReadState === 'all' &&
+    const deferDisplayFacts = options.deferReturnFacts === true && smartCategory === undefined && this.filterReadState === 'all' &&
       this.sortBy !== 'latestChapter' && this.sortBy !== 'unreadCount'
     if (deferDisplayFacts) {
       // For ordinary ordering, positions determine the new slot. Chapter
       // statistics can update the visible cards asynchronously after projection.
       this.setShelfFactsDeferred(true)
-    } else if (!factsPrepared) {
+    } else if (!options.factsPrepared) {
       if (this.shelfFactsDeferred) this.setShelfFactsDeferred(false)
       hiTraceMeter.startTrace('KomaShelfReadingFacts', changed.length)
       try {
@@ -1568,8 +1630,14 @@ export struct LibraryPage {
     }
     const positions = this.readerSessionStore.shelfPositions(scoped.map((comic: Comic): ComicId => comic.id))
     const nextComics = this.orderedCategoryComics(category, positions)
-    this.publishShelfProjection(this.projectShelfWorks(category, nextComics, positions,
-      this.shelfFactsDeferred, smartCategory))
+    const projection = this.projectShelfWorks(category, nextComics, positions, this.shelfFactsDeferred, smartCategory)
+    if (options.choice) {
+      this.pendingShelfChoice = projection
+      if (this.sheetCoversWorks()) this.gridMotion.cancelReorder()
+      else this.showShelfChoice()
+    } else {
+      this.publishShelfProjection(projection)
+    }
     if (deferDisplayFacts) this.queueShelfReadingFacts(this.displayedComics.slice(0, 18))
   }
 
@@ -1592,6 +1660,8 @@ export struct LibraryPage {
   }
 
   private publishShelfProjection(projection: LibraryShelfProjection): void {
+    if (this.pendingShelfChoice) this.gridMotion.cancelReorder()
+    this.pendingShelfChoice = undefined
     this.displayedCategoryComics = projection.members
     this.hasCategoryContents = projection.members.length > 0
     this.displayedComics = projection.comics
@@ -1967,7 +2037,7 @@ export struct LibraryPage {
     }
     this.markFilterPreferencesMutation()
     this.defaultSort = { sortBy, sortDirection, sortConfigured: true }
-    this.refreshDisplayedSnapshotFromStore()
+    this.refreshShelfChoice()
     this.invalidateModernNeighbors()
     this.saveFilterPreferences({ sortBy, sortDirection })
   }
@@ -1985,7 +2055,7 @@ export struct LibraryPage {
         readState: strategy?.readState ?? 'all',
         updatedAt: Date.now(),
       })
-      this.refreshDisplayedSnapshotFromStore()
+      this.refreshShelfChoice()
       this.invalidateModernNeighbors()
     } catch (_error) {
       this.showToast(s('library_category_display_save_failed'))
@@ -2061,7 +2131,7 @@ export struct LibraryPage {
     }
     this.markFilterPreferencesMutation()
     this.filterSource = source
-    this.refreshDisplayedSnapshotFromStore()
+    this.refreshShelfChoice()
     this.saveFilterPreferences({ source })
     console.info(`[Library] step=filter_changed source=${source} readState=${this.filterReadState}`)
   }
@@ -2072,7 +2142,7 @@ export struct LibraryPage {
     }
     this.markFilterPreferencesMutation()
     this.filterReadState = readState
-    this.refreshDisplayedSnapshotFromStore()
+    this.refreshShelfChoice()
     this.saveFilterPreferences({ readState })
     console.info(`[Library] step=filter_changed source=${this.filterSource} readState=${readState}`)
   }
@@ -2145,7 +2215,7 @@ export struct LibraryPage {
     if (prepareInBackground) this.setShelfFactsDeferred(deferFacts)
     hiTraceMeter.startTrace('KomaShelfCategoryPublish', request)
     try {
-      this.refreshDisplayedSnapshotFromStore(false, prepareInBackground)
+      this.refreshDisplayedSnapshotFromStore({ factsPrepared: prepareInBackground })
     } finally {
       hiTraceMeter.finishTrace('KomaShelfCategoryPublish', request)
     }
@@ -2162,7 +2232,7 @@ export struct LibraryPage {
     }
     this.markFilterPreferencesMutation()
     this.filterAvailability = availability
-    this.refreshDisplayedSnapshotFromStore()
+    this.refreshShelfChoice()
     this.saveFilterPreferences({ availability })
     console.info(`[Library] step=filter_changed availability=${availability}`)
   }
@@ -2173,7 +2243,7 @@ export struct LibraryPage {
     }
     this.markFilterPreferencesMutation()
     this.filterMetadataStatus = metadataStatus
-    this.refreshDisplayedSnapshotFromStore()
+    this.refreshShelfChoice()
     this.saveFilterPreferences({ metadataStatus })
     console.info(`[Library] step=filter_changed metadataStatus=${metadataStatus}`)
   }
@@ -2191,7 +2261,7 @@ export struct LibraryPage {
     this.filterReadState = 'all'
     this.filterAvailability = 'all'
     this.filterMetadataStatus = 'all'
-    this.refreshDisplayedSnapshotFromStore()
+    this.refreshShelfChoice()
     this.saveFilterPreferences({ source: 'all', readState: 'all', availability: 'all', metadataStatus: 'all' })
     console.info('[Library] step=filters_reset')
   }
@@ -3512,6 +3582,16 @@ export struct LibraryPage {
 
   @Builder
   private LibraryFiltersSheet() {
+    Stack() {
+      this.LibraryFilterOptions()
+    }
+    .width('100%')
+    .height('100%')
+    .id(this.detailTransitionScope + '-filters')
+  }
+
+  @Builder
+  private LibraryFilterOptions() {
     KomaModalScaffold({
       title: s('common_filter'),
       onClose: () => {
@@ -4807,7 +4887,10 @@ export struct LibraryPage {
         enableOutsideInteractive: false,
         scrollSizeMode: ScrollSizeMode.CONTINUOUS,
         enableFloatingDragBar: true,
-        onDisappear: () => { this.closeFilterSheet() },
+        onDisappear: () => {
+          this.closeFilterSheet()
+          this.showShelfChoice()
+        },
       }))
     }
     .width('100%')
