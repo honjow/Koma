@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T14:10:22+08:00",
+  "updatedAt": "2026-12-14T14:23:37+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -3397,7 +3397,7 @@
       "reportedAt": null,
       "reportedDate": "2026-11-30",
       "reportedAtSource": "用户确认保留 #374 后要求接入书架，允许切回原布局。",
-      "result": "按用户最新要求，未保存选项时默认使用现代模式，「书架分类徽标」默认关闭。显式保存的模式与徽标开关继续生效；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。主书架和独立隐私书架在分类下方共用随分类吸顶的工具栏。左侧只显示当前作品数，筛选时显示命中数和总数；点击循环三种卡片样式，图标原位衔接，右上角保留直接选择。右侧排序与筛选随背景反色，按容器宽度依次收起筛选文字、使用排序短名，方向与条件数保留。列表不再挪动续读区和分类。",
+      "result": "按用户最新要求，未保存选项时默认使用现代模式，「书架分类徽标」默认关闭。显式保存的模式与徽标开关继续生效；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。主书架和独立隐私书架在分类下方共用随分类吸顶的工具栏。左侧只显示当前作品数，筛选时显示命中数和总数；点击循环三种卡片样式，图标原位衔接，右上角保留直接选择。右侧排序与筛选随背景反色，按容器宽度依次收起筛选文字、使用排序短名，方向与条件数保留。列表不再挪动续读区和分类。 智能分类的统计按当前规则过滤后的可见作品计算。作品数按数位翻滚，图标不移，增减位数与胶囊宽度同步，跟随应用速度及布局动效开关。",
       "remaining": "核对正式书架分类切换时的选中颜色过渡、胶囊自动到可见位置以及点击和横滑各自的收起时序。吸顶后连续横滑并轻触或竖滑，检查正文是否贴住胶囊、轮播是否跳回。复测轮播展开时横滑到另一分类再点全部的迟滞和抖动，以及切换根标签、从续读返回书架时的胶囊叠层。197 现代模式切到日漫仍有约 52 毫秒的应用帧。隐私分类向两侧切换和少分类居中已有候选，仍待真机验证。本轮独立隐私书架工具栏用内存分类和作品核对，未验个人分类认证。",
       "relatedItems": ["COLLAPSING_CATEGORIES_LAB", "LIBRARY_MODERN_SCROLL_JANK", "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH", "WIDE_STACKED_SUBMENU_POSITION", "MODERN_LIBRARY_ROTATION_HANDOFF", "MODERN_LIBRARY_RESUME_INITIAL_ALIGNMENT"],
       "boundaries": [
@@ -3406,6 +3406,16 @@
         "实装复用正式书架的分类、隐私认证、全局与分类排序、筛选、续读和详情进退场。#374 的 Debug 页面独立保留。"
       ],
       "evidence": [
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/28-smart-count.png",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/32-smart-filter.png",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/29-count-speed.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/33-count-places.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipflip29/flip29.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipnOff29/nOff29.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/nNarrow29/snap.png",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/nLock29/snap.png",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/smart-green29.tap",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/count29all.tap",
         ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/index.html",
         ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/verification.md",
         ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/31-cycle.gif",
@@ -3425,7 +3435,7 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json",
         ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/screen.png"
       ],
-      "updatedAt": "2026-12-14T11:14:03+08:00"
+      "updatedAt": "2026-12-14T14:23:37+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -14456,6 +14466,22 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "library-smart-count-roll-237-20261214",
+      "at": "2026-12-14T14:23:37+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "verification",
+      "title": "智能分类按各自结果计数，作品数字翻滚与胶囊宽度同步",
+      "detail": "66f10c659 区分读取范围和展示分类。237 隔离样例用同五部作品对照，手动分类显示 5，智能分类修正前显示横线，修正后显示 5。空规则显示 0。筛选后为 0 / 5、0 / 0 和 0 / 24，另两部受保护作品不计入本地组。42b759790 复用书架布局事务，均衡档从 240 改为 440 毫秒。237 公开书架 101 与 6 往返的数字与胶囊区域连续变化约 420 毫秒，关闭时直接替换。隔离隐私书架 119 与 19 保留十位与个位，窄宽整段隐藏分母，锁定后不显示旧数。没有更改实际隐私数据或用户分类。",
+      "evidence": [
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/28-smart-count.png",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/32-smart-filter.png",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/29-count-speed.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/33-count-places.gif",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipflip29/flip29.mp4",
+        ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/clipnOff29/nOff29.mp4"
+      ]
+    },
     {
       "id": "ui-thread-first-unread-20261214",
       "at": "2026-12-14T14:10:22+08:00",
