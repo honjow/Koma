@@ -500,14 +500,22 @@ export class ReaderRdbStorage {
   }
 
   /** @throws 查询或关闭游标失败时向调用者传播。 */
-  readChapterDisplayFlags(comicId: string): Map<string, ChapterReadingFlags> {
+  readChapterDisplayFlags(comicId: string, positions: Map<string, boolean>): Map<string, ChapterReadingFlags> {
     // Match the ordered merge in readChapters, without materializing saved positions.
-    const rows = this.store.querySqlSync('SELECT chapter_id, is_read, bookmarked FROM reader_chapter_states_all ' +
+    // NULL means no saved position. The first page and a later page count
+    // differently for the shelf's started and reading filters.
+    const rows = this.store.querySqlSync('SELECT chapter_id, is_read, bookmarked, ' +
+      'CASE WHEN has_position = 1 THEN CASE WHEN total_pages > 0 AND page_index > 0 THEN 1 ELSE 0 END END ' +
+      'FROM reader_chapter_states_all ' +
       'WHERE comic_id = ? ORDER BY storage_order, comic_id', [comicId])
     const flags = new Map<string, ChapterReadingFlags>()
     try {
       while (rows.goToNextRow()) {
-        flags.set(rows.getString(0), { isRead: booleanColumn(rows, 1) === true, bookmarked: booleanColumn(rows, 2) })
+        const id = rows.getString(0)
+        flags.set(id, { isRead: booleanColumn(rows, 1) === true, bookmarked: booleanColumn(rows, 2) })
+        const advanced = booleanColumn(rows, 3)
+        if (advanced !== undefined) positions.set(id, advanced)
+        else if (positions.size > 0) positions.delete(id)
       }
     } finally {
       rows.close()

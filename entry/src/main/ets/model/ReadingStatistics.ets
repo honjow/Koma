@@ -126,11 +126,13 @@ export function summarizeReadingLibrary(comics: Comic[], store: ReaderSessionSto
     chapters: 0, readChapters: 0, downloadedChapters: 0 }
   for (const comic of comics) {
     let read = 0
+    const ids = readChapterIds?.(comic.id) ?? comic.chapters.map((chapter: Chapter): string => chapter.id)
+    const isRead = store.chapterReadLookup(comic.id, ids.length)
     const chapterIds = new Set<string>()
-    for (const chapterId of readChapterIds?.(comic.id) ?? comic.chapters.map((chapter: Chapter): string => chapter.id)) {
+    for (const chapterId of ids) {
       if (chapterIds.has(chapterId)) continue
       chapterIds.add(chapterId)
-      if (store.isChapterRead(comic.id, chapterId)) read++
+      if (isRead(chapterId)) read++
       if (downloaded.has(JSON.stringify([comic.id, chapterId]))) result.downloadedChapters++
     }
     result.chapters += chapterIds.size

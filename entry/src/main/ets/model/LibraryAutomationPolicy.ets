@@ -65,7 +65,8 @@ export function libraryUpdateSkipReason(
   if ((!policy.skipNotStarted && !policy.skipHasUnread) || comic.chapterCatalogDeferred || comic.chapters.length === 0) {
     return undefined
   }
-  reader.prepareWorkChapterStates(comic.id)
+  // The same short-lived flags used by the shelf answer both predicates.
+  // A policy check must not restore all chapter positions into the reader.
   if (policy.skipNotStarted && !reader.hasStartedComic(comic)) {
     return 'automation_skip_not_started'
   }

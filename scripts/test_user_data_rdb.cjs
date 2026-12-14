@@ -124,7 +124,11 @@ test('cold reading reads scoped positions and saves before loading history witho
     const initial = { progress: [position('keep', 2), position('tie', 2),
       ...Array.from({ length: 33 }, (_, i) => position('hidden-' + i, 10 + i))],
       chapters: [{ comicId: 'display', chapterId: 'c1', isRead: true, bookmarked: true,
-        position: position('display', 4), updatedAt: 4 }],
+        position: position('display', 4), updatedAt: 4 },
+        { comicId: 'display', chapterId: 'first-page', isRead: false, updatedAt: 5,
+          position: { ...position('display', 5), chapterId: 'first-page', pageIndex: 0 } },
+        { comicId: 'display', chapterId: 'later', isRead: false, updatedAt: 6,
+          position: { ...position('display', 6), chapterId: 'later' } }],
       sourceHistory: [], readingSessions: [savedSession], syncActions: [action],
       remoteHistory: [remote, { ...remote, comicId: 'webdav:server:unrelated' }] }
     await reader.migrate(initial)
@@ -166,6 +170,11 @@ test('cold reading reads scoped positions and saves before loading history witho
     for (let i = 20; i < 2000; i++) assert.equal(choose('missing-' + i), false)
     assert.equal(choose('c1'), true)
     assert.equal(queries.length, shortScan, 'scanning additional chapters must reuse the work flags')
+    const view = id => ({ id: 'display', chapterCount: 1, chapters: [{ id }] })
+    assert.equal(session.hasStartedComic(view('first-page')), true)
+    assert.equal(session.comicReadingState(view('first-page')), 'unread')
+    assert.equal(session.comicReadingState(view('later')), 'reading')
+    assert.equal(session.comicReadingState(view('c1')), 'completed')
     assert.deepEqual(plain(session.listChapterStates('display')[0].position), position('display', 4))
     assert.deepEqual([...session.shelfPositions(['keep', 'absent']).values()], [reader.readPositions(['keep'])[0]])
     assert.deepEqual(session.latestMatchingProgress(row => !row.comicId.startsWith('hidden-'))

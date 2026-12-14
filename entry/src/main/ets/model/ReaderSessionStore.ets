@@ -57,6 +57,16 @@ export interface ChapterReadingFlags {
 interface RecentChapterDisplayFlags {
   comicId: ComicId
   flags: Map<ChapterId, ChapterReadingFlags>
+  positions: Map<ChapterId, boolean>
+}
+
+type ChapterActivity = 'unread' | 'started' | 'reading' | 'read'
+
+function chapterActivity(state?: ChapterReadingState): ChapterActivity {
+  if (state?.isRead === true) return 'read'
+  const position = state?.position
+  if (position === undefined) return 'unread'
+  return position.totalPages > 0 && position.pageIndex > 0 ? 'reading' : 'started'
 }
 
 export interface ChapterReadingState extends ChapterReadingFlags {
@@ -1260,19 +1270,15 @@ export abstract class ReaderSessionStore {
     return this.storedChapterState(comicId, chapterId)?.isRead === true
   }
 
-  // Only for a single synchronous pass over one work. Most starts stop at
-  // the first unread chapter. Longer scans use the same persisted flags and
-  // live overrides as the detail page, without hydrating every saved position.
-  chapterReadLookup(comicId: ComicId): (chapterId: ChapterId) => boolean {
-    let probes = 0
-    let flags: ((chapterId: ChapterId) => ChapterReadingFlags | undefined) | undefined = undefined
-    return (chapterId: ChapterId): boolean => {
-      if (flags === undefined) {
-        if (++probes <= 4) return this.isChapterRead(comicId, chapterId)
-        flags = this.chapterDisplayFlags(comicId)
-      }
-      return flags(chapterId)?.isRead === true
-    }
+  // These predicates live for one synchronous scan only. A saved first
+  // page counts as started; the reading filter requires actual progress.
+  protected chapterActivityLookup(comicId: ComicId, _scanSize: number = 0): (chapterId: ChapterId) => ChapterActivity {
+    return (chapterId: ChapterId): ChapterActivity => chapterActivity(this.storedChapterState(comicId, chapterId))
+  }
+
+  chapterReadLookup(comicId: ComicId, scanSize: number = 0): (chapterId: ChapterId) => boolean {
+    const lookup = this.chapterActivityLookup(comicId, scanSize)
+    return (chapterId: ChapterId): boolean => lookup(chapterId) === 'read'
   }
 
   prepareShelfReadingFacts(_comics: Comic[]): boolean { return false }
@@ -1312,8 +1318,8 @@ export abstract class ReaderSessionStore {
   hasStartedComic(comic: Comic): boolean {
     if (this.getProgress(comic.id) !== undefined) return true
     if (comic.chapterCatalogDeferred === true) return this.shelfChapterFacts(comic.id)?.started === true
-    return comic.chapters.some((chapter: Chapter): boolean =>
-      this.isChapterRead(comic.id, chapter.id) || this.getChapterProgress(comic.id, chapter.id) !== undefined)
+    const lookup = this.chapterActivityLookup(comic.id)
+    return comic.chapters.some((chapter: Chapter): boolean => lookup(chapter.id) !== 'unread')
   }
 
   /** Total and unread labels share the same distinct catalog and completeness
@@ -1327,20 +1333,30 @@ export abstract class ReaderSessionStore {
       }
       return facts.chapterCount
     }
+    return this.loadedChapterIds(comic)?.size
+  }
+
+  private loadedChapterIds(comic: Comic): Set<ChapterId> | undefined {
+    const shared = comic.sourceMetadata?.sharedChapterIds
     if (shared === undefined && comic.chapterCount > comic.chapters.length) return undefined
-    const count = new Set<ChapterId>(shared ?? comic.chapters.map((chapter: Chapter): ChapterId => chapter.id)).size
-    return count > 0 ? count : undefined
+    const ids = new Set<ChapterId>(shared)
+    if (shared === undefined) {
+      for (const chapter of comic.chapters) ids.add(chapter.id)
+    }
+    return ids.size > 0 ? ids : undefined
   }
 
   unreadChapterCount(comic: Comic): number | undefined {
-    const count = this.shelfChapterCount(comic)
-    if (count === undefined) return undefined
-    if (comic.chapterCatalogDeferred === true) return count - (this.shelfChapterFacts(comic.id)?.readCount ?? 0)
-    const chapterIds = new Set<ChapterId>(comic.sourceMetadata?.sharedChapterIds ??
-      comic.chapters.map((chapter: Chapter): ChapterId => chapter.id))
+    if (comic.chapterCatalogDeferred === true) {
+      const count = this.shelfChapterCount(comic)
+      return count === undefined ? undefined : count - (this.shelfChapterFacts(comic.id)?.readCount ?? 0)
+    }
+    const chapterIds = this.loadedChapterIds(comic)
+    if (chapterIds === undefined) return undefined
+    const isRead = this.chapterReadLookup(comic.id, chapterIds.size)
     let unread = 0
     chapterIds.forEach((chapterId: ChapterId): void => {
-      if (!this.isChapterRead(comic.id, chapterId)) unread += 1
+      if (!isRead(chapterId)) unread += 1
     })
     return unread
   }
@@ -1368,13 +1384,16 @@ export abstract class ReaderSessionStore {
       return facts?.reading === true ? 'reading' : 'unread'
     }
     const ids = shared ?? comic.chapters.map((chapter: Chapter): ChapterId => chapter.id)
-    if (ids.length > 0 && (shared !== undefined || comic.chapterCount <= ids.length) &&
-      ids.every((id: ChapterId): boolean => this.isChapterRead(comic.id, id))) return 'completed'
-    return ids.some((id: ChapterId): boolean => {
-      const state = this.storedChapterState(comic.id, id)
-      return state !== undefined && (state.isRead || (state.position !== undefined &&
-        state.position.totalPages > 0 && state.position.pageIndex > 0))
-    }) ? 'reading' : 'unread'
+    let completed = ids.length > 0 && (shared !== undefined || comic.chapterCount <= ids.length)
+    let reading = false
+    const lookup = this.chapterActivityLookup(comic.id)
+    for (const id of ids) {
+      const state = lookup(id)
+      if (state !== 'read') completed = false
+      if (state === 'reading' || state === 'read') reading = true
+      if (reading && !completed) return 'reading'
+    }
+    return completed ? 'completed' : 'unread'
   }
 
   markChapterReadState(comicId: ComicId, chapterId: ChapterId, isRead: boolean): void {
@@ -1778,14 +1797,43 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.loadedChapterWorks.add(comicId)
   }
 
+  private displayFlagsForWork(comicId: ComicId, database: ReaderRdbStorage): RecentChapterDisplayFlags {
+    if (this.recentChapterDisplayFlags?.comicId !== comicId) {
+      const positions = new Map<ChapterId, boolean>()
+      const flags = readReaderRecords('chapter_flags', () => database.readChapterDisplayFlags(comicId, positions))
+      this.recentChapterDisplayFlags = { comicId, flags, positions }
+    }
+    return this.recentChapterDisplayFlags
+  }
+
+  protected chapterActivityLookup(comicId: ComicId, scanSize: number = 0): (chapterId: ChapterId) => ChapterActivity {
+    const direct = super.chapterActivityLookup(comicId)
+    const database = this.deferredChapterDatabase
+    if (database === undefined || this.loadedChapterWorks.has(comicId)) return direct
+    let recent = this.recentChapterDisplayFlags?.comicId === comicId ? this.recentChapterDisplayFlags : undefined
+    const directLimit = 4
+    let probes = 0
+    return (chapterId: ChapterId): ChapterActivity => {
+      // Most starts only need one row. Only prepare the work if the scan continues.
+      if (recent === undefined) {
+        if (scanSize <= directLimit && ++probes <= directLimit) return direct(chapterId)
+        recent = this.displayFlagsForWork(comicId, database)
+      }
+      if (this.chapterStates.size > 0) {
+        const live = this.chapterStates.get(chapterStateKey(comicId, chapterId))
+        if (live !== undefined) return chapterActivity(live)
+      }
+      if (recent.flags.get(chapterId)?.isRead === true) return 'read'
+      const advanced = recent.positions.get(chapterId)
+      return advanced === undefined ? 'unread' : advanced ? 'reading' : 'started'
+    }
+  }
+
   chapterDisplayFlags(comicId: ComicId): (chapterId: ChapterId) => ChapterReadingFlags | undefined {
     const live = super.chapterDisplayFlags(comicId)
     const database = this.deferredChapterDatabase
     if (database === undefined || this.loadedChapterWorks.has(comicId)) return live
-    if (this.recentChapterDisplayFlags?.comicId !== comicId) {
-      this.recentChapterDisplayFlags = { comicId, flags: readReaderRecords('chapter_flags', () => database.readChapterDisplayFlags(comicId)) }
-    }
-    const persisted = this.recentChapterDisplayFlags.flags
+    const persisted = this.displayFlagsForWork(comicId, database).flags
     return (chapterId: ChapterId): ChapterReadingFlags | undefined => live(chapterId) ?? persisted.get(chapterId)
   }
 

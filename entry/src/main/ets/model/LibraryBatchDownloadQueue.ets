@@ -102,11 +102,11 @@ export class LibraryBatchDownloadQueue {
       comic.chapters.forEach((chapter: Chapter): void => {
         if (!chapters.has(chapter.id)) chapters.set(chapter.id, chapter)
       })
+      const isRead = unreadOnly ? this.reader.chapterReadLookup(comicId, chapters.size) : undefined
       const chapterIds = selectedChapterIdsInReadingOrder(comic.chapters, Array.from(chapters.keys()))
       chapterIds.forEach((chapterId: string): void => {
         const chapter = chapters.get(chapterId)
-        if (chapter === undefined || chapter.id.length === 0 ||
-          (unreadOnly && this.reader.isChapterRead(comicId, chapter.id))) {
+        if (chapter === undefined || chapter.id.length === 0 || isRead?.(chapter.id)) {
           return
         }
         plan.matchedChapterCount += 1
@@ -155,12 +155,14 @@ export class LibraryBatchDownloadQueue {
       selected.forEach((target: LibraryBatchDownloadTarget): void => {
         if (!byChapter.has(target.chapterId)) byChapter.set(target.chapterId, target)
       })
+      // Never reuse the plan's read flags across queue initialization.
+      const isRead = unreadOnly ? this.reader.chapterReadLookup(comicId, byChapter.size) : undefined
       const chapterIds = selectedChapterIdsInReadingOrder(comic.chapters, Array.from(byChapter.keys()))
       const catalogIds = new Set<string>(comic.chapters.map((chapter: Chapter): string => chapter.id))
       chapterIds.forEach((chapterId: string): void => {
         const target = byChapter.get(chapterId)
         if (target === undefined || !catalogIds.has(chapterId) ||
-          (unreadOnly && this.reader.isChapterRead(comicId, chapterId)) ||
+          isRead?.(chapterId) ||
           this.planStatus(comicId, chapterId, entries, disk) !== undefined) return
         additions.push({
           automatic: automatic ? true : undefined,
