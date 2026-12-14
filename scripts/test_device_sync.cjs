@@ -175,6 +175,30 @@ test('a page edit replays both directly and over an earlier durable state when t
   }
 })
 
+test('an offline page queue keeps every version across append, replay and a competing acknowledgement', async () => {
+  const { store, engine } = engineFixture().replica(A)
+  store.update(state => {
+    state.active = { selected: ['reading'], groups: [{ id: 'reading', facts: [], baseline: [], pending: [] }] }
+  })
+  const turn = index => engine.recordEdits('reading', [{ key, kind: 'set', value: position(index % 8) }])
+  for (let i = 0; i < 80; i++) turn(i)
+  const previous = store.load()
+  turn(80)
+  turn(81)
+  const next = store.load()
+  const acknowledged = structuredClone(next)
+  acknowledged.active.groups[0].pending.shift()
+  const versionsAfterReplay = async (base, target) => {
+    const delta = await sharedDelta.createSyncStateDelta(base, target, new metrics.DeviceSyncSliceBudget(() => {}))
+    const restored = sharedDelta.applySyncStateDelta(base, JSON.parse(JSON.stringify(delta)))
+    return restored.active.groups[0].pending.map(item => item.version.sequence)
+  }
+  const versions = Array.from({ length: 82 }, (_, i) => i + 1)
+  assert.deepEqual(await versionsAfterReplay(previous, next), versions)
+  // Acknowledging version 1 and appending two more is still a net increase.
+  assert.deepEqual(await versionsAfterReplay(previous, acknowledged), versions.slice(1))
+})
+
 test('a later reread does not let a concurrent stale page escape the reset', () => {
   const initial = facts.emptySyncFact(key)
   const reset = edit(initial, dot(A, 1), 'reset', position(0))

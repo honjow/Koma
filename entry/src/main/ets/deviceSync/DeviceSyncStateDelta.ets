@@ -87,6 +87,21 @@ interface KeyedSyncRow {
   key: string
 }
 
+const POINT_EDIT_LIMIT = 64
+
+// A checkpoint can have many successive point edits. Move a private index
+// along that chain instead of rebuilding a map for every journal record.
+// Take it off the old array before updating it: a different branch replayed
+// from that array must still start at its own offsets and occurrence counts.
+const replayOffsets = new WeakMap<Object[], Map<string, number>>()
+const replayCounts = new WeakMap<Object[], Map<string, number>>()
+
+function takeReplayIndex(cache: WeakMap<Object[], Map<string, number>>, rows: Object[]): Map<string, number> | undefined {
+  const index = cache.get(rows)
+  if (index !== undefined) cache.delete(rows)
+  return index
+}
+
 // Facts and baselines are immutable snapshots. Share offsets only when every
 // slot kept its key. A journal hint belongs to one exact source/result pair,
 // never to a version number or just a group id (writes may race or retry).
@@ -95,6 +110,11 @@ const rowChanges = new WeakMap<Object[], WeakMap<Object[], SyncStateDelta>>()
 
 export async function prepareSyncEditIndex<T extends KeyedSyncRow>(rows: T[], budget: DeviceSyncSliceBudget): Promise<void> {
   if (rowOffsets.has(rows)) return
+  const replay = takeReplayIndex(replayOffsets, rows)
+  if (replay !== undefined) {
+    rowOffsets.set(rows, replay)
+    return
+  }
   const offsets = new Map<string, number>()
   for (let i = 0; i < rows.length; i++) {
     const pause = budget.yieldIfNeeded()
@@ -165,12 +185,12 @@ export class SyncEditRows<T extends KeyedSyncRow> {
       if (index === undefined) next.push(row)
       else next[index] = row
       // Larger batches use the normal budgeted comparison.
-      if (this.edits.size > 64) continue
+      if (this.edits.size > POINT_EDIT_LIMIT) continue
       if (index === undefined) added.push({ key: row.key, change: { value: row } })
       else if (!sameSyncStateValue(this.rows[index], row)) changed.push({ key: row.key, change: { value: row } })
     }
     if (next.length === this.rows.length) rowOffsets.set(next, this.offsets)
-    if (this.edits.size > 64) return next
+    if (this.edits.size > POINT_EDIT_LIMIT) return next
     if (changed.length === 0 && added.length === 0) return this.rows
     changed.sort((a: StateRowDelta, b: StateRowDelta): number => this.offsets.get(a.key)! - this.offsets.get(b.key)!)
     const results = rowChanges.get(this.rows) ?? new WeakMap<Object[], SyncStateDelta>()
@@ -308,6 +328,39 @@ function unpackApplications(applications: StateIntentApplications[], connection:
   })
 }
 
+// Pending operations are ordered and may repeat a key many times. Use the
+// existing occurrence-key journal only for a proven append, so older readers
+// replay the identical queue. Acknowledgements and replacements use the full
+// array as before.
+async function pendingAppendDelta(previous: Object[], next: Object[],
+  budget: DeviceSyncSliceBudget): Promise<SyncStateDelta | undefined> {
+  const added = next.length - previous.length
+  if (previous.length < POINT_EDIT_LIMIT || added < 1 || added > POINT_EDIT_LIMIT) return undefined
+  const counts = new Map<string, number>()
+  for (let i = previous.length; i < next.length; i++) {
+    const key = asRecord(next[i]).key
+    if (typeof key !== 'string') return undefined
+    counts.set(key, 0)
+  }
+  for (let i = 0; i < previous.length; i++) {
+    if (i % POINT_EDIT_LIMIT === 0) {
+      const pause = budget.yieldIfNeeded()
+      if (pause !== undefined) await pause
+    }
+    if (previous[i] !== next[i]) return undefined
+    const key = asRecord(previous[i]).key
+    if (typeof key !== 'string') return undefined
+    const count = counts.get(key)
+    if (count !== undefined) counts.set(key, count + 1)
+  }
+  const changed: StateRowDelta[] = []
+  for (let i = previous.length; i < next.length; i++) {
+    const value = next[i]
+    changed.push({ key: indexedKey(asRecord(value).key as string, counts), change: { value } })
+  }
+  return { rows: { keyField: 'key', occurrenceKeys: true, changed, removed: [] } }
+}
+
 async function valueDelta(previous: Object | undefined, next: Object | undefined, field: string,
   root: SyncLocalDocument, budget: DeviceSyncSliceBudget): Promise<SyncStateDelta | undefined> {
   if (previous === next) return undefined
@@ -321,6 +374,10 @@ async function valueDelta(previous: Object | undefined, next: Object | undefined
     root.intent.connection.manifestHash === asRecord(next).manifestHash &&
     root.active?.manifestHash !== root.intent.connection.manifestHash) from = 'intent-connection'
   if (from !== undefined) previous = baseValue(root, from)
+  if (field === 'pending' && Array.isArray(previous) && Array.isArray(next)) {
+    const append = await pendingAppendDelta(previous as Object[], next as Object[], budget)
+    if (append !== undefined) return append
+  }
   let change: SyncStateDelta | undefined
   if (Array.isArray(previous) && Array.isArray(next) && keyFieldFor(field) !== '') {
     if (previous !== next) {
@@ -382,7 +439,47 @@ function rowOrder(values: Map<string, Object>, edits: StateRowsDelta): string[] 
   return order
 }
 
+function replayPointEdits(previous: Object[], edits: StateRowsDelta): Object[] | undefined {
+  if (edits.keyField !== 'key' || edits.removed.length > 0 || edits.insertions !== undefined ||
+    edits.positions !== undefined || edits.order !== undefined || edits.changed.length > POINT_EDIT_LIMIT) return undefined
+  const cache = edits.occurrenceKeys ? replayCounts : replayOffsets
+  let index = takeReplayIndex(cache, previous)
+  if (index === undefined) {
+    index = new Map<string, number>()
+    for (let i = 0; i < previous.length; i++) {
+      const key = asRecord(previous[i]).key
+      if (typeof key !== 'string') return undefined
+      if (edits.occurrenceKeys) index.set(key, (index.get(key) ?? 0) + 1)
+      else index.set(key, i)
+    }
+    if (!edits.occurrenceKeys && index.size !== previous.length) return undefined
+  }
+  const next = previous.slice()
+  for (const entry of edits.changed) {
+    const value = entry.change.value
+    if (value === undefined || entry.change.remove) return undefined
+    const key = asRecord(value).key
+    if (typeof key !== 'string') return undefined
+    if (edits.occurrenceKeys) {
+      // Only an exact suffix can bypass general duplicate-row replay.
+      if (indexedKey(key, index) !== entry.key) return undefined
+      next.push(value)
+    } else {
+      if (key !== entry.key) return undefined
+      const offset = index.get(key)
+      if (offset === undefined) {
+        index.set(key, next.length)
+        next.push(value)
+      } else next[offset] = value
+    }
+  }
+  cache.set(next, index)
+  return next
+}
+
 function applyRows(previous: Object[], edits: StateRowsDelta, root: SyncLocalDocument): Object[] {
+  const direct = replayPointEdits(previous, edits)
+  if (direct !== undefined) return direct
   const values = new Map<string, Object>()
   const counts = edits.occurrenceKeys ? new Map<string, number>() : undefined
   for (const row of previous) {
