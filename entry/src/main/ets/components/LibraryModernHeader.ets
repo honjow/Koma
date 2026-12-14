@@ -92,12 +92,12 @@ export class LibraryModernHeaderState {
     this.onCategorySelected(id)
   }
 
-  setHeader(hasCards: boolean, offset: number, statusInset: number, listGap: number,
-    titleHeight: number = LIBRARY_CHIP_ROW_HEIGHT, keepDocked: boolean = false): void {
+  setHeader(hasCards: boolean, offset: number, statusInset: number,
+    titleHeight: number = LIBRARY_CHIP_ROW_HEIGHT): void {
     this.inlineTitle = titleHeight > 0
-    this.dockOffset = titleHeight + listGap + (hasCards ? LIBRARY_RESUME_CAROUSEL_HEIGHT : 0)
-    this.feedOffset = keepDocked ? this.dockOffset : offset
-    if (!keepDocked) this.revealDrop = 0
+    this.dockOffset = titleHeight + (hasCards ? LIBRARY_RESUME_CAROUSEL_HEIGHT : 0)
+    this.feedOffset = offset
+    this.revealDrop = 0
     this.update(statusInset)
   }
 

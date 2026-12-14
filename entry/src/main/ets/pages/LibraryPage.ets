@@ -168,6 +168,10 @@ interface LibraryCategoryProjection {
   categories: Map<string, Comic[]>
 }
 
+// All three styles start their first card at the same edge. The list's
+// cover inset belongs inside that card. Moving it above the carousel also
+// moves both tool rows and changes the outer Scroll's docking threshold.
+const MODERN_BODY_GAP = ThemeConstants.SPACE_LG
 const LIBRARY_CATEGORY_PAGE_DURATION = 240
 const LIBRARY_PANE_LIGHT_EDGE_FADE = 24
 const LIBRARY_PANE_DARK_EDGE_FADE = 40
@@ -707,32 +711,17 @@ export struct LibraryPage {
         return category.id !== previous.id || category.name !== previous.name || category.locked !== previous.locked
       })) this.modernHeader.categories = categories
     this.syncModernPanes(categories)
-    this.syncModernSpacing(this.showContinueReadingCard && this.modernContinueReadingCards.length > 0, this.viewMode)
-  }
-
-  private syncModernSpacing(hasCards: boolean, mode: LibraryViewMode): void {
-    const listGap = mode === 'list' ? ThemeConstants.SPACE_SM : 0
-    if (hasCards !== this.modernHeroPresent || !this.modernHeaderReady || this.modernListGap !== listGap) {
-      const keepDocked = this.modernHeaderReady && this.modernOuterMounted && this.modernHeader.docked &&
-        hasCards === this.modernHeroPresent && this.modernListGap !== listGap
+    const hasCards = this.showContinueReadingCard && this.modernContinueReadingCards.length > 0
+    if (hasCards !== this.modernHeroPresent || !this.modernHeaderReady) {
       this.modernHeroPresent = hasCards
       this.modernHeaderReady = true
-      this.modernListGap = listGap
-      this.modernHeader.setHeader(hasCards, this.modernOuterOffset, this.shelfStatusInset(), listGap,
-        LIBRARY_CHIP_ROW_HEIGHT, keepDocked)
-      // Keep the already consumed inset consumed. An animated scroll to the
-      // end would briefly release both chip rows and their glass material.
-      if (keepDocked) {
-        this.modernOuterOffset = this.modernHeader.dockTarget()
-        this.modernOuterScroller.scrollTo({ xOffset: 0, yOffset: this.modernOuterOffset, animation: false })
-      }
+      this.modernHeader.setHeader(hasCards, this.modernOuterOffset, this.shelfStatusInset())
       this.updateModernPaneSeparation()
     }
   }
 
   private modernHeroPresent: boolean = false
   private modernHeaderReady: boolean = false
-  @Local private modernListGap: number = 0
   private centerModernAfterDock: boolean = false
   @Local private modernPanes: LibraryCategoryPane[] = []
   @Local private activeModernPane?: LibraryCategoryPane = undefined
@@ -822,7 +811,7 @@ export struct LibraryPage {
     const lead = this.modernPaneHeadroom()
     // The faded part of a deep page can run under the lower edge of the
     // chip row, while the continuation card still has its own clear space.
-    const overlap = Math.min(this.modernPaneClippedDepth(pane), this.modernBodyGap() + ThemeConstants.SPACE_SM)
+    const overlap = Math.min(this.modernPaneClippedDepth(pane), MODERN_BODY_GAP + ThemeConstants.SPACE_SM)
     return (Math.min(lead, Math.max(0, pane.offset)) - overlap) * this.modernPaneSeparation
   }
 
@@ -2121,11 +2110,10 @@ export struct LibraryPage {
       this.libraryGridCoverDecodeEdge()
     this.changeCardLayout((): void => {
       if (this.layoutMode === 'modern' && this.coverLayout.layoutMotion !== 'off') {
-        // The expanded carousel and both rows share the list's extra inset.
-        // Keep them in the same native transaction as the symbol replacement.
+        // Blend the glyphs in place. A restored preference or an unchanged
+        // count must not replay the transition.
         this.getUIContext().animateTo({ duration: appMotion().duration(170), curve: Curve.EaseInOut }, (): void => {
           this.modernHeader.viewMode = viewMode
-          if (!this.modernHeader.docked) this.syncModernSpacing(this.modernHeroPresent, viewMode)
         })
       }
       this.viewMode = viewMode
@@ -3807,7 +3795,7 @@ export struct LibraryPage {
   private modernEmptyHeight(): number {
     // Center within the content below the current category rail.
     return Math.max(0, this.shelfViewportHeight() - this.shelfStatusInset() - LIBRARY_RAIL_HEIGHT -
-      this.modernBodyGap() - this.modernHeader.railDrop)
+      MODERN_BODY_GAP - this.modernHeader.railDrop)
   }
 
   @Builder
@@ -4869,9 +4857,9 @@ export struct LibraryPage {
   private ModernSharedFeed() {
     Scroll(this.modernOuterScroller) {
       Column() {
-        Blank().width('100%').height(this.shelfTitleInset() + this.modernListGap)
+        Blank().width('100%').height(this.shelfTitleInset())
         this.ModernCarousel()
-        Blank().width('100%').height(LIBRARY_RAIL_HEIGHT + this.modernBodyGap(this.modernListGap > 0))
+        Blank().width('100%').height(LIBRARY_RAIL_HEIGHT + MODERN_BODY_GAP)
         this.ModernPagerContent()
       }.width('100%')
     }
@@ -4896,14 +4884,10 @@ export struct LibraryPage {
     .onScrollStop((): void => { this.onModernOuterScrollStop() })
   }
 
-  private modernBodyGap(list: boolean = this.viewMode === 'list'): number {
-    return list ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG
-  }
-
   private modernPaneHeadroom(): number {
     // Cancel the full lead space on the pager itself. The two rows are
     // floating controls and must not add another stop to the outer scroll.
-    return this.shelfStatusInset() + LIBRARY_RAIL_HEIGHT + this.modernBodyGap()
+    return this.shelfStatusInset() + LIBRARY_RAIL_HEIGHT + MODERN_BODY_GAP
   }
 
   private refreshCurrentCategory(): Promise<void> {
