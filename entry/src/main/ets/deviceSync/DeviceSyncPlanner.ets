@@ -607,6 +607,17 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
     const edits = bySyncFact(row.resetBaseline ? [] : row.previous?.facts ?? [])
     const pending = row.resetBaseline ? [] : row.previous?.pending.slice() ?? []
     const pendingBefore = pending.length
+    // Keep every version in order for publication and receipts. Build the
+    // membership index only if this group needs it, including edits staged
+    // earlier in the same plan, then extend it on every append.
+    let pendingKeys: Set<string> | undefined = undefined
+    const touchedKeys = (): Set<string> => {
+      if (pendingKeys === undefined) {
+        pendingKeys = new Set<string>()
+        for (const item of pending) pendingKeys.add(item.key)
+      }
+      return pendingKeys
+    }
     const selected = groupChoices(choices, row.id)
     const previousRoots = priorConflictRoots(row)
     // Old review flags are not permission gates for already selected data.
@@ -645,6 +656,7 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
       checkSyncGroupFact(row.id, updated)
       edits.set(key, updated)
       pending.push({ key, version })
+      pendingKeys?.add(key)
       if (value === '') prior.delete(key)
       else prior.set(key, value)
     }
@@ -738,7 +750,7 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
             // disagree. An unchanged receive projection is not a local save.
             const kind = syncKeyParts(key)[0]
             if ((kind !== 'position' && kind !== 'recent') || currentValue === undefined || prior.get(key) === value ||
-              pending.some((item: SyncPendingEdit): boolean => item.key === key) ||
+              touchedKeys().has(key) ||
               existing.barriers.length > 0 || existing.cleared.length > 0 ||
               existing.values.some((candidate: SyncEdit): boolean => candidate.value === value)) return
             // Opening the same page can update local history without producing
@@ -920,7 +932,7 @@ export function planDeviceSync(prepared: PreparedGroup[], existing: SyncManifest
     let outgoing = facts.filter((fact: SyncFact): boolean => !isDeferred(fact.key) && !protectedKeys.has(fact.key))
       .concat(row.remote.filter((fact: SyncFact): boolean => isDeferred(fact.key) || protectedKeys.has(fact.key)))
     if (writer) {
-      const touched = new Set<string>(pending.map((item: SyncPendingEdit): string => item.key))
+      const touched = touchedKeys()
       const owned = bySyncFact(mergeSyncFacts(row.published ?? [], row.migrating ?? []))
       outgoing.forEach((fact: SyncFact): void => {
         // The causal vector and heads must travel together for a touched key.
