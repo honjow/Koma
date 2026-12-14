@@ -159,6 +159,7 @@ export struct ConciseListRow {
   @Param fullWidthSourceSummary: boolean = false
   @Param subtitleContentRating: boolean = false
   @Param trailingText: ResourceStr = ''
+  @Param trailingTextColor: ResourceColor | undefined = undefined
   @Param trailingIcon: Resource | undefined = undefined
   @Param trailingIconColor: ResourceColor | undefined = undefined
   @Param trailingIconLabel: ResourceStr = ''
@@ -490,7 +491,7 @@ export struct ConciseListRow {
   private trailingTextModifier(): TextModifier {
     const modifier = new TextModifier()
       .fontSize(this.trailingTextFontSize)
-      .fontColor(this.secondaryColor ?? $r('sys.color.font_secondary'))
+      .fontColor(this.trailingTextColor ?? this.secondaryColor ?? $r('sys.color.font_secondary'))
       .maxLines(this.trailingMaxLines)
       .textOverflow({ overflow: TextOverflow.Ellipsis })
     if (this.trailingTextPaddingRight > 0) modifier.padding({ right: this.trailingTextPaddingRight })

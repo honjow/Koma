@@ -18,13 +18,39 @@ function loadModel(name, dependencies = {}) {
 }
 const comicModels = loadModel('ComicModels')
 const installedSources = new Map([['source-a', '瓜子漫画'], ['source-b', '包子漫画']])
-const { libraryUpdateComicTitle: title, libraryUpdateFailureText: failureText, libraryUpdateRowSubtitle: subtitle } =
+const { libraryUpdateComicTitle: title, libraryUpdateFailureText: failureText, libraryUpdateRowSubtitle: subtitle,
+  ChapterUpdateGroups } =
   loadModel('LibraryUpdatePresentation', {
     '../i18n/AppStrings': { AppStrings: { get: key => { assert.ok(strings.has(key), key); return strings.get(key) } } },
     '../sourceRuntime/SourceRuntimeAppRegistry': { sourceDisplayName: (id, fallback) => installedSources.get(id) ?? fallback },
     './ComicModels': comicModels,
   })
 const comics = [{ id: 'comic-internal-a', title: '  海贼王  ', sourceRuntimeId: 'source-a' }, { id: 'comic-internal-b', title: '另一部漫画', sourceRuntimeId: 'source-b' }]
+{
+  const groups = new ChapterUpdateGroups()
+  const today = new Date(2026, 11, 14, 12).getTime(), yesterday = today - 86400000
+  const row = (n, date) => ({ comic: comics[n], comicId: comics[n].id, chapterId: '1', discoveredAt: date })
+  const cursor = rows => ({
+    preparePage: () => true, preparedSize: limit => Math.min(rows.length, limit),
+    preparedRows: (start, end) => rows.slice(start, end),
+  })
+  const list = cursor([row(0, today), row(1, yesterday), row(0, today)])
+  groups.prepare(list, 2, undefined, 'zh-CN')
+  const initial = groups.rows()
+  groups.prepare(list, 3, undefined, 'zh-CN')
+  const extended = groups.rows()
+  assert.equal(new Set(extended.map(item => item.key)).size, 5)
+  assert.equal(initial[1].last, true, 'preparing a page must not change the displayed snapshot')
+  assert.equal(extended[1].last, false)
+  assert.equal(extended[2].last, true)
+  assert.equal(extended[3].key, initial[2].key, 'an earlier group grew above yesterday')
+  const moved = { ...row(1, today), chapterTitle: 'new title', comic: { ...comics[1], coverUri: 'updated' } }
+  groups.prepare(cursor([moved, row(0, today)]), 2, { isChapterRead: id => id === moved.comicId }, 'zh-CN')
+  const next = groups.rows()
+  assert.deepEqual(next.map(item => item.key), [initial[0].key, initial[3].key, initial[1].key])
+  assert.equal(next[1].read, true)
+  assert.equal(next[2].read, false)
+}
 assert.equal(title(comics[0]), '海贼王')
 assert.equal(title(undefined), strings.get('library_update_results_unavailable_comic'))
 assert.equal(title({ id: 'do-not-show-id', title: ' ' }), strings.get('library_update_results_unavailable_comic'))

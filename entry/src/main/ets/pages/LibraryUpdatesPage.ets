@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit'
-import { UIUtils } from '@kit.ArkUI'
+import { AnimatorResult, ColorMetrics, UIUtils } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { Comic, ComicSourceKind } from '../model/ComicModels'
 import { LibraryStore } from '../model/LibraryStore'
@@ -9,13 +9,17 @@ import { OfflineDownloadChapterBatch, OfflineDownloadQueueStore } from '../model
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from '../model/KomaContentStorage'
 import { LibraryUpdatesChrome } from '../state/LibraryUpdatesChrome'
+import { appMotion } from '../state/AppMotion'
+import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
+import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotion'
 import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
 import { LibraryChapterSelectionCheck, LibraryChapterTargets, LibraryChapterUpdate, LibraryChapterUpdateList, LibraryChapterUpdateRow as ChapterUpdateRow,
   cachedLibraryChapterUpdates, initialLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { LibraryUpdateFailureDetails,
   LibraryUpdateResultStore } from '../model/LibraryUpdateResultStore'
 import { LibraryUpdateComicResult } from '../model/LibraryUpdateService'
-import { libraryUpdateComicTitle, libraryUpdateFailureText, libraryUpdateRowSubtitle } from '../model/LibraryUpdatePresentation'
+import { ChapterDisplayRow, ChapterUpdateGroups, libraryUpdateComicTitle, libraryUpdateFailureText,
+  libraryUpdateRowSubtitle, updateRowKey } from '../model/LibraryUpdatePresentation'
 import { connectLibraryUpdateState, LibraryUpdateState } from '../state/LibraryUpdateState'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
@@ -26,6 +30,7 @@ import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { componentColor } from '../theme/OptionalColor'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
 // Preserve PullRefreshListScaffold's space between complete sections. A
@@ -36,103 +41,9 @@ const UPDATE_SECTION_SPACE = ThemeConstants.SPACE_SM - 2
 const UPDATE_YIELD_MS = 1
 const UPDATE_SLICE_MS = 3
 
-interface ChapterDisplayRow {
-  row: ChapterUpdateRow
-  key: string
-  heading?: string
-  last: boolean
-}
-
-// A cursor only appends. A new shelf, reading revision, filter or history
-// replaces the cursor. Legacy discoveries can still revisit an earlier day
-// or repeat the same chapter, including across a page boundary.
-class ChapterUpdateGroups {
-  private list?: LibraryChapterUpdateList
-  private locale: string = ''
-  private zone: string = ''
-  private format?: Intl.DateTimeFormat
-  private size: number = 0
-  private readonly days = new Map<string, ChapterDisplayRow[]>()
-  private readonly occurrences = new Map<string, number>()
-  private readonly ordered: ChapterDisplayRow[] = []
-  private tail?: ChapterDisplayRow[]
-
-  // Rebuilding a deep page after a reading change must also yield. A bulk
-  // selection may already have resolved every row before the next scroll.
-  /** @throws 本批读取失败时由页面保留原列表及重试位置。 */
-  prepare(list: LibraryChapterUpdateList, limit: number, reader: ReaderSessionStore | undefined,
-    locale: string, continuing: boolean = false): boolean {
-    const ready = list.preparePage(limit)
-    // Keep one native formatter for the slices of a page. visiblePage always
-    // checks the current time zone again before publishing the new snapshot.
-    const retained = continuing && this.list === list && this.locale === locale ? this.format : undefined
-    const format = retained ?? new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric' })
-    const zone = retained ? this.zone : format.resolvedOptions().timeZone
-    this.format = format
-    if (this.list !== list || limit < this.size || this.locale !== locale || this.zone !== zone) {
-      this.days.clear()
-      this.occurrences.clear()
-      this.ordered.length = 0
-      this.tail = undefined
-      this.size = 0
-      this.list = list
-      this.locale = locale
-      this.zone = zone
-    }
-    const end = list.preparedSize(limit)
-    if (this.size === end) return ready
-    const labels = new Map<number, string>()
-    for (const row of list.preparedRows(this.size, Math.min(this.size + 100, end))) {
-      let day = labels.get(row.discoveredAt)
-      if (day === undefined) {
-        day = format.format(new Date(row.discoveredAt))
-        labels.set(row.discoveredAt, day)
-      }
-      const base = JSON.stringify([day, row.comic.id, row.chapterId, row.comic.title, row.chapterTitle,
-        row.comic.coverUri, reader?.isChapterRead(row.comic.id, row.chapterId)])
-      const occurrence = this.occurrences.get(base) ?? 0
-      this.occurrences.set(base, occurrence + 1)
-      let group = this.days.get(day)
-      if (group === undefined) {
-        group = []
-        this.days.set(day, group)
-        this.tail = group
-      } else {
-        // Repeat may still display the previous snapshot. Replace only
-        // the old tail instead of mutating its rounded edge in place.
-        const last = group[group.length - 1]
-        const closed: ChapterDisplayRow = { row: last.row, key: last.key, heading: last.heading, last: false }
-        group[group.length - 1] = closed
-        if (group === this.tail && this.ordered.length === this.size) this.ordered[this.size - 1] = closed
-      }
-      const item: ChapterDisplayRow = { row, key: base + ':' + occurrence, heading: group.length === 0 ? day : undefined, last: true }
-      group.push(item)
-      if (group === this.tail && this.ordered.length === this.size) this.ordered.push(item)
-      this.size++
-    }
-    return ready && this.size === end
-  }
-
-  rows(): ChapterDisplayRow[] {
-    // Only a return to an earlier day invalidates the append order. Repeat
-    // must keep its own array until the next page is ready, including on error.
-    if (this.ordered.length !== this.size) {
-      this.ordered.length = 0
-      for (const group of this.days.values()) {
-        for (const item of group) this.ordered.push(item)
-      }
-    }
-    return this.ordered.slice()
-  }
-}
-
 interface ChapterUpdatePage {
   rows: ChapterDisplayRow[]
   pending: boolean
-}
-
-function updateRowKey(row: LibraryChapterUpdate): string {
-  return JSON.stringify([row.comicId, row.chapterId])
 }
 
 function canDownloadUpdate(row: ChapterUpdateRow): boolean {
@@ -173,6 +84,13 @@ export struct LibraryUpdatesPage {
   @Local private pageRevision: number = 0
   @Local private listRetry: number = 0
   private readonly groups = new ChapterUpdateGroups()
+  private readonly scroller: ListScroller = new ListScroller()
+  private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
+  @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
+  private firstVisible: number = 0
+  private renderedList?: LibraryChapterUpdateList
+  private renderedRevision: number = -1
+  @Local private renderedRows: ChapterDisplayRow[] = []
   private pageTimer: number = -1
   private failedPage?: LibraryChapterUpdateList
   private loadRevision: number = 0
@@ -185,8 +103,10 @@ export struct LibraryUpdatesPage {
   aboutToAppear(): void {
     this.reload()
     this.resumePage()
+    this.displayPage()
   }
   aboutToDisappear(): void {
+    this.rowMotion.reset()
     this.loadRevision += 1
     this.cancelPage()
     this.cancelSelectionCheck()
@@ -262,6 +182,59 @@ export struct LibraryUpdatesPage {
   @Computed
   private get displayRows(): ChapterDisplayRow[] {
     return this.visiblePage?.rows ?? []
+  }
+
+  @Computed
+  private get showFailureNotice(): boolean {
+    return this.clearedFailureAt !== this.failures.reportAt &&
+      (this.visibleFailures.length > 0 || this.failures.checkFailureCode !== undefined)
+  }
+
+  @Computed
+  private get showSkippedNotice(): boolean {
+    return this.clearedSkipAt !== this.failures.reportAt && this.visibleSkipped.length > 0
+  }
+
+  @Computed
+  private get rowStart(): number {
+    // PullRefreshListScaffold has one leading reserve. Reports own their
+    // existing transition and never participate in chapter reordering.
+    return 1 + (this.updateState.busy && !this.refreshing ? 1 : 0) +
+      (this.showFailureNotice ? 1 : 0) + (this.showSkippedNotice ? 1 : 0)
+  }
+
+  @Monitor('displayRows')
+  private displayPage(): void {
+    const list = this.updateList
+    const next = UIUtils.getTarget(this.displayRows)
+    const first = this.rowStart
+    const publish = (): number => {
+      this.renderedRows = next
+      this.renderedList = list
+      this.renderedRevision = this.libraryRevision
+      return first + next.length
+    }
+    // A new shelf revision may restrict visibility. Publish it immediately,
+    // as well as initial load, a retry or an extension of the same cursor.
+    if (this.renderedRevision !== this.libraryRevision || this.renderedList === list ||
+      this.loading || this.loadFailed) {
+      this.rowMotion.cancelReorder()
+      publish()
+      return
+    }
+    // Don't collapse a deep list into its first preparation slice while
+    // changing filters or rebuilding the badges after a read.
+    if (this.visiblePage?.pending) {
+      this.rowMotion.cancelReorder()
+      return
+    }
+    this.rowMotion.reorder(this.getUIContext(), {
+      scroller: this.scroller,
+      itemCount: this.renderedRows.length === 0 ? 0 : first + this.renderedRows.length,
+      motion: this.coverLayout.layoutMotion,
+      comicIdAt: (index: number): string | undefined => this.renderedRows[index - first]?.key,
+      removeRetained: removeRetainedKeys(next, (item: ChapterDisplayRow): string => item.key, first),
+    }, Math.max(first, this.firstVisible), publish)
   }
 
   @Computed
@@ -625,41 +598,6 @@ export struct LibraryUpdatesPage {
   }
 
   @Builder
-  private Cover(row: ChapterUpdateRow) {
-    Button({ type: ButtonType.Normal }) {
-      CachedCoverImage({ uri: row.comic.coverUri ?? '', sourceRuntimeId: row.comic.sourceRuntimeId ?? '',
-        sourceImageId: row.comic.remoteResourceId ?? row.comic.id, sourceMangaUrl: row.comic.sourcePath,
-        sourceKind: row.comic.sourceKind, remoteServerId: row.comic.remoteServerId ?? '' })
-        .width(44).height(60).borderRadius(ThemeConstants.RADIUS_COVER).clip(true)
-    }.backgroundColor(Color.Transparent)
-      // Match the grouped card's 12vp cover inset on both axes: the group
-      // supplies 4vp, and the native row prefix already supplies 8vp at left.
-      .margin({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-      .onClick(() => {
-        if (this.chrome.selecting) this.toggleSelection(row)
-        else this.onOpenComic(row.comic.id)
-      })
-  }
-
-  @Builder
-  private UpdateRow(row: ChapterUpdateRow) {
-    ConciseListRow({ title: row.comic.title, subtitle: libraryUpdateRowSubtitle(row.comic, row.chapterTitle),
-      trailingText: !this.chrome.selecting && this.readerSessionStore?.isChapterRead(row.comic.id, row.chapterId)
-        ? AppStrings.get('chapter_list_filter_read') : '', showChevron: false,
-      prefixBuilderParam: () => { this.Cover(row) },
-      // Pass the live value so the existing row can update its native suffix in place.
-      selectionChecked: this.chrome.selecting ? this.chrome.selectedKeys.has(updateRowKey(row)) : undefined,
-      action: (): void => {
-        if (this.chrome.selecting) this.toggleSelection(row)
-        else this.onOpenReader(row.comic.id, row.chapterId)
-      },
-    })
-    .priorityGesture(LongPressGesture({ duration: 350 }).onAction(() => {
-      if (!this.chrome.selecting) this.toggleSelection(row)
-    }))
-  }
-
-  @Builder
   private UpdateReportRow(comic: Comic | undefined, message: string) {
     ConciseListRow({ title: libraryUpdateComicTitle(comic),
       subtitle: libraryUpdateRowSubtitle(comic, this.showingSkipped ? message : libraryUpdateFailureText(message)),
@@ -722,6 +660,8 @@ export struct LibraryUpdatesPage {
           this.refreshing = true
           try { await this.onRefresh(); this.reload() } finally { this.refreshing = false }
         },
+          scroller: this.scroller,
+          onScrollIndex: (start: number): void => { this.firstVisible = start },
           onReachEnd: (): void => { this.extendList() },
           listSpace: 0, contentBoundarySpacing: UPDATE_SECTION_SPACE,
           bottomPadding: ThemeConstants.SPACE_XL }) {
@@ -733,8 +673,7 @@ export struct LibraryUpdatesPage {
             }.margin({ bottom: UPDATE_SECTION_SPACE })
           }
           // Keep the reports in the list when selection changes so the pressed row stays in place.
-          if (this.clearedFailureAt !== this.failures.reportAt &&
-            (this.visibleFailures.length > 0 || this.failures.checkFailureCode !== undefined)) {
+          if (this.showFailureNotice) {
             ListItem() {
               GroupedListSection() {
                 ConciseListRow({ title: this.visibleFailures.length > 0
@@ -748,7 +687,7 @@ export struct LibraryUpdatesPage {
               }
             }.margin({ bottom: UPDATE_SECTION_SPACE }).transition(noticeTransition())
           }
-          if (this.clearedSkipAt !== this.failures.reportAt && this.visibleSkipped.length > 0) {
+          if (this.showSkippedNotice) {
             ListItem() {
               GroupedListSection() {
                 ConciseListRow({ title: AppStrings.format('library_update_skipped_count', this.visibleSkipped.length),
@@ -762,7 +701,7 @@ export struct LibraryUpdatesPage {
           }
           // Refresh updates the saved snapshot in the background. Its activity
           // must not replace either existing rows or the confirmed empty state.
-          if (this.displayRows.length === 0) {
+          if (this.renderedRows.length === 0) {
             ListItem() {
               if (this.loading || this.visiblePage?.pending) {
                 LoadingProgress().width(32).height(32).color(ThemeConstants.BRAND_PRIMARY)
@@ -778,22 +717,27 @@ export struct LibraryUpdatesPage {
               }
             }
           } else {
-            Repeat<ChapterDisplayRow>(this.displayRows)
+            Repeat<ChapterDisplayRow>(this.renderedRows)
               .each((item: RepeatItem<ChapterDisplayRow>) => {
                 ListItem() {
-                  Column({ space: ThemeConstants.SPACE_XS }) {
-                    if (item.item.heading !== undefined) { SectionHeader({ title: item.item.heading }) }
-                    GroupedListRowSurface({ first: item.item.heading !== undefined, last: item.item.last }) {
+                  if (item.item.heading !== undefined) {
+                    SectionHeader({ title: item.item.heading })
+                      .padding({ top: item.index > 0 ? UPDATE_SECTION_SPACE : 0, bottom: ThemeConstants.SPACE_XS })
+                  } else if (item.item.row !== undefined) {
+                    GroupedListRowSurface({ first: item.item.first === true, last: item.item.last === true }) {
                       // Adjacent ListItems can overlap by a physical pixel
                       // after rounding. Draw the divider on the later surface.
-                      if (item.item.heading === undefined) { ListDivider() }
-                      this.UpdateRow(item.item.row)
+                      if (!item.item.first) { ListDivider() }
+                      ChapterUpdateCard({
+                        row: item.item.row!, read: item.item.read === true, chrome: this.chrome,
+                        onOpenReader: this.onOpenReader, onOpenComic: this.onOpenComic,
+                        toggleSelection: (row: ChapterUpdateRow): void => { this.toggleSelection(row) },
+                      })
                     }
                   }
-                  .width('100%')
-                  .alignItems(HorizontalAlign.Start)
-                  .padding({ top: item.item.heading !== undefined && item.index > 0 ? UPDATE_SECTION_SPACE : 0 })
                 }
+                .attributeModifier(this.rowMotion.item(this.scroller, this.rowStart + item.index))
+                .zIndex(this.rowMotion.itemZIndex(this.scroller, this.rowStart + item.index))
               })
               .key((item: ChapterDisplayRow): string => item.key)
               .virtualScroll({ reusable: false })
@@ -807,5 +751,103 @@ export struct LibraryUpdatesPage {
         enableOutsideInteractive: false, scrollSizeMode: ScrollSizeMode.CONTINUOUS,
       }))
     }
+  }
+}
+
+// A retained chapter can change its title, cover or read state. Bind
+// current values to the native row instead of capturing the first snapshot.
+@ComponentV2
+struct ChapterUpdateCard {
+  @Param @Require row: ChapterUpdateRow
+  @Param @Require chrome: LibraryUpdatesChrome
+  @Param read: boolean = false
+  @Event onOpenReader: (comicId: string, chapterId: string) => void = () => {}
+  @Event onOpenComic: (comicId: string) => void = () => {}
+  @Event toggleSelection: (row: ChapterUpdateRow) => void = () => {}
+  @Local private readAlpha: number = 0
+  private fade?: AnimatorResult
+
+  aboutToAppear(): void {
+    this.readAlpha = this.read ? 1 : 0
+  }
+
+  aboutToDisappear(): void {
+    this.cancelFade()
+  }
+
+  private cancelFade(): void {
+    const fade = this.fade
+    this.fade = undefined
+    fade?.cancel()
+  }
+
+  // HDS applies its newly mounted SuffixText color immediately even inside
+  // animateTo. Drive only that label's alpha, keeping native title width,
+  // accessibility and insets. Initial display and scrolling never start it.
+  @Monitor('read')
+  private changeBadge(): void {
+    this.cancelFade()
+    const end = this.read ? 1 : 0
+    if (this.readAlpha === end || this.chrome.selecting || connectLibraryCoverLayout().layoutMotion === 'off') {
+      this.readAlpha = end
+      return
+    }
+    const fade = this.getUIContext().createAnimator({
+      duration: appMotion().duration(160), easing: 'ease-out', delay: 0, fill: 'forwards',
+      direction: 'normal', iterations: 1, begin: this.readAlpha, end,
+    })
+    this.fade = fade
+    fade.onFrame = (alpha: number): void => {
+      if (this.fade === fade) this.readAlpha = alpha
+    }
+    fade.onFinish = (): void => {
+      if (this.fade !== fade) return
+      this.fade = undefined
+      this.readAlpha = end
+    }
+    fade.play()
+  }
+
+  private badgeColor(): ResourceColor | undefined {
+    if (this.readAlpha >= 1) return undefined
+    if (this.readAlpha <= 0) return Color.Transparent
+    const color = componentColor($r('sys.color.font_secondary'), this.getUIContext())
+    return ColorMetrics.rgba(color.red, color.green, color.blue, this.readAlpha * color.alpha / 255).color
+  }
+
+  @Builder
+  private Cover() {
+    Button({ type: ButtonType.Normal }) {
+      CachedCoverImage({ uri: this.row.comic.coverUri ?? '', sourceRuntimeId: this.row.comic.sourceRuntimeId ?? '',
+        sourceImageId: this.row.comic.remoteResourceId ?? this.row.comic.id, sourceMangaUrl: this.row.comic.sourcePath,
+        sourceKind: this.row.comic.sourceKind, remoteServerId: this.row.comic.remoteServerId ?? '' })
+        .width(44).height(60).borderRadius(ThemeConstants.RADIUS_COVER).clip(true)
+    }.backgroundColor(Color.Transparent)
+      // Match the grouped card's 12vp cover inset on both axes: the group
+      // supplies 4vp, and the native row prefix already supplies 8vp at left.
+      .margin({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+      .onClick(() => {
+        if (this.chrome.selecting) this.toggleSelection(this.row)
+        else this.onOpenComic(this.row.comic.id)
+      })
+  }
+
+  build() {
+    ConciseListRow({ title: this.row.comic.title,
+      subtitle: libraryUpdateRowSubtitle(this.row.comic, this.row.chapterTitle),
+      trailingText: !this.chrome.selecting && (this.read || this.readAlpha > 0)
+        ? AppStrings.get('chapter_list_filter_read') : '', showChevron: false,
+      trailingTextColor: this.badgeColor(),
+      prefixBuilderParam: () => { this.Cover() },
+      // Pass the live value so the existing row can update its native suffix in place.
+      selectionChecked: this.chrome.selecting ? this.chrome.selectedKeys.has(updateRowKey(this.row)) : undefined,
+      action: (): void => {
+        if (this.chrome.selecting) this.toggleSelection(this.row)
+        else this.onOpenReader(this.row.comic.id, this.row.chapterId)
+      },
+    })
+    .priorityGesture(LongPressGesture({ duration: 350 }).onAction(() => {
+      if (!this.chrome.selecting) this.toggleSelection(this.row)
+    }))
   }
 }
