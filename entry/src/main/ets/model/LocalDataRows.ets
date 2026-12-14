@@ -308,6 +308,7 @@ interface LocalImageFields {
 export class LocalRowBlocks {
   private readonly select: string
   private readonly grouping: string
+  private readonly byRowId?: string
 
   constructor(table: string, columns: string[], fields: LocalImageFields, order: string = 'rowid') {
     const valid: string[] = []
@@ -341,19 +342,44 @@ export class LocalRowBlocks {
     // A non-flattened inner query encodes each row once. Keep a literal null
     // for an oversized/unsupported row: group_concat skips SQL NULL entirely.
     const group = order + (order === 'rowid' ? ' / 64' : ' / 32')
-    this.select = "SELECT '[' || group_concat(CASE WHEN length(CAST(encoded AS BLOB)) <= 8192 THEN encoded " +
-      "ELSE 'null' END) || ']' FROM (SELECT " + group + ' AS block_id, ' + row + ' AS encoded FROM ' + table
+    const aggregate = "SELECT '[' || group_concat(CASE WHEN length(CAST(encoded AS BLOB)) <= 8192 THEN encoded " +
+      "ELSE 'null' END) || ']' FROM (SELECT "
+    this.select = aggregate + group + ' AS block_id, ' + row + ' AS encoded FROM ' + table
     this.grouping = ') GROUP BY block_id ORDER BY block_id'
+    if (order === 'rowid') {
+      // Outbox tables have a unique rowid. Seek to each occupied range and
+      // sort just the range numbers, never all the encoded payloads. Keep
+      // the inclusive upper bound representable even at the largest rowid.
+      // Negative legacy ids fall back to the complete logical comparison.
+      this.byRowId = 'WITH RECURSIVE ranges(b) AS (' +
+        'SELECT CASE WHEN min(rowid) < 0 THEN -1 ELSE min(rowid) / 64 END FROM ' + table +
+        ' UNION ALL SELECT (SELECT min(rowid) / 64 FROM ' + table +
+        ' WHERE rowid > b * 64 + 63) FROM ranges WHERE b >= 0) ' +
+        "SELECT CASE WHEN b < 0 THEN '[null]' ELSE (" + aggregate + row + ' AS encoded FROM ' + table +
+        ' WHERE rowid BETWEEN b * 64 AND b * 64 + 63 ORDER BY rowid LIMIT -1)) END ' +
+        'FROM (SELECT b FROM ranges WHERE b IS NOT NULL ORDER BY b LIMIT -1)'
+    }
+  }
+
+  /** @throws A partial result must not stand in for a complete queue. */
+  appendTable(store: LocalDataReader, blocks: string[], large: boolean): boolean {
+    if (!large || this.byRowId === undefined) return this.append(store, blocks)
+    return this.appendQuery(store, blocks, this.byRowId)
   }
 
   /** @throws 短读、读取或关闭失败时中止复核，不用部分结果继续提交。 */
   append(store: LocalDataReader, blocks: string[], filter?: string, args?: LocalColumnValue[], limit?: number): boolean {
+    const where = filter === undefined ? '' : ' WHERE ' + filter
+    const tail = limit === undefined ? ' LIMIT -1' : ' LIMIT ?'
+    return this.appendQuery(store, blocks, this.select + where + tail + this.grouping,
+      limit === undefined ? args : (args ?? []).concat([limit]))
+  }
+
+  /** @throws 读取不完整或关闭失败时放弃本轮提交。 */
+  private appendQuery(store: LocalDataReader, blocks: string[], query: string, args?: LocalColumnValue[]): boolean {
     let rows: relationalStore.ResultSet
     try {
-      const where = filter === undefined ? '' : ' WHERE ' + filter
-      const tail = limit === undefined ? ' LIMIT -1' : ' LIMIT ?'
-      rows = store.querySqlSync(this.select + where + tail + this.grouping,
-        limit === undefined ? args : (args ?? []).concat([limit]))
+      rows = store.querySqlSync(query, args)
     } catch (_error) {
       // A store without JSON aggregation still has the ordinary row reader.
       return false

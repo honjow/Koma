@@ -146,10 +146,13 @@ const OUTBOX_TABLES: LocalRowBlocks[] = [positionCaptures.image, positionVersion
  * added to the recovery journal. NULL in place of a row requires the ordinary
  * comparison, including when just one operation is too large for a block.
  * @throws 查询结果不完整时不得据此确认待发队列。 */
-export function readOutboxImage(store: LocalDataReader): string[] | undefined {
+export function readOutboxImage(store: LocalDataReader, draft: ReaderSessionDocumentSnapshot): string[] | undefined {
+  // The six range cursors cost more on small queues. Use the draft's size
+  // only to choose a query. Both variants still read the entire live queue.
+  const large = (draft.syncPositions?.length ?? 0) + (draft.syncActions?.length ?? 0) >= 3072
   const blocks: string[] = []
   for (const table of OUTBOX_TABLES) {
-    if (!table.append(store, blocks)) return undefined
+    if (!table.appendTable(store, blocks, large)) return undefined
   }
   return blocks
 }

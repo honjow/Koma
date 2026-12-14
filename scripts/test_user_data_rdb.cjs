@@ -1259,7 +1259,8 @@ test('a large reading draft still detects changes to child rows, queue order and
     const sessions = env.load('ReaderSessionStore')
     const observed = [{ replica: 'peer', sequence: 7 }]
     const scope = [{ comicId: 's:book', chapterIds: ['c'] }]
-    const syncActions = Array.from({ length: 160 }, (_, i) => ({
+    // Exercise the range scan and an isolated final block at the rowid limit.
+    const syncActions = Array.from({ length: 3072 }, (_, i) => ({
       space: i % 2 ? 'a' : 'b', id: 'id' + (i >> 1), source: 's', work: 'book', chapterId: 'c',
       edits: [{ key: 'key', kind: 'set', value: 'val\u0000"' + i, observed }],
     }))
@@ -1269,6 +1270,8 @@ test('a large reading draft still detects changes to child rows, queue order and
       syncPositions: [{ space: 'a', id: 'p', source: 's', work: 'book', comicId: 's:book', chapterId: 'c',
         page: 1, total: 3, complete: false, date: 5, positionSeen: observed, observedActions: ['id0'] }],
     })
+    db.executeSync("UPDATE reader_outbox_action_versions SET rowid = 9223372036854775807 " +
+      "WHERE space = 'a' AND capture_id = 'id1535'")
     await sessions.prepareLiveReaderStorage(context, false)
     const draft = await sessions.prepareLiveReadingEdits(context, scope, () => {})
     assert.equal(draft.current(), true)
@@ -1279,6 +1282,7 @@ test('a large reading draft still detects changes to child rows, queue order and
       "UPDATE reader_outbox_actions SET list_order = -1 WHERE space = 'a' AND capture_id = 'id79'",
       "UPDATE reader_outbox_action_edits SET edit_value = 'val' || char(0) || 'changed' WHERE space = 'a' AND capture_id = 'id79'",
       "UPDATE reader_outbox_action_versions SET sequence = 8 WHERE space = 'b' AND capture_id = 'id0'",
+      "DELETE FROM reader_outbox_action_versions WHERE rowid = 9223372036854775807",
       "UPDATE reader_chapter_states_local SET is_read = 1 WHERE chapter_id = 'c'",
     ]) {
       db.beginTransaction()

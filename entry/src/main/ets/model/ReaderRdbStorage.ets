@@ -657,7 +657,7 @@ export class ReaderRdbStorage {
     try {
       const input = this.readSyncEdits(scope, snapshot)
       const largeQueue = (input.syncPositions?.length ?? 0) + (input.syncActions?.length ?? 0) > 128
-      const outbox = largeQueue ? readOutboxImage(snapshot) : undefined
+      const outbox = largeQueue ? readOutboxImage(snapshot, input) : undefined
       const images: ReaderSyncImages = { outbox: usableLocalImage(outbox) ? outbox : undefined }
       // A dense single-work import can avoid thousands of bound IDs on the
       // committing thread. Prove the entire work fits in this same snapshot
@@ -706,7 +706,7 @@ export class ReaderRdbStorage {
     if (JSON.stringify(current.progress) !== JSON.stringify(before.progress) ||
       JSON.stringify(current.sourceHistory) !== JSON.stringify(before.sourceHistory) ||
       (!skipChapters && JSON.stringify(current.chapters) !== JSON.stringify(before.chapters))) return false
-    if (images.outbox !== undefined && sameLocalImage(images.outbox, readOutboxImage(this.store))) return true
+    if (images.outbox !== undefined && sameLocalImage(images.outbox, readOutboxImage(this.store, before))) return true
     return JSON.stringify(readPositionOutbox(this.store)) === JSON.stringify(before.syncPositions) &&
       JSON.stringify(readActionOutbox(this.store)) === JSON.stringify(before.syncActions)
   }
