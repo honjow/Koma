@@ -768,11 +768,14 @@ export class MangaDetailTransitionCoordinator {
         // Its system animation can then run together with the card expansion.
         previousKeyboardAvoidMode = uiContext.getKeyboardAvoidMode()
         uiContext.setKeyboardAvoidMode(KeyboardAvoidMode.NONE)
+        // Compare in the window's original pixels. Keep the existing half-vp
+        // allowance, with the same one-pixel minimum as the snapshot check.
+        const tolerancePx = Math.max(1, uiContext.vp2px(0.5))
         do {
           await frame()
           if (!current()) { abort(); return }
-        } while (uiContext.px2vp(uiContext.getComponentUtils()
-          .getRectangleById(MANGA_DETAIL_ROOT_ID).size.height) + 0.5 < (safeArea.cutoutLayout?.window.height ?? 0))
+        } while (uiContext.getComponentUtils().getRectangleById(MANGA_DETAIL_ROOT_ID).size.height + tolerancePx <
+          Math.round(uiContext.vp2px(safeArea.cutoutLayout?.window.height ?? 0)))
       }
       const rect = uiContext.getComponentUtils().getRectangleById(componentId)
       const root = uiContext.getComponentUtils().getRectangleById(MANGA_DETAIL_ROOT_ID)

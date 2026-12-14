@@ -19,7 +19,7 @@ function fixture(applySync = action => action()) {
     new Function('require', 'exports', 'ObservedV2', 'Trace', 'Curve', 'NavigationOperation', 'Color',
       'setTimeout', 'clearTimeout', js)(name => {
       if (name === '@kit.ArkUI') return {
-        FrameCallback: class {}, UIUtils: { applySync },
+        FrameCallback: class {}, UIUtils: { applySync }, KeyboardAvoidMode: { NONE: 0 },
         // Capture recovery does not run native animation; provide the SDK's
         // curve factory without changing this fixture's linear timing model.
         curves: { cubicBezierCurve: () => ({ interpolate: x => x }) },
@@ -48,16 +48,17 @@ function fixture(applySync = action => action()) {
   const { connectMangaDetailTransition, MangaDetailTransitionPhase: Phase, MangaDetailReturnLayout } =
     load('state/MangaDetailTransitionState')
   const state = connectMangaDetailTransition()
+  const root = { width: 400, height: 800 }
   const ui = {
     px2vp: value => value,
     getComponentUtils: () => ({ getRectangleById: id => ({
-      size: id === 'source-card' ? { width: 120, height: 240 } : { width: 400, height: 800 },
+      size: id === 'source-card' ? { width: 120, height: 240 } : root,
       windowOffset: { x: 0, y: 0 },
     }) }),
     getComponentSnapshot: () => ({ get: () => capture }),
   }
   return {
-    load, Coordinator, Phase, MangaDetailReturnLayout, state, get navigations() { return navigations },
+    load, Coordinator, Phase, MangaDetailReturnLayout, state, ui, root, get navigations() { return navigations },
     stageReplacement: () => {
       state.eligible = true
       state.phase = Phase.OPEN
@@ -77,6 +78,33 @@ function fixture(applySync = action => action()) {
     completeCapture: resolveCapture,
   }
 }
+
+test('keyboard handoff accepts a one-pixel layout remainder at low density, while a clipped root still waits', async () => {
+  const f = fixture(), frames = []
+  const area = f.load('state/LayoutSafeAreaState').connectLayoutSafeArea()
+  const ui = f.ui
+  ui.px2vp = px => px / 1.5
+  ui.vp2px = vp => vp * 1.5
+  area.keyboardHeight = 220
+  area.cutoutLayout = { window: { height: ui.px2vp(802) } }
+  let avoid = 1, snapshots = 0
+  ui.getKeyboardAvoidMode = () => avoid
+  ui.setKeyboardAvoidMode = mode => { avoid = mode }
+  ui.postFrameCallback = cb => frames.push(cb)
+  const capture = ui.getComponentSnapshot()
+  ui.getComponentSnapshot = () => { snapshots++; return capture }
+  const pending = f.start()
+  frames.shift().onIdle(); await Promise.resolve()
+  assert.equal(snapshots, 0, 'the root is still two physical pixels too short')
+  f.root.height = 801
+  frames.shift().onIdle(); await Promise.resolve()
+  assert.equal(snapshots, 1, 'take the card snapshot without waiting for the 4500 ms fallback')
+  f.leaveSource()
+  f.completeCapture({ release: async () => {} })
+  await pending
+  assert.equal(avoid, 1, 'retiring the source restores its keyboard policy')
+  assert.equal(f.navigations, 0)
+})
 
 test('capture deadline falls back once to ordinary details and releases the late snapshot', async () => {
   const f = fixture(), pending = f.start()
