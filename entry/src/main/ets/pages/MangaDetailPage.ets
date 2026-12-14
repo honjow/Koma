@@ -1424,21 +1424,20 @@ export struct MangaDetailPage {
   private onReadingStateRevision(): void {
     if (!this.chrome.visible || this.appliedReadingStateRevision === this.readerProgressRevision) return
     this.appliedReadingStateRevision = this.readerProgressRevision
-    this.refreshLocalEpubChapterProjection()
-    this.applyChapterStatesToCurrent()
+    if (!this.refreshLocalEpubChapterProjection()) this.applyChapterStatesToCurrent()
   }
 
   /** An EPUB may have been upgraded while this detail route was covered by
    * Reader. Refresh only when its stored chapter catalog actually changed. */
-  private refreshLocalEpubChapterProjection(): void {
+  private refreshLocalEpubChapterProjection(): boolean {
     const comic = this.libraryStore?.getComicSummary(this.currentComicId())
-    if (comic?.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE || comic.localImportOrigin?.epubOrderRevision !== 1) return
-    const chapters = this.detailChapterItems(comic)
-    const changed = chapters.length !== this.chapters.length || chapters.some((chapter: MangaChapterItem, index: number): boolean =>
-      this.chapters[index]?.id !== chapter.id || this.chapters[index]?.pageCount !== chapter.pageCount)
-    if (!changed) return
+    if (comic?.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE || comic.localImportOrigin?.epubOrderRevision !== 1) return false
+    const current = UIUtils.getTarget(this.chapters)
+    const chapters = this.detailChapterItems(comic, current)
+    if (chapters === current) return false
     this.manga = mangaDetailFromComic(comic, this.sourceRegistry)
     this.chapters = this.decorateChapterStates(chapters)
+    return true
   }
 
   private decorateChapterStates(chapters: MangaChapterItem[], downloadSnapshot?: OfflineDownloadQueueSnapshot): MangaChapterItem[] {
@@ -1468,7 +1467,11 @@ export struct MangaDetailPage {
         hiTraceMeter.finishTrace('KomaDetailQueueSnapshot', 0)
       }
     }
-    return chapters.map((chapter: MangaChapterItem): MangaChapterItem => {
+    // A queue notification can belong to another book. Only allocate a
+    // replacement after an actual change and keep every untouched row.
+    let updated: MangaChapterItem[] | undefined = undefined
+    for (let index = 0; index < chapters.length; index++) {
+      const chapter = chapters[index]
       const reading = chapterFlags(chapter.id)
       const isRead = reading?.isRead === true
       const isBookmarked = reading?.bookmarked === true
@@ -1496,8 +1499,9 @@ export struct MangaDetailPage {
       }
       if (chapter.isRead === isRead && (chapter.isBookmarked === true) === isBookmarked &&
         chapter.isDownloaded === isDownloaded && chapter.downloadStatus === downloadStatus &&
-        chapter.downloadProgress === downloadProgress) return chapter
-      return {
+        chapter.downloadProgress === downloadProgress) continue
+      if (updated === undefined) updated = chapters.slice()
+      updated[index] = {
         id: chapter.id,
         title: chapter.title,
         chapterNumber: chapter.chapterNumber,
@@ -1518,14 +1522,14 @@ export struct MangaDetailPage {
         downloadStatus,
         downloadProgress,
       }
-    })
+    }
+    return updated ?? chapters
   }
 
   private applyChapterStatesToCurrent(): void {
     const previous = UIUtils.getTarget(this.chapters)
     const chapters = this.decorateChapterStates(previous)
-    if (chapters.some((chapter: MangaChapterItem, index: number): boolean =>
-      chapter !== previous[index])) this.chapters = chapters
+    if (chapters !== previous) this.chapters = chapters
   }
 
   private async loadMangaDetail(): Promise<void> {
@@ -2448,10 +2452,15 @@ export struct MangaDetailPage {
     )
   }
 
-  private detailChapterItems(comic: Comic): MangaChapterItem[] {
+  private detailChapterItems(comic: Comic, currentEpub?: MangaChapterItem[]): MangaChapterItem[] {
     hiTraceMeter.startTrace('KomaDetailCatalogProjection', 0)
     try {
       const chapters = this.libraryStore?.listComicChapterSummaries(comic) ?? comic.chapters
+      // The EPUB upgrade is detected by the same ID and page-count checks
+      // as before. Do them against summaries before creating display rows.
+      if (currentEpub !== undefined && currentEpub.length === chapters.length &&
+        chapters.every((chapter: Chapter, index: number): boolean => currentEpub[index].id === chapter.id &&
+          currentEpub[index].pageCount === chapter.pageCount)) return currentEpub
       return chapters.map((chapter: Chapter): MangaChapterItem => mangaChapterItemFromComicChapter(chapter, comic.sourceKind))
     } finally {
       hiTraceMeter.finishTrace('KomaDetailCatalogProjection', 0)
@@ -2474,7 +2483,9 @@ export struct MangaDetailPage {
 
   @Computed
   private get readingChaptersValue(): MangaChapterItem[] {
-    return filterChapterMetadata(this.chapters, this.chapterPresentation)
+    // Reading, queue and catalog changes replace the chapter array. Observe
+    // that replacement and the live filters, not every slot during selection.
+    return filterChapterMetadata(UIUtils.getTarget(this.chapters), this.chapterPresentation)
   }
 
   @Computed
@@ -2484,12 +2495,13 @@ export struct MangaDetailPage {
     // Follow a newly selected basis before its asynchronous preference flush.
     void this.chapterPresentation.sortBasis
     const comicId = this.currentComicId()
-    const chapters = this.readingChaptersValue
+    const chapters = UIUtils.getTarget(this.readingChaptersValue)
     // The current display rows already carry these flags. Reuse them so
     // choosing the start chapter cannot query the database once per row.
-    const read = new Set<string>(UIUtils.getTarget(chapters)
-      .filter((chapter: MangaChapterItem): boolean => chapter.isRead)
-      .map((chapter: MangaChapterItem): string => chapter.id))
+    const read = new Set<string>()
+    for (const chapter of chapters) {
+      if (chapter.isRead) read.add(chapter.id)
+    }
     return firstReaderChapter(chapters, sourceChapterOrderFor(this.manga?.sourceId),
       (id: string): boolean => read.has(id), chapterReadingSortFor(comicId))?.id
   }
@@ -2513,7 +2525,7 @@ export struct MangaDetailPage {
     if (progress === undefined || progress.chapterId.trim().length === 0) {
       return undefined
     }
-    return this.readingChaptersValue.some((chapter: MangaChapterItem): boolean => chapter.id === progress.chapterId)
+    return UIUtils.getTarget(this.readingChaptersValue).some((chapter: MangaChapterItem): boolean => chapter.id === progress.chapterId)
       ? progress.chapterId
       : undefined
   }
@@ -2528,8 +2540,8 @@ export struct MangaDetailPage {
     if (chapterId !== undefined) return chapterId
     // Read flags can outlive the work's resume point. A fully read catalog
     // still supports starting again in the same reading order.
-    return firstReaderChapter(this.readingChaptersValue, sourceChapterOrderFor(this.manga?.sourceId), undefined,
-      chapterReadingSortFor(this.currentComicId()))?.id
+    return firstReaderChapter(UIUtils.getTarget(this.readingChaptersValue),
+      sourceChapterOrderFor(this.manga?.sourceId), undefined, chapterReadingSortFor(this.currentComicId()))?.id
   }
 
   private primaryReadChapterId(): string | undefined {
@@ -2930,7 +2942,7 @@ export struct MangaDetailPage {
 
   private batchDownloadChapterIds(chapterIds: string[], mode: ChapterBatchDownloadMode): string[] {
     const targets = new Set(chapterIds)
-    return this.chapters.filter((chapter: MangaChapterItem): boolean => {
+    return UIUtils.getTarget(this.chapters).filter((chapter: MangaChapterItem): boolean => {
       if (!targets.has(chapter.id) || chapter.isDownloaded || chapter.downloadStatus === 'queued' ||
         chapter.downloadStatus === 'downloading' || chapter.downloadStatus === 'waiting_wifi' ||
         chapter.downloadStatus === 'paused' || chapter.downloadStatus === 'waiting_network' ||
@@ -3031,14 +3043,27 @@ export struct MangaDetailPage {
   }
 
   private downloadUnreadChapterIds(limit?: number): string[] {
-    const eligible = new Set(this.batchDownloadChapterIds(this.chapters.filter((chapter: MangaChapterItem): boolean =>
-      !chapter.isRead).map((chapter: MangaChapterItem): string => chapter.id), ChapterBatchDownloadMode.NOT_DOWNLOADED))
+    // Keep duplicate identifiers and their display order for "all unread".
+    // Only the next few downloads follow the reading order. Resolve the
+    // source direction and user sort once per menu, never across openings.
+    const chapters = UIUtils.getTarget(this.chapters)
+    const unread: string[] = []
+    for (const chapter of chapters) {
+      if (!chapter.isRead) unread.push(chapter.id)
+    }
+    const eligible = new Set(this.batchDownloadChapterIds(unread, ChapterBatchDownloadMode.NOT_DOWNLOADED))
     const ids: string[] = []
-    if (limit === undefined) return this.chapters.filter((chapter: MangaChapterItem): boolean =>
-      eligible.has(chapter.id)).map((chapter: MangaChapterItem): string => chapter.id)
-    for (let index = 0; index < limit; index++) {
-      const chapter = firstReaderChapter(this.chapters, sourceChapterOrderFor(this.manga?.sourceId),
-        (id: string): boolean => !eligible.has(id), chapterReadingSortFor(this.currentComicId()))
+    if (limit === undefined) {
+      for (const chapter of chapters) {
+        if (eligible.has(chapter.id)) ids.push(chapter.id)
+      }
+      return ids
+    }
+    if (eligible.size === 0 || limit <= 0) return ids
+    const sourceOrder = sourceChapterOrderFor(this.manga?.sourceId)
+    const sort = chapterReadingSortFor(this.currentComicId())
+    for (let index = 0; index < limit && eligible.size > 0; index++) {
+      const chapter = firstReaderChapter(chapters, sourceOrder, (id: string): boolean => !eligible.has(id), sort)
       if (chapter === undefined) break
       ids.push(chapter.id)
       eligible.delete(chapter.id)
