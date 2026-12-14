@@ -14,7 +14,7 @@ const names = ['sortedChapterList','filteredChapterList','setSortBasis','setSort
   'resetFilters','normalizeMetadataValue','selectedIdsInFilter','reportDisplayOrder','storageSortDirection']
 const methods = owner.members.filter(n => ts.isMethodDeclaration(n) && names.includes(n.name.getText(tree)))
 const getters = owner.members.filter(n => ts.isGetAccessorDeclaration(n) &&
-  ['sortedChapters', 'sortedChapterIds', 'sourceOrderDescending', 'defaultSortDirection'].includes(n.name.getText(tree)))
+  ['sortedChapters', 'sortedChapterIds', 'catalogDirection', 'defaultSortDirection'].includes(n.name.getText(tree)))
 const presentation = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'ChapterListPresentation')
 const presentationSource = presentation.getText(tree).replace(/@(?:ObservedV2|Trace)\s+/g,'')
 const model = fs.readFileSync(path.join(base, 'model/MangaDetailModels.ets'), 'utf8')
@@ -37,8 +37,8 @@ const chronology = {}
 new Function('exports', ts.transpileModule(fs.readFileSync(path.join(base, 'model/SourceChapterChronology.ets'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText)(chronology)
-new Function('exports','ChapterReadFilter','compareChapterSort','sourceCatalogDirection','filterChapterMetadata',js)(
-  exported,readFilter,comparison.compareChapterSort,chronology.sourceCatalogDirection,
+new Function('exports','ChapterReadFilter','compareChapterSort','sourceCatalogDirection','UIUtils','filterChapterMetadata',js)(
+  exported,readFilter,comparison.compareChapterSort,chronology.sourceCatalogDirection,{ getTarget: value => value },
   (...args) => reading.filterChapterMetadata(...args))
 const SOURCE='source_order', NUMBER='chapter_number', UPLOAD='upload_date', NAME='name', FORWARD='forward', REVERSE='reverse'
 const reading = {}
