@@ -90,7 +90,7 @@ export class ReadButtonTransition {
   // unfolds, the longer axis catches up. On return reserve the latter half
   // for the stretched plate instead of fading a tiny button in at the end.
   private morph(ui: UIContext, opening: boolean, duration: number, curve: curves.ICurve, finish: () => void,
-    reversing: boolean = false): void {
+    reversing: boolean, hasPreview: boolean): void {
     const a = this.anchor
     const card = this.card
     const screen = a.screenRadius
@@ -127,7 +127,10 @@ export class ReadButtonTransition {
         bottomLeft: corner(Number(screen.bottomLeft)), bottomRight: corner(Number(screen.bottomRight)),
       }
       const fadeSpan = opening ? 0.44 : Math.max(0.001, Math.min(0.36, from - 0.30))
-      const fade = card ? Math.min(1, progress / 0.45) :
+      // A same-page preview decodes asynchronously. Use the button's
+      // existing handoff window for it, including interrupted openings.
+      // A loading canvas can blend from the start. Neither delays the route.
+      const fade = card && !(hasPreview && (opening || reversing)) ? Math.min(1, progress / 0.45) :
         fromOpacity * Math.max(0, Math.min(1, (progress - 0.30) / fadeSpan))
       return (): void => {
         this.x = x
@@ -189,7 +192,8 @@ export class ReadButtonTransition {
     return flight
   }
 
-  transition(ui: UIContext, opening: boolean, afterLayout: (run: () => void) => void): NavigationAnimatedTransition {
+  transition(ui: UIContext, opening: boolean, afterLayout: (run: () => void) => void,
+    hasPreview: boolean = false): NavigationAnimatedTransition {
     // Back can start a POP before Navigation delivers the PUSH completion.
     // Only the newest leg may change the clip, backdrop or captured artwork.
     const id = ++this.transitionId
@@ -231,7 +235,7 @@ export class ReadButtonTransition {
           ui.animateTo(mangaDetailBrightnessAnimation(opening, duration), (): void => {
             this.chrome.readerBackdropBrightness = opening ? MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS : 1
           })
-          this.morph(ui, opening, duration, curve, finish, reversing)
+          this.morph(ui, opening, duration, curve, finish, reversing, hasPreview)
           ui.animateTo({ duration, curve }, (): void => {
             this.chrome.readerBackdropScale = opening ? MANGA_DETAIL_SOURCE_SURFACE_SCALE : 1
           })

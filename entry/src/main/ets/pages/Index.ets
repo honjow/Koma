@@ -5048,7 +5048,8 @@ struct Index {
         // Navigation can still supply its ordinary POP here. Once the custom
         // transition has started, the retained entry is measured again.
         if (closing && flight.card && !flight.chrome.readButtonBounds?.()) return undefined
-        return flight.transition(this.getUIContext(), opening, (run: () => void) => this.afterTwoFrames(run))
+        return flight.transition(this.getUIContext(), opening, (run: () => void) => this.afterTwoFrames(run),
+          !!this.entryPreview?.uri)
       }
     }
     if (operation !== NavigationOperation.PUSH || to.name !== RouteName.READER ||
