@@ -10,7 +10,7 @@ import {
   syncReadingRecent, SyncPositionValue, SyncRecentValue,
 } from './DeviceSyncData'
 import { emptySyncLibrary, shelfSourceCover, SyncSourceIdentity } from './DeviceSyncShelfApply'
-import { SyncReadingActionCapture, SyncReadingCapture } from './DeviceSyncSignals'
+import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncReadingCapture } from './DeviceSyncSignals'
 import { DATABASE_READING_REVISION_PREFIX, SyncLocalValue } from './DeviceSyncStorage'
 import { syncDigest, syncRowsDigest } from './DeviceSyncWire'
 
@@ -150,21 +150,61 @@ export interface SyncProjectedReadingSnapshot {
   skipped: number
   revision: string
   historyKeys: string[]
-  positions: SyncReadingCapture[]
-  actions: SyncReadingActionCapture[]
+  protectionChunks: string[]
+}
+
+// Keep receipt matching on the live owner. Only conditional keys cross the
+// worker boundary, never the edit payloads, observations or version arrays.
+export interface SyncReadingProtection {
+  receipt: string
+  key: string
+  id?: string
+  history?: string
+  read?: string
+}
+
+export function protectReadingPosition(row: SyncReadingCapture): SyncReadingProtection {
+  return {
+    receipt: deviceSyncCaptureKey(row), id: row.id,
+    key: syncKey(['position', row.source, row.work, row.chapterId]),
+    history: syncKey(['recent', row.source, row.work]),
+    read: row.complete ? syncKey(['read', row.source, row.work, row.chapterId]) : undefined,
+  }
+}
+
+function readingProtectionChunks(reading: ReaderSessionDocumentSnapshot, space?: string): string[] {
+  const chunks: string[] = []
+  const rows: SyncReadingProtection[] = []
+  const emit = (item: SyncReadingProtection): void => {
+    rows.push(item)
+    if (rows.length === 64) {
+      chunks.push(JSON.stringify(rows))
+      rows.length = 0
+    }
+  }
+  for (const row of reading.syncPositions ?? []) {
+    if (row.space === space) emit(protectReadingPosition(row))
+  }
+  for (const row of reading.syncActions ?? []) {
+    if (row.space !== space) continue
+    const receipt = deviceSyncActionCaptureKey(row)
+    for (const edit of row.edits) emit({ receipt, key: edit.key })
+  }
+  if (rows.length > 0) chunks.push(JSON.stringify(rows))
+  return chunks
 }
 
 /** Keep persisted chapter objects and key validation on the same worker.
  * Return the wire rows in bounded text chunks instead of the parsed document.
  * @throws 快照读取或摘要计算失败时向同步流程传播。 */
 export function buildSyncReadingSnapshot(directory: string, rawLibrary: string | null, rawReading: string | null,
-  side: string, archive: string, factChunks: string[]): SyncProjectedReadingSnapshot {
+  side: string, archive: string, factChunks: string[], space?: string): SyncProjectedReadingSnapshot {
   const library = rawLibrary === null ? emptySyncLibrary() : readLibraryStoreDocument(rawLibrary)
   const reading = new AppFilesReaderSessionPersistenceAdapter(directory).loadSnapshot(rawReading)
   const identities = new Map<string, SyncLocalReadingWork>()
   for (const comic of library.comics) rememberLibraryIdentity(identities, comic)
   return projectReadingRows(reading, identities, factChunks,
-    syncDigest([readingLibrarySnapshot(library, reading), rawReading ?? '', side, archive].join('')))
+    syncDigest([readingLibrarySnapshot(library, reading), rawReading ?? '', side, archive].join('')), space)
 }
 
 /** @throws 阅读记录摘要计算失败时向同步流程传播。 */
@@ -188,14 +228,14 @@ export function databaseReadingShelfRevision(works: LibraryReadingMetadata[]): s
 
 /** @throws 阅读快照投影或摘要计算失败时向同步流程传播。 */
 export function projectDatabaseReading(works: LibraryReadingMetadata[], reading: ReaderSessionDocumentSnapshot,
-  side: string, archive: string, factChunks: string[]): SyncProjectedReadingSnapshot {
+  side: string, archive: string, factChunks: string[], space?: string): SyncProjectedReadingSnapshot {
   const identities = new Map<string, SyncLocalReadingWork>()
   for (const shelf of works) rememberReadingMetadata(identities, shelf)
-  return projectReadingRows(reading, identities, factChunks, databaseReadingRevision(works, reading, side, archive))
+  return projectReadingRows(reading, identities, factChunks, databaseReadingRevision(works, reading, side, archive), space)
 }
 
 function projectReadingRows(reading: ReaderSessionDocumentSnapshot, identities: Map<string, SyncLocalReadingWork>,
-  factChunks: string[], revision: string): SyncProjectedReadingSnapshot {
+  factChunks: string[], revision: string, space?: string): SyncProjectedReadingSnapshot {
   for (const chapter of reading.chapters) rememberChapterIdentity(identities, chapter)
   for (const entry of reading.sourceHistory) rememberHistoryIdentity(identities, entry)
   const facts = new Map<string, SyncFact>()
@@ -223,5 +263,5 @@ function projectReadingRows(reading: ReaderSessionDocumentSnapshot, identities: 
   return { valueChunks, skipped, revision,
     historyKeys: reading.sourceHistory.map((entry: SourceReadHistoryEntry): string =>
       syncKey(['recent', entry.sourceId, entry.mangaId])),
-    positions: reading.syncPositions ?? [], actions: reading.syncActions ?? [] }
+    protectionChunks: readingProtectionChunks(reading, space) }
 }

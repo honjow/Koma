@@ -854,6 +854,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncWire': wire,
   })
   const readingSnapshot = compile('DeviceSyncReadingSnapshot', {
+    './DeviceSyncSignals': signals,
     '../model/LibraryPersistence': persistence, '../model/ReaderSessionStore': sessions,
     '../model/SourceLibraryComic': sourceComic, './DeviceSyncData': data, './DeviceSyncShelfApply': shelfApply,
     './DeviceSyncWire': wire, './DeviceSyncStorage': { DATABASE_READING_REVISION_PREFIX: 'reading-rdb:' },
@@ -980,6 +981,33 @@ test('automatic RDB reading projects and receives exact pages without a full she
   assert.equal(persisted.progress[0].pageIndex, 6)
   assert.equal(reader.getProgress(comicId).chapterId, '67')
   assert.equal(reader.getSourceHistory(comicId).chapterTitle, '第67章')
+})
+
+test('automatic reading protects only unacknowledged keys from the active space using receipts at handoff', async () => {
+  const source = 'com.example.reader', work = 'book', chapterId = '3'
+  const comicId = source + ':' + work
+  const position = { id: 'p', space: 'space', source, work, comicId, chapterId, page: 1, total: 4,
+    date: 10, complete: true, observedActions: [], positionSeen: [], recentSeen: [], recentCleared: [], readSeen: [] }
+  const action = { id: 'a', space: 'space', source, work, chapterId,
+    edits: [{ key: 'first', kind: 'set', value: 'v', observed: [] }] }
+  const second = { ...action, id: 'b', edits: Array.from({ length: 151 }, (_, i) => ({
+    ...action.edits[0], key: 'book-' + (i % 129),
+  })) }
+  const reading = { progress: [], chapters: [], sourceHistory: [], syncPositions: [position],
+    syncActions: [action, second, { ...action, space: 'elsewhere', id: 'x' }] }
+  const key = JSON.stringify(['space', comicId, chapterId])
+  const database = { works: [], readEdits: () => reading, get reading() {
+    store.update(state => {
+      state.readingReceipts = [{ key, id: 'older' }, { key: 'history:' + key, id: position.id },
+        { key: JSON.stringify(['space', 'a']), id: 'legacy' }]
+    })
+    return reading
+  } }
+  const { owner, store } = await readingDevice(engineFixture(), A, new Map(), false, noop, database)
+  store.update(state => { state.active = { space: 'space', groups: [], selected: ['reading'] } })
+  const result = await owner.snapshot('reading', false, undefined, undefined, false)
+  assert.deepEqual(result.protectedKeys, [data.syncKey(['position', source, work, chapterId]),
+    data.syncKey(['read', source, work, chapterId]), ...new Set(second.edits.map(edit => edit.key))])
 })
 
 test('turns prune only receipted actions across spaces, failed commits and renewed receipts', async () => {

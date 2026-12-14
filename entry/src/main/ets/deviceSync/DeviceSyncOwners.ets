@@ -40,7 +40,7 @@ import {
 import { DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision, SyncPreparedReceipt, SyncReadingReceipt, SyncSavedConnection,
   SyncReadingRestoreCandidate, SyncRestoreEdit, prepareSyncGroup, prepareSyncOwnerJournal, syncArchiveGroups, syncGroupFacts,
   writeSyncParts } from './DeviceSyncStorage'
-import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCapturedReadingEdit, SyncCaptureId, SyncReadingActionCapture,
+import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCaptureId, SyncReadingActionCapture,
   SyncReadingCapture, SyncReadingPositionId, SyncReadingActionScope, SyncLocalShelfMove } from './DeviceSyncSignals'
 import { syncDigest } from './DeviceSyncWire'
 import { packInputRows } from './DeviceSyncPlanner'
@@ -49,7 +49,7 @@ import { prepareDatabaseSearchEdit, projectDatabaseSearchSnapshot, verifyDatabas
 import {
   appendReadingChapter, appendReadingProgress, buildSyncReadingSnapshot, recentFromLocal, readingLibrarySnapshot,
   databaseReadingRevision, databaseReadingShelfRevision, readingRowsRevision,
-  projectDatabaseReading, rememberReadingMetadata,
+  projectDatabaseReading, protectReadingPosition, rememberReadingMetadata, SyncReadingProtection,
   rememberLibraryIdentity, rememberChapterIdentity, rememberHistoryIdentity, rememberFactIdentity,
   SyncLocalReadingWork, SyncProjectedReadingSnapshot, validDate,
 } from './DeviceSyncReadingSnapshot'
@@ -98,6 +98,11 @@ interface SyncReadingEdits {
   scope: ReaderSyncWorkScope[]
   before: ReaderSessionDocumentSnapshot
   after: ReaderSessionDocumentSnapshot
+}
+
+interface ReadingOutboxDraft {
+  positions?: SyncReadingCapture[]
+  actions?: SyncReadingActionCapture[]
 }
 
 interface PreparedSyncReadingEdits {
@@ -161,7 +166,7 @@ function parseReadingSnapshot(directory: string, persistedText: string | null): 
 /** @throws 快照读取或投影失败时向同步流程传播。 */
 @Concurrent
 function projectReadingSnapshot(directory: string, projectionName: string, archive: string,
-  facts: string[], shelf?: string | null, reading?: string | null): SyncProjectedReadingSnapshot {
+  facts: string[], space?: string, shelf?: string | null, reading?: string | null): SyncProjectedReadingSnapshot {
   const input = [projectionName, LIBRARY_STORE_PERSISTENCE_FILE_NAME, READER_PROGRESS_PERSISTENCE_FILE_NAME]
     .map((name: string): string | null => {
       if (name === LIBRARY_STORE_PERSISTENCE_FILE_NAME && shelf !== undefined) return shelf
@@ -169,17 +174,17 @@ function projectReadingSnapshot(directory: string, projectionName: string, archi
       const path = directory + '/' + name
       return fs.accessSync(path) ? fs.readTextSync(path, { encoding: 'utf-8' }) : null
     })
-  return buildSyncReadingSnapshot(directory, input[1], input[2], input[0] ?? '', archive, facts)
+  return buildSyncReadingSnapshot(directory, input[1], input[2], input[0] ?? '', archive, facts, space)
 }
 
 /** @throws 数据库快照或投影文件读取失败时向任务调用者传播。 */
 @Concurrent
 async function projectDatabaseReadingSnapshot(context: common.UIAbilityContext, projectionName: string, archive: string,
-  facts: string[]): Promise<SyncProjectedReadingSnapshot> {
+  facts: string[], space?: string): Promise<SyncProjectedReadingSnapshot> {
   const input = await readReadingSyncDatabaseInput(context)
   const path = context.filesDir + '/' + projectionName
   const side = fs.accessSync(path) ? fs.readTextSync(path, { encoding: 'utf-8' }) : ''
-  return projectDatabaseReading(input.works, input.reading, side, archive, facts)
+  return projectDatabaseReading(input.works, input.reading, side, archive, facts, space)
 }
 
 /** @throws 阅读数据库快照读取失败时向同步提交校验流程传播。 */
@@ -325,12 +330,44 @@ function shelfLabel(comic: PersistedComic, source: string): SyncWorkLabel {
   return syncShelfLabel(source, comic.title, comic.sourceMetadata?.sourceName ?? '', comic.sourcePath)
 }
 
+// Legacy snapshots may contain the same key more than once. The first
+// receipt wins for actions. Positions and history also have to match the
+// capture ID, so keep the first receipt for each additional ID as well.
+class ReadingReceiptLookup {
+  private readonly first = new Map<string, SyncReadingReceipt>()
+  private readonly more = new Map<string, Map<string, SyncReadingReceipt>>()
+
+  add(row: SyncReadingReceipt): void {
+    const first = this.first.get(row.key)
+    if (first === undefined) {
+      this.first.set(row.key, row)
+      return
+    }
+    if (first.id === row.id) return
+    let other = this.more.get(row.key)
+    if (other === undefined) {
+      other = new Map<string, SyncReadingReceipt>()
+      this.more.set(row.key, other)
+    }
+    if (!other.has(row.id)) other.set(row.id, row)
+  }
+
+  get(key: string, id?: string): SyncReadingReceipt | undefined {
+    const first = this.first.get(key)
+    if (first === undefined || id === undefined || first.id === id) return first
+    return this.more.get(key)?.get(id)
+  }
+}
+
 interface ReadingReceiptIndex {
   length: number
   lookups: number
-  byKey?: Map<string, number>
+  lookup?: ReadingReceiptLookup
   actionScope?: SyncReadingActionScope
 }
+
+const RECEIPT_INDEX_SIZE = 64
+const RECEIPT_INDEX_LOOKUPS = 4
 
 const BACKGROUND_PROJECTION_CHARS = 65536
 
@@ -854,7 +891,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     await scanSyncSnapshotRows(reading.chapters, work, (chapter: ChapterReadingState): void =>
       appendReadingChapter(values, chapter, identities, factsByKey))
     const space = this.storage.load().active?.space
-    const protectedKeys = this.protectedReadingKeys(reading.syncPositions ?? [], reading.syncActions ?? [], space)
+    const protectedKeys = await this.protectedReadingKeys(work, [], reading, space)
+    guard?.()
     const archive = this.storage.load().readingRestoreCandidates?.find((candidate: SyncReadingRestoreCandidate): boolean =>
       candidate.space === space)
     if (includeReadingLabels) {
@@ -872,22 +910,80 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       restoreEdits: verify && archive !== undefined ? this.restoreReadingEdits(archive, identities) : undefined }
   }
 
-  private protectedReadingKeys(positions: SyncReadingCapture[], syncActions: SyncReadingActionCapture[],
-    space: string | undefined): string[] {
-    const protectedKeys = new Set<string>()
-    const pending = positions.filter((capture: SyncReadingCapture): boolean =>
-      capture.space === space && !this.readingAcknowledged(capture))
-    pending.forEach((capture: SyncReadingCapture): void => {
-      protectedKeys.add(syncKey(['position', capture.source, capture.work, capture.chapterId]))
-      if (!this.readingHistoryAcknowledged(capture)) protectedKeys.add(syncKey(['recent', capture.source, capture.work]))
-      if (capture.complete) protectedKeys.add(syncKey(['read', capture.source, capture.work, capture.chapterId]))
+  // On a large snapshot the UI may publish a different set of receipts
+  // between slices. Retry just this projection, never mix two generations.
+  private async withReadingReceipts<T>(work: DeviceSyncSliceBudget, many: boolean,
+    project: (rows: SyncReadingReceipt[] | undefined) => Promise<T>): Promise<T> {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const rows = this.storage.load().readingReceipts
+      const length = rows?.length ?? 0
+      if (many && rows !== undefined && rows.length >= RECEIPT_INDEX_SIZE) {
+        const index = this.receiptIndex(rows)
+        if (index.lookup === undefined) {
+          const lookup = new ReadingReceiptLookup()
+          await scanSyncSnapshotRows(rows, work, (row: SyncReadingReceipt): void => lookup.add(row))
+          index.lookup = lookup
+        }
+      }
+      const result = await project(rows)
+      const current = this.storage.load().readingReceipts
+      if ((length === 0 && !current?.length) || (current === rows && current?.length === length)) return result
+    }
+    throw new Error('sync_local_changed')
+  }
+
+  private async protectedReadingKeys(work: DeviceSyncSliceBudget, chunks: string[],
+    reading?: ReaderSessionDocumentSnapshot, space?: string): Promise<string[]> {
+    const count = chunks.length + (reading?.syncPositions?.length ?? 0) + (reading?.syncActions?.length ?? 0)
+    if (count === 0) return []
+    // One or two lookups should not build an index over a large receipt archive.
+    const single = chunks.length === 1 ? JSON.parse(chunks[0]) as SyncReadingProtection[] : undefined
+    const many = chunks.length > 1 || (single?.length ?? 0) * 2 >= RECEIPT_INDEX_LOOKUPS ||
+      (reading?.syncPositions?.length ?? 0) * 2 + (reading?.syncActions?.length ?? 0) >= RECEIPT_INDEX_LOOKUPS
+    return this.withReadingReceipts(work, many, async (rows: SyncReadingReceipt[] | undefined): Promise<string[]> => {
+      const keys: string[] = []
+      const seen = new Set<string>()
+      const include = (key: string): void => {
+        if (seen.has(key)) return
+        seen.add(key)
+        keys.push(key)
+      }
+      const hasReceipts = rows !== undefined && rows.length > 0
+      const collect = (item: SyncReadingProtection): void => {
+        if (hasReceipts && this.receiptIn(rows, item.receipt, item.id) !== undefined) return
+        include(item.key)
+        if (item.history !== undefined && (!hasReceipts ||
+          this.receiptIn(rows, 'history:' + item.receipt, item.id) === undefined)) include(item.history)
+        if (item.read !== undefined) include(item.read)
+      }
+      for (const chunk of chunks) {
+        const pause = work.yieldIfNeeded()
+        if (pause !== undefined) await pause
+        const block = single ?? JSON.parse(chunk) as SyncReadingProtection[]
+        for (const item of block) collect(item)
+      }
+      // Explicit review already needs the live document for labels and restore.
+      if (reading !== undefined) {
+        await scanSyncSnapshotRows(reading.syncPositions ?? [], work, (capture: SyncReadingCapture): void => {
+          if (capture.space === space) collect(protectReadingPosition(capture))
+        })
+        for (const action of reading.syncActions ?? []) {
+          const pause = work.yieldIfNeeded()
+          if (pause !== undefined) await pause
+          if (action.space !== space) continue
+          const receipt = deviceSyncActionCaptureKey(action)
+          if (hasReceipts && this.receiptIn(rows, receipt) !== undefined) continue
+          for (let i = 0; i < action.edits.length; i++) {
+            if (i > 0 && i % 64 === 0) {
+              const more = work.yieldIfNeeded()
+              if (more !== undefined) await more
+            }
+            include(action.edits[i].key)
+          }
+        }
+      }
+      return keys
     })
-    const actions = syncActions.filter((capture: SyncReadingActionCapture): boolean =>
-      capture.space === space && !this.readingActionAcknowledged(capture))
-    actions.forEach((capture: SyncReadingActionCapture): void => {
-      capture.edits.forEach((edit: SyncCapturedReadingEdit): void => { protectedKeys.add(edit.key) })
-    })
-    return Array.from(protectedKeys)
   }
 
   /** @throws 阅读快照任务或取消检查失败时向同步流程传播。 */
@@ -904,13 +1000,13 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     let prepared: SyncProjectedReadingSnapshot
     if (usesLibraryDatabase(dir) && usesReaderDatabase(dir)) {
       prepared = await taskpool.execute(projectDatabaseReadingSnapshot, this.context, this.projectionName,
-        archiveText, factChunks) as SyncProjectedReadingSnapshot
+        archiveText, factChunks, space) as SyncProjectedReadingSnapshot
     } else {
       if (usesLibraryDatabase(dir) || usesReaderDatabase(dir)) throw new Error('sync_databases_unavailable')
       const shelf: string | undefined = undefined
       const reading: string | undefined = undefined
       prepared = await taskpool.execute(projectReadingSnapshot, dir, this.projectionName,
-        archiveText, factChunks, shelf, reading) as SyncProjectedReadingSnapshot
+        archiveText, factChunks, space, shelf, reading) as SyncProjectedReadingSnapshot
     }
     guard?.()
     const values: SyncLocalValue[] = []
@@ -926,9 +1022,10 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     }
     hiTraceMeter.traceByValue('KomaDeviceSyncReadingSnapshotFacts', facts.length)
     hiTraceMeter.traceByValue('KomaDeviceSyncReadingSnapshotReturnChars', returnChars)
+    const protectedKeys = await this.protectedReadingKeys(work, prepared.protectionChunks)
+    guard?.()
     return { values, labels: {}, revision: prepared.revision, skipped: prepared.skipped,
-      readingOutsideScope: prepared.skipped, readingHistoryKeys: prepared.historyKeys,
-      protectedKeys: this.protectedReadingKeys(prepared.positions, prepared.actions, space) }
+      readingOutsideScope: prepared.skipped, readingHistoryKeys: prepared.historyKeys, protectedKeys }
   }
 
   private readingRestoreArchive(): SyncReadingRestoreCandidate | undefined {
@@ -985,25 +1082,20 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   // Writers publish a new receipt array. Index only repeated queries on the
   // same snapshot, never retain a retired connection or rebuild per append.
   private readingReceipt(key: string, id?: string): SyncReadingReceipt | undefined {
-    const rows = this.storage.load().readingReceipts
+    return this.receiptIn(this.storage.load().readingReceipts, key, id)
+  }
+
+  private receiptIn(rows: SyncReadingReceipt[] | undefined, key: string, id?: string): SyncReadingReceipt | undefined {
     if (rows === undefined) return undefined
-    if (rows.length >= 64) {
+    if (rows.length >= RECEIPT_INDEX_SIZE) {
       const index = this.receiptIndex(rows)
-      if (++index.lookups >= 4) {
-        if (index.byKey === undefined) {
-          const byKey = new Map<string, number>()
-          for (let i = 0; i < rows.length; i++) {
-            const current = rows[i].key
-            byKey.set(current, byKey.has(current) ? -1 : i)
-          }
-          index.byKey = byKey
-        }
-        const at = index.byKey.get(key)
-        if (at === undefined) return undefined
-        if (at >= 0) return id === undefined || rows[at].id === id ? rows[at] : undefined
+      if (index.lookup === undefined && ++index.lookups >= RECEIPT_INDEX_LOOKUPS) {
+        const lookup = new ReadingReceiptLookup()
+        for (const row of rows) lookup.add(row)
+        index.lookup = lookup
       }
+      if (index.lookup !== undefined) return index.lookup.get(key, id)
     }
-    // For legacy duplicates keep the first action and match positions by ID.
     return rows.find((item: SyncReadingReceipt): boolean => item.key === key && (id === undefined || item.id === id))
   }
 
@@ -1242,22 +1334,29 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       if (key[0] === 'recent' && change.value !== '') chapters.add((JSON.parse(change.value) as SyncRecentValue).chapter)
     })
     const scope: ReaderSyncWorkScope[] = []
-    works.forEach((chapters: Set<string>, comicId: string): void => {
-      scope.push({ comicId, chapterIds: Array.from(chapters) })
-    })
+    for (const pair of works.entries()) {
+      const pause = work.yieldIfNeeded()
+      if (pause !== undefined) await pause
+      scope.push({ comicId: pair[0], chapterIds: Array.from(pair[1]) })
+    }
+    guard()
     const draft = await prepareLiveReadingEdits(this.context, scope, guard)
     const before = draft.before
     const after: ReaderSessionDocumentSnapshot = {
-      progress: before.progress.map((row: ReadingProgress): ReadingProgress => datedProgress(row, row.updatedAt)),
-      sourceHistory: before.sourceHistory.map((row: SourceReadHistoryEntry): SourceReadHistoryEntry => ({
-        comicId: row.comicId, sourceId: row.sourceId, mangaId: row.mangaId, mangaUrl: row.mangaUrl, title: row.title,
-        coverUri: row.coverUri, sourceName: row.sourceName, readingFormat: row.readingFormat,
-        chapterId: row.chapterId, chapterTitle: row.chapterTitle,
-      })),
-      chapters: [],
+      progress: [], sourceHistory: [], chapters: [],
       syncPositions: before.syncPositions,
       syncActions: before.syncActions,
     }
+    await scanSyncSnapshotRows(before.progress, work, (row: ReadingProgress): void => {
+      after.progress.push(datedProgress(row, row.updatedAt))
+    })
+    await scanSyncSnapshotRows(before.sourceHistory, work, (row: SourceReadHistoryEntry): void => {
+      after.sourceHistory.push({
+        comicId: row.comicId, sourceId: row.sourceId, mangaId: row.mangaId, mangaUrl: row.mangaUrl, title: row.title,
+        coverUri: row.coverUri, sourceName: row.sourceName, readingFormat: row.readingFormat,
+        chapterId: row.chapterId, chapterTitle: row.chapterTitle,
+      })
+    })
     await scanSyncSnapshotRows(before.chapters, work, (row: ChapterReadingState): void => {
       after.chapters.push({
         comicId: row.comicId, chapterId: row.chapterId, sourceIdentity: row.sourceIdentity, isRead: row.isRead,
@@ -1267,23 +1366,41 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     })
     await this.applyReading(parsed, after, receipts, work)
     guard()
-    this.pruneReadingOutbox(after)
+    await this.pruneReadingOutbox(after, work)
+    guard()
     return { edits: { scope, before, after }, current: draft.current }
   }
 
-  private pruneReadingOutbox(reading: ReaderSessionDocumentSnapshot): void {
-    // The draft borrows the immutable input. Preserve its identity unless a
-    // receipt removes a row. Pending positions can reference any earlier action.
+  // Keep exact array identity for unchanged outbox data. A pending
+  // position may reference any earlier action, including another chapter.
+  private async pruneReadingOutbox(reading: ReaderSessionDocumentSnapshot, work: DeviceSyncSliceBudget): Promise<void> {
     const positions = reading.syncPositions
-    if (positions !== undefined) {
-      const remaining = positions.filter((row: SyncReadingCapture): boolean => !this.readingAcknowledged(row))
-      if (remaining.length !== positions.length) reading.syncPositions = remaining
-      if (remaining.length > 0) return
-    }
     const actions = reading.syncActions
-    if (actions === undefined) return
-    const retained = actions.filter((row: SyncReadingActionCapture): boolean => !this.readingActionAcknowledged(row))
-    if (retained.length !== actions.length) reading.syncActions = retained
+    const count = (positions?.length ?? 0) + (actions?.length ?? 0)
+    if (count === 0 || !this.storage.load().readingReceipts?.length) return
+    const pending = await this.withReadingReceipts(work, count >= RECEIPT_INDEX_LOOKUPS,
+      async (rows: SyncReadingReceipt[] | undefined): Promise<ReadingOutboxDraft> => {
+        const result: ReadingOutboxDraft = { positions, actions }
+        if (rows === undefined || rows.length === 0) return result
+        if (positions !== undefined) {
+          const kept: SyncReadingCapture[] = []
+          await scanSyncSnapshotRows(positions, work, (row: SyncReadingCapture): void => {
+            if (this.receiptIn(rows, deviceSyncCaptureKey(row), row.id) === undefined) kept.push(row)
+          })
+          if (kept.length !== positions.length) result.positions = kept
+          if (kept.length > 0) return result
+        }
+        if (actions !== undefined) {
+          const kept: SyncReadingActionCapture[] = []
+          await scanSyncSnapshotRows(actions, work, (row: SyncReadingActionCapture): void => {
+            if (this.receiptIn(rows, deviceSyncActionCaptureKey(row)) === undefined) kept.push(row)
+          })
+          if (kept.length !== actions.length) result.actions = kept
+        }
+        return result
+      })
+    reading.syncPositions = pending.positions
+    reading.syncActions = pending.actions
   }
 
   /** @throws 用户取消或本机发生编辑时，中止准备并保留原始偏好。 */
