@@ -263,6 +263,9 @@ async function runProvider(providerId) {
   assert.equal(failed.queued, true); checkRequest(calls.at(-1), 2)
   const queued = clone(await pending.loadPendingProgress())
   assert.equal(queued.length, 1); assert.equal(queued[0].completed, true); assert.equal(queued[0].providerProgress, 2)
+  assert.equal((await service.retryPendingProgress(20, 12)).failedCount, 1)
+  assert.deepEqual(clone(await pending.loadPendingProgress()), [{ ...queued[0], attempts: 2 }],
+    'retrying the same failure must preserve the chapter list, provider count and first attempt')
   fail = false
   const retry = await service.retryPendingProgress(20, 13)
   assert.equal(retry.syncedCount, 1); checkRequest(calls.at(-1), 2)

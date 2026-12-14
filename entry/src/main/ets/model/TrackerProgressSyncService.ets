@@ -31,6 +31,7 @@ import {
 import {
   readingProgressFromPendingEntry,
   TrackerPendingProgressReason,
+  TrackerPendingProgressSyncEntry,
   TrackerPendingSyncStore,
 } from './TrackerPendingSyncStore'
 
@@ -176,7 +177,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
   private async pushReadingProgressNow(
     progress: ReadingProgress, chapterIds: string[], trigger: TrackerUpdateStrategy,
     now: number, preferredProviderId?: TrackerProviderId, count?: number | null,
-    origin: TrackerUpdateStrategy = trigger,
+    origin: TrackerUpdateStrategy = trigger, retry?: TrackerPendingProgressSyncEntry,
   ): Promise<TrackerProgressSyncResult> {
       const preferences = await this.preferencesStore().loadComicPreferences(progress.comicId)
       const skipped = this.skippedEvent(preferences, trigger, progress.completed)
@@ -193,19 +194,19 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
       }
       const account = this.findConnectedAccount(preferences, mapping.providerId)
       if (account === undefined || account.credentialAccountKey === undefined) {
-        return this.failedWithPendingQueue('account_missing', mapping, progress, chapterIds, providerProgress, now, origin)
+        return this.failedWithPendingQueue('account_missing', mapping, progress, chapterIds, providerProgress, now, origin, retry)
       }
       if (!this.hasClientForProvider(mapping.providerId)) {
-        return this.failedWithPendingQueue('client_unavailable', mapping, progress, chapterIds, providerProgress, now, origin)
+        return this.failedWithPendingQueue('client_unavailable', mapping, progress, chapterIds, providerProgress, now, origin, retry)
       }
       const accessToken = await this.readAccessToken(account, mapping.providerId)
       if (accessToken === undefined) {
-        return this.failedWithPendingQueue('credential_missing', mapping, progress, chapterIds, providerProgress, now, origin)
+        return this.failedWithPendingQueue('credential_missing', mapping, progress, chapterIds, providerProgress, now, origin, retry)
       }
       if (origin !== 'manual') {
         const remote = await this.fetchProviderProgress(account, accessToken, mapping.providerTitleId)
         if (!remote.ok) {
-          return this.failedWithPendingQueue('provider_failed', mapping, progress, chapterIds, providerProgress, now, origin)
+          return this.failedWithPendingQueue('provider_failed', mapping, progress, chapterIds, providerProgress, now, origin, retry)
         }
         // Revisiting an older chapter must not lower an existing online count.
         if (remote.value !== undefined && remote.value.progress >= providerProgress) {
@@ -215,7 +216,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
       }
       const result = await this.pushProviderProgress(account, accessToken, mapping.providerTitleId, providerProgress)
       if (!result.ok || result.value === undefined) {
-        return this.failedWithPendingQueue('provider_failed', mapping, progress, chapterIds, providerProgress, now, origin)
+        return this.failedWithPendingQueue('provider_failed', mapping, progress, chapterIds, providerProgress, now, origin, retry)
       }
       await this.markAccountSynced(progress.comicId, account, now)
       await this.pendingStore.removeProgressThrough(mapping.providerId, progress.comicId, providerProgress)
@@ -309,26 +310,20 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     allowWhenAutoSyncDisabled: boolean = false,
   ): Promise<TrackerPendingProgressDrainSummary> {
     return BackupRestoreActivity.runWrite(() => mutateTrackerProgress(this.context.filesDir, async (): Promise<TrackerPendingProgressDrainSummary> => {
-      const pending = await this.pendingStore.loadPendingProgress()
-      const normalizedLimit = Math.max(0, Math.min(50, Math.floor(limit)))
-      const entries = pending.slice(0, normalizedLimit)
+      const normalizedLimit = Math.max(0, Math.min(50, Math.floor(limit))) || 0
+      const batch = await this.pendingStore.loadPendingBatch(normalizedLimit, async (): Promise<boolean> => {
+        const preferences = await this.preferencesStore().loadSyncPreferences()
+        return allowWhenAutoSyncDisabled || preferences.autoSyncEnabled
+      })
+      const entries = batch.entries
       const summary: TrackerPendingProgressDrainSummary = {
-        scannedCount: entries.length,
+        scannedCount: batch.scannedCount,
         syncedCount: 0,
-        retainedCount: 0,
+        retainedCount: batch.scannedCount - entries.length,
         failedCount: 0,
-        skippedCount: 0,
+        skippedCount: batch.scannedCount - entries.length,
       }
-      // Startup checks this queue even when there is nothing to send. Read
-      // the queue first so its failures remain visible, but don't open every
-      // account and mapping just to report an empty batch.
       if (entries.length === 0) return summary
-      const preferences = await this.preferencesStore().loadSyncPreferences()
-      if (!allowWhenAutoSyncDisabled && !preferences.autoSyncEnabled) {
-        summary.retainedCount = entries.length
-        summary.skippedCount = entries.length
-        return summary
-      }
       const syncedComicKeys: string[] = []
       for (let index = 0; index < entries.length; index += 1) {
         const entry = entries[index]
@@ -343,7 +338,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
           continue
         }
         const result = await this.pushReadingProgressNow(progress, entry.chapterIds, 'manual', now, entry.providerId,
-          entry.providerProgress, entry.trigger ?? 'manual')
+          entry.providerProgress, entry.trigger ?? 'manual', batch.storedChapters ? entry : undefined)
         if (result.status === 'synced') {
           summary.syncedCount += 1
           syncedComicKeys.push(comicKey)
@@ -510,9 +505,13 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     chapterIds: string[],
     providerProgress: number,
     now: number,
-    trigger: TrackerUpdateStrategy,
+    trigger: TrackerUpdateStrategy, retry?: TrackerPendingProgressSyncEntry,
   ): Promise<TrackerProgressSyncResult> {
     const result = this.failed(reason, mapping)
+    if (retry !== undefined) {
+      result.queued = await this.pendingStore.recordRetryFailure(retry, reason, now)
+      return result
+    }
     await this.pendingStore.enqueueFailedProgress(mapping.providerId, progress, chapterIds, providerProgress, reason, now, trigger)
     result.queued = true
     return result

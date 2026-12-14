@@ -1,6 +1,7 @@
 import type { relationalStore } from '@kit.ArkData'
 import { hasUserDataMigration, markUserDataMigration } from './UserDataDatabase'
 import { booleanValue, collectLocalRows, LocalColumnValue } from './LocalDataRows'
+import type { TrackerPendingProgressSummary, TrackerPendingProgressSyncEntry } from './TrackerPendingSyncStore'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { insertChapterDiscoveries, readLibraryUpdateJobRow, readLibraryUpdateReport, readLibraryUpdateSummaryRow, REPORT_JOB_KEY,
   REPORT_RESULT_KEY, writeLibraryUpdateJobRow, writeLibraryUpdateReport,
@@ -9,6 +10,9 @@ import type { PersistedLibraryUpdateJobSnapshot, PersistedLibraryUpdateSummary }
 import { UserKeyedRecords, UserRecordValues, writeUserRecords } from './UserKeyedRecords'
 import { BOOK_READER_FIELDS, BOOK_READER_PREFERENCES_KEY, isDeviceLocalReaderPageMode, READER_GLOBAL_DOMAIN,
   readReaderPreferenceColumns, readerPreferenceWrites } from './ReaderPreferenceColumns'
+
+const TRIM_SPACES = '\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u1680\u2000\u2001\u2002\u2003' +
+  '\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF'
 
 interface PreferenceField {
   name: string
@@ -239,8 +243,6 @@ export class PreferenceColumnRows {
     const layout = this.layout
     if (layout?.table !== 'tracker_mappings') throw new Error('tracker_mappings_required')
     if (!this.collectionExists()) return undefined
-    const spaces = '\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u1680\u2000\u2001\u2002\u2003' +
-      '\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF'
     // Numeric affinity keeps non-numeric input as text. NOT BETWEEN also
     // catches such values and infinities, while allowing optional NULLs.
     const invalidNumber = ' NOT BETWEEN -1.7976931348623157e308 AND 1.7976931348623157e308'
@@ -249,19 +251,86 @@ export class PreferenceColumnRows {
       ' OR user_confirmed IS NULL OR created_at IS NULL' +
       ' OR created_at' + invalidNumber + ' OR confidence' + invalidNumber + ' OR updated_at' + invalidNumber
     const entries: UserRecordValues = new Map()
-    for (const row of this.recordRows(layout, filter, [comicId, spaces, comicId])) entries.set(row.key, row.value)
+    for (const row of this.recordRows(layout, filter, [comicId, TRIM_SPACES, comicId])) entries.set(row.key, row.value)
     return entries
   }
 
+  /** @throws 查询和关闭游标失败时不能把待重试进度当成空队列。 */
+  async trackerPendingSummary(providers: string[]): Promise<TrackerPendingProgressSummary | undefined> {
+    if (this.layout?.table !== 'tracker_progress_outbox') throw new Error('tracker_outbox_required')
+    if (!this.collectionExists()) {
+      return { totalCount: 0, anilistCount: 0, myAnimeListCount: 0, completedCount: 0, failedAttemptCount: 0 }
+    }
+    // Only aggregate canonical rows. A legacy duplicate needs the domain's
+    // winner selection. Invalid identities outside the retry window must fail too.
+    const known = providers.map((): string => '?').join(', ')
+    // IDs containing a letter or digit are certainly nonblank. For other
+    // identities (including non-Latin ones), match JavaScript trim exactly.
+    const rows = await this.store.querySql(
+      "SELECT count(*), count(CASE WHEN provider_id = 'anilist' THEN 1 END), " +
+      "count(CASE WHEN provider_id = 'myanimelist' THEN 1 END), count(CASE WHEN completed = 1 THEN 1 END), " +
+      "total(attempts), count(CASE WHEN provider_id IN (" + known + ") " +
+      "AND (comic_id GLOB '*[0-9A-Za-z]*' OR trim(comic_id, ?) <> '') " +
+      "AND (chapter_id GLOB '*[0-9A-Za-z]*' OR trim(chapter_id, ?) <> '') " +
+      "AND completed IN (0, 1) AND typeof(attempts) = 'integer' " +
+      "AND attempts BETWEEN 1 AND 2147483647 AND typeof(updated_at) = 'integer' " +
+      "AND updated_at BETWEEN -9007199254740991 AND 9007199254740991 THEN 1 END), " +
+      'EXISTS(SELECT 1 FROM tracker_progress_outbox GROUP BY provider_id, comic_id, chapter_id HAVING count(*) > 1) ' +
+      'FROM tracker_progress_outbox', providers.concat([TRIM_SPACES, TRIM_SPACES]))
+    try {
+      if (!rows.goToNextRow()) throw new Error('tracker_pending_summary_missing')
+      const total = rows.getLong(0)
+      if (total !== rows.getLong(5) || rows.getLong(6) !== 0) return undefined
+      return { totalCount: total, anilistCount: rows.getLong(1), myAnimeListCount: rows.getLong(2),
+        completedCount: rows.getLong(3), failedAttemptCount: rows.getDouble(4) }
+    } finally {
+      rows.close()
+    }
+  }
+
+  /** @throws 只在无重复、已验证的队列选重试记录。查询失败时中止重试。 */
+  trackerRetryHeaders(limit: number): EncodedPreference[] {
+    const layout = this.layout
+    if (layout?.table !== 'tracker_progress_outbox') throw new Error('tracker_outbox_required')
+    return this.recordRows(layout, '', [limit], undefined, true)
+  }
+
+  /** @throws 重试只更新原记录，事务失败时保留章节明细和原有尝试次数。 */
+  recordTrackerRetryFailure(key: string, prior: TrackerPendingProgressSyncEntry,
+    reason: string, now: number): boolean {
+    if (this.layout?.table !== 'tracker_progress_outbox') throw new Error('tracker_outbox_required')
+    let updated: boolean = false
+    writeUserRecords(this.store, (): void => {
+      // Clearing or replacing pending work while the request is in flight
+      // must not bring the old entry back or increment a different attempt.
+      const match = 'operation_key = ? AND updated_at = ? AND attempts = ? AND first_queued_at = ?'
+      const args: LocalColumnValue[] = [key, prior.updatedAt, prior.attempts, prior.firstQueuedAt]
+      const rows = this.store.querySqlSync('SELECT 1 FROM tracker_progress_outbox WHERE ' + match, args)
+      try {
+        updated = rows.goToNextRow()
+      } finally {
+        rows.close()
+      }
+      if (updated) {
+        this.store.executeSync('UPDATE tracker_progress_outbox SET attempts = attempts + 1, updated_at = ?, ' +
+          'last_reason = ?, trigger_kind = ?, list_order = ? WHERE ' + match,
+          [now, reason, prior.trigger ?? 'manual', this.minOrderedRank(0) - 1, ...args])
+      }
+    })
+    return updated
+  }
+
   /** @throws 查询、取列和关闭游标失败时向调用者传播。 */
-  private recordRows(layout: PreferenceLayout, filter: string, args?: LocalColumnValue[], key?: string): EncodedPreference[] {
+  private recordRows(layout: PreferenceLayout, filter: string, args?: LocalColumnValue[], key?: string,
+    retryHeaders: boolean = false): EncodedPreference[] {
     const extras = (layout.ordered ? ', list_order' : '') + (layout.chapters ? ', has_chapters' : '')
     const table = layout.table === 'book_reader_modes' ? 'book_reader_modes_all' : layout.table
-    const order = layout.table === 'book_reader_modes' ? 'storage_order, comic_id' : 'rowid'
+    const order = retryHeaders ? 'updated_at DESC, list_order, rowid LIMIT ?' :
+      (layout.table === 'book_reader_modes' ? 'storage_order, comic_id' : 'rowid')
     const result = this.store.querySqlSync('SELECT ' + layout.keyColumn + ', ' +
       layout.fields.map((column: PreferenceField): string => column.column).join(', ') + extras + ' FROM ' + table +
       filter + ' ORDER BY ' + order, args)
-    const chapters = layout.chapters ? this.chapterIds(key) : new Map<string, string[]>()
+    const chapters = layout.chapters && !retryHeaders ? this.chapterIds(key) : new Map<string, string[]>()
     return collectLocalRows(result, (row: relationalStore.ResultSet): EncodedPreference => {
       const rowKey = row.getString(0)
       const value: Record<string, Object> = {}

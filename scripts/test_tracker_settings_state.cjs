@@ -60,7 +60,7 @@ function fixture(providerId = '') {
   const page = new TrackerSettingsPage()
   page.providerId = providerId
   page.trackerPreferencesStore = () => store
-  page.pendingSyncStore = () => ({ loadPendingProgress: async () => [] })
+  page.pendingSyncStore = () => ({ loadPendingSummary: async () => pending.summarizeTrackerPendingProgress([]) })
   page.showToast = () => {}
   return { page, store, preferences: () => preferences, loads: () => loads,
     replace: next => { preferences = next }, fail: value => { failLoad = value } }

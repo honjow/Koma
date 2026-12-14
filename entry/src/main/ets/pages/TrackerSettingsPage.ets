@@ -478,9 +478,9 @@ export struct TrackerSettingsPage {
   }
 
   private loadPendingProgressSummary(): void {
-    void this.pendingSyncStore().loadPendingProgress()
-      .then((entries) => {
-        this.pendingSummary = summarizeTrackerPendingProgress(entries)
+    void this.pendingSyncStore().loadPendingSummary()
+      .then((summary: TrackerPendingProgressSummary) => {
+        this.pendingSummary = summary
         console.info('[TrackerSync] step=settings_pending_loaded total=' + this.pendingSummary.totalCount)
       })
       .catch((_error: Error) => {

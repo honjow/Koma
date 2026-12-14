@@ -38,6 +38,14 @@ export interface TrackerPendingProgressSyncEntry {
   lastReason: TrackerPendingProgressReason
 }
 
+interface TrackerPendingBatch {
+  // Current rows carry an explicit provider count. Chapter lists stay in the
+  // database for these retries and are never replaced with an empty list.
+  storedChapters?: boolean
+  scannedCount: number
+  entries: TrackerPendingProgressSyncEntry[]
+}
+
 export interface TrackerPendingProgressSummary {
   totalCount: number
   anilistCount: number
@@ -224,6 +232,57 @@ export class TrackerPendingSyncStore {
 
   loadPendingProgress(): Promise<TrackerPendingProgressSyncEntry[]> {
     return this.ordered(() => this.readPendingProgress())
+  }
+
+  loadPendingSummary(): Promise<TrackerPendingProgressSummary> {
+    return this.ordered(async (): Promise<TrackerPendingProgressSummary> => {
+      const records = await pendingRecords.prepare(this.context)
+      return await records.trackerPendingSummary(TRACKER_REMOTE_PROVIDER_IDS) ??
+        summarizeTrackerPendingProgress(await this.readPendingProgress())
+    })
+  }
+
+  // Keep policy lookup in this queue's ordered read. An empty queue must not
+  // open accounts, and a disabled retry must not materialize chapter catalogs.
+  loadPendingBatch(limit: number, shouldSend: () => Promise<boolean>): Promise<TrackerPendingBatch> {
+    return this.ordered(async (): Promise<TrackerPendingBatch> => {
+      const records = await pendingRecords.prepare(this.context)
+      const summary = await records.trackerPendingSummary(TRACKER_REMOTE_PROVIDER_IDS)
+      const legacy = summary === undefined ? await this.readPendingProgress() : undefined
+      const scannedCount = Math.min(limit, summary?.totalCount ?? legacy?.length ?? 0)
+      if (scannedCount === 0 || !await shouldSend()) return { scannedCount, entries: [] }
+      if (legacy !== undefined) return { scannedCount, entries: legacy.slice(0, scannedCount) }
+      const entries: TrackerPendingProgressSyncEntry[] = []
+      const headers = records.trackerRetryHeaders(scannedCount)
+      if (headers.length !== scannedCount) throw new Error('tracker_pending_batch_changed')
+      for (const header of headers) {
+        const record = JSON.parse(header.value) as OrderedTrackerPendingRecord
+        const row = record.value
+        if (row === undefined) throw new Error('tracker_pending_invalid_entry')
+        const entry = normalizeEntry(row)
+        if (entry === undefined) throw new Error('tracker_pending_invalid_entry')
+        if (header.key !== JSON.stringify([entry.providerId, entry.comicId, entry.chapterId]) ||
+          row.chapterIds === undefined || entry.firstQueuedAt !== row.firstQueuedAt ||
+          entry.providerProgress !== row.providerProgress || entry.trigger !== row.trigger ||
+          entry.pageIndex !== row.pageIndex || entry.totalPages !== row.totalPages ||
+          entry.progressRatio !== row.progressRatio) {
+          // A legacy row may need to be re-keyed or repaired on its next failure.
+          return { scannedCount, entries: (await this.readPendingProgress()).slice(0, scannedCount) }
+        }
+        entries.push(entry)
+      }
+      return { scannedCount, entries, storedChapters: true }
+    })
+  }
+
+  /** @throws 更新失败时保留旧记录，向同步流程传播。 */
+  recordRetryFailure(entry: TrackerPendingProgressSyncEntry, reason: TrackerPendingProgressReason,
+    now: number): Promise<boolean> {
+    const key = JSON.stringify([entry.providerId, entry.comicId, entry.chapterId])
+    return this.mutate(async (): Promise<boolean> => {
+      const records = await pendingRecords.prepare(this.context)
+      return records.recordTrackerRetryFailure(key, entry, reason, now)
+    })
   }
 
   async prepareStorage(): Promise<void> {
