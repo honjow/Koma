@@ -191,7 +191,7 @@ import {
   TrackerTitleSearchCandidate,
 } from '../model/TrackerMappingSearchService'
 import { AssetStoreTrackerCredentialSecretStore, ComicTrackerMapping, TRACKER_PROVIDER_CONFIGS, TrackerEntryFields, TrackerProviderConfig, TrackerProviderId,
-  TrackerPreferences, TrackerPreferencesStore } from '../model/TrackerModels'
+  TrackerComicPreferences, TrackerPreferencesStore } from '../model/TrackerModels'
 
 type TrackingNumberField = 'chapters' | 'volumes' | 'score'
 
@@ -3176,7 +3176,7 @@ export struct MangaDetailPage {
   private async refreshTrackingAvailability(): Promise<void> {
     const comicId = this.currentComicId()
     try {
-      const preferences = await this.trackingStore().load()
+      const preferences = await this.trackingStore().loadComicPreferences(comicId)
       if (!this.chrome.visible || comicId !== this.currentComicId()) return
       this.applyTrackingPreferences(preferences, comicId)
     } catch (_) {
@@ -3196,7 +3196,7 @@ export struct MangaDetailPage {
     const comicId = this.currentComicId()
     this.trackerMappingBusy = true
     try {
-      const preferences = await this.trackingStore().load()
+      const preferences = await this.trackingStore().loadComicPreferences(comicId)
       if (!this.chrome.visible || comicId !== this.currentComicId()) return
       this.applyTrackingPreferences(preferences, comicId)
       this.trackingSearchProvider = undefined
@@ -3236,7 +3236,7 @@ export struct MangaDetailPage {
     return new TrackerProgressSyncService(this.getUIContext().getHostContext() as common.UIAbilityContext)
   }
 
-  private applyTrackingPreferences(preferences: TrackerPreferences, comicId: string): void {
+  private applyTrackingPreferences(preferences: TrackerComicPreferences, comicId: string): void {
     this.trackingProviders = TRACKER_PROVIDER_CONFIGS.filter((provider: TrackerProviderConfig): boolean =>
       preferences.accounts.some(account => account.providerId === provider.providerId && account.status === 'connected'))
     this.trackingMappings = preferences.comicMappings.filter((mapping: ComicTrackerMapping): boolean =>

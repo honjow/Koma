@@ -8,7 +8,7 @@ import { secureRandomBytes } from '../SecureRandom'
 import { createSha256 } from '../Sha256'
 import { ComicId } from './ComicModels'
 import { AppStrings } from '../i18n/AppStrings'
-import { trackerMappingRecords } from './MigratedPreferenceRecords'
+import { readTrackerMappingsForComic, trackerMappingRecords } from './MigratedPreferenceRecords'
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -183,9 +183,12 @@ export interface TrackerSyncPreferences {
   updateStrategy: TrackerUpdateStrategy
 }
 
-export interface TrackerPreferences extends TrackerSyncPreferences {
+export interface TrackerComicPreferences extends TrackerSyncPreferences {
   accounts: TrackerAccount[]
   comicMappings: ComicTrackerMapping[]
+}
+
+export interface TrackerPreferences extends TrackerComicPreferences {
   providerOAuthConfigs: TrackerProviderOAuthConfig[]
 }
 
@@ -1123,18 +1126,26 @@ export class TrackerPreferencesStore {
     })
   }
 
+  // This projection is only for one comic. Never publish it to
+  // smart categories or write it back as the whole mapping collection.
+  loadComicPreferences(comicId: ComicId): Promise<TrackerComicPreferences> {
+    return this.write(() => this.loadCurrent(comicId))
+  }
+
   /** @throws 追踪配置或映射读取失败时向调用方传播，不当作默认设置。 */
-  private async loadCurrent(): Promise<TrackerPreferences> {
+  private async loadCurrent(comicId?: ComicId): Promise<TrackerPreferences> {
     const store = await this.preferences()
     const accountsJson = await store.get(TRACKER_ACCOUNTS_KEY, JSON.stringify(DEFAULT_TRACKER_ACCOUNTS)) as string
-    const mappings = normalizeComicTrackerMappings(
-      this.parseMappings(await trackerMappingRecords.readBackupValue(this.context) ?? '[]'))
-    trackerMappingSnapshots.set(this.context.filesDir, mappings)
+    const saved = comicId === undefined ? await trackerMappingRecords.readBackupValue(this.context) :
+      await readTrackerMappingsForComic(this.context, comicId)
+    const mappings = normalizeComicTrackerMappings(this.parseMappings(saved ?? '[]'))
+    if (comicId === undefined) trackerMappingSnapshots.set(this.context.filesDir, mappings)
     const providerOAuthConfigsJson = await store.get(TRACKER_PROVIDER_OAUTH_CONFIGS_KEY, JSON.stringify([])) as string
     const policy = await this.readSyncPreferences(store)
     return {
       accounts: mergeTrackerAccounts(this.parseAccounts(accountsJson), this.secretStore.isAvailable()),
-      comicMappings: normalizeComicTrackerMappings(mappings),
+      comicMappings: comicId === undefined ? normalizeComicTrackerMappings(mappings) :
+        mappings.filter((mapping: ComicTrackerMapping): boolean => mapping.comicId === comicId),
       providerOAuthConfigs: normalizeTrackerProviderOAuthConfigs(this.parseProviderOAuthConfigs(providerOAuthConfigsJson)),
       autoSyncEnabled: policy.autoSyncEnabled,
       updateStrategy: policy.updateStrategy,
@@ -1149,24 +1160,32 @@ export class TrackerPreferencesStore {
   private async saveAccountsCurrent(accounts: TrackerAccount[]): Promise<TrackerPreferences> {
     const current = await this.loadCurrent()
     const next: TrackerPreferences = {
-      accounts: mergeTrackerAccounts(accounts, this.secretStore.isAvailable()),
+      accounts: await this.commitAccounts(accounts),
       comicMappings: current.comicMappings,
       providerOAuthConfigs: current.providerOAuthConfigs,
       autoSyncEnabled: current.autoSyncEnabled,
       updateStrategy: current.updateStrategy,
     }
-    await this.commit(new Map<string, preferences.ValueType>([[TRACKER_ACCOUNTS_KEY, JSON.stringify(next.accounts)]]))
     return next
   }
 
-  async markAccountSynced(providerId: TrackerProviderId, credentialAccountKey: string, now: number): Promise<void> {
+  /** @throws 账号校验、序列化或写入失败中止当前保存或同步，交由原有回滚和错误路径处理。 */
+  private async commitAccounts(accounts: TrackerAccount[]): Promise<TrackerAccount[]> {
+    const normalized = mergeTrackerAccounts(accounts, this.secretStore.isAvailable())
+    await this.commit(new Map<string, preferences.ValueType>([[TRACKER_ACCOUNTS_KEY, JSON.stringify(normalized)]]))
+    return normalized
+  }
+
+  async markAccountSynced(providerId: TrackerProviderId, credentialAccountKey: string, now: number,
+    comicId?: ComicId): Promise<void> {
     return this.write(async (): Promise<void> => {
-      const current = await this.loadCurrent()
+      const current = await this.loadCurrent(comicId)
       const account = current.accounts.find((item: TrackerAccount): boolean => item.providerId === providerId &&
         item.status === 'connected' && item.credentialAccountKey === credentialAccountKey)
       if (account === undefined) return
       account.lastSyncAt = Math.max(account.lastSyncAt ?? 0, now)
-      await this.saveAccountsCurrent(current.accounts)
+      // Already validated in this ordered operation. Only accounts change.
+      await this.commitAccounts(current.accounts)
     })
   }
 
@@ -1348,7 +1367,7 @@ export class TrackerPreferencesStore {
   }
 
   async listComicMappings(comicId: ComicId): Promise<ComicTrackerMapping[]> {
-    const current = await this.load()
+    const current = await this.loadComicPreferences(comicId.trim())
     return findComicTrackerMappings(comicId, current.comicMappings)
   }
 

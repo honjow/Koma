@@ -266,8 +266,16 @@ export const readerFavoriteRecords = new MigratedPreferenceRecords(READER_GROUP,
 export const readerGlobalRecords = new MigratedPreferenceRecords(READER_GROUP, '',
   [readerModeRecords.key, readerBannerRecords.key, readerBookRecords.key, readerManualCropRecords.key,
     readerFavoriteRecords.key, readerEntryFormatRecords.key, 'reader.seriesOverrides.v1'])
+const trackerMappingCodec = orderedPreferenceRecords(['comicId', 'providerId'], 'tracker_mappings_invalid')
 export const trackerMappingRecords = new MigratedPreferenceRecords('koma_tracker_preferences_v1', 'tracker.comicMappings',
-  [], orderedPreferenceRecords(['comicId', 'providerId'], 'tracker_mappings_invalid'))
+  [], trackerMappingCodec)
+
+/** @throws 旧数据迁移或单书查询失败须中断本次追踪。 */
+export async function readTrackerMappingsForComic(context: common.Context, comicId: string): Promise<string | undefined> {
+  const records = await trackerMappingRecords.prepare(context)
+  return trackerMappingCodec.encode(records.trackerMappingEntries(comicId))
+}
+
 const CATALOG_PIN_PREFIX = 'pin/'
 const catalogFilterCodec: PreferenceRecordCodec = {
   decode: (value: LegacyPreferenceValue | undefined): UserRecordValues | undefined => {

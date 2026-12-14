@@ -225,15 +225,42 @@ export class PreferenceColumnRows {
       }
       return entries
     }
-    const extras = (layout.ordered ? ', list_order' : '') + (layout.chapters ? ', has_chapters' : '')
     const presence = layout.presenceColumn === undefined ? '' : ' WHERE ' + layout.presenceColumn + '=1'
     const keyFilter = key === undefined ? '' : (presence === '' ? ' WHERE ' : ' AND ') + layout.keyColumn + ' = ?'
+    return this.recordRows(layout, presence + keyFilter, key === undefined ? undefined : [key], key)
+  }
+
+  // Legacy imports preserve whitespace and duplicate rows. Match the same
+  // leading/trailing whitespace as String.trim(), then let the domain pick
+  // the winning row in the original list order. Keep malformed unrelated
+  // rows so validation still prevents sending from a damaged collection.
+  /** @throws 单书查询失败向追踪同步传播，不能视作未绑定。 */
+  trackerMappingEntries(comicId: string): UserRecordValues | undefined {
+    const layout = this.layout
+    if (layout?.table !== 'tracker_mappings') throw new Error('tracker_mappings_required')
+    if (!this.collectionExists()) return undefined
+    const spaces = '\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u1680\u2000\u2001\u2002\u2003' +
+      '\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF'
+    // Numeric affinity keeps non-numeric input as text. NOT BETWEEN also
+    // catches such values and infinities, while allowing optional NULLs.
+    const invalidNumber = ' NOT BETWEEN -1.7976931348623157e308 AND 1.7976931348623157e308'
+    const filter = ' WHERE (instr(comic_id, ?) > 0 AND trim(comic_id, ?) = ?)' +
+      ' OR comic_id IS NULL OR provider_id IS NULL OR provider_title_id IS NULL OR mapping_state IS NULL' +
+      ' OR user_confirmed IS NULL OR created_at IS NULL' +
+      ' OR created_at' + invalidNumber + ' OR confidence' + invalidNumber + ' OR updated_at' + invalidNumber
+    const entries: UserRecordValues = new Map()
+    for (const row of this.recordRows(layout, filter, [comicId, spaces, comicId])) entries.set(row.key, row.value)
+    return entries
+  }
+
+  /** @throws 查询、取列和关闭游标失败时向调用者传播。 */
+  private recordRows(layout: PreferenceLayout, filter: string, args?: LocalColumnValue[], key?: string): EncodedPreference[] {
+    const extras = (layout.ordered ? ', list_order' : '') + (layout.chapters ? ', has_chapters' : '')
     const table = layout.table === 'book_reader_modes' ? 'book_reader_modes_all' : layout.table
     const order = layout.table === 'book_reader_modes' ? 'storage_order, comic_id' : 'rowid'
     const result = this.store.querySqlSync('SELECT ' + layout.keyColumn + ', ' +
       layout.fields.map((column: PreferenceField): string => column.column).join(', ') + extras + ' FROM ' + table +
-      presence + keyFilter + ' ORDER BY ' + order,
-      key === undefined ? undefined : [key])
+      filter + ' ORDER BY ' + order, args)
     const chapters = layout.chapters ? this.chapterIds(key) : new Map<string, string[]>()
     return collectLocalRows(result, (row: relationalStore.ResultSet): EncodedPreference => {
       const rowKey = row.getString(0)

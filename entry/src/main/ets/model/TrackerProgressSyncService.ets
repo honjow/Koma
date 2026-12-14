@@ -22,6 +22,7 @@ import {
   TrackerCredentialSecretStore,
   TrackerPreferences,
   TrackerPreferencesStore,
+  TrackerComicPreferences,
   TrackerProviderId,
   TrackerSyncPreferences,
   TrackerUpdateStrategy,
@@ -148,7 +149,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
         return this.pushReadingProgressNow(progress, chapterIds, trigger, now, preferredProviderId, providerProgress)
       }
       // Reader events target every confirmed service. Each provider keeps its own retry entry.
-      const preferences = await store.load()
+      const preferences = await store.loadComicPreferences(progress.comicId)
       const changed = this.skippedEvent(preferences, trigger, progress.completed)
       if (changed !== undefined) return changed
       let summary = this.skipped('mapping_missing')
@@ -177,7 +178,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     now: number, preferredProviderId?: TrackerProviderId, count?: number | null,
     origin: TrackerUpdateStrategy = trigger,
   ): Promise<TrackerProgressSyncResult> {
-      const preferences = await this.preferencesStore().load()
+      const preferences = await this.preferencesStore().loadComicPreferences(progress.comicId)
       const skipped = this.skippedEvent(preferences, trigger, progress.completed)
       if (skipped !== undefined) return skipped
       const mapping = this.findConfirmedMapping(preferences, progress.comicId, preferredProviderId)
@@ -216,14 +217,14 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
       if (!result.ok || result.value === undefined) {
         return this.failedWithPendingQueue('provider_failed', mapping, progress, chapterIds, providerProgress, now, origin)
       }
-      await this.markAccountSynced(preferences, account, now)
+      await this.markAccountSynced(progress.comicId, account, now)
       await this.pendingStore.removeProgressThrough(mapping.providerId, progress.comicId, providerProgress)
       return this.progressResult(mapping, result.value)
   }
 
   async pullReadingProgress(comicId: string, now: number = Date.now(), preferredProviderId?: TrackerProviderId): Promise<TrackerProgressSyncResult> {
     return BackupRestoreActivity.runWrite(() => mutateTrackerProgress(this.context.filesDir, async (): Promise<TrackerProgressSyncResult> => {
-      const preferences = await this.preferencesStore().load()
+      const preferences = await this.preferencesStore().loadComicPreferences(comicId)
       const mapping = this.findConfirmedMapping(preferences, comicId, preferredProviderId)
       if (mapping === undefined) {
         return this.skipped('mapping_missing')
@@ -243,7 +244,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
       if (!result.ok) {
         return this.failed('provider_failed', mapping)
       }
-      await this.markAccountSynced(preferences, account, now)
+      await this.markAccountSynced(comicId, account, now)
       return this.progressResult(mapping, result.value)
     }))
   }
@@ -279,7 +280,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
   async editComicProgress(comicId: string, providerId: TrackerProviderId,
     progress: number | undefined, completed?: boolean | string, fields?: TrackerEntryFields): Promise<TrackerProgressSyncResult> {
     return BackupRestoreActivity.runWrite(() => mutateTrackerProgress(this.context.filesDir, async () => {
-      const preferences = await this.preferencesStore().load()
+      const preferences = await this.preferencesStore().loadComicPreferences(comicId)
       const mapping = this.findConfirmedMapping(preferences, comicId, providerId)
       if (mapping === undefined) return this.skipped('mapping_missing')
       if (progress !== undefined && (!Number.isSafeInteger(progress) || progress < 0)) return this.skipped('chapter_progress_unknown')
@@ -322,7 +323,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
       // the queue first so its failures remain visible, but don't open every
       // account and mapping just to report an empty batch.
       if (entries.length === 0) return summary
-      const preferences = await this.preferencesStore().load()
+      const preferences = await this.preferencesStore().loadSyncPreferences()
       if (!allowWhenAutoSyncDisabled && !preferences.autoSyncEnabled) {
         summary.retainedCount = entries.length
         summary.skippedCount = entries.length
@@ -367,7 +368,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     return TRACKER_REMOTE_PROVIDER_IDS.includes(providerId)
   }
 
-  private findConfirmedMapping(preferences: TrackerPreferences, comicId: string, providerId?: TrackerProviderId): ComicTrackerMapping | undefined {
+  private findConfirmedMapping(preferences: TrackerComicPreferences, comicId: string, providerId?: TrackerProviderId): ComicTrackerMapping | undefined {
     return preferences.comicMappings.find((mapping: ComicTrackerMapping): boolean => {
       return mapping.comicId === comicId &&
         (providerId === undefined || mapping.providerId === providerId) &&
@@ -377,7 +378,7 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
     })
   }
 
-  private findConnectedAccount(preferences: TrackerPreferences, providerId: TrackerProviderId): TrackerAccount | undefined {
+  private findConnectedAccount(preferences: TrackerComicPreferences, providerId: TrackerProviderId): TrackerAccount | undefined {
     return preferences.accounts.find((account: TrackerAccount): boolean => {
       return account.providerId === providerId && account.status === 'connected'
     })
@@ -456,9 +457,9 @@ export class TrackerProgressSyncService implements ReaderTrackerProgressPort {
       : this.aniListClient.fetchProgress(accessToken, providerTitleId)
   }
 
-  private async markAccountSynced(_preferences: TrackerPreferences, account: TrackerAccount, now: number): Promise<void> {
+  private async markAccountSynced(comicId: string, account: TrackerAccount, now: number): Promise<void> {
     if (account.credentialAccountKey !== undefined) {
-      await this.preferencesStore().markAccountSynced(account.providerId, account.credentialAccountKey, now)
+      await this.preferencesStore().markAccountSynced(account.providerId, account.credentialAccountKey, now, comicId)
     }
   }
 

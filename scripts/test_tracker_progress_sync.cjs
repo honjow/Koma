@@ -465,7 +465,37 @@ async function runPreferenceOwner() {
   await Promise.all([store().saveProviderOAuthConfig('anilist', 'owned-a', 'https://owned.invalid/a'),
     store().saveProviderOAuthConfig('myanimelist', 'owned-b', 'https://owned.invalid/b')])
   assert.equal((await store().load()).providerOAuthConfigs.length, 2)
-  await store().saveAccounts([{ providerId: 'anilist', status: 'connected', credentialAccountKey: 'owned-account' }])
+  const publicAccount = { providerId: 'anilist', status: 'connected', credentialAccountKey: 'owned-account' }
+  await store().saveAccounts([{ ...publicAccount, accessToken: 'fixture', codeVerifier: 'transient' }])
+  assert.deepEqual(JSON.parse(raw.get(model.TRACKER_ACCOUNTS_KEY)).find(a => a.providerId === 'anilist'), publicAccount)
+  assert.deepEqual(clone(await store().loadSyncPreferences()), { autoSyncEnabled: true, updateStrategy: 'manual' })
+  let verifier
+  const secure = { ...secretStore, async writeToken(request) {
+    assert.equal(request.secretKind, 'oauth_code_verifier')
+    verifier = request
+    return { ok: true }
+  } }
+  const unavailable = new model.TrackerPreferencesStore(context, { ...secure, isAvailable: () => false })
+  assert.equal((await unavailable.prepareConnect('myanimelist')).status, 'secure_storage_unavailable')
+  assert.equal(verifier, undefined)
+  const malStore = new model.TrackerPreferencesStore(context, secure)
+  const auth = await malStore.prepareConnect('myanimelist')
+  assert.equal(auth.status, 'ready')
+  const params = new URL(auth.authorizationUrl).searchParams
+  assert.equal(params.get('client_id'), 'owned-b')
+  assert.equal(params.get('redirect_uri'), 'https://owned.invalid/b')
+  assert.equal(params.get('state'), auth.state)
+  assert.equal(verifier.accountKey, auth.state)
+  assert.equal(params.get('code_challenge'), Buffer.from(verifier.secretBytes).toString())
+  assert.notEqual(params.get('code_challenge'), auth.state)
+  assert.notEqual(model.createTrackerOAuthState(), auth.state)
+  const crypto = bindings['@kit.CryptoArchitectureKit'].cryptoFramework
+  const random = crypto.createRandom
+  try {
+    crypto.createRandom = () => ({ generateRandomSync: () => ({ data: new Uint8Array(0) }) })
+    assert.throws(() => model.createTrackerOAuthState(), /secure_random_length_mismatch/)
+    assert.throws(() => model.createTrackerPkcePair(), /secure_random_length_mismatch/)
+  } finally { crypto.createRandom = random }
   let started, resume
   const began = new Promise(resolve => { started = resolve }), profile = new Promise(resolve => { resume = resolve })
   const { TrackerAccountRefreshService } = load('model/TrackerAccountRefreshService')
@@ -577,8 +607,12 @@ async function runSimultaneousProgress() {
   stores.set(model.TRACKER_PREFERENCES_STORE_NAME, new Map([
     [model.TRACKER_ACCOUNTS_KEY, JSON.stringify(providers.map(providerId =>
       ({ providerId, status: 'connected', credentialAccountKey: providerId })))],
-    [model.TRACKER_COMIC_MAPPINGS_KEY, JSON.stringify(providers.map(providerId =>
-      ({ providerId, comicId: 'owned-book', providerTitleId: '123', mappingState: 'confirmed', userConfirmed: true, createdAt: 1 })))],
+    [model.TRACKER_COMIC_MAPPINGS_KEY, JSON.stringify([
+      ...providers.map(providerId => ({ providerId, comicId: '\towned-book\u3000', providerTitleId: '123',
+        mappingState: 'confirmed', userConfirmed: true, createdAt: 1 })),
+      { providerId: 'anilist', comicId: 'owned-book', providerTitleId: '456', mappingState: 'candidate', userConfirmed: false, createdAt: 5 },
+      { providerId: 'bangumi', comicId: 'other-owned-book', providerTitleId: '789', mappingState: 'confirmed', userConfirmed: true, createdAt: 1 },
+    ])],
     [model.TRACKER_AUTO_SYNC_ENABLED_KEY, true],
     [model.TRACKER_UPDATE_STRATEGY_KEY, 'on_chapter_complete'],
   ]))
@@ -586,6 +620,7 @@ async function runSimultaneousProgress() {
   const client = providerId => ({
     async fetchProgress() { return { ok: true } },
     async pushProgress(_token, providerTitleId, progress) {
+      assert.equal(providerTitleId, '123')
       writes.set(providerId, progress)
       return providerId === 'myanimelist' ? { ok: false } :
         { ok: true, value: { providerId, providerTitleId, progress, completed: false } }
@@ -604,6 +639,9 @@ async function runSimultaneousProgress() {
     pageIndex: 0, totalPages: 1, progressRatio: 1, updatedAt: 1 }
   await service.pushReadingProgress(progress, ['chapter33'], 'on_chapter_complete', 10, undefined, 33)
   for (const providerId of providers) assert.equal(writes.get(providerId), 33)
+  const projection = new model.TrackerPreferencesStore(context)
+  assert.equal((await projection.loadComicPreferences('owned-book')).comicMappings.length, 3)
+  assert.equal(projection.mappingSnapshot().length, 4, 'single-comic progress cannot replace the smart category snapshot')
   const pendingWrites = await pending.loadPendingProgress()
   assert.equal(pendingWrites.length, 1)
   assert.equal(pendingWrites[0].providerId, 'myanimelist')

@@ -6,15 +6,6 @@ const root = resolve(import.meta.dirname, '..')
 const trackerModelsSource = readFileSync(resolve(root, 'entry/src/main/ets/model/TrackerModels.ets'), 'utf8')
 const backupServiceSource = readFileSync(resolve(root, 'entry/src/main/ets/model/BackupService.ets'), 'utf8')
 
-function createDeterministicPkceForTest(seed) {
-  const normalized = seed.replace(/[^A-Za-z0-9._~-]/g, '').slice(0, 32)
-  const verifier = `koma-test-${normalized.length === 0 ? 'seed' : normalized}-verifier-000000000000000000000000`
-  return {
-    codeVerifier: verifier,
-    codeChallenge: verifier,
-  }
-}
-
 const trackerAccountBlock = trackerModelsSource.match(/export interface TrackerAccount \{[\s\S]*?\n\}/)?.[0] ?? ''
 assert.match(trackerAccountBlock, /providerId: TrackerProviderId/, 'account must include provider id')
 assert.match(trackerAccountBlock, /status: TrackerAccountStatus/, 'account must include honest status')
@@ -26,14 +17,8 @@ assert.doesNotMatch(
   'persisted account model must not include raw token or auth material fields',
 )
 
-const storeWriteBlock = trackerModelsSource.match(/private async saveAccountsCurrent\(accounts: TrackerAccount\[\]\): Promise<TrackerPreferences> \{[\s\S]*?\n  \}/)?.[0] ?? ''
-assert.match(storeWriteBlock, /JSON\.stringify\(next\.accounts\)/, 'account store must persist normalized account JSON')
-assert.match(storeWriteBlock, /autoSyncEnabled: current\.autoSyncEnabled[\s\S]*updateStrategy: current\.updateStrategy/, 'account store must preserve tracker sync preferences')
-assert.doesNotMatch(
-  storeWriteBlock,
-  /writeToken|secretBytes|readToken|authorizationUrl|codeVerifier/,
-  'normal account persistence must not write token material or transient OAuth data',
-)
+// test_tracker_progress_sync.cjs executes the store and checks the serialized public
+// account, sync preferences, platform randomness failures and per-provider mapping winners.
 assert.match(
   trackerModelsSource,
   /export type TrackerUpdateStrategy = 'on_chapter_complete' \| 'on_reader_close' \| 'manual'[\s\S]*TRACKER_AUTO_SYNC_ENABLED_KEY[\s\S]*TRACKER_UPDATE_STRATEGY_KEY[\s\S]*autoSyncEnabled: false[\s\S]*updateStrategy: 'on_chapter_complete'/,
@@ -58,11 +43,6 @@ assert.match(
   trackerModelsSource,
   /import \{ asset \} from '@kit\.AssetStoreKit'/,
   'tracker credential store must use HarmonyOS AssetStoreKit for token storage',
-)
-assert.match(
-  trackerModelsSource,
-  /import \{ cryptoFramework \} from '@kit\.CryptoArchitectureKit'/,
-  'tracker OAuth preparation must use platform crypto for random state and PKCE challenge generation',
 )
 assert.match(
   trackerModelsSource,
@@ -95,11 +75,6 @@ assert.match(
   trackerModelsSource,
   /export interface ComicTrackerMapping \{[\s\S]*comicId: ComicId[\s\S]*providerId: TrackerProviderId[\s\S]*providerTitleId: string[\s\S]*mappingState: TrackerMappingState/,
   'comic tracker mapping must identify a local comic and remote provider title',
-)
-assert.match(
-  mappingNormalizeBlock,
-  /findIndex\(\(item: ComicTrackerMapping\): boolean => \{[\s\S]*item\.comicId === next\.comicId && item\.providerId === next\.providerId/,
-  'comic tracker mappings must be deduped by local comic and provider',
 )
 assert.match(
   mappingNormalizeBlock,
@@ -180,47 +155,16 @@ assert.match(
   /export interface TrackerProviderOAuthConfig \{[\s\S]*providerId: TrackerProviderId[\s\S]*clientId\?: string[\s\S]*redirectUri\?: string[\s\S]*saveProviderOAuthConfig\([\s\S]*TRACKER_PROVIDER_OAUTH_CONFIGS_KEY[\s\S]*JSON\.stringify\(next\.providerOAuthConfigs\)/,
   'provider OAuth registration metadata must be user-configurable and persisted as non-secret preferences',
 )
-const testPkce = createDeterministicPkceForTest('tracker-account-store')
-assert.equal(testPkce.codeVerifier, testPkce.codeChallenge, 'test-only PKCE helper should be deterministic for script fixtures')
-assert.match(testPkce.codeVerifier, /^koma-test-tracker-account-store-verifier-0+$/, 'test-only PKCE helper should sanitize stable seeds')
 assert.doesNotMatch(
   trackerModelsSource,
   /createDeterministicPkceForTest/,
   'deterministic PKCE helper must not be exported from production source',
 )
-assert.match(
-  trackerModelsSource,
-  /export function createTrackerOAuthState\(\): string \{[\s\S]*trackerRandomBase64Url\(TRACKER_OAUTH_STATE_BYTES\)/,
-  'production OAuth preparation must create an unpredictable state token',
-)
-assert.match(
-  trackerModelsSource,
-  /export function createTrackerPkcePair\(providerId: TrackerProviderId = 'anilist'\): TrackerPkcePair \{[\s\S]*trackerRandomBase64Url\(TRACKER_PKCE_VERIFIER_BYTES\)[\s\S]*trackerSha256Base64Url\(codeVerifier\)/,
-  'production OAuth preparation must create a random PKCE verifier and SHA-256 code challenge',
-)
-// test_tracker_progress_sync.cjs compares the generated challenge with an independent
-// SHA-256 base64url result, including the provider that requires a plain verifier.
-const prepareConnectBlock = trackerModelsSource.match(/async prepareConnect\(providerId: TrackerProviderId\): Promise<TrackerOAuthStartPreparation> \{[\s\S]*?\n  \}/)?.[0] ?? ''
-assert.match(
-  prepareConnectBlock,
-  /const current = await this\.loadCurrent\(\)[\s\S]*const state = createTrackerOAuthState\(\)[\s\S]*const pkce = providerId === 'anilist' \? undefined : createTrackerPkcePair\(providerId\)[\s\S]*prepareTrackerOAuthStart\(\{[\s\S]*state,[\s\S]*codeChallenge: pkce\?\.codeChallenge[\s\S]*providerConfig: getConfiguredTrackerProviderConfig\(providerId, current\.providerOAuthConfigs\)[\s\S]*this\.secretStore\.isAvailable\(\)/,
-  'production prepareConnect must use generated state, PKCE challenge, and user-configured provider metadata when preparing OAuth',
-)
-assert.match(
-  prepareConnectBlock,
-  /preparation\.status !== 'ready'[\s\S]*return preparation[\s\S]*this\.secretStore\.writeToken\(\{[\s\S]*accountKey: state,[\s\S]*secretKind: 'oauth_code_verifier'[\s\S]*secretBytes: trackerUtf8Encode\(pkce\.codeVerifier\)/,
-  'production prepareConnect must store the PKCE verifier only after provider metadata and secure storage gates are ready',
-)
-assert.doesNotMatch(
-  prepareConnectBlock,
-  /createDeterministicPkceForTest|tracker-\$\{providerId\}|state: `|state: '/,
-  'production prepareConnect must not use deterministic PKCE or predictable state values',
-)
-assert.doesNotMatch(
-  trackerModelsSource,
-  /clientSecret|client_secret/,
-  'provider metadata must not embed OAuth client secrets',
-)
+// Actual prepareConnect coverage lives with the same provider and secure
+// store fixtures in test_tracker_progress_sync.cjs. Do not dump the whole
+// source (including credential values) if this existing prohibition fails.
+assert.equal(/clientSecret|client_secret/.test(trackerModelsSource), false,
+  'provider metadata must not embed OAuth client secrets')
 
 const callbackBlock = trackerModelsSource.match(/export function parseTrackerOAuthCallback[\s\S]*?\n\}/)?.[0] ?? ''
 assert.match(
