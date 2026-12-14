@@ -56,7 +56,13 @@ function chapterTitleForRequest(request: SourceReaderSessionRequest): string | u
   return normalizedText(request.chapterTitles?.[index])
 }
 
-export function cloneSourceReaderSessionRequest(request: SourceReaderSessionRequest): SourceReaderSessionRequest {
+// Detail hands off a detached catalog. The Reader can share that version
+// while preparing/committing units and replaces all arrays on refresh.
+// History and other callers still snapshot unowned input by default.
+export type SourceReaderCatalogMode = 'snapshot' | 'published'
+
+export function cloneSourceReaderSessionRequest(request: SourceReaderSessionRequest,
+  catalog: SourceReaderCatalogMode = 'snapshot'): SourceReaderSessionRequest {
   const next: SourceReaderSessionRequest = {
     comicId: request.comicId,
     sourceId: request.sourceId,
@@ -64,8 +70,9 @@ export function cloneSourceReaderSessionRequest(request: SourceReaderSessionRequ
     title: request.title,
     readingFormat: request.readingFormat,
     chapterId: request.chapterId,
-    chapterIds: request.chapterIds.slice(),
-    chapters: request.chapters?.map((chapter: ReaderChapterDescriptor): ReaderChapterDescriptor => cloneReaderChapterDescriptor(chapter)),
+    chapterIds: catalog === 'published' ? request.chapterIds : request.chapterIds.slice(),
+    chapters: catalog === 'published' ? request.chapters :
+      request.chapters?.map((chapter: ReaderChapterDescriptor): ReaderChapterDescriptor => cloneReaderChapterDescriptor(chapter)),
     chaptersResolved: request.chaptersResolved,
   }
   const mangaUrl = normalizedText(request.mangaUrl)
@@ -81,7 +88,7 @@ export function cloneSourceReaderSessionRequest(request: SourceReaderSessionRequ
     next.sourceName = sourceName
   }
   if (request.chapterTitles !== undefined) {
-    next.chapterTitles = request.chapterTitles.slice()
+    next.chapterTitles = catalog === 'published' ? request.chapterTitles : request.chapterTitles.slice()
   }
   return next
 }
@@ -89,12 +96,13 @@ export function cloneSourceReaderSessionRequest(request: SourceReaderSessionRequ
 export function sourceReaderSessionRequestForChapter(
   request: SourceReaderSessionRequest,
   chapterId: string,
+  catalog: SourceReaderCatalogMode = 'snapshot',
 ): SourceReaderSessionRequest | undefined {
   const normalizedChapterId = chapterId.trim()
   if (normalizedChapterId.length === 0 || !request.chapterIds.includes(normalizedChapterId)) {
     return undefined
   }
-  const next = cloneSourceReaderSessionRequest(request)
+  const next = cloneSourceReaderSessionRequest(request, catalog)
   next.chapterId = normalizedChapterId
   return next
 }

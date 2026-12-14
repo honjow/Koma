@@ -2859,7 +2859,10 @@ export struct MangaDetailPage {
     if (sourceId === undefined || sourceId.length === 0 || mangaId.length === 0 || title.length === 0 || resolvedChapterId.length === 0) {
       return undefined
     }
-    const chapterIds = this.allChapterIds()
+    // This event hands off a detached catalog. Reading the raw array here
+    // avoids observing every chapter again during the opening gesture.
+    const rows = UIUtils.getTarget(this.chapters)
+    const chapterIds = rows.map((chapter: MangaChapterItem): string => chapter.id)
     if (!chapterIds.includes(resolvedChapterId)) {
       return undefined
     }
@@ -2872,8 +2875,8 @@ export struct MangaDetailPage {
       readingFormat: readerFormatFromTags(manga.tags),
       chapterId: resolvedChapterId,
       chapterIds,
-      chapterTitles: this.chapters.map((chapter: MangaChapterItem): string => chapter.title),
-      chapters: this.chapters.map((chapter: MangaChapterItem): ReaderChapterDescriptor => cloneReaderChapterDescriptor(chapter)),
+      chapterTitles: rows.map((chapter: MangaChapterItem): string => chapter.title),
+      chapters: rows.map((chapter: MangaChapterItem): ReaderChapterDescriptor => cloneReaderChapterDescriptor(chapter)),
       chaptersResolved: this.sourceChaptersResolved,
     }
     const coverUri = manga.coverUrl?.trim()

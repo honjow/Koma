@@ -296,6 +296,7 @@ import { SourceChapterPageFailure, SourceChapterPageHydrator, SourceChapterPageH
   SourceChapterPagesResolveResult, resolveSourceChapterPages, sourceChapterPagesMatchSettings } from '../model/SourceChapterPageHydrator'
 import {
   SourceReadHistoryEntry,
+  SourceReaderCatalogMode,
   SourceReaderSessionRequest,
   cloneSourceReaderSessionRequest,
   mergeSourceReaderResumeRequest,
@@ -1949,13 +1950,12 @@ struct Index {
     openEpoch: number,
     offline: Promise<OfflineDownloadManifestValidation | undefined>,
   ): Promise<void> {
-    const preparedRequest = cloneSourceReaderSessionRequest(request)
     if (!this.readerPageRequestCurrent(openEpoch)) return
     this.readerEntryStage = 'offline'
     const validation = await offline
     if (!this.readerPageRequestCurrent(openEpoch)) return
     const local = validation?.status === OfflineDownloadedChapterStatus.DOWNLOADED
-      ? createKomaReaderLabOfflineConfig(this.createSourceReaderSessionConfig(preparedRequest, []), validation) : undefined
+      ? createKomaReaderLabOfflineConfig(this.createSourceReaderSessionConfig(request, []), validation) : undefined
     // History already identifies the exact chapter. The adapter fills in the
     // manual catalog and verified continuation in the background.
     // Do not share the library hydrator's result here. Source hosts may issue
@@ -1984,10 +1984,10 @@ struct Index {
     this.readerEntryStage = 'chapter'
     DiagnosticLogger.info('reader', 'source_entry_page_plan',
       `elapsedMs=${Date.now() - pagePlanStartedAt} ready=${local !== undefined || (resolution?.pages.length ?? 0) > 0} offline=${local !== undefined}`)
-    this.activeSourceReaderRequest = preparedRequest
+    this.activeSourceReaderRequest = request
     if (resolution !== undefined && resolution.pages.length === 0) {
       this.logReaderSourcePagesUnavailable(resolution.reasonCode)
-      const unavailableConfig = this.createUnavailableSourceReaderSessionConfig(preparedRequest, resolution.sourceFailureReason, resolution.sourceFailure)
+      const unavailableConfig = this.createUnavailableSourceReaderSessionConfig(request, resolution.sourceFailureReason, resolution.sourceFailure)
       this.readerSessionConfig = unavailableConfig
       // An unavailable placeholder has no real pages: an 'end' intent must not
       // be consumed as a successful landing (openPageIndex returns 0 there).
@@ -2002,14 +2002,14 @@ struct Index {
       this.readerSessionLoading = false
       return
     }
-    const nextSessionConfig = local ?? this.createSourceReaderSessionConfig(preparedRequest, resolution?.pages ?? [])
+    const nextSessionConfig = local ?? this.createSourceReaderSessionConfig(request, resolution?.pages ?? [])
     const hasContinuationOverride = this.hasContinuationPage(nextSessionConfig)
-    if (!hasContinuationOverride && !this.privateContinuationSession(preparedRequest.comicId) && this.readerOpenIntent !== 'start' &&
-      !appDeviceSync.validateReadingPages(preparedRequest.comicId, preparedRequest.chapterId, nextSessionConfig.totalPages)) {
+    if (!hasContinuationOverride && !this.privateContinuationSession(request.comicId) && this.readerOpenIntent !== 'start' &&
+      !appDeviceSync.validateReadingPages(request.comicId, request.chapterId, nextSessionConfig.totalPages)) {
       if (openEpoch !== this.readerOpenEpoch || !this.readerOpen || this.readerClosing) return
-      this.readerSessionConfig = this.createUnavailableSourceReaderSessionConfig(preparedRequest, 'sync_saved_position_changed')
+      this.readerSessionConfig = this.createUnavailableSourceReaderSessionConfig(request, 'sync_saved_position_changed')
       this.readerSessionLoading = false
-      this.showSyncedChapterChanged(preparedRequest)
+      this.showSyncedChapterChanged(request)
       return
     }
     if (openEpoch !== this.readerOpenEpoch || !this.readerOpen || this.readerClosing) return
@@ -2019,7 +2019,7 @@ struct Index {
     this.readerOpenIntent = 'resume'
     // Persist only stable identity/title/cover/current-chapter metadata. Page
     // descriptors intentionally stay in the route-local Reader config.
-    this.saveSourceReaderHistory(preparedRequest)
+    this.saveSourceReaderHistory(request)
     this.readerSessionLoading = false
   }
 
@@ -2068,7 +2068,7 @@ struct Index {
         this.readerSessionConfig.comicId === target.work && this.readerSessionConfig.chapterId === originChapter : undefined
     const sourceRequest = this.activeSourceReaderRequest
     if (sourceRequest !== undefined && sourceRequest.comicId === target.work) {
-      const nextRequest = sourceReaderSessionRequestForChapter(sourceRequest, target.unit)
+      const nextRequest = sourceReaderSessionRequestForChapter(sourceRequest, target.unit, 'published')
       if (nextRequest === undefined) return null
       if (!forceRefresh && sourceRequest.chapterId === target.unit &&
         this.readerSessionConfig.comicId === target.work && this.readerSessionConfig.chapterId === target.unit &&
@@ -2174,7 +2174,7 @@ struct Index {
       const active = this.activeSourceReaderRequest
       if (active === undefined || active.comicId !== source.comicId || active.sourceId !== source.sourceId ||
         active.mangaId !== source.mangaId) return undefined
-      const updated = cloneSourceReaderSessionRequest(active)
+      const updated = cloneSourceReaderSessionRequest(active, 'published')
       updated.chapters = catalog.chapters.map((chapter: ReaderChapterDescriptor): ReaderChapterDescriptor =>
         cloneReaderChapterDescriptor(chapter))
       updated.chapterIds = catalog.chapters.map((chapter: ReaderChapterDescriptor): string => chapter.id)
@@ -2258,7 +2258,7 @@ struct Index {
       this.beginShelfReadingSync(this.readerComicForOpen(target.work), target.unit)
       return
     }
-    const committedRequest = sourceReaderSessionRequestForChapter(sourceRequest, target.unit)
+    const committedRequest = sourceReaderSessionRequestForChapter(sourceRequest, target.unit, 'published')
     if (committedRequest === undefined) return
     if (sourceRequest.chapterId === committedRequest.chapterId &&
       this.readerSessionStore.getSourceHistory(target.work)?.chapterId === target.unit) return
@@ -2532,9 +2532,10 @@ struct Index {
     offline?: Promise<OfflineDownloadManifestValidation | undefined>,
     continuationPageIndex?: number,
     entry?: ReaderEntrySurface | 'catalog',
+    catalog: SourceReaderCatalogMode = 'snapshot',
   ): Promise<void> {
     if (!this.canOpenLibraryComic(request.comicId)) return
-    const nextRequest = cloneSourceReaderSessionRequest(request)
+    const nextRequest = cloneSourceReaderSessionRequest(request, catalog)
     if (nextRequest.sourceId.trim().length === 0 ||
       nextRequest.mangaId.trim().length === 0 ||
       nextRequest.comicId.trim().length === 0 ||
@@ -5428,7 +5429,7 @@ struct Index {
               const imported = importedId === undefined ? undefined : this.libraryStore.getMihonImportWork(importedId)
               if (imported !== undefined && !imported.targetComicId) void this.openMihonImportedWork(imported.id)
               else void this.openSourceReader(request, intent, undefined, undefined,
-                fromButton ? RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam) : 'catalog')
+                fromButton ? RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam) : 'catalog', 'published')
             },
             onMihonCatalogReady: async (snapshot: SourceMangaDetailSnapshot, fingerprint: string,
               isCurrent: () => boolean): Promise<boolean> => {
