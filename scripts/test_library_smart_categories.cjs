@@ -208,6 +208,45 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
  assert.deepEqual(ids(), ['b', 'a'])
 })
 
+test('smart counts belong to the published group even when two groups read the same public summaries', () => {
+ const Shelf = shelfSubject(['projectShelfWorks', 'publishShelfProjection', 'filterSmartCategoryComics',
+  'filterMetadataStatusComics', 'syncModernActions'], {
+  comicMatchesSmartCategory: smart.comicMatchesSmartCategory, showLibraryComic, LIBRARY_COUNT_DURATION: 1,
+  s: String, libraryViewModeLabelKey: String, librarySortLabel: String, librarySortSummary: String,
+ })
+ const shelf = new Shelf()
+ const books = [book('a', 'first'), book('b', 'first'), book('c', 'other'), book('hidden', 'first')]
+ books[0].sourceMetadata = { status: 'completed' }
+ books[3].categoryIds = ['private']
+ const first = group([rule('source', 'source:first')])
+ const empty = { ...group([rule('source', 'source:missing')]), id: 'smart:2' }
+ Object.assign(shelf, {
+  layoutMode: 'modern', modernHeader: { matchCount: '', categoryCount: '' }, filterCategory: first.id,
+  filterMetadataStatus: 'all', filterReadState: 'all', privateCategoryIds: new Set(['private']),
+  getUIContext: () => ({ getHostContext() {} }), canDisplayPrivateCategory: () => false,
+  sourceKindsForFilter: () => undefined, filterAvailabilityComics: x => x, filterPreciseSourceComics: x => x,
+  isProjectionPending: () => false, lockedCategoryWorks: () => false, removeMissingSelectedComics() {},
+  activeFilterCount: () => Number(shelf.filterMetadataStatus !== 'all'), filtersButtonLabel: String,
+  countMotion: { cancel() {}, update(_ui, _ms, _animate, publish) { publish() } },
+ })
+ const project = selected => shelf.projectShelfWorks('all', books, new Map(), false, selected)
+ const counts = () => {
+  shelf.syncModernActions()
+  return [shelf.modernHeader.matchCount, shelf.modernHeader.categoryCount]
+ }
+ shelf.publishShelfProjection(project(first))
+ assert.deepEqual(counts(), ['2', ''])
+ shelf.filterMetadataStatus = 'completed'
+ shelf.publishShelfProjection(project(first))
+ assert.deepEqual(counts(), ['1', '2'])
+ const warmed = project(empty)
+ assert.deepEqual(counts(), ['1', '2'])
+ shelf.filterCategory = empty.id
+ assert.deepEqual(counts(), ['', ''])
+ shelf.publishShelfProjection(warmed)
+ assert.deepEqual(counts(), ['0', '0'])
+})
+
 test('a modern shelf return reorders by the saved position and finds the replacement before refreshing chapter statistics', () => {
  const { compareShelfTime } = load('model/LibraryStore')
  const { MangaDetailTransitionState, MangaDetailTransitionPhase, MangaDetailReturnLayout } =

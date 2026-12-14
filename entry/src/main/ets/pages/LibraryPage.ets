@@ -233,7 +233,7 @@ interface LibraryComicBuilderParams {
 }
 
 interface LibraryShelfProjection {
-  scope: LibraryCategoryFilter
+  categoryId: LibraryCategoryFilter
   members: Comic[]
   comics: Comic[]
   positions: Map<ComicId, ReadingProgress>
@@ -922,7 +922,7 @@ export struct LibraryPage {
       pane.setCoverLimit(-1)
       pane.epoch = this.modernPaneEpoch
       pane.projection = {
-        scope: this.displayedCategory ?? this.filterCategory, members: this.displayedCategoryComics,
+        categoryId: this.displayedCategory ?? this.filterCategory, members: this.displayedCategoryComics,
         comics: this.displayedComics, positions: this.displayedReadingProgress, deferredFacts: this.shelfFactsDeferred,
       }
       if (this.viewMode !== 'list') pane.firstViewport = this.modernGridWarmLimit(pane)
@@ -1655,7 +1655,7 @@ export struct LibraryPage {
     // A committed removal doesn't invalidate the reading facts of survivors.
     // Remove it from the last projection without sorting or querying its survivors.
     const removalOnly = allowRemovalProjection && this.shelfRemovalRevision === this.libraryRevision &&
-      this.displayedLibraryRevision + 1 === this.libraryRevision && this.displayedCategory === category &&
+      this.displayedLibraryRevision + 1 === this.libraryRevision && this.displayedCategory === this.filterCategory &&
       this.displayedLibraryStore === this.libraryStore && this.displayedSessionStore === this.readerSessionStore &&
       this.displayedProgressRevision === this.readerProgressRevision
     if (removalOnly) {
@@ -1675,7 +1675,7 @@ export struct LibraryPage {
     const link = this.libraryPageUpdates.mihonLink
     const reading = this.readingPresentationChange
     const scopedLink = allowRemovalProjection && link?.revision === this.libraryRevision &&
-      this.displayedLibraryRevision + 1 === this.libraryRevision && this.displayedCategory === category &&
+      this.displayedLibraryRevision + 1 === this.libraryRevision && this.displayedCategory === this.filterCategory &&
       this.displayedLibraryStore === this.libraryStore && this.displayedSessionStore === this.readerSessionStore &&
       (this.displayedProgressRevision === this.readerProgressRevision ||
         (this.displayedProgressRevision + 1 === this.readerProgressRevision && reading?.revision === this.readerProgressRevision &&
@@ -1727,7 +1727,9 @@ export struct LibraryPage {
     })
     const comics = this.filterMetadataStatusComics(
       this.filterAvailabilityComics(this.filterPreciseSourceComics(scopedComics)))
-    return { scope, members: categoryComics, comics, positions, deferredFacts }
+    // Smart groups read the same 'all' summaries. Counts, reorders and
+    // incremental updates belong to the group that produced these rows.
+    return { categoryId: group?.id ?? scope, members: categoryComics, comics, positions, deferredFacts }
   }
 
   private publishShelfProjection(projection: LibraryShelfProjection): void {
@@ -1738,7 +1740,7 @@ export struct LibraryPage {
     this.displayedComics = projection.comics
     this.displayedLibraryStore = this.libraryStore
     this.displayedLibraryRevision = this.libraryRevision
-    this.displayedCategory = projection.scope
+    this.displayedCategory = projection.categoryId
     this.displayedProgressRevision = this.readerProgressRevision
     this.displayedReadingProgress = projection.positions
     this.displayedSessionStore = this.readerSessionStore
