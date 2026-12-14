@@ -7,8 +7,8 @@ import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/
 import { connectMangaDetailTransition, MangaDetailTransitionState, MangaDetailTransitionPhase } from '../state/MangaDetailTransitionState'
 import { appDeviceSync } from '../deviceSync/DeviceSyncRuntime'
 import { RootTabMotion } from '../state/RootTabMotion'
-import { appMotion } from '../state/AppMotion'
-import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
+import { ResumeCardMotion } from '../components/ResumeCardContent'
+import { LibraryGridFrame } from '../state/LibraryGridMotion'
 import { noteRootScroll, noteRootTouch } from '../state/RootScrollActivity'
 import { SyncGroup } from '../deviceSync/DeviceSyncFacts'
 import { SyncReadingWorkConflict } from '../deviceSync/DeviceSyncEngine'
@@ -101,7 +101,8 @@ import {
   BottomBuilderShowType,
   ScrollEffectType,
 } from '@kit.UIDesignKit'
-import { AdvancedDialogV2Button, ColorMetrics, ComponentContent, CustomContentDialogV2, FrameCallback, LoadingDialogV2, SymbolGlyphModifier } from '@kit.ArkUI'
+import { AdvancedDialogV2Button, ComponentContent, CustomContentDialogV2, LoadingDialogV2, SymbolGlyphModifier } from '@kit.ArkUI'
+import { ReaderSourceSurface, sourceBackdropColor } from '../components/ReaderSourceSurface'
 import { LibraryPage, LibraryTitleBarPresentation } from './LibraryPage'
 import { LibraryModernHeader, LibraryModernHeaderState, PRIVATE_SHELF_MORE_BUTTON } from '../components/LibraryModernHeader'
 import { BrowsePage, PrivateBrowseSourceKey } from './BrowsePage'
@@ -201,7 +202,7 @@ import {
 } from '../common/RouterHelper'
 import { KomaTabBounce, KomaTabIcon } from '../components/KomaTabIcon'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { componentColor, optionalColor } from '../theme/OptionalColor'
+import { optionalColor } from '../theme/OptionalColor'
 import {
   LibraryPresentationByComicId,
   ContinueReadingCardViewModel,
@@ -387,16 +388,6 @@ interface SettingsModalDestination {
   name: string
   param: Object
   scroller: Scroller
-}
-
-class IndexFrameCallback extends FrameCallback {
-  private readonly publish: () => void
-  constructor(publish: () => void) {
-    super()
-    this.publish = publish
-  }
-  onFrame(_timestamp: number): void { this.publish() }
-  onIdle(_timeLeft: number): void {}
 }
 
 @ObservedV2
@@ -852,7 +843,7 @@ struct Index {
   private readonly miniBarEntry: ReaderEntrySurface = new ReaderEntrySurface()
   @Local private resumeMiniBarExpanded: boolean = false
   @Local private resumeMiniBarContent?: ComponentContent<ResumeMiniBarContentParams>
-  private resumeMiniBarRevision: number = 0
+  private readonly miniBarMotion = new ResumeCardMotion()
   private libraryScroller: ListScroller = new ListScroller()
   private rootTabScrollers: Scroller[] = [this.libraryScroller, new Scroller(), new Scroller(), new Scroller()]
   @Local private appearanceState: AppearanceState = connectAppearanceState()
@@ -1310,22 +1301,11 @@ struct Index {
     const previous = change.value<ContinueReadingCardViewModel | undefined>('displayedResumeMiniBarCard')?.before
     if (!change.dirty.includes('resumeMiniBarExpanded') && previous && params.info &&
       sameContinueReadingCard(previous, params.info)) return
-    const revision = ++this.resumeMiniBarRevision
-    const publish = (): void => { this.resumeMiniBarContent?.update(params) }
-    // HDS alone owns expand/collapse. Fade only the changed content of an
-    // already displayed work, never an item removed by the privacy policy.
-    if (!previous || !params.info || change.dirty.includes('resumeMiniBarExpanded') ||
-      !this.rootNavigation.visible || !this.canOpenLibraryComic(previous.comicId) ||
-      connectLibraryCoverLayout().layoutMotion === 'off') {
-      publish()
-      return
-    }
-    const ui = this.getUIContext()
-    ui.postFrameCallback(new IndexFrameCallback((): void => {
-      if (!this.resumeMiniBarContent || revision !== this.resumeMiniBarRevision) return
-      if (!this.rootNavigation.visible || connectLibraryCoverLayout().layoutMotion === 'off') publish()
-      else ui.animateTo({ duration: appMotion().duration(200), curve: Curve.EaseInOut }, publish)
-    }))
+    // Native HDS owns expand/collapse. Only fade a visible card's contents.
+    const replace = !!previous && !!params.info && !change.dirty.includes('resumeMiniBarExpanded') &&
+      this.canOpenLibraryComic(previous.comicId)
+    this.miniBarMotion.update(this.getUIContext(), 200, (): boolean => replace && this.rootNavigation.visible,
+      (): void => { this.resumeMiniBarContent?.update(params) })
   }
 
   private queueReadingPresentation(comicIds?: string[]): void {
@@ -4791,6 +4771,7 @@ struct Index {
     this.readingStatisticsRecorder.close()
     // HdsTabs owns the MiniBar through reader and detail navigation.
     this.miniBarEntry.readButtonBounds = undefined
+    this.miniBarMotion.cancel()
     this.resumeMiniBarContent?.dispose()
     this.resumeMiniBarContent = undefined
     if (this.browseCatalogTitleBottom !== undefined && !this.browseCatalogTitleBottom.isDisposed()) {
@@ -4910,8 +4891,8 @@ struct Index {
   /** Let the current layout reach the first frame before starting optional work. */
   private afterTwoFrames(work: () => void): void {
     const ui = this.getUIContext()
-    ui.postFrameCallback(new IndexFrameCallback((): void => {
-      ui.postFrameCallback(new IndexFrameCallback(work))
+    ui.postFrameCallback(new LibraryGridFrame((): void => {
+      ui.postFrameCallback(new LibraryGridFrame(work))
     }))
   }
 
@@ -5046,8 +5027,8 @@ struct Index {
 
   private readerBackdrop(owner?: Object): ReaderEntrySurface | undefined {
     const entry = this.readButtonTransition?.chrome
-    if (entry instanceof ReaderCardEntry && entry.owner === owner) return entry
-    return owner === undefined ? this.miniBarEntry : undefined
+    if (entry instanceof ReaderCardEntry) return entry.owner === owner ? entry : undefined
+    return owner === undefined && entry === this.miniBarEntry ? entry : undefined
   }
 
   private ownsReaderEntry(source: NavContentInfo, entry: ReaderEntrySurface): boolean {
@@ -5419,7 +5400,7 @@ struct Index {
           MangaDetailPage({
             onRelinkLocalArchive: (comic: Comic) => this.relinkLocalArchive(comic),
             params: param as MangaDetailRouteParam,
-            readerBackdropColor: this.sourceBackdropColor(
+            readerBackdropColor: sourceBackdropColor(this.getUIContext(),
               RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).readerBackdropBrightness),
             transitionCoverId: this.ownsDetailTransition(param as MangaDetailRouteParam) && this.detailTransition.isCoverExpand()
             ? this.detailTransition.targetCoverComponentId : '',
@@ -6283,16 +6264,6 @@ struct Index {
       this.detailTransition.seamlessReturnReusesSourceSnapshot()
   }
 
-  private sourceBackdropColor(brightness: number): ResourceColor {
-    if (brightness === 1) {
-      return ThemeConstants.BG_SUB
-    }
-    // The viewport exposed by the scaled source must share its brightness.
-    // Tint only the backing fill so the detail and flying cover keep their colors.
-    return componentColor(ThemeConstants.BG_SUB, this.getUIContext())
-      .blendColor(ColorMetrics.rgba(0, 0, 0, 1 - brightness)).color
-  }
-
   private sourceCoverLeftInCard(): number {
     return Math.max(0, Math.min(
       this.detailTransition.handoffWidth,
@@ -6524,7 +6495,7 @@ struct Index {
   private PrivateShelfDestination(chrome: PrivateShelfChrome) {
     HdsNavDestination() {
       if (this.libraryPrivacy.independentShelfVisible) {
-        Stack({ alignContent: Alignment.TopStart }) {
+        ReaderSourceSurface({ entry: this.readerBackdrop(chrome) }) {
           this.ShelfContent(chrome)
           if (chrome.header.enabled) {
             LibraryModernHeader({
@@ -6542,9 +6513,6 @@ struct Index {
             })
           }
         }
-        .width('100%').height('100%')
-        .scale({ x: this.readerBackdrop(chrome)?.readerBackdropScale ?? 1, y: this.readerBackdrop(chrome)?.readerBackdropScale ?? 1 })
-        .brightness(this.readerBackdrop(chrome)?.readerBackdropBrightness ?? 1)
       } else {
         Column() {
           LibraryPrivacyUnlockButton({
@@ -6557,7 +6525,7 @@ struct Index {
         .backgroundColor(ThemeConstants.BG_SUB)
       }
     }
-    .backgroundColor(this.sourceBackdropColor(this.readerBackdrop(chrome)?.readerBackdropBrightness ?? 1))
+    .backgroundColor(ThemeConstants.BG_SUB)
     .titleBar(this.privateShelfTitleBarOptions(chrome))
     .hideTitleBar(this.libraryPrivacy.independentShelfVisible && chrome.header.enabled && !chrome.titleBar.selectionMode)
     .bindToScrollable(chrome.header.enabled && !chrome.titleBar.selectionMode ?
@@ -6666,6 +6634,7 @@ struct Index {
       if (this.languageState.effectiveLocale.length >= 0) {
         Stack({ alignContent: Alignment.TopStart }) {
         HdsNavigation(this.appPathStack) {
+          ReaderSourceSurface({ entry: this.readerBackdrop() }) {
           HdsTabs({ controller: this.tabController }) {
             TabContent() {
               Stack({ alignContent: Alignment.TopStart }) {
@@ -6831,8 +6800,6 @@ struct Index {
               .attributeModifier(this.rootTabMotion.pose(TabIndex.SETTINGS))
           }
           .id(MANGA_DETAIL_ROOT_TABS_ID)
-          .scale({ x: this.readerBackdrop()?.readerBackdropScale ?? 1, y: this.readerBackdrop()?.readerBackdropScale ?? 1 })
-          .brightness(this.readerBackdrop()?.readerBackdropBrightness ?? 1)
           .onTouch((event: TouchEvent): void => {
             if (event.type !== TouchType.Move) noteRootTouch()
           })
@@ -6859,6 +6826,7 @@ struct Index {
             if (index === TabIndex.HISTORY) appDeviceSync.historyOpened()
             if (index === TabIndex.LIBRARY) appDeviceSync.bookshelfOpened()
           })
+          }
         }
         .titleBar(this.titleBarOptions())
         .hideTitleBar(this.isModernLibraryTab() && !this.libraryTitleBar.selectionMode)
@@ -6906,10 +6874,7 @@ struct Index {
         .position({ x: this.mangaDetailWindowClipActive() ? -this.detailTransition.clipX : 0,
           y: this.mangaDetailWindowClipActive() ? -this.detailTransition.clipY : 0 })
         .id(MANGA_DETAIL_ROOT_ID)
-        // The fixed window behind the shrinking Tabs must share its dimming,
-        // including MiniBar launches. Brightness on Tabs alone leaves a rim.
-        .backgroundColor(this.detailTransition.eligible ? Color.Transparent :
-          this.sourceBackdropColor(this.readerBackdrop()?.readerBackdropBrightness ?? 1))
+        .backgroundColor(this.detailTransition.eligible ? Color.Transparent : ThemeConstants.BG_SUB)
         }
         .width(this.mangaDetailWindowClipActive() ? Math.max(1, this.detailTransition.clipWidth) : '100%')
         .height(this.mangaDetailWindowClipActive() ? Math.max(1, this.detailTransition.clipHeight) : '100%')
@@ -7098,7 +7063,7 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(this.sourceBackdropColor(this.detailTransition.sourceSurfaceBrightness))
+    .backgroundColor(sourceBackdropColor(this.getUIContext(), this.detailTransition.sourceSurfaceBrightness))
   }
 
   private isModernLibraryTab(): boolean {

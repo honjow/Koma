@@ -1,3 +1,4 @@
+import { resumeLabel } from './ResumeCardContent'
 import { Chip, ChipSize, ColorMetrics, LengthMetrics, SymbolGlyphModifier, UIContext, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { i18n } from '@kit.LocalizationKit'
@@ -846,11 +847,7 @@ struct LibraryModernResumeCard {
           Text(AppStrings.get('library_continue_reading')).fontSize(ThemeConstants.FONT_SIZE_META).fontColor('#DAFFFFFF')
           Text(this.info.title).fontSize(ThemeConstants.FONT_SIZE_TITLE).fontWeight(FontWeight.Bold)
             .fontColor(Color.White).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          ForEach([this.info.detail], (label: string) => {
-            Text(label).fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor('#EEFFFFFF')
-              .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-              .transition(TransitionEffect.OPACITY)
-          }, (label: string): string => label)
+          resumeLabel({ text: this.info.detail, size: ThemeConstants.FONT_SIZE_BODY, color: '#EEFFFFFF', lines: 2 })
         }
         .layoutWeight(1)
         .padding({ left: 20, right: 10 })

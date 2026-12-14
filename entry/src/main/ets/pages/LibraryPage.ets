@@ -1,3 +1,4 @@
+import { ResumeCardMotion, resumeLabel } from '../components/ResumeCardContent'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
 import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID } from '../navigation/MangaDetailTransitionCoordinator'
 import {
@@ -410,14 +411,7 @@ struct ContinueReadingShelfCard {
           .fontColor(ThemeConstants.TEXT_PRIMARY)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        ForEach([this.info.detail], (label: string) => {
-          Text(label)
-            .fontSize(ThemeConstants.FONT_SIZE_BODY)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .transition(TransitionEffect.OPACITY)
-        }, (label: string): string => label)
+        resumeLabel({ text: this.info.detail, size: ThemeConstants.FONT_SIZE_BODY, color: ThemeConstants.TEXT_SECONDARY })
         Progress({ value: this.info.progress, total: 100, type: ProgressType.Linear })
           .height(4)
           .color(ThemeConstants.BRAND_PRIMARY)
@@ -736,7 +730,7 @@ export struct LibraryPage {
   private modernHeaderReady: boolean = false
   @Local private resumeCards: ContinueReadingCardViewModel[] = []
   private resumeScope: string = ''
-  private resumeRevision: number = 0
+  private readonly resumeMotion = new ResumeCardMotion()
 
   // Publish the header and its space in the same transaction. Covered pages
   // must settle immediately so Reader can remeasure the new slot on POP.
@@ -749,32 +743,19 @@ export struct LibraryPage {
       (this.showContinueReadingCard ? this.modernContinueReadingCards : []) :
       (this.canShowContinueReading() ? [this.visibleContinueReadingCard()] : [])
     const scope = this.layoutMode + ':' + this.filterCategory + ':' + this.visiblePrivacyCategoryId
-    const revision = ++this.resumeRevision
+    this.resumeMotion.cancel()
     const previous = this.resumeCards
-    const animate = this.resumeScope === scope && this.active && this.rootNavigation.visible &&
-      this.coverLayout.layoutMotion !== 'off' && this.hasLibraryContent && this.privacy.presenting &&
-      previous.every((item: ContinueReadingCardViewModel): boolean => this.resumeWorkVisible(item.comicId))
+    const sameScope = this.resumeScope === scope
     this.resumeScope = this.hasLibraryContent ? scope : ''
     if (previous.length === cards.length &&
       previous.every((item: ContinueReadingCardViewModel, index: number): boolean => sameContinueReadingCard(item, cards[index]))) return
-    const publish = (): void => {
+    const visible = (): boolean => sameScope && this.active && this.rootNavigation.visible &&
+      this.hasLibraryContent && this.privacy.presenting &&
+      previous.every((item: ContinueReadingCardViewModel): boolean => this.resumeWorkVisible(item.comicId))
+    this.resumeMotion.update(this.getUIContext(), 240, visible, (): void => {
       this.resumeCards = cards
       if (modern && this.modernHeaderReady) this.syncResumeHeight()
-    }
-    if (!animate) {
-      publish()
-      return
-    }
-    const ui = this.getUIContext()
-    ui.postFrameCallback(new LibraryGridFrame((): void => {
-      if (revision !== this.resumeRevision) return
-      if (!this.active || !this.rootNavigation.visible || this.coverLayout.layoutMotion === 'off') {
-        publish()
-        return
-      }
-      const duration = appMotion().duration(240)
-      ui.animateTo({ duration, curve: Curve.EaseInOut, onFinish: beginAppMotion(duration + 100) }, publish)
-    }))
+    })
   }
   private centerModernAfterDock: boolean = false
   @Local private modernPanes: LibraryCategoryPane[] = []
@@ -4711,7 +4692,7 @@ export struct LibraryPage {
   }
 
   aboutToDisappear(): void {
-    this.resumeRevision++
+    this.resumeMotion.cancel()
     this.gridMotion.reset()
     this.gridUpdateGeneration++
     this.smartSubscriptions.forEach((unsubscribe: () => void): void => { unsubscribe() })

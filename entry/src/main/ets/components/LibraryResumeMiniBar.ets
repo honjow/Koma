@@ -1,3 +1,4 @@
+import { resumeLabel } from './ResumeCardContent'
 import { ComicId } from '../model/ComicModels'
 import { ContinueReadingCardViewModel } from '../model/MockLibraryData'
 import { AppStrings } from '../i18n/AppStrings'
@@ -87,23 +88,9 @@ export struct LibraryResumeMiniBar {
       this.Cover()
       if (this.expanded) {
         Column({ space: 2 }) {
-          ForEach([this.info.title], (title: string) => {
-            Text(title)
-              .fontSize(ThemeConstants.FONT_SIZE_META)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(ThemeConstants.TEXT_PRIMARY)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .transition(TransitionEffect.OPACITY)
-          }, (title: string): string => title)
-          ForEach([this.info.detail], (label: string) => {
-            Text(label)
-              .fontSize(ThemeConstants.FONT_SIZE_TINY)
-              .fontColor(ThemeConstants.TEXT_SECONDARY)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .transition(TransitionEffect.OPACITY)
-          }, (label: string): string => label)
+          resumeLabel({ text: this.info.title, size: ThemeConstants.FONT_SIZE_META, color: ThemeConstants.TEXT_PRIMARY,
+            weight: FontWeight.Medium })
+          resumeLabel({ text: this.info.detail, size: ThemeConstants.FONT_SIZE_TINY, color: ThemeConstants.TEXT_SECONDARY })
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
