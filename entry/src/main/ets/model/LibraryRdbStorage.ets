@@ -649,7 +649,8 @@ export class LibraryRdbStorage {
           requested = stored.filter((id: string): boolean => wanted.has(id))
           if (requested.length === 0) return []
           if (requested.length * 3 >= stored.length * 2) {
-            return this.completeSummaries(reader).filter((row: PersistedComic): boolean => wanted.has(row.id))
+            // Reuse the shelf worker's bounded batches for metadata and shared chapter IDs.
+            return readSnapshotSummaries(snapshot).filter((row: PersistedComic): boolean => wanted.has(row.id))
           }
         }
       }
@@ -657,7 +658,9 @@ export class LibraryRdbStorage {
       for (let start = 0; start < requested.length; start += 200) {
         const batch = requested.slice(start, start + 200)
         const where = 'comic_id IN (' + batch.map((): string => '?').join(', ') + ')'
-        works.push(...this.completeSummaries(reader, where, batch))
+        const rows = snapshot === undefined ? this.completeSummaries(reader, where, batch) :
+          readSnapshotSummaries(snapshot, { where, args: batch })
+        works.push(...rows)
       }
       return works
     })
