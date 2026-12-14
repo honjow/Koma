@@ -10,7 +10,8 @@ function load(relative, imports = {}, globals = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   new Function('exports', 'require', ...Object.keys(globals), js)(exports, name =>
-    imports[name] ?? (name === './SourceLocale' ? load('sourceRuntime/SourceLocale.ets') : {}), ...Object.values(globals))
+    imports[name] ?? (['./SourceLocale', './SourceRequiredImageDecodeDeclaration', './SourceWebsitePolicy'].includes(name)
+      ? load('sourceRuntime/' + name.substring(2) + '.ets') : {}), ...Object.values(globals))
   return exports
 }
 
@@ -41,6 +42,11 @@ test('offline local image reads finish partial reads and reject premature EOF', 
   assert.equal(closed, 3)
 })
 function functions(relative, names, globals) {
+  if (relative === 'model/ReaderPageSourceAdapter.ets') {
+    globals = { DiagnosticLogger: { info() {} },
+      parsePdfPageUri: functions('import/PdfPageService.ets', ['parsePdfPageUri'], {}).parsePdfPageUri,
+      parseComicZipPage: load('import/ComicZipPage.ets').parseComicZipPage, ...globals }
+  }
   const source = fs.readFileSync(path.join(root, relative), 'utf8')
   const tree = ts.createSourceFile(relative, source, ts.ScriptTarget.Latest, true)
   const body = names.map(name => tree.statements.find(n => n.name?.text === name).getText(tree)).join('\n')
@@ -82,7 +88,8 @@ test('a restored shelf work ID cannot become the optional manga URL on an image 
 function fileCache(directory) {
   const io = { accessSync: fs.existsSync, mkdirSync: p => fs.mkdirSync(p, { recursive: true }),
     OpenMode: { WRITE_ONLY: 1, CREATE: 2, TRUNC: 4, READ_ONLY: 0 }, openSync: (p, mode) => ({ fd: fs.openSync(p, mode === 0 ? 'r' : 'w') }),
-    closeSync: file => fs.closeSync(file.fd), statSync: fs.statSync, renameSync: fs.renameSync,
+    closeSync: file => fs.closeSync(file.fd), statSync: target => typeof target === 'number' ? fs.fstatSync(target) : fs.statSync(target),
+    renameSync: fs.renameSync,
     readSync: (fd, bytes) => fs.readSync(fd, new Uint8Array(bytes)),
     writeSync: (fd, bytes) => fs.writeSync(fd, typeof bytes === 'string' ? bytes : new Uint8Array(bytes)),
     unlinkSync: fs.unlinkSync, unlink: p => fs.promises.unlink(p), listFile: p => fs.promises.readdir(p),
@@ -115,12 +122,16 @@ test('host capability handoff preserves requests and validates plain text withou
   assert(!enriched.hostFeatures.includes('source_request_limits_v1'))
   const limited = JSON.parse(host.sourceRequestWithHostFeatures(JSON.stringify(request), false, false, true))
   assert(limited.hostFeatures.includes('source_request_limits_v1'))
+  // The operation ABI includes hostCapabilities since d38065b1a (docs/source-runtime-abi.md).
+  const hostCapabilities = { version: 1, body: { chunkBytes: 65536, maxBytes: 134217728, callBytes: 268435456, callObjects: 16 },
+    http: { inlineBytes: 1048576, requestBytes: 1048576 } }
+  assert.deepEqual(enriched.hostCapabilities, hostCapabilities)
   // The adopted language setting affects all same-site metadata requests too.
   for (const operation of ['search', 'get_manga', 'get_manga_list', 'get_listings', 'get_home', 'get_filters',
     'get_authentication', 'authenticate', 'logout']) {
     const original = { ...request, operation }
     const actual = JSON.parse(host.sourceRequestWithHostFeatures(JSON.stringify(original)))
-    assert.deepEqual(actual, { ...original, hostFeatures: enriched.hostFeatures })
+    assert.deepEqual(actual, { ...original, hostFeatures: enriched.hostFeatures, hostCapabilities })
   }
   assert.deepEqual(JSON.parse(host.sourceRequestWithHostFeatures(JSON.stringify({ operation: 'get_settings' }))).hostFeatures,
     enriched.hostFeatures)
@@ -346,7 +357,7 @@ test('offline downloads reuse reader originals and canonical source output, and 
   const bytes = (...values) => Uint8Array.of(...values).buffer
   const adapter = functions('model/ReaderPageSourceAdapter.ets', ['sourceImageMangaRoute', 'sourceRemoteImageCacheKey',
     'sourceBodyImageCacheKey', 'sourceImageProcessingBytes', 'processedSourceImageCacheKey', 'retainRequiredDecode',
-    'readOfflineDownloadCache', 'offlineDownloadCachedProcessing', 'retainOfflineDownloadProcessing',
+    'readOfflineDownloadCache', 'cachedImageProcessing', 'retainCachedProcessing',
     'fetchOfflineDownloadProcessedSource', 'fetchOfflineDownloadSource', 'readOfflineDownloadSourceBytes',
     'fetchReaderRemoteSourceBytes'], {
     ...required, readerImageCacheStore: cache, ReaderPageRenderKind: kinds, SOURCE_IMAGE_PROCESSOR_KIND: 'wasm_image_v1',
@@ -458,10 +469,10 @@ test('required image decoding discovers declared old cache, fails closed, and pr
   fail = false; rows = 12
   await assert.rejects(adapter.fetchAndCacheReaderRemoteSource({ ...source(), requiredImageDecode: hint }), /conflict/)
   const before = decoded.length
-  assert.equal(await adapter.fetchAndCacheReaderRemoteSource({ kind: kinds.LOCAL_FILE_IMAGE, imageUri: 'offline-canonical',
+  assert.equal(await adapter.fetchAndCacheReaderRemoteSource({ kind: kinds.LOCAL_FILE_IMAGE, uri: 'file:///offline-canonical', imageUri: 'offline-canonical',
     requiredImageDecode: hint, requiredImageDecodeResolved: true }), 'offline-canonical')
   assert.equal(decoded.length, before, 'downloaded canonical bytes are not decoded twice')
-  assert.equal(await adapter.fetchAndCacheReaderRemoteSource({ kind: kinds.LOCAL_FILE_IMAGE, imageUri: 'local-wire',
+  assert.equal(await adapter.fetchAndCacheReaderRemoteSource({ kind: kinds.LOCAL_FILE_IMAGE, uri: 'file:///local-wire', imageUri: 'local-wire',
     requiredImageDecode: hint }), 'canonical')
 })
 
@@ -606,7 +617,10 @@ test('deferred text keeps the body available, retries only its page, and shares 
     await assert.rejects(adapter.fetchAndCacheReaderRemoteSource(source), /source_text_request_stale/)
     assert.equal(adapter.createReaderPageRenderSourceWithOfflinePath(config, 1, '', true).kind, kinds.URI_PLACEHOLDER)
     assert.equal(adapter.createReaderPageRenderSourceWithOfflinePath(config, 1, first, true).kind, kinds.LOCAL_FILE_IMAGE)
-  } finally { fs.rmSync(directory, { recursive: true, force: true }) }
+  } finally {
+    await cache.clear()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
 })
 
 test('actual sliding windows share the CDN quota, isolate main-site quota and release cancelled waiters', async () => {
@@ -714,18 +728,24 @@ test('source text survives persistence and session cloning, then rebuilds throug
   assert.equal(cold.sourceSettingsFingerprint, chapter.sourceSettingsFingerprint)
   delete chapter.sourceSettingsFingerprint
   assert.equal(persistence.hydrateChapter(JSON.parse(JSON.stringify(persistence.persistChapter(chapter)))).sourceSettingsFingerprint, undefined)
-  const session = functions('model/ReaderSessionStore.ets', ['createReaderSessionConfigFromComic', 'cloneReaderSessionConfig'], {
-    sourceTextPage, continuationChapterIds: chapters => chapters.map(c => c.id), readerChapterDisplayTitle: chapter => chapter.title,
-    readerFormatFromTags: load('model/ComicModels.ets').readerFormatFromTags,
-  })
+  const session = require('./user_data_rdb_fixture.cjs').createRdbModelLoader(ts, {
+    '@kit.ArkData': {}, '@kit.CoreFileKit': { fileIo: fs }, '@kit.ArkTS': {},
+    '@kit.CryptoArchitectureKit': {}, '@kit.PerformanceAnalysisKit': {}, '@kit.BasicServicesKit': {},
+    '@kit.LocalizationKit': { i18n: { System: { getSystemLocale: () => 'zh-CN' } }, intl: { Collator: Intl.Collator } },
+    '../i18n/AppStrings': { AppStrings: { get: key => key } },
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {}, exception() {} } },
+    '../sourceRuntime/SourceSubscriptionStorage': {}, '../sourceRuntime/SourceRuntimeRegistry': { sourceChapterOrderFor: () => undefined },
+    '@reader-kit/core': require('./reader_cancellation_fixture.cjs')(ts),
+    'libkoma_archive.so': {}, './SourceRequiredImageDecode': {}, './SourceTextOverlay': {},
+  })('model/ReaderSessionStore')
   const config = session.cloneReaderSessionConfig(session.createReaderSessionConfigFromComic({ id: 'comic', title: 'Comic',
     chapters: [{ id: 'chapter', title: 'Chapter', pageCount: 1, pages: [restored] }] }, 'chapter'))
   assert.deepEqual(config.pageTextPages[0], spec)
   spec.paragraphs[0] = 'Changed outside the prepared session'
   assert.equal(config.pageTextPages[0].paragraphs[0], '甲: 原始评论 😀')
   const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'koma-text-cache-'))
+  const { cache } = fileCache(directory)
   try {
-    const { cache } = fileCache(directory)
     let renders = 0
     const adapter = functions('model/ReaderPageSourceAdapter.ets', ['isLocalFileUri', 'isRemoteHttpUrl', 'readerPageIdAt',
       'createReaderPageRenderSourceWithOfflinePath', 'cacheSourceTextPageImage', 'fetchAndCacheReaderRemoteSource'], {
@@ -743,5 +763,8 @@ test('source text survives persistence and session cloning, then rebuilds throug
     await cache.clear(); assert.equal(fs.existsSync(first), false)
     const rebuilt = await adapter.fetchAndCacheReaderRemoteSource(source)
     assert(fs.existsSync(rebuilt)); assert.equal(renders, 3)
-  } finally { fs.rmSync(directory, { recursive: true, force: true }) }
+  } finally {
+    await cache.clear()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
 })
