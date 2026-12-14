@@ -655,10 +655,13 @@ export struct LibraryUpdatesPage {
       await store.dismissNotice(reportAt, skipped)
       if (this.openedFailures === opened && this.showingSkipped === skipped) this.failuresShown = false
       if (this.failures.reportAt !== reportAt) return
-      // Keep the outgoing count intact until the row fades, including when the last notice is removed.
       this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, (): void => {
-        if (skipped) this.clearedSkipAt = reportAt
-        else this.clearedFailureAt = reportAt
+        // After await, mark the V2 layout change inside this animation. Leave the
+        // report intact so the fading row still shows its original count.
+        UIUtils.applySync((): void => {
+          if (skipped) this.clearedSkipAt = reportAt
+          else this.clearedFailureAt = reportAt
+        })
       })
     } catch (error) {
       DiagnosticLogger.exception('library_updates', 'notice_clear_failed', error as Error)
