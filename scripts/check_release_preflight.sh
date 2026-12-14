@@ -18,4 +18,4 @@ fi
 
 node scripts/check_backup_settings.cjs
 node scripts/test_backup_task_state.cjs
-node --test scripts/test_device_sync.cjs scripts/test_device_sync_journal.cjs
+node --test scripts/test_device_sync.cjs scripts/test_device_sync_journal.cjs scripts/test_library_modern_dock.cjs

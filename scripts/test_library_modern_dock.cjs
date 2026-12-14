@@ -1,0 +1,79 @@
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { resolve } = require('node:path')
+const { test } = require('node:test')
+const { runInNewContext } = require('node:vm')
+const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
+  '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
+const read = file => readFileSync(resolve(__dirname, '../entry/src/main/ets', file), 'utf8')
+
+const ScrollState = { Scroll: 1, Fling: 2 }
+
+// Execute the production Scroll callback, pane handler and header state without rendering ArkUI.
+function shelfLogic() {
+  const parse = source => ts.createSourceFile('shelf.ts', source, ts.ScriptTarget.Latest, true)
+  const findClass = (tree, name) => tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === name)
+  const page = parse(read('pages/LibraryPage.ets').replace('struct LibraryPage', 'class LibraryPage'))
+  const owner = findClass(page, 'LibraryPage')
+  const method = name => owner.members.find(m => m.name?.text === name)
+  function scrollCallback(node) {
+    if (ts.isCallExpression(node) && node.expression.name?.text === 'onDidScroll') return node.arguments[0]
+    return ts.forEachChild(node, scrollCallback)
+  }
+  const outer = scrollCallback(method('ModernSharedFeed'))
+  const header = parse(read('components/LibraryModernHeader.ets'))
+  const state = findClass(header, 'LibraryModernHeaderState')
+  const source = [
+    findClass(parse(read('theme/ThemeConstants.ets')), 'ThemeConstants').getText(),
+    header.text.slice(header.statements.find(ts.isVariableStatement).getStart(), state.end),
+    'export class Shelf {',
+    'outerScrolled = ' + outer.getText() + ';',
+    ...['onModernScroll', 'paneScrolled', 'updateModernPaneSeparation'].map(name => method(name).getText()),
+    '}',
+  ].join('\n')
+  const code = ts.transpileModule(source, { compilerOptions: {
+    target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,
+  } }).outputText
+  const ports = { exports: {}, $r: key => key, Trace() {}, ObservedV2() {}, ScrollState }
+  runInNewContext(code, ports)
+  return ports.exports
+}
+
+const { Shelf, LibraryModernHeaderState, LIBRARY_CHIP_ROW_HEIGHT } = shelfLogic()
+
+// A 256 vp header stopped at 831/832 px on 197 and 607/608 px on 103.
+// The same offset just before the end must not turn on the docked materials.
+for (const [density, missingPx] of [[3.25, 1], [2.375, 1], [3, 0]]) {
+  test(`modern shelf docks and reveals only the title at density ${density}`, () => {
+    const header = new LibraryModernHeaderState()
+    const pane = { attached: true, offset: 0 }
+    header.setHeader(true, 0, 40)
+    const shelf = Object.assign(new Shelf(), {
+      modernHeader: header, activeModernPane: pane, gridMotion: { leading: () => 0 },
+      shelfStatusInset: () => 40, onRootScroll() {},
+    })
+    function outer(yOffset, atEnd) {
+      shelf.modernOuterScroller = { currentOffset: () => ({ yOffset }), isAtEnd: () => atEnd }
+      shelf.outerScrolled(0, ScrollState.Scroll)
+    }
+
+    const target = header.dockTarget()
+    outer(0, true)
+    assert.equal(header.docked, false, 'an unmeasured scroll must stay expanded')
+    outer(target - 1 / density, false)
+    assert.equal(header.docked, false, 'one pixel early is still scrolling')
+    outer(target - missingPx / density, true)
+    assert.equal(header.docked, true, 'the outer scroll reached its actual end')
+    assert.equal(header.expandedActions, 0)
+    shelf.paneScrolled(pane, 360, ScrollState.Fling)
+    shelf.paneScrolled(pane, 260, ScrollState.Scroll)
+    assert.equal(header.docked, true)
+    assert.equal(header.railDrop, LIBRARY_CHIP_ROW_HEIGHT)
+    assert.equal(header.expandedActions, 1)
+    shelf.paneScrolled(pane, 360, ScrollState.Scroll)
+    assert.equal(header.expandedActions, 0)
+    shelf.paneScrolled(pane, 0, ScrollState.Fling)
+    outer(target - 1 / density, false)
+    assert.equal(header.docked, false)
+  })
+}
