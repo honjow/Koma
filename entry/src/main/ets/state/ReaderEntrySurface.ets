@@ -38,7 +38,7 @@ export class ReaderCardEntry extends ReaderEntrySurface {
 
 // Swiper and List keep neighbours alive outside the viewport. Use the
 // rendered window position, including their transforms, on both legs.
-export function readerCardBounds(ui: UIContext, artworkId: string, radius: number, top: number,
+export function readerCardBounds(ui: UIContext, artworkId: string, radius?: number, top: number = 0,
   bottomInset: number = 0): ReadButtonBounds | undefined {
   try {
     const node = ui.getFrameNodeById(artworkId)

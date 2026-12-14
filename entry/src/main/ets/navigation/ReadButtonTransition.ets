@@ -214,15 +214,16 @@ export class ReadButtonTransition {
           // A reversed PUSH still owns a Navigation proxy. Acknowledge its
           // completion, but let only the newest leg restore the source.
           const finish = (): void => { if (!ended) proxy.finishTransition() }
+          const curve = opening ? MANGA_DETAIL_OPEN_CURVE : MANGA_DETAIL_CLOSE_CURVE
+          // Use #359's dimming on every entry, including its fixed window
+          // backing. A card changes the clip, never the dimming timeline.
+          ui.animateTo(mangaDetailBrightnessAnimation(opening, duration), (): void => {
+            this.chrome.readerBackdropBrightness = opening ? MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS : 1
+          })
           const scale = opening ? MANGA_DETAIL_SOURCE_SURFACE_SCALE : 1
-          const brightness = opening ? MANGA_DETAIL_SOURCE_SURFACE_DIMMED_BRIGHTNESS : 1
           if (this.card) {
-            // The background, including the exposed rim, must dim exactly
-            // as it recedes. The detail route's shorter dim timer would
-            // leave a dark, almost stationary shelf before this card opens.
-            ui.animateTo({ duration, curve: Curve.FastOutSlowIn, onFinish: finish }, (): void => {
+            ui.animateTo({ duration, curve, onFinish: finish }, (): void => {
               this.chrome.readerBackdropScale = scale
-              this.chrome.readerBackdropBrightness = brightness
               this.x = opening ? 1 : 0
               this.y = this.x
               this.opacity = this.x
@@ -230,10 +231,6 @@ export class ReadButtonTransition {
             })
             return
           }
-          ui.animateTo(mangaDetailBrightnessAnimation(opening, duration), (): void => {
-            this.chrome.readerBackdropBrightness = brightness
-          })
-          const curve = opening ? MANGA_DETAIL_OPEN_CURVE : MANGA_DETAIL_CLOSE_CURVE
           this.morph(ui, opening, duration, curve, finish, reversing)
           ui.animateTo({ duration, curve }, (): void => { this.chrome.readerBackdropScale = scale })
         }

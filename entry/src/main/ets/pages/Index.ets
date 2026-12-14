@@ -1,5 +1,5 @@
 import { CachedCoverImage } from '../components/CachedCoverImage'
-import { ReadButtonBounds, ReaderCardBounds, ReaderCardEntry, ReaderEntrySurface } from '../state/ReaderEntrySurface'
+import { ReadButtonBounds, ReaderCardBounds, ReaderCardEntry, ReaderEntrySurface, readerCardBounds } from '../state/ReaderEntrySurface'
 import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { MangaDetailTransitionCoordinator, MANGA_DETAIL_MODERN_SHELF_SURFACE_ID, MANGA_DETAIL_ROOT_ID,
   MANGA_DETAIL_ROOT_TABS_ID } from '../navigation/MangaDetailTransitionCoordinator'
@@ -1284,24 +1284,8 @@ struct Index {
     // Measure both legs independently. HDS decides the location, size and
     // handedness of the slot. Never land on a hidden or different work.
     if (this.displayedResumeMiniBarCard?.comicId !== this.readerSessionConfig.comicId) return undefined
-    const ui = this.getUIContext()
     const artworkId = this.resumeMiniBarExpanded ? MINI_BAR_ID : MINI_BAR_COVER_ID
-    try {
-      const bar = ui.getFrameNodeById(artworkId)
-      if (!bar) return undefined
-      // HDS translates the floating slot after layout. Its layout offset
-      // alone can be the bottom-left corner even when the bar is centered.
-      const origin = bar.getPositionToWindowWithTransform()
-      const size = bar.getMeasuredSize()
-      const height = ui.px2vp(size.height)
-      return {
-        artworkId, tint: Color.Transparent,
-        width: ui.px2vp(size.width), height, left: origin.x,
-        bottom: this.layoutSafeArea.windowSizeVp.height - origin.y - height,
-      }
-    } catch (_error) {
-      return undefined
-    }
+    return readerCardBounds(this.getUIContext(), artworkId)
   }
 
   private resumeMiniBarParams(): ResumeMiniBarContentParams {
