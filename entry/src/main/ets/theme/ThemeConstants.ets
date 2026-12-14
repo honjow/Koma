@@ -124,6 +124,8 @@ export class ThemeConstants {
   static readonly FLOATING_TAB_BAR_CLEARANCE: number = 104
   static readonly INPUT_HEIGHT: number = 40
   static readonly BUTTON_HEIGHT: number = 40
+  // Custom list suffixes should match the native arrow. Glyph bounds are smaller than the font box.
+  static readonly LIST_CHEVRON_SIZE: number = 24
   static readonly SOURCE_ICON_SIZE: number = 48
   // Installed-source identity assets occupy the same compact list slot as the
   // existing colored source symbols. They are intentionally distinct from the

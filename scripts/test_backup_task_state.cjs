@@ -166,6 +166,26 @@ function fixture() {
 
 async function run() {
   const { page, service, calls, ui } = fixture()
+  const editor = fixture().page
+  editor.exportCustomCovers()
+  await drain()
+  editor.encryptBackup = true
+  editor.exportPassphrase = 'fixture secret'
+  await editor.editScope('save')
+  editor.toggleScopeKey('notes')
+  editor.finishScope() // dismiss without confirmation
+  await drain()
+  assert.deepEqual(editor.draftParts, ['covers'])
+  assert.equal(editor.exportPassphrase, 'fixture secret')
+  assert.equal(editor.saveToFile, true)
+  await editor.editScope('save')
+  editor.toggleScopeKey('notes')
+  editor.confirmScope()
+  editor.finishScope()
+  await drain()
+  assert.deepEqual(editor.draftParts, ['covers', 'notes'])
+  await editor.closeBackupDialog()
+  assert.equal(editor.exportPassphrase, '')
   const paint = async () => {
     await drain()
     assert.equal(ui.dialog.autoCancel, false)

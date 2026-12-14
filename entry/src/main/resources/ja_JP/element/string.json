@@ -382,7 +382,7 @@
     },
     {
       "name": "backup_auto_retention_detail",
-      "value": "自動整理の対象には既定の名前の通常バックアップと暗号化された自動バックアップが含まれます。手動で暗号化したバックアップと名前を変更したものは保持されます"
+      "value": "端末上で名前を変更したバックアップや手動で暗号化したバックアップは削除されません。"
     },
     {
       "name": "backup_record_plain",
@@ -6463,7 +6463,7 @@
     },
     {
       "name": "backup_auto_enabled_detail",
-      "value": "Komaが開くたびにチェック；システムスケジューリング用のバックグラウンドバックアップを有効にします"
+      "value": "アプリを閉じている間もシステムが実行を調整します"
     },
     {
       "name": "backup_auto_interval_label",
@@ -6495,7 +6495,7 @@
     },
     {
       "name": "backup_auto_run_now_detail",
-      "value": "スケジュールされたディレクトリと保持期限を使用します。古いバックアップが削除される場合があります"
+      "value": "保存件数を超えた古いバックアップは削除される場合があります"
     },
     {
       "name": "backup_auto_saved_toast",
@@ -6527,7 +6527,7 @@
     },
     {
       "name": "backup_auto_retention_count",
-      "value": "最新の %s"
+      "value": "最新の %s 件"
     },
     {
       "name": "backup_dialog_exported_title",
@@ -10971,6 +10971,20 @@
     { "name": "backup_part_required", "value": "復元する項目を選択してください" },
     { "name": "backup_part_matched", "value": "表紙・メモの一致作品" },
     { "name": "backup_part_skipped", "value": "一致しない作品" },
+    { "name": "backup_scope_export", "value": "カスタム表紙を書き出す" },
+    { "name": "backup_scope_default", "value": "既定のバックアップ内容" },
+    { "name": "backup_scope_save", "value": "今回のバックアップ内容" },
+    { "name": "backup_scope_restore", "value": "今回の復元内容" },
+    { "name": "backup_scope_hint_default", "value": "自動バックアップに含める項目です。手動作成時も最初は同じ項目が選ばれます。" },
+    { "name": "backup_scope_hint_save", "value": "今回のバックアップにのみ適用されます。" },
+    { "name": "backup_scope_hint_restore", "value": "選択した項目だけを復元します。" },
+    { "name": "backup_scope_quick", "value": "プリセット" },
+    { "name": "backup_scope_number", "value": "%s 件選択" },
+    { "name": "backup_scope_none", "value": "未選択" },
+    { "name": "backup_scope_all", "value": "すべて選択済み" },
+    { "name": "backup_scope_separator", "value": "、" },
+    { "name": "backup_part_art", "value": "表紙" },
+    { "name": "backup_restore_covers_only", "value": "端末上の一致する作品のカスタム表紙だけを復元します。本棚と読書進捗は変わりません。" },
     { "name": "backup_part_policy", "value": "選択したデータを置き換えます。本棚を選択しない場合、表紙とメモは端末上の一致する作品にのみ適用されます。" }
   ]
 }

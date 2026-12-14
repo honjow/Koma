@@ -890,6 +890,20 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   for (const field of ['settings', 'applicationSettings', 'sourceIndexUrl', 'trackerSyncPreferences', 'trackerMappings']) {
     assert(!Object.hasOwn(withoutSettings, field), `Unexpected backup field when disabled: ${field}`)
   }
+  // A one-time export must not change either the next manual selection or the scheduled worker's template.
+  const savedContentStore = stores.get('koma_backup_content_v1')
+  stores.set('koma_backup_content_v1', {})
+  try {
+    const persistent = selection.contentForParts(['notes', 'bookmarks'])
+    await service.saveContentPreferences(persistent)
+    const reloaded = new BackupService(context)
+    assert.deepEqual((await reloaded.loadContentPreferences()).parts, persistent.parts)
+    assert.deepEqual(JSON.parse(await reloaded.export(selection.contentForParts(['covers']))).parts, ['covers'])
+    assert.deepEqual(JSON.parse(await reloaded.export()).parts, persistent.parts)
+    assert.deepEqual(JSON.parse(await reloaded.exportBackgroundTemplate()).parts, persistent.parts)
+  } finally {
+    stores.set('koma_backup_content_v1', savedContentStore)
+  }
   service.loadContentPreferences = async () => ({ ...content, includeSettings: false })
   assert(!Object.hasOwn(JSON.parse(await service.exportBackgroundTemplate()), 'applicationSettings'))
   service.loadContentPreferences = async () => content

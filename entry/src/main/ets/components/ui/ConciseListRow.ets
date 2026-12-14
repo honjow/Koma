@@ -60,7 +60,7 @@ const CONCISE_COUNTER_BUTTON_HEIGHT: number = 30
 const CONCISE_LEADING_ICON_SIZE: number = 30
 const CONCISE_LEADING_ICON_RADIUS: number = 7
 const CONCISE_WRAPPED_TITLE_MAX_LINES: number = 2147483647
-const SOURCE_SUMMARY_CHEVRON_SIZE: number = 24
+const SOURCE_SUMMARY_CHEVRON_SIZE: number = ThemeConstants.LIST_CHEVRON_SIZE
 const SOURCE_SUMMARY_CHEVRON_SLOT: number = 40
 
 function conciseTitleModifier(color: ResourceColor, maxLines: number = 1,

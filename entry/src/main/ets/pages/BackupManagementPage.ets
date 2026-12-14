@@ -1,3 +1,4 @@
+import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { BACKUP_GROUPS, STANDARD_PARTS, backupParts, contentForParts } from '../model/BackupSelection'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
@@ -85,7 +86,7 @@ interface BackupSaveDraft {
 type BackupPreferenceLoadState = 'loading' | 'ready' | 'failed'
 const BACKUP_DISCLOSURE_DURATION_MS: number = 200
 const CLOUD_BACKUP_LIST_REFRESH_MS: number = 5000
-const BACKUP_SECTIONS: string[] = ['backup-actions', 'device-sync', 'backup-files', 'backup-cloud', 'backup-automatic', 'backup-content', 'backup-details']
+const BACKUP_SECTIONS: string[] = ['backup-actions', 'device-sync', 'backup-files', 'backup-cloud', 'backup-automatic', 'backup-details']
 
 @ComponentV2
 export struct BackupManagementPage {
@@ -131,7 +132,17 @@ export struct BackupManagementPage {
   @Local private draftParts: string[] = []
   @Local private restoreParts: string[] = []
   @Local private availableParts: string[] = []
-  @Local private expandedParts: string = ''
+  @Local private editingScope: string = ''
+  @Local private scopeMenuShown: boolean = false
+  @Local private scopeSheetShown: boolean = false
+  @Local private scopeDraft: string[] = []
+  @Local private expandedGroup: number = -1
+  private suspendForSelection: boolean = false
+  private readonly scopeGroups: string[][] = [
+    ['covers', 'enhanced'], BACKUP_GROUPS[0], ['books', 'crop', 'chapters', 'banners'],
+    BACKUP_GROUPS[2], BACKUP_GROUPS[3], BACKUP_GROUPS[4]
+  ]
+  private readonly scopeTitles: string[] = ['art', 'group0', 'group1', 'group2', 'group3', 'group4']
   @Local private contentPreferences: BackupContentPreferences = DEFAULT_BACKUP_CONTENT_PREFERENCES
   @Local private contentPreferencesState: BackupPreferenceLoadState = 'loading'
   @Local private contentPreferencesSaving: boolean = false
@@ -385,25 +396,106 @@ export struct BackupManagementPage {
     return scope === 'restore' ? this.restoreParts : scope === 'save' ? this.draftParts : backupParts(this.contentPreferences)
   }
 
-  private allowed(scope: string, group: string[]): string[] {
-    return scope === 'restore' ? group.filter((key: string): boolean => this.availableParts.includes(key)) : group
+  private scopeKeys(): string[] {
+    if (this.editingScope === 'restore') return this.availableParts
+    return this.scopeGroups.reduce((all: string[], group: string[]): string[] => all.concat(group), [])
+      .filter((key: string): boolean => key !== 'credentials' || this.editingScope === 'default' || this.encryptBackup)
   }
 
-  private applyParts(scope: string, keys: string[]): void {
-    if (this.busy || this.contentPreferencesSaving) return
-    if (scope === 'restore') this.restoreParts = keys
-    else if (scope === 'save') this.draftParts = keys
-    else if (keys.some((key: string): boolean => key !== 'credentials')) this.saveContentPreferences(contentForParts(keys))
-    else this.showToast(t('backup_part_required'))
+  private visibleGroup(index: number): string[] {
+    const allowed = this.scopeKeys()
+    return this.scopeGroups[index].filter((key: string): boolean => allowed.includes(key))
   }
 
-  private togglePart(scope: string, key: string, enabled: boolean): void {
-    const other = this.choices(scope).filter((value: string): boolean => value !== key)
-    this.applyParts(scope, enabled ? other.concat([key]) : other)
+  private scopeSummary(keys: string[]): string {
+    const visible = keys.filter((key: string): boolean => key !== 'credentials' || this.encryptBackup)
+    if (visible.length === 0) return t('backup_preview_not_provided')
+    const separator = t('backup_scope_separator')
+    if (visible.length <= 3) return visible.map((key: string): string => t('backup_part_' + key)).join(separator)
+    const groups: string[] = []
+    this.scopeGroups.forEach((group: string[], index: number): void => {
+      if (group.some((key: string): boolean => visible.includes(key))) groups.push(t('backup_part_' + this.scopeTitles[index]))
+    })
+    return groups.join(separator)
+  }
+
+  private groupSummary(index: number): string {
+    const group = this.visibleGroup(index)
+    const chosen = group.filter((key: string): boolean => this.scopeDraft.includes(key))
+    if (!chosen.length) return t('backup_scope_none')
+    if (chosen.length === group.length) return t('backup_scope_all')
+    return tf('backup_scope_number', chosen.length)
+  }
+
+  // Only the settings sheet may persist choices. Suspend the dialog until native
+  // dismissal finishes, keeping its picked file, decryption and passphrase draft.
+  private async editScope(scope: string): Promise<void> {
+    if (this.busy || this.editingScope || this.contentPreferencesSaving) return
+    this.editingScope = scope
+    this.setScopeDraft(this.choices(scope))
+    this.expandedGroup = this.visibleGroup(0).length ? 0 : this.scopeGroups.findIndex((_group: string[], i: number): boolean =>
+      this.visibleGroup(i).length > 0)
+    if (scope !== 'default') {
+      this.suspendForSelection = true
+      await this.closeBackupDialog()
+      this.suspendForSelection = false
+    }
+    if (!this.active) {
+      this.finishScope()
+      return
+    }
+    this.scopeSheetShown = true
+  }
+
+  private finishScope(): void {
+    const scope = this.editingScope
+    this.scopeSheetShown = false
+    this.scopeMenuShown = false
+    this.editingScope = ''
+    this.scopeDraft = []
+    if (!this.active) {
+      this.clearSaveDialog()
+      this.clearRestorePreview()
+    } else if (scope === 'save' || scope === 'restore') {
+      this.openBackupDialog(scope)
+    }
+  }
+
+  private toggleScopeKey(key: string): void {
+    this.scopeDraft = this.scopeDraft.includes(key) ?
+      this.scopeDraft.filter((item: string): boolean => item !== key) : this.scopeDraft.concat([key])
+  }
+
+  private setScopeDraft(keys: string[]): void {
+    const allowed = this.scopeKeys()
+    this.scopeDraft = keys.filter((key: string): boolean => allowed.includes(key))
+  }
+
+  private confirmScope(): void {
+    if (!this.scopeDraft.some((key: string): boolean => key !== 'credentials')) return
+    const next = this.scopeDraft.slice()
+    if (this.editingScope === 'save') {
+      // The credential choice only appears when encryption is enabled.
+      if (!this.encryptBackup && this.draftParts.includes('credentials') && !next.includes('credentials')) next.push('credentials')
+      this.draftParts = next
+    } else if (this.editingScope === 'restore') {
+      this.restoreParts = next
+    } else if (this.editingScope === 'default') {
+      const value = contentForParts(next)
+      if (backupParts(value).join() !== backupParts(this.contentPreferences).join()) this.saveContentPreferences(value)
+    }
+    this.scopeSheetShown = false
+  }
+
+  private exportCustomCovers(): void {
+    if (this.busy || this.backupDialogShown || this.contentPreferencesSaving) return
+    this.clearSaveDialog()
+    this.saveToFile = true
+    this.draftParts = ['covers']
+    this.openBackupDialog('save')
   }
 
   private initRestoreParts(preview: BackupImportPreview): void {
-    this.expandedParts = ''
     this.availableParts = (preview.parts ?? STANDARD_PARTS).filter((key: string): boolean =>
       key !== 'credentials' && (key !== 'queue' || preview.hasDownloadQueueCount === true) &&
       (key !== 'tracker' || preview.hasTrackerMappingCount === true))
@@ -477,7 +569,6 @@ export struct BackupManagementPage {
     if (this.busy || this.backupDialogShown || (fileName.length === 0 && this.contentPreferencesSaving)) return
     this.clearSaveDialog()
     if (!fileName && !draft) this.draftParts = backupParts(this.contentPreferences)
-    this.expandedParts = ''
     this.exportFileName = fileName
     if (draft !== undefined) {
       this.saveToFile = draft.saveToFile
@@ -546,8 +637,10 @@ export struct BackupManagementPage {
   private resetBackupDialog(): void {
     this.backupDialogId = -1
     this.backupDialogShown = false
-    this.clearSaveDialog()
-    this.clearRestorePreview()
+    if (!this.suspendForSelection) {
+      this.clearSaveDialog()
+      this.clearRestorePreview()
+    }
     const finishClose = this.finishBackupDialogClose
     this.finishBackupDialogClose = undefined
     finishClose?.()
@@ -977,10 +1070,15 @@ export struct BackupManagementPage {
     })
   }
 
+  private restorePolicy(): string {
+    if (this.restoreParts.length === 1 && this.restoreParts[0] === 'covers') return t('backup_restore_covers_only')
+    return t('backup_part_policy')
+  }
+
   private restoreConfirmationMessage(preview: BackupImportPreview): string {
     if (preview.parts || this.selectedRestoreParts()) {
-      return this.restoreParts.map((key: string): string => t('backup_part_' + key)).join(' / ') +
-        '\n\n' + t('backup_part_policy')
+      return this.scopeSummary(this.restoreParts) +
+        '\n\n' + this.restorePolicy()
     }
     return `${tf(
       'backup_restore_confirm_message',
@@ -1036,6 +1134,9 @@ export struct BackupManagementPage {
       ConciseListRow({ title: t('backup_task_create'), leadingIcon: $r('sys.symbol.plus'),
         isEnabled: this.contentPreferencesState === 'ready' && !this.contentPreferencesSaving, action: () => { this.openSaveDialog() } })
       ListDivider()
+      ConciseListRow({ title: t('backup_scope_export'), leadingIcon: $r('sys.symbol.book'),
+        isEnabled: !this.contentPreferencesSaving, action: () => { this.exportCustomCovers() } })
+      ListDivider()
       ConciseListRow({ title: t('backup_restore_from_file'), leadingIcon: $r('sys.symbol.doc_plaintext'),
         action: () => { void this.importBackup() } })
     }
@@ -1070,7 +1171,7 @@ export struct BackupManagementPage {
           trailingText: t(this.saveToFile ? 'backup_destination_file' : 'backup_destination_koma'),
           trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.SaveDestinationMenu(select) } })
-        this.ContentChoices('save')
+        this.ScopeRow('save')
       }
       ConciseListRow({ title: t('backup_create_encrypted_choice'), showChevron: false,
         hasSwitch: true, checked: this.encryptBackup,
@@ -1106,7 +1207,8 @@ export struct BackupManagementPage {
   private BackupSaveDialog() {
     CustomContentDialogV2({
       primaryTitle: t(this.backupDialog === 'automaticEncryption' ? 'backup_auto_encryption' :
-        (this.exportFileName ? 'backup_export_copy' : 'backup_task_create')),
+        (this.exportFileName ? 'backup_export_copy' : this.saveToFile && this.draftParts.length === 1 &&
+          this.draftParts[0] === 'covers' ? 'backup_scope_export' : 'backup_task_create')),
       contentBuilder: () => { this.BackupSaveDialogContent() },
     })
   }
@@ -1194,7 +1296,7 @@ export struct BackupManagementPage {
 
   private positionBackupSection(): void {
     // Search positions the same page without creating, importing or changing a preference.
-    const index = BACKUP_SECTIONS.indexOf(this.searchTarget)
+    const index = BACKUP_SECTIONS.indexOf(this.searchTarget === 'backup-content' ? 'backup-automatic' : this.searchTarget)
     if (index < 0) return
     const inset = (this.inModal ? 0 : this.backupSafeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT) +
       ThemeConstants.SPACE_MD
@@ -1203,61 +1305,92 @@ export struct BackupManagementPage {
   }
 
   @Builder
-  private ContentChoices(scope: string) {
-    Column() {
-      ConciseListRow({ title: t('backup_content_heading'), trailingText: this.choices(scope).length.toString(),
-        action: () => { this.expandedParts = this.expandedParts.startsWith(scope) ? '' : scope } })
-      if (this.expandedParts.startsWith(scope)) {
-        ConciseListRow({ title: t(scope === 'restore' ? 'backup_part_all' : 'backup_part_standard'),
-          action: () => { this.applyParts(scope, scope === 'restore' ? this.availableParts.slice() : STANDARD_PARTS.slice()) } })
-        if (scope !== 'restore') {
-          ConciseListRow({ title: t('backup_part_light'),
-            action: () => { this.applyParts(scope, ['shelf', 'progress', 'bookmarks', 'notes']) } })
-          ConciseListRow({ title: t('backup_part_personal'),
-            action: () => { this.applyParts(scope, ['notes', 'bookmarks', 'covers', 'enhanced', 'books', 'crop', 'chapters', 'banners']) } })
-          ConciseListRow({ title: t('backup_part_sourceOnly'),
-            action: () => { this.applyParts(scope, BACKUP_GROUPS[2].slice()) } })
-        }
-        if (scope !== 'default') {
-          ConciseListRow({ title: t('backup_part_clear'), action: () => { this.applyParts(scope, []) } })
-        }
-        ForEach(BACKUP_GROUPS, (group: string[], index: number) => {
-          if (this.allowed(scope, group).length > 0) {
-            ListDivider()
-            ConciseListRow({ title: t('backup_part_group' + index),
-              trailingText: this.allowed(scope, group).filter((key: string): boolean => this.choices(scope).includes(key)).length +
-                '/' + this.allowed(scope, group).length,
-              action: () => { this.expandedParts = this.expandedParts === scope + index ? scope : scope + index } })
-            if (this.expandedParts === scope + index) {
-              ForEach(this.allowed(scope, group), (key: string) => {
-                ConciseListRow({ title: t('backup_part_' + key), hasSwitch: true, showChevron: false,
-                  checked: this.choices(scope).includes(key), isEnabled: !this.busy && !this.contentPreferencesSaving,
-                  switchAction: (enabled: boolean) => { this.togglePart(scope, key, enabled) } })
-              }, (key: string) => key)
-            }
-          }
-        }, (group: string[]) => group[0])
-      }
-    }.width('100%')
+  private ScopeRow(scope: string) {
+    ConciseListRow({ title: t('backup_scope_' + scope),
+      subtitle: this.scopeSummary(this.choices(scope)),
+      isEnabled: !this.busy && !this.contentPreferencesSaving,
+      action: () => { void this.editScope(scope) } })
   }
 
   @Builder
-  private DomainsCard() {
-    Column({ space: ThemeConstants.SPACE_XS }) {
-      GroupedListSection({ title: t('backup_content_heading') }) {
-        if (this.contentPreferencesState === 'ready') {
-          this.ContentChoices('default')
-        } else {
-          this.PreferenceLoadRow(this.contentPreferencesState, () => { this.loadContentPreferences() })
-        }
-      }
-      Text(t('backup_shared_content_description') + '\n' + t('backup_fixed_content_description'))
-        .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-        .fontColor(ThemeConstants.TEXT_SECONDARY)
-        .width('100%')
-        .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
+  private ScopeMenu(select: (action: () => void) => void) {
+    Menu() {
+      MenuItem({ content: t('backup_part_covers') })
+        .onClick(() => { select(() => { this.setScopeDraft(['covers']) }) })
+      MenuItem({ content: t('backup_part_light') })
+        .onClick(() => { select(() => { this.setScopeDraft(['shelf', 'progress', 'bookmarks', 'notes']) }) })
+      MenuItem({ content: t('backup_part_personal') })
+        .onClick(() => { select(() => { this.setScopeDraft(['notes', 'bookmarks', 'covers', 'enhanced', 'books', 'crop', 'chapters', 'banners']) }) })
+      MenuItem({ content: t('backup_part_sourceOnly') })
+        .onClick(() => { select(() => { this.setScopeDraft(BACKUP_GROUPS[2]) }) })
+      MenuItem({ content: t('backup_part_standard') })
+        .onClick(() => { select(() => { this.setScopeDraft(STANDARD_PARTS) }) })
     }
-    .width('100%')
+  }
+
+  @Builder
+  private ScopeIndicator(index: number) {
+    Row({ space: ThemeConstants.SPACE_SM }) {
+      Text(this.groupSummary(index))
+        .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
+      SymbolGlyph(this.expandedGroup === index ? $r('sys.symbol.chevron_down') : $r('sys.symbol.chevron_right'))
+        .fontSize(ThemeConstants.LIST_CHEVRON_SIZE).fontColor([ThemeConstants.TEXT_SECONDARY])
+    }
+  }
+
+  @Builder
+  private ScopeGroup(index: number) {
+    GroupedListSection() {
+      ConciseListRow({ title: t('backup_part_' + this.scopeTitles[index]), showChevron: false,
+        suffixBuilderParam: () => { this.ScopeIndicator(index) },
+        action: () => { this.expandedGroup = this.expandedGroup === index ? -1 : index } })
+      if (this.expandedGroup === index) {
+        ForEach(this.visibleGroup(index), (key: string) => {
+          ListDivider()
+          ConciseListRow({ title: t('backup_part_' + key), showChevron: false,
+            selectionChecked: this.scopeDraft.includes(key),
+            action: () => { this.toggleScopeKey(key) } })
+        }, (key: string): string => key)
+      }
+    }
+  }
+
+  @Builder
+  private ScopeSheet() {
+    KomaModalScaffold({
+      title: t('backup_scope_' + this.editingScope),
+      confirmLabel: t(this.editingScope === 'default' ? 'common_save' : 'common_confirm'),
+      confirmEnabled: this.scopeDraft.some((key: string): boolean => key !== 'credentials'),
+      onClose: () => { this.scopeSheetShown = false },
+      onConfirm: () => { this.confirmScope() },
+    }) {
+      ListItem() {
+        Column({ space: ThemeConstants.SPACE_SM }) {
+          Text(t('backup_scope_hint_' + this.editingScope))
+            .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY).width('100%')
+          Row() {
+            Text(tf('backup_scope_number', this.scopeKeys().filter((key: string): boolean =>
+              this.scopeDraft.includes(key)).length))
+              .fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor(ThemeConstants.TEXT_PRIMARY).layoutWeight(1)
+            if (this.editingScope !== 'restore') {
+              KomaActionButton({ label: t('backup_scope_quick'), kind: 'ghost', compact: true,
+                action: () => { this.scopeMenuShown = true } })
+                .bindMenu(this.scopeMenuShown, this.ScopeMenu((action: () => void): void => {
+                  this.scopeMenuShown = false
+                  action()
+                }), komaMenuOptions({ onDisappear: () => { this.scopeMenuShown = false } }))
+            }
+            KomaActionButton({ label: t(this.scopeDraft.length ? 'backup_part_clear' : 'backup_part_all'),
+              kind: 'ghost', compact: true, action: () => { this.scopeDraft = this.scopeDraft.length ? [] : this.scopeKeys() } })
+          }.width('100%')
+        }.padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
+      }
+      ForEach(this.scopeTitles, (name: string, index: number) => {
+        if (this.visibleGroup(index).length > 0) {
+          ListItem() { this.ScopeGroup(index) }
+        }
+      }, (name: string): string => name)
+    }
   }
 
   @Builder
@@ -1280,7 +1413,7 @@ export struct BackupManagementPage {
       if (this.selectedEncryptedBackupPayload.length > 0) {
         this.RestorePassphraseCard()
       } else if (this.selectedBackupPreview !== undefined && this.selectedMihonBackup === undefined) {
-        this.ContentChoices('restore')
+        this.ScopeRow('restore')
       }
     }.width('100%').clip(true)
   }
@@ -1368,7 +1501,7 @@ export struct BackupManagementPage {
   @Builder
   private AutomaticCloudBackupRow(locked: boolean) {
     ConciseListRow({ title: t('backup_auto_cloud_title'), leadingIcon: $r('sys.symbol.cloud'),
-      subtitle: t(locked && this.autoPreferences.cloudEnabled === true ? 'backup_auto_cloud_paused' : 'backup_auto_cloud_detail'),
+      subtitle: locked && this.autoPreferences.cloudEnabled === true ? t('backup_auto_cloud_paused') : '',
       showVipBadge: this.membership.shouldShowVipBadges(), showChevron: false, hasSwitch: true,
       checked: !locked && this.autoPreferences.cloudEnabled === true,
       switchReadOnly: locked, isEnabled: locked || !this.automaticPreferencesSaving,
@@ -1395,11 +1528,19 @@ export struct BackupManagementPage {
   private AutomaticBackupControls() {
     GroupedListSection() {
       ConciseListRow({
-        title: t('backup_auto_enabled_title'), leadingIcon: $r('sys.symbol.arrow_counterclockwise_clock'), subtitle: t('backup_auto_enabled_detail'),
+        title: t('backup_auto_enabled_title'), leadingIcon: $r('sys.symbol.arrow_counterclockwise_clock'),
         hasSwitch: true, checked: this.autoPreferences.enabled, showChevron: false,
         isEnabled: !this.automaticPreferencesSaving,
         switchAction: (value: boolean) => { this.setAutomaticBackupEnabled(value) },
       })
+      ListDivider()
+      if (this.contentPreferencesState === 'ready') {
+        ConciseListRow({ title: t('backup_scope_default'), leadingIcon: $r('sys.symbol.book'),
+          subtitle: this.scopeSummary(backupParts(this.contentPreferences)),
+          isEnabled: !this.contentPreferencesSaving, action: () => { void this.editScope('default') } })
+      } else {
+        this.PreferenceLoadRow(this.contentPreferencesState, () => { this.loadContentPreferences() })
+      }
       if (!this.autoPreferences.enabled) {
         ListDivider()
         ConciseListRow({
@@ -1418,7 +1559,7 @@ export struct BackupManagementPage {
         ListDivider()
         this.AutomaticCloudBackupRow(!this.membership.hasProAccess())
         ListDivider()
-        ConciseListRow({ title: t('backup_auto_background'), leadingIcon: $r('sys.symbol.arrow_clockwise'), hasSwitch: true,
+        ConciseListRow({ title: t('backup_auto_background'), subtitle: t('backup_auto_enabled_detail'), leadingIcon: $r('sys.symbol.arrow_clockwise'), hasSwitch: true,
           checked: this.autoPreferences.backgroundEnabled === true, showChevron: false, isEnabled: !this.automaticPreferencesSaving,
           switchAction: (enabled: boolean) => {
             if (!this.busy && enabled !== (this.autoPreferences.backgroundEnabled === true)) {
@@ -1434,7 +1575,7 @@ export struct BackupManagementPage {
         })
         ListDivider()
         ConciseListRow({
-          title: t('backup_auto_retention_label'), leadingIcon: $r('sys.symbol.list_number'), subtitle: t('backup_auto_retention_detail'),
+          title: t('backup_auto_retention_label'), leadingIcon: $r('sys.symbol.list_number'),
           trailingText: backupAutomaticRetentionLabel(this.autoPreferences.retentionCount),
           trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.automaticPreferencesSaving,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticRetentionMenu(select) },
@@ -1468,15 +1609,6 @@ export struct BackupManagementPage {
   private AutomaticBackupCard() {
     Column({ space: ThemeConstants.SPACE_MD }) {
       SectionHeader({ title: t('backup_auto_heading') })
-      if (this.automaticEncryptionConfigured !== undefined) {
-        Column({ space: ThemeConstants.SPACE_SM }) {
-          Text(t(this.automaticEncryptionConfigured ? 'backup_auto_encrypted_note' : 'backup_auto_plaintext_note'))
-            .width('100%').fontSize(ThemeConstants.FONT_SIZE_META)
-            .fontColor(ThemeConstants.TEXT_SECONDARY).lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
-        }
-        .width('100%')
-        .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
-      }
       // The native switch may report its mounted value through onChange.
       // Mount it with the saved value so neither a false frame nor a save can result from hydration.
       if (this.automaticPreferencesState === 'ready') {
@@ -1658,13 +1790,18 @@ export struct BackupManagementPage {
         this.PreviewRow({ label: t('backup_preview_exported_at'), value: this.backupDate(params.preview) })
         this.PreviewRow({ label: t('backup_preview_encryption_status'), value: params.preview.encryptionText })
         if (!params.preview.encrypted || params.preview.decrypted) {
-          if ((params.preview.matchedPersonal ?? 0) + (params.preview.skippedPersonal ?? 0) > 0) {
+          if (this.restoreParts.length === this.availableParts.length &&
+            (params.preview.matchedPersonal ?? 0) + (params.preview.skippedPersonal ?? 0) > 0) {
             this.PreviewRow({ label: t('backup_part_matched'), value: String(params.preview.matchedPersonal) })
             this.PreviewRow({ label: t('backup_part_skipped'), value: String(params.preview.skippedPersonal) })
           }
-          this.PreviewRow({ label: t('backup_preview_library_items'), value: `${params.preview.libraryItemCount}` })
-          this.PreviewRow({ label: t('backup_preview_progress'), value: `${params.preview.progressCount}` })
-          Text(params.preview.parts || this.selectedRestoreParts() ? t('backup_part_policy') : backupImportConflictPolicy())
+          if (this.restoreParts.includes('shelf')) {
+            this.PreviewRow({ label: t('backup_preview_library_items'), value: `${params.preview.libraryItemCount}` })
+          }
+          if (this.restoreParts.includes('progress')) {
+            this.PreviewRow({ label: t('backup_preview_progress'), value: `${params.preview.progressCount}` })
+          }
+          Text(params.preview.parts || this.selectedRestoreParts() ? this.restorePolicy() : backupImportConflictPolicy())
             .width('100%')
             .fontSize(ThemeConstants.FONT_SIZE_META)
             .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -1719,7 +1856,7 @@ export struct BackupManagementPage {
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontWeight(FontWeight.Medium)
         .fontColor(ThemeConstants.TEXT_PRIMARY)
-      Text(backupManagementStorageNote())
+      Text(backupManagementStorageNote() + '\n' + t('backup_auto_retention_detail'))
         .width('100%')
         .fontSize(ThemeConstants.FONT_SIZE_META)
         .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -1746,13 +1883,12 @@ export struct BackupManagementPage {
               if (section === 'backup-actions') this.BackupActions()
               else if (section === 'device-sync') {
                 GroupedListSection() {
-                  ConciseListRow({ title: t('device_sync_title'), leadingIcon: $r('sys.symbol.arrow_2_circlepath'), subtitle: t('device_sync_entry_detail'),
+                  ConciseListRow({ title: t('device_sync_title'), leadingIcon: $r('sys.symbol.arrow_2_circlepath'),
                     action: (): void => { this.onOpenDeviceSync() } })
                 }
               } else if (section === 'backup-files') this.LocalBackupsCard()
               else if (section === 'backup-cloud') this.CloudBackupsCard()
               else if (section === 'backup-automatic') this.AutomaticBackupCard()
-              else if (section === 'backup-content') this.DomainsCard()
               else this.TechnicalDetailsCard()
             }
           }, (section: string): string => section)
@@ -1761,11 +1897,16 @@ export struct BackupManagementPage {
       .width('100%')
       .height('100%')
       .backgroundColor(this.inModal ? Color.Transparent : ThemeConstants.BG_SUB)
+      .bindSheet($$this.scopeSheetShown, this.ScopeSheet, komaModalSheetOptions({
+        height: SheetSize.LARGE, enableOutsideInteractive: false,
+        onDisappear: () => { this.finishScope() },
+      }))
     }
   }
 
   aboutToDisappear(): void {
     this.active = false
+    this.scopeSheetShown = false
     this.updateCloudBackupListRefresh()
     void this.closeBackupLoading()
     if (this.backupDialogShown) void this.closeBackupDialog()
@@ -1784,7 +1925,7 @@ export struct BackupManagementPage {
       this.contentPreferences = this.backupState.contentPreferences
       this.contentPreferencesState = 'ready'
     }
-    this.showAutomaticOptions = this.searchTarget === 'backup-automatic'
+    this.showAutomaticOptions = this.searchTarget === 'backup-automatic' || this.searchTarget === 'backup-content'
     this.onRefreshRevision()
     this.updateCloudBackupListRefresh()
   }

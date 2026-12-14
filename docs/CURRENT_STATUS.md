@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T15:50:50+08:00",
+  "updatedAt": "2026-12-14T15:53:51+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -90,10 +90,10 @@
       "relatedItems": [
         "BACKUP_INDEXED_CONTAINER"
       ],
-      "updatedAt": "2026-12-14T14:16:41+08:00",
-      "status": "第一阶段已实现。197 已核对单选封面和恢复确认，实际写入使用隔离样例。",
-      "result": "备份设置、创建和恢复共用五组内容。保留原默认范围，新增标准、轻量书架、作品个性化与书签、书源与规则预设。自定义封面含跨源选图，可独立于增强封面、笔记、书签和单书阅读设置导出。第二阶段资源包仅列候选，见备份设计文档。",
-      "remaining": "未在真机覆盖原书架、测试跨设备恢复或等待系统自然调度。真机走查后追加的匹配统计与按需读取由构建和主机样例核对。",
+      "updatedAt": "2026-12-14T15:53:51+08:00",
+      "status": "已重写备份内容选择，在 197 实拍核对自动设置、手动创建、单独导出封面和局部恢复预览。",
+      "result": "默认范围由自动备份区管理。创建和恢复使用本次草稿，分组展开后勾选，可直接导出自定义封面（含其他源）。保留份数单行显示，清理例外在格式与存储说明。第二阶段资源包仅列候选。",
+      "remaining": "实际恢复写入用隔离样例验证。未覆盖真机书架、修改设备原有后台偏好、测试跨设备恢复或等待系统自然调度。197 显示既有目录失败提示，未重新选目录或运行清理。",
       "evidence": [
         "docs/backup-encryption-design.md",
         "scripts/check_backup_settings.cjs",
@@ -102,7 +102,16 @@
         ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/choice/preview.json",
         ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/confirm/confirm.json",
         ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/cancel/home.json",
-        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/cleanup/run-metadata.json"
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/cleanup/run-metadata.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/run-metadata.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/manual.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/direct.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/sheet.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/auto.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-choice/defaults.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-choice/storage.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-recheck/chosen.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-cleanup/run-metadata.json"
       ]
     },
     {
@@ -14584,6 +14593,25 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "backup-scope-ui-20261214",
+      "at": "2026-12-14T15:53:51+08:00",
+      "itemId": "BACKUP_SELECTIVE_CONTENT",
+      "kind": "verification",
+      "title": "分开默认范围与单次选择，核对箭头、份数与恢复提示",
+      "detail": "原布局转储无法反映截断与箭头尺寸。重写后首次打开选择页出现异常，改用具名 Builder 后同路径复验。197 单选封面后确认选择，预览只说明已匹配作品，取消未写入。最终包 960582357b01 复核创建、封面、默认范围和存储说明。主机验证默认设置、草稿隔离与清理保护。",
+      "evidence": [
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/run-metadata.json",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/manual.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/direct.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/sheet.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-verified/auto.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-choice/defaults.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-choice/storage.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-recheck/chosen.png",
+        ".hvigor/outputs/backup-parts-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/selection/ui-cleanup/run-metadata.json"
+      ]
+    },
     {
       "id": "ui-thread-sync-choices-20261214",
       "at": "2026-12-14T15:50:50+08:00",

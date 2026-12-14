@@ -382,7 +382,7 @@
     },
     {
       "name": "backup_auto_retention_detail",
-      "value": "로컬 정리에는 기본 이름의 일반 백업과 암호화된 자동 백업이 포함됩니다. 수동으로 암호화한 백업과 이름을 바꾼 백업은 유지됩니다"
+      "value": "이름을 바꾸거나 수동으로 암호화한 로컬 백업은 삭제하지 않습니다."
     },
     {
       "name": "backup_record_plain",
@@ -6463,7 +6463,7 @@
     },
     {
       "name": "backup_auto_enabled_detail",
-      "value": "Koma가 열 때 확인; 시스템 일정을 위한 배경 백업을 활성화하세요"
+      "value": "앱이 닫혀 있어도 시스템이 백업을 예약하도록 허용"
     },
     {
       "name": "backup_auto_interval_label",
@@ -6495,7 +6495,7 @@
     },
     {
       "name": "backup_auto_run_now_detail",
-      "value": "일정 디래지와 보관 제한을 사용합니다. 오래된 백업이 제거될 수 있습니다"
+      "value": "보관 개수를 초과한 이전 백업은 삭제될 수 있습니다"
     },
     {
       "name": "backup_auto_saved_toast",
@@ -6527,7 +6527,7 @@
     },
     {
       "name": "backup_auto_retention_count",
-      "value": "%s 최신"
+      "value": "최근 %s개"
     },
     {
       "name": "backup_dialog_exported_title",
@@ -10971,6 +10971,20 @@
     { "name": "backup_part_required", "value": "복원할 항목을 선택하세요" },
     { "name": "backup_part_matched", "value": "표지 또는 메모가 일치하는 작품" },
     { "name": "backup_part_skipped", "value": "일치하지 않는 작품" },
+    { "name": "backup_scope_export", "value": "사용자 지정 표지 내보내기" },
+    { "name": "backup_scope_default", "value": "기본 백업 항목" },
+    { "name": "backup_scope_save", "value": "이번 백업 항목" },
+    { "name": "backup_scope_restore", "value": "이번 복원 항목" },
+    { "name": "backup_scope_hint_default", "value": "선택한 항목을 자동으로 백업합니다. 수동 백업도 같은 항목으로 시작합니다." },
+    { "name": "backup_scope_hint_save", "value": "이번 백업에만 적용됩니다." },
+    { "name": "backup_scope_hint_restore", "value": "선택한 항목만 복원합니다." },
+    { "name": "backup_scope_quick", "value": "빠른 선택" },
+    { "name": "backup_scope_number", "value": "%s개 선택" },
+    { "name": "backup_scope_none", "value": "선택 안 함" },
+    { "name": "backup_scope_all", "value": "모두 선택됨" },
+    { "name": "backup_scope_separator", "value": ", " },
+    { "name": "backup_part_art", "value": "표지" },
+    { "name": "backup_restore_covers_only", "value": "이 기기에서 일치하는 작품의 사용자 지정 표지만 복원합니다. 서재와 읽기 진행 상황은 그대로 유지됩니다." },
     { "name": "backup_part_policy", "value": "선택한 데이터를 교체합니다. 서재를 선택하지 않으면 기기에 일치하는 작품의 표지와 메모만 적용합니다." }
   ]
 }
