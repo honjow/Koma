@@ -7637,7 +7637,7 @@
     },
     {
       "name": "source_pkg_empty_message",
-      "value": "소스 구독을 추가하거나 로컬에서 .koma / .koma-source.zip / .zip 소스를 가져오세요"
+      "value": "소스 구독을 추가하거나 로컬에서 .koma 소스를 가져오세요"
     },
     {
       "name": "source_pkg_disable",

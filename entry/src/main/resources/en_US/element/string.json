@@ -2028,7 +2028,7 @@
     { "name": "source_pkg_check_updates", "value": "Check updates" },
     { "name": "source_pkg_manual_check_notice", "value": "Manually check imported or subscribed sources" },
     { "name": "source_pkg_empty_title", "value": "No installed sources" },
-    { "name": "source_pkg_empty_message", "value": "Add a source subscription, or import a local .koma / .koma-source.zip / .zip package" },
+    { "name": "source_pkg_empty_message", "value": "Add a source subscription, or import a local .koma package" },
     { "name": "source_pkg_disable", "value": "Disable" },
     { "name": "source_pkg_enable", "value": "Enable" },
     { "name": "source_pkg_settings", "value": "Settings" },

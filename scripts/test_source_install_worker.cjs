@@ -732,9 +732,9 @@ for(const outcome of ['installed','cancelled','failed','exception','notice-decli
   let picks=0
   const { SourcePackageLocalImport } = evaluate('sourceRuntime/SourcePackageLocalImport.ets', name => {
     if (name === './SourceRuntimeAppRegistry') return {
-      pickSourcePackageArchive: async () => {
+      pickSourcePackageArchives: async () => {
         picks++
-        return outcome === 'cancelled' ? undefined : 'picked.koma'
+        return outcome === 'cancelled' ? [] : ['picked.koma']
       },
       getInstalledSourcePackage: () => undefined,
     }
@@ -762,6 +762,35 @@ for(const outcome of ['installed','cancelled','failed','exception','notice-decli
   assert.deepEqual(events,outcome==='installed'?['single:one']:outcome==='cancelled'||outcome==='notice-declined'?[]:['reload'])
 })
 
+
+test('local multi-select skips non-koma and continues after a broken archive', async () => {
+  const installed = []
+  const cached = []
+  const { SourcePackageLocalImport } = evaluate('sourceRuntime/SourcePackageLocalImport.ets', name => {
+    if (name === './SourceRuntimeAppRegistry') return {
+      pickSourcePackageArchives: async () => ['a.koma', 'b.zip', 'bad.koma', 'old.koma-source', 'c.koma'],
+      getInstalledSourcePackage: id => ({ id })
+    }
+    if (name === './SourceIndexService') return { SourceIndexService: class {
+      async installLocalArchive(uri) {
+        installed.push(uri)
+        if (uri === 'bad.koma') throw Error('read')
+        return { ok: true, id: uri }
+      }
+    } }
+    if (name === '../viewmodel/SourcePackageManagerCache') return {
+      appSourcePackageManagerCache: { recordInstalledPackage(source) { cached.push(source.id) } }
+    }
+    if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { exception() {} } }
+    throw Error(name)
+  }, { ObservedV2: klass => klass, Trace: () => {} })
+  const importer = new SourcePackageLocalImport()
+  const results = await importer.run({})
+  assert.deepEqual(installed, ['a.koma', 'bad.koma', 'c.koma'])
+  assert.deepEqual(cached, ['a.koma', 'c.koma'])
+  assert.deepEqual(Array.from(results, item => item.ok), [true, false, false, false, true])
+  assert.equal(importer.busy, false)
+})
 
 test('declared homepage survives real registry persistence/reload while session origins remain unchanged',()=>{
   const f=persistenceFixture(), input=f.add('one')

@@ -2030,7 +2030,7 @@
     { "name": "source_pkg_check_updates", "value": "检查更新" },
     { "name": "source_pkg_manual_check_notice", "value": "手动检查已导入或订阅的书源" },
     { "name": "source_pkg_empty_title", "value": "暂无已安装书源" },
-    { "name": "source_pkg_empty_message", "value": "添加书源订阅，或通过本地导入打开 .koma / .koma-source.zip / .zip 书源" },
+    { "name": "source_pkg_empty_message", "value": "添加书源订阅，或通过本地导入打开 .koma 书源" },
     { "name": "source_pkg_disable", "value": "停用" },
     { "name": "source_pkg_enable", "value": "启用" },
     { "name": "source_pkg_settings", "value": "设置" },

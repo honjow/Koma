@@ -7637,7 +7637,7 @@
     },
     {
       "name": "source_pkg_empty_message",
-      "value": "ソースのサブスクリプションを追加するか、ローカルの .koma / .koma-source.zip / .zip パッケージをインポートしてください"
+      "value": "ソースのサブスクリプションを追加するか、ローカルの .koma パッケージをインポートしてください"
     },
     {
       "name": "source_pkg_disable",

@@ -60,7 +60,7 @@ const IMPORTED_SOURCE_ROUTE: string = 'app-local-source-package'
 const APP_SOURCE_ROOT_NAME: string = 'source-runtime'
 const APP_SOURCE_PACKAGES_DIR_NAME: string = 'packages'
 const APP_SOURCE_METADATA_FILE_NAME: string = 'source-runtime-registry.json'
-const SOURCE_ARCHIVE_SUFFIX_FILTER: string = 'Koma source packages(.koma, .koma-source, .koma-source.zip, .zip)|.koma,.koma-source,.koma-source.zip,.zip'
+const SOURCE_ARCHIVE_SUFFIX_FILTER: string = '.koma'
 
 function compareSourcePackageVersions(left: string, right: string): number {
   const leftParts = left.split('.')
@@ -1132,13 +1132,12 @@ export function listInstalled(): InstalledSourcePackage[] {
   return appSourceRuntimeRegistry.list().map(sourcePackageFromEntry)
 }
 
-export async function pickSourcePackageArchive(context: common.UIAbilityContext): Promise<string | undefined> {
+export async function pickSourcePackageArchives(context: common.UIAbilityContext): Promise<string[]> {
   const options = new picker.DocumentSelectOptions()
-  options.maxSelectNumber = 1
+  // Use the system multi-selection default for local source packages.
   options.fileSuffixFilters = [SOURCE_ARCHIVE_SUFFIX_FILTER]
   const documentPicker = new picker.DocumentViewPicker(context)
-  const result = await documentPicker.select(options)
-  return result.length > 0 ? result[0] : undefined
+  return documentPicker.select(options)
 }
 
 // The serial suffix prevents concurrent imports started in the same millisecond

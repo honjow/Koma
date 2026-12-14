@@ -60,7 +60,6 @@ import {
   listInstalled,
   getInstalledSourcePackage,
   isSourcePackageMinAppVersionSatisfied,
-  pickSourcePackageArchive,
   remove,
   runSmokeAsync,
   setEnabled,
@@ -1925,8 +1924,20 @@ export struct SourcePackageManagerPage {
     try {
       if (!await requireSourceUseNotice(this.getUIContext(), this.context(), 'import') || !this.settingsRouteActive) return
       this.statusText = t('source_pkg_import_running')
-      const result = await this.localImport.run(this.context())
-      if (result === undefined) { this.statusText = ''; return }
+      const results = await this.localImport.run(this.context())
+      if (results.length === 0) { this.statusText = ''; return }
+      if (results.length > 1) {
+        const succeeded = results.filter(item => item.ok).length
+        const failure = results.find(item => !item.ok)
+        this.statusText = tf('source_pkg_batch_summary', succeeded, results.length - succeeded, 0)
+        if (failure !== undefined) {
+          this.statusText += ' · ' + this.sourceReasonText(failure.reasonCode, failure.requiredAppVersion)
+        }
+        this.reload()
+        this.showToast(this.statusText)
+        return
+      }
+      const result = results[0]
       if (result.ok) {
         // A successful archive import changes one package, just like an index install.
         const refreshed = this.refreshCommittedPackage(result.id) && result.refreshFailed !== true
