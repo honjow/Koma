@@ -10,7 +10,6 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { PullRefresh } from '../components/PullRefresh'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
-import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { connectRemoteProgressSyncState, RemoteProgressSyncState } from '../state/RemoteProgressSyncState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import {
@@ -987,42 +986,44 @@ export struct HistoryPage {
         })
 
       Column({ space: ThemeConstants.SPACE_SM }) {
-        Column({ space: ThemeConstants.SPACE_SM }) {
-          Text(row.item.item!.title)
-            .fontSize(ThemeConstants.FONT_SIZE_TITLE)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(ThemeConstants.TEXT_PRIMARY)
-            .width('100%')
+        Text(row.item.item!.title)
+          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ThemeConstants.TEXT_PRIMARY)
+          .width('100%')
 
-          Text(this.progressText(row.item.item!))
-            .fontSize(ThemeConstants.FONT_SIZE_META)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
-            .width('100%')
+        Text(this.progressText(row.item.item!))
+          .fontSize(ThemeConstants.FONT_SIZE_META)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+          .width('100%')
 
-          Progress({
-            value: Math.round((row.item.item!.progress?.progressRatio ?? 0) * 100),
-            total: 100,
-            type: ProgressType.Linear,
-          })
-            .height(4)
-            .color(ThemeConstants.BRAND_PRIMARY)
-            .backgroundColor(ThemeConstants.SOFT_TINT)
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
+        Progress({
+          value: Math.round((row.item.item!.progress?.progressRatio ?? 0) * 100),
+          total: 100,
+          type: ProgressType.Linear,
+        })
+          .height(4)
+          .color(ThemeConstants.BRAND_PRIMARY)
+          .backgroundColor(ThemeConstants.SOFT_TINT)
 
         Row() {
           this.HistoryMetadata(row)
-          KomaIconButton({
-            icon: $r('sys.symbol.trash'),
-            controlSize: 24,
-            iconSize: ThemeConstants.FONT_SIZE_HEADING,
-            kind: 'ghost',
-            accentColor: ThemeConstants.TEXT_SECONDARY,
-            action: () => {
-              this.confirmRemoveHistoryItem(row.item.item!)
-            },
-          })
+          // This glyph and its native hit area are fixed for every row. Keep
+          // KomaIconButton's ghost appearance without a dynamic icon owner.
+          Button({ type: ButtonType.Circle, stateEffect: true }) {
+            SymbolGlyph($r('sys.symbol.trash'))
+              .fontSize(ThemeConstants.FONT_SIZE_HEADING)
+              .fontWeight(FontWeight.Normal)
+              .fontColor([ThemeConstants.TEXT_SECONDARY])
+              .offset({ x: 0, y: 0 })
+          }
+          .width(24)
+          .height(24)
+          .backgroundColor(Color.Transparent)
+          .accessibilityText('')
+          .enabled(true)
+          .opacity(1)
+          .onClick(() => { this.confirmRemoveHistoryItem(row.item.item!) })
         }
         .width('100%')
       }
