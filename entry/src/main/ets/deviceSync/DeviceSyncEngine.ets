@@ -235,24 +235,72 @@ function businessGroup(row: SyncGroupState | undefined): SyncGroupState | undefi
     deferredRoots: row.deferredRoots?.map((key: string): string => syncBusinessKey(row.id, key)) }
 }
 
+interface QueuedVersions {
+  latest: number
+  seen: Set<number>
+}
+
 function mergeStagedGroup(previous: SyncGroupState | undefined, staged: SyncGroupState): SyncGroupState {
   if (previous === undefined) return staged
   const pending = previous.pending.slice()
-  staged.pending.forEach((item: SyncPendingEdit): void => {
-    if (!pending.some((entry: SyncPendingEdit): boolean => entry.key === item.key &&
-      entry.version.replica === item.version.replica && entry.version.sequence === item.version.sequence)) pending.push(item)
-  })
-  // Preserve the confirmed receipt itself, but use the staged observation for
-  // planning its pending keys so the same local change does not get a new dot.
   let baseline = syncGroupBaseline(previous).slice()
-  staged.pending.forEach((item: SyncPendingEdit): void => {
-    const newer = previous.pending.some((entry: SyncPendingEdit): boolean => entry.key === item.key &&
-      entry.version.replica === item.version.replica && entry.version.sequence > item.version.sequence)
-    if (newer) return
-    baseline = baseline.filter((entry: SyncLocalValue): boolean => entry.key !== item.key)
-    const value = syncGroupBaseline(staged).find((entry: SyncLocalValue): boolean => entry.key === item.key)
-    if (value !== undefined) baseline.push(value)
-  })
+  // One page turn usually has only a position and a recent entry. Keep that
+  // path free of a whole-queue index, and bound the number of linear scans.
+  if (staged.pending.length <= 4) {
+    for (const item of staged.pending) {
+      if (!pending.some((entry: SyncPendingEdit): boolean => entry.key === item.key &&
+        entry.version.replica === item.version.replica && entry.version.sequence === item.version.sequence)) pending.push(item)
+      if (previous.pending.some((entry: SyncPendingEdit): boolean => entry.key === item.key &&
+        entry.version.replica === item.version.replica && entry.version.sequence > item.version.sequence)) continue
+      baseline = baseline.filter((entry: SyncLocalValue): boolean => entry.key !== item.key)
+      const value = syncGroupBaseline(staged).find((entry: SyncLocalValue): boolean => entry.key === item.key)
+      if (value !== undefined) baseline.push(value)
+    }
+  } else {
+    // Only the confirmed queue can supersede a staged observation. Preserve
+    // each key on a shared version and never fold the pending rows themselves.
+    const refreshed = new Set<string>()
+    const byReplica = new Map<string, Map<string, QueuedVersions>>()
+    const observe = (item: SyncPendingEdit, confirmed: boolean): void => {
+      const replica = item.version.replica
+      const sequence = item.version.sequence
+      let keys = byReplica.get(replica)
+      if (keys === undefined) {
+        keys = new Map<string, QueuedVersions>()
+        byReplica.set(replica, keys)
+      }
+      let versions = keys.get(item.key)
+      if (versions === undefined) {
+        versions = { latest: 0, seen: new Set<number>() }
+        keys.set(item.key, versions)
+      }
+      if (!confirmed && !versions.seen.has(sequence)) pending.push(item)
+      versions.seen.add(sequence)
+      if (confirmed) versions.latest = Math.max(versions.latest, sequence)
+      else if (versions.latest <= sequence) {
+        // Repeated edits previously removed the row and appended it again.
+        refreshed.delete(item.key)
+        refreshed.add(item.key)
+      }
+    }
+    const targets = new Set<string>()
+    for (const item of staged.pending) targets.add(item.key)
+    for (const item of previous.pending) {
+      if (targets.has(item.key)) observe(item, true)
+    }
+    for (const item of staged.pending) observe(item, false)
+    baseline = baseline.filter((entry: SyncLocalValue): boolean => !refreshed.has(entry.key))
+    if (refreshed.size > 0) {
+      const first = new Map<string, SyncLocalValue>()
+      for (const value of syncGroupBaseline(staged)) {
+        if (refreshed.has(value.key) && !first.has(value.key)) first.set(value.key, value)
+      }
+      for (const key of refreshed) {
+        const value = first.get(key)
+        if (value !== undefined) baseline.push(value)
+      }
+    }
+  }
   return { id: previous.id, facts: mergeSyncFacts(syncGroupFacts(previous), syncGroupFacts(staged)), baseline,
     pending, deferred: previous.deferred, deferredRoots: previous.deferredRoots }
 }
@@ -331,13 +379,21 @@ function preserveStaged(state: SyncLocalDocument, intent: SyncCommitIntent): voi
     staged = intent.connection.groups.filter((group: SyncGroupState): boolean => group.pending.length > 0)
       .map((group: SyncGroupState): SyncGroupState => {
         const pendingKeys = new Set<string>()
-        const facts = syncGroupFacts(group)
-        group.pending.forEach((item: SyncPendingEdit): void => {
-          const fact = facts.find((entry: SyncFact): boolean => entry.key === item.key)
+        for (const item of group.pending) pendingKeys.add(item.key)
+        const first = new Map<string, SyncFact>()
+        const facts: SyncFact[] = []
+        for (const fact of syncGroupFacts(group)) {
+          if (!pendingKeys.has(fact.key)) continue
+          if (!first.has(fact.key)) first.set(fact.key, fact)
+          facts.push(fact)
+        }
+        // Recover only dots observed by the first matching fact, exactly
+        // as before. The proposed remote merge is not a local receipt.
+        for (const item of group.pending) {
+          const fact = first.get(item.key)
           if (fact === undefined || !syncObserves(fact.seen, item.version)) throw new Error('sync_recovery_required')
-          pendingKeys.add(item.key)
-        })
-        return { id: group.id, facts: facts.filter((fact: SyncFact): boolean => pendingKeys.has(fact.key)),
+        }
+        return { id: group.id, facts,
           baseline: syncGroupBaseline(group).filter((item: SyncLocalValue): boolean => pendingKeys.has(item.key)),
           pending: group.pending.slice() }
       })
