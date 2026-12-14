@@ -268,7 +268,7 @@ export function packSyncPlan(plan: ProposedSync, prepared: PreparedGroup[]): Pac
   }
 }
 
-async function unpackPlanRows<T>(chunks: string[], yieldIfNeeded: () => Promise<void> | undefined,
+export async function unpackPlanRows<T>(chunks: string[], yieldIfNeeded: () => Promise<void> | undefined,
   previous?: T[]): Promise<T[]> {
   const result: T[] = []
   let sameOrder = previous !== undefined

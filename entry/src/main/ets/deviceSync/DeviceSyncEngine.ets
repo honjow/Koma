@@ -6,7 +6,7 @@ import {
 } from './DeviceSyncFacts'
 import { checkSyncGroupFact, hasNewerCompleteRemoteReading, SyncPositionValue, SyncReadingWorkProgress,
   syncReadingProgressFromValues, syncReadingWorkProgress,
-  SyncRecentValue, SyncWorkLabel,
+  SyncRecentValue,
   syncBucketKey, syncBusinessKey, syncGroupVisibleValue, syncKey, syncKeyParts, SYNC_SHELF_DATASET,
   SYNC_SMART_CATEGORIES_DATASET, syncShelfMove } from './DeviceSyncData'
 import {
@@ -16,7 +16,7 @@ import {
 } from './DeviceSyncWire'
 import {
   DATABASE_READING_REVISION_PREFIX, DeviceSyncStorage, SyncArchivePending, SyncArchiveSeen, SyncBlockedReading, SyncCommitIntent, SyncGroupState, SyncLocalDocument, SyncLocalSnapshot, SyncLocalValue, SyncOwnerRevision,
-  SyncPendingEdit, SyncPreparedReceipt, SyncProbeRecord, SyncReadingReceipt, SyncReadingRestoreCandidate, SyncRestoreEdit, SyncSavedConfiguration, SyncSavedConnection, SyncStagedRecovery, checkedSyncDraft, copySyncConnection,
+  SyncPendingEdit, SyncPreparedReceipt, SyncProbeRecord, SyncReadingReceipt, SyncReadingRestoreCandidate, SyncSavedConfiguration, SyncSavedConnection, SyncStagedRecovery, checkedSyncDraft, copySyncConnection,
   readSyncCredential, writeSyncCredential, clearSyncCredential, openSyncArchive, syncArchiveGroups,
   prepareSyncGroup, prepareSyncIntent, syncGroupFacts, syncGroupBaseline,
 } from './DeviceSyncStorage'
@@ -27,13 +27,17 @@ import { prepareSyncEditIndex, SyncEditRows } from './DeviceSyncStateDelta'
 import { DeviceSyncOwner, SyncApplyGroup } from './DeviceSyncOwner'
 import { rewritePageDeltaShard } from './DeviceSyncPageDelta'
 import {
-  byLocalValue, bySyncFact, coverDatasetId, hasLegacyRetainedDeletion, SyncConflictIndex,
-  isCoverKey, isShelfBook, localValueRows, packSyncPlan, packSyncPlanInput, planDeviceSync, unpackSyncPlan, unpackSyncPlanInput,
-  PackedPlanInput, PackedSyncPlan, PreparedGroup, priorConflictRoots, ProposedSync, replaceGroup, restorableEdits, sameShelfBook, shelfMoveValue,
-  SyncMergeChoice, SyncPlanTransport, usesReadingTime, writeDatasetForKey, writeDatasetId, writeDatasetIds,
+  byLocalValue, bySyncFact, coverDatasetId, isCoverKey, localValueRows, packSyncPlan, packSyncPlanInput,
+  planDeviceSync, unpackSyncPlan, unpackSyncPlanInput, PackedPlanInput, PackedSyncPlan, PreparedGroup,
+  ProposedSync, replaceGroup, shelfMoveValue, SyncMergeChoice, SyncPlanTransport, writeDatasetForKey, writeDatasetId,
+  writeDatasetIds,
 } from './DeviceSyncPlanner'
+import {
+  buildSyncPreview, largeSyncPreview, PackedSyncPreview, packSyncPreview, SyncPreview, SyncPreviewOptions, unpackSyncPreview,
+} from './DeviceSyncPreview'
 
 export { SyncMergeChoice } from './DeviceSyncPlanner'
+export { SyncMergeConflict, SyncPreview, SyncPreviewEffect, SyncPreviewGroup, SyncPreviewRemoval } from './DeviceSyncPreview'
 
 interface SyncReplanPublication {
   manifest?: SyncManifest
@@ -83,16 +87,6 @@ function buildPageDeltaShard(dataset: string, shard: SyncShardRef, rows: SyncFac
   return rewritePageDeltaShard(dataset, shard, rows, updates, epoch)
 }
 
-export interface SyncMergeConflict {
-  group: SyncGroup
-  key: string
-  local: string
-  remote: string
-  deleted: boolean
-  label?: string
-  retainLocalOnDelete?: boolean
-}
-
 export interface SyncReadingWorkConflict {
   source: string
   work: string
@@ -108,48 +102,9 @@ export interface SyncReadingWorkResult {
   conflict?: SyncReadingWorkConflict
 }
 
-export interface SyncPreviewGroup {
-  group: SyncGroup
-  upload: number
-  download: number
-  remove: number
-  skipped: number
-  readingOutsideScope?: number
-  deferred?: number
-  retained?: number
-  dependent: SyncPreviewEffect[]
-}
-
-export interface SyncPreviewEffect {
-  action: 'upload' | 'download' | 'remove'
-  choices: string[]
-}
-
-export interface SyncPreviewRemoval {
-  group: SyncGroup
-  key: string
-  value: string
-  label?: string
-  choices: string[]
-  target?: 'local' | 'remote'
-}
-
 export interface SyncReviewPermit {
   generation: number
   review: number
-}
-
-export interface SyncPreview {
-  token: string
-  destination?: string
-  groups: SyncPreviewGroup[]
-  conflicts: SyncMergeConflict[]
-  removals: SyncPreviewRemoval[]
-  freshConnection: boolean
-  categories: string[]
-  beforeRestore: SyncMergeConflict[]
-  earlierUnconfirmed: number
-  migration?: boolean
 }
 
 export class SyncGroupError extends Error {
@@ -185,6 +140,21 @@ interface DatasetCache {
 interface DatasetShardResult {
   cache?: DatasetCache
   error?: Error
+}
+
+interface CheckedPreview {
+  preview?: PackedSyncPreview
+  error?: string
+}
+
+@Concurrent
+async function prepareSyncPreview(input: PackedPlanInput[], options: SyncPreviewOptions): Promise<CheckedPreview> {
+  try {
+    const preview = buildSyncPreview(unpackSyncPlanInput(input), options, [])
+    return { preview: await packSyncPreview(preview) }
+  } catch (error) {
+    return { error: (error as Error).message }
+  }
 }
 
 interface CheckedPlan {
@@ -759,19 +729,28 @@ export class DeviceSyncEngine {
       }
     }
     if (remote === undefined) throw new Error('sync_remote_changed')
-    const preview = this.summarize(groups, existing === undefined)
+    const reviewCurrent = (): void => {
+      guard()
+      if (this.storage.load().counter !== counter) throw new Error('sync_preview_changed')
+    }
+    reviewCurrent()
+    const options: SyncPreviewOptions = {
+      token: util.generateRandomUUID(), fresh: existing === undefined, manifest: remote.manifest,
+      space: remote.manifest?.space ?? existing?.space ?? new DeviceSyncWebDav(draft).spaceId(),
+      replica: this.storage.load().replica, counter,
+    }
+    const preview = await this.initialPreview(groups, options, reviewCurrent)
+    reviewCurrent()
     preview.destination = draft.directory + (draft.username ? '\n' + draft.username : '')
     preview.migration = remote.legacyHash !== undefined || (existing !== undefined && existing.frontier === undefined)
     if (remote.manifest !== undefined) {
       preview.earlierUnconfirmed = this.unconfirmedFromEarlierConnection(
         endpointIdentity(draft), remote.manifest.space, groups)
     }
-    guard()
-    if (this.storage.load().counter !== counter) throw new Error('sync_preview_changed')
+    reviewCurrent()
     const prepared: PreparedSync = { preview, generation, counter, draft, connection: existing, remote, selected, groups,
       reviewGeneration: review, activate, writer,
       credential: savedReview && configuration?.endpointIdentity === endpointIdentity(draft) ? configuration.credential : undefined }
-    prepared.preview = this.projectPreview(prepared, [])
     this.prepared = prepared
     return prepared.preview
   }
@@ -782,72 +761,32 @@ export class DeviceSyncEngine {
       throw new Error('sync_preview_changed')
     }
     this.reviewGuard(prepared.generation, prepared.reviewGeneration, prepared.activate)()
-    prepared.preview = this.projectPreview(prepared, choices)
+    const options: SyncPreviewOptions = {
+      token, fresh: prepared.preview.freshConnection, manifest: prepared.remote.manifest,
+      space: prepared.remote.manifest?.space ?? prepared.connection?.space ?? new DeviceSyncWebDav(prepared.draft).spaceId(),
+      replica: this.storage.load().replica, counter: prepared.counter,
+    }
+    prepared.preview = buildSyncPreview(prepared.groups, options, choices, prepared.preview)
     return prepared.preview
   }
 
-  private projectPreview(prepared: PreparedSync, choices: SyncMergeChoice[]): SyncPreview {
-    // Read the same in-memory merge plan used by confirm. This projection skips
-    // shard encoding/hashing and never allocates durable operation versions.
-    const space = prepared.remote.manifest?.space ?? prepared.connection?.space ??
-      new DeviceSyncWebDav(prepared.draft).spaceId()
-    const state = this.storage.load()
-    const plan = planDeviceSync(prepared.groups, prepared.remote.manifest, choices, space, true, state.replica, state.counter)
-    const removals: SyncPreviewRemoval[] = []
-    const groups = prepared.preview.groups.map((summary: SyncPreviewGroup): SyncPreviewGroup => {
-      const input = prepared.groups.find((item: PreparedGroup): boolean => item.id === summary.group)
-      const output = plan.groups.find((item: SyncGroupState): boolean => item.id === summary.group)
-      if (input === undefined || output === undefined) return summary
-      const remote = bySyncFact(input.remote)
-      const local = byLocalValue(input.local.values)
-      const before = byLocalValue(input.previous?.baseline ?? [])
-      let upload = 0
-      let download = 0
-      let remove = 0
-      let retained = 0
-      const removed = (key: string, value: string, target: 'local' | 'remote'): void => {
-        let label = input.local.labels?.[key]
-        const parts = syncKeyParts(key)
-        if (label === undefined && ['position', 'read', 'bookmark'].includes(parts[0])) {
-          const recentKey = syncKey(['recent', parts[1], parts[2]])
-          const recent = local.get(recentKey) ?? before.get(recentKey)
-          if (recent !== undefined) {
-            const metadata = JSON.parse(recent) as SyncRecentValue
-            label = metadata.title + ' · ' + (metadata.chapter === parts[3] ? metadata.chapterTitle || parts[3] : parts[3])
-          }
-        }
-        removals.push({ group: input.id, key, value, label, choices: [], target })
-        remove++
-      }
-      const deferred = new Set<string>(output.deferred ?? [])
-      const protectedKeys = new Set<string>(input.local.protectedKeys ?? [])
-      output.facts.forEach((fact: SyncFact): void => {
-        if (deferred.has(fact.key) || protectedKeys.has(fact.key)) return
-        if (syncVisibleValue(fact) === undefined && local.has(fact.key) &&
-          input.local.retainedDeletionKeys?.includes(fact.key)) retained++
-        const prior = remote.get(fact.key)
-        if (JSON.stringify(fact) === JSON.stringify(prior)) return
-        const value = syncGroupVisibleValue(input.id, fact)
-        const remoteValue = prior === undefined ? undefined : syncGroupVisibleValue(input.id, prior)
-        if ((value === undefined || shelfMoveValue(input.id, fact.key, value)) &&
-          remoteValue !== undefined && !shelfMoveValue(input.id, fact.key, remoteValue)) removed(fact.key, remoteValue, 'remote')
-        else if (value !== undefined) upload++
-      })
-      const apply = plan.applies.find((item: SyncApplyGroup): boolean => item.group === input.id)
-      apply?.changes.forEach((change: SyncLocalValue): void => {
-        if (change.value === '' || shelfMoveValue(input.id, change.key, change.value)) {
-          removed(change.key, local.get(change.key) ?? before.get(change.key) ?? '', 'local')
-        }
-        else download++
-      })
-      return { group: summary.group, upload, download, remove, skipped: summary.skipped,
-        readingOutsideScope: summary.readingOutsideScope,
-        deferred: output.deferredRoots?.length ?? 0, retained, dependent: summary.dependent }
-    })
-    return { token: prepared.preview.token, destination: prepared.preview.destination, groups, removals, conflicts: prepared.preview.conflicts,
-      freshConnection: prepared.preview.freshConnection, categories: prepared.preview.categories,
-      beforeRestore: prepared.preview.beforeRestore, earlierUnconfirmed: prepared.preview.earlierUnconfirmed,
-      migration: prepared.preview.migration }
+  // Preview is read-only. Transfer only prepared business rows and planning
+  // metadata, never the draft, credentials or a mutable storage owner.
+  private async initialPreview(groups: PreparedGroup[], options: SyncPreviewOptions,
+    guard: SyncRequestGuard): Promise<SyncPreview> {
+    if (!largeSyncPreview(groups)) return buildSyncPreview(groups, options, [])
+    const encode = new DeviceSyncSliceBudget(guard, true)
+    const input = await packSyncPlanInput(groups, () => encode.yieldIfNeeded())
+    guard()
+    hiTraceMeter.traceByValue('KomaDeviceSyncPreviewEncodeSliceMs', encode.peak())
+    const checked = await taskpool.execute(prepareSyncPreview, input, options) as CheckedPreview
+    guard()
+    if (checked.preview === undefined) throw new Error(checked.error ?? 'sync_invalid_plan')
+    const decode = new DeviceSyncSliceBudget(guard, true)
+    const preview = await unpackSyncPreview(checked.preview, () => decode.yieldIfNeeded())
+    guard()
+    hiTraceMeter.traceByValue('KomaDeviceSyncPreviewDecodeSliceMs', decode.peak())
+    return preview
   }
 
   discardPreview(token?: string): void {
@@ -1858,95 +1797,12 @@ export class DeviceSyncEngine {
     return groups
   }
 
-  private summarize(groups: PreparedGroup[], fresh: boolean): SyncPreview {
-    const conflicts: SyncMergeConflict[] = []
-    const beforeRestore: SyncMergeConflict[] = []
-    const categories: string[] = []
-    const removals: SyncPreviewRemoval[] = []
-    const summaries = groups.map((entry: PreparedGroup): SyncPreviewGroup => {
-      let upload = 0
-      let download = 0
-      let remove = 0
-      const dependent: SyncPreviewEffect[] = []
-      const effects: SyncLocalValue[] = []
-      const local = byLocalValue(entry.local.values)
-      const remote = bySyncFact(entry.remote)
-      const previous = priorConflictRoots(entry)
-      const reviewKeys = new Set<string>(previous)
-      const protectedKeys = new Set<string>(entry.local.protectedKeys ?? [])
-      const unresolved = previous.filter((key: string): boolean => !local.has(key) || protectedKeys.has(key))
-      restorableEdits(entry.local, protectedKeys).forEach((edit: SyncRestoreEdit): void => {
-        if ((edit.bundle === undefined || syncKeyParts(edit.key)[0] === 'position') &&
-          (edit.kind !== 'set' || edit.value !== local.get(edit.key))) {
-          beforeRestore.push({ group: entry.id, key: edit.key, local: edit.followUp ?? edit.value,
-            remote: local.get(edit.key) ?? '', deleted: edit.kind === 'delete' || edit.kind === 'clear-observed',
-            label: edit.label ?? entry.local.labels?.[edit.key] })
-        }
-      })
-      local.forEach((value: string, key: string): void => {
-        if (isCoverKey(key) || protectedKeys.has(key)) return
-        const fact = remote.get(key)
-        if (key.startsWith('["category",')) categories.push(JSON.parse(value) as string)
-        if (fact === undefined) {
-          effects.push({ key, value: 'upload' })
-          return
-        }
-        const theirs = syncGroupVisibleValue(entry.id, fact)
-        if (theirs === value || sameShelfBook(entry.id, key, value, theirs)) return
-        if (entry.requiresPreview && key.startsWith('["category-privacy",') && theirs !== undefined) {
-          effects.push({ key, value: value === 'true' ? 'upload' : 'download' })
-          return
-        }
-        const moving = shelfMoveValue(entry.id, key, theirs)
-        const retainedDeletion = theirs === undefined && entry.local.retainedDeletionKeys?.includes(key) === true
-        const unchangedRetainedValue = retainedDeletion && (entry.previous?.baseline.some((item: SyncLocalValue): boolean =>
-          item.key === key && item.value === value) === true || hasLegacyRetainedDeletion(entry.local, entry.previous, key))
-        const automaticReading = theirs !== undefined && usesReadingTime(entry, key)
-        if (!automaticReading && (entry.requiresPreview || reviewKeys.has(key) || unchangedRetainedValue)) {
-          const label = entry.local.labels?.[key] ?? (theirs !== undefined && !moving && isShelfBook(entry.id, key) ?
-            (JSON.parse(theirs) as SyncWorkLabel).title : undefined)
-          conflicts.push({ group: entry.id, key, local: value,
-            remote: moving ? '' : theirs ?? '', deleted: moving || theirs === undefined, label,
-            retainLocalOnDelete: retainedDeletion })
-          if (theirs !== undefined && !moving) unresolved.push(key)
-          return
-        }
-        effects.push({ key, value: moving || theirs === undefined ? 'remove' : 'download' })
-      })
-      remote.forEach((fact: SyncFact, key: string): void => {
-        if (isCoverKey(key)) return
-        const value = syncGroupVisibleValue(entry.id, fact)
-        if (!protectedKeys.has(key) && !local.has(key) && value !== undefined &&
-          !shelfMoveValue(entry.id, key, value)) {
-          effects.push({ key, value: 'download' })
-        }
-      })
-      const roots = new Set<string>(unresolved)
-      const dependencies = new SyncConflictIndex(unresolved)
-      effects.forEach((effect: SyncLocalValue): void => {
-        if (roots.has(effect.key)) return
-        const choices = dependencies.related(effect.key)
-        if (effect.value === 'remove') {
-          removals.push({ group: entry.id, key: effect.key, value: local.get(effect.key) ?? '',
-            label: entry.local.labels?.[effect.key], choices })
-        }
-        if (choices.length > 0) {
-          dependent.push({ action: effect.value as 'upload' | 'download' | 'remove', choices })
-        } else if (effect.value === 'upload') upload++
-        else if (effect.value === 'download') download++
-        else remove++
-      })
-      return { group: entry.id, upload, download, remove, skipped: entry.local.skipped,
-        readingOutsideScope: entry.local.readingOutsideScope, dependent }
-    })
-    return { token: util.generateRandomUUID(), groups: summaries, conflicts, removals, freshConnection: fresh, categories, beforeRestore,
-      earlierUnconfirmed: 0 }
-  }
-
   private unconfirmedFromEarlierConnection(endpoint: string, space: string, groups: PreparedGroup[]): number {
     const state = this.storage.load()
     const earlier = (state.archivedIntents ?? []).slice()
     if (state.intent?.sent) earlier.push(state.intent)
+    if (!earlier.some((intent: SyncCommitIntent): boolean =>
+      intent.connection.endpointIdentity === endpoint && intent.connection.space === space)) return 0
     const remoteByGroup = new Map<SyncGroup, Map<string, SyncFact>>()
     groups.forEach((row: PreparedGroup): void => { remoteByGroup.set(row.id, bySyncFact(row.remote)) })
     let count = 0

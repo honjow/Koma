@@ -522,8 +522,9 @@ function engineFixture(providerOverride, shardCache) {
     './DeviceSyncPageDelta': compile('DeviceSyncPageDelta', {
       './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncWire': wire,
     }),
-    './DeviceSyncPlanner': compile('DeviceSyncPlanner', {
-      './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncWire': wire,
+    './DeviceSyncPlanner': planner,
+    './DeviceSyncPreview': compile('DeviceSyncPreview', {
+      './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncPlanner': planner,
     }),
     './DeviceSyncStorage': storagePort, './DeviceSyncWebDav': { DeviceSyncWebDav: providerOverride ?? Provider },
     './DeviceSyncMetrics': metrics,
@@ -855,6 +856,34 @@ test('enabling a saved connection merges a first difference automatically and co
   await left.engine.syncNow()
   assert.equal(left.values.get('reader-settings').get(mode), right.values.get('reader-settings').get(mode))
   assert.equal(left.values.get('reader-settings').get(animation), 'false')
+})
+
+test('a large review cannot replace a later local edit or a dismissed review', async () => {
+  const { replica, draft } = engineFixture()
+  const values = new Map()
+  for (let index = 0; index < 180; index++) {
+    const id = '11111111-1111-1111-1111-' + String(index).padStart(12, '0')
+    values.set(data.syncKey(['category', id]), JSON.stringify('分类' + index))
+  }
+  const { engine, store } = replica(A, [['shelf', values]])
+  await engine.testConnection(draft)
+  const initial = engine.initialPreview.bind(engine)
+  let afterResult = () => store.update(state => state.counter++)
+  engine.initialPreview = async (...args) => {
+    const result = await initial(...args)
+    afterResult()
+    return result
+  }
+  await assert.rejects(engine.prepare(draft, ['shelf']), /sync_preview_changed/)
+  afterResult = () => engine.discardPreview()
+  await assert.rejects(engine.prepare(draft, ['shelf']), /sync_preview_changed/)
+  assert.equal(store.load().intent, undefined)
+  afterResult = () => {}
+  const preview = await engine.prepare(draft, ['shelf'])
+  assert.equal(preview.groups[0].upload, values.size)
+  assert.deepEqual(preview.categories, [...values.values()].map(value => JSON.parse(value)))
+  await engine.confirm(preview.token, [])
+  assert.equal(store.load().active.groups[0].facts.length, values.size)
 })
 
 test('category dependencies wait for their choice and disabled legacy conflicts leave other groups running', async () => {
