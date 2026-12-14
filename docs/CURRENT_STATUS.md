@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-14T10:09:40+08:00",
+  "updatedAt": "2026-12-14T11:14:03+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -91,11 +91,19 @@
         "LIBRARY_GRID_REFLOW",
         "RESUME_MINIBAR_COVER_AND_PLAY"
       ],
-      "updatedAt": "2026-12-14T06:17:58+08:00",
+      "updatedAt": "2026-12-14T11:07:54+08:00",
       "status": "已接入并在 237 分路径验证，保留无临时开关的同签调试包",
-      "result": "外观提供优雅、均衡、快速三档，默认均衡。布局切换、底栏、详情、迷你栏进出阅读器、书源与搜索新结果及收藏和书签反馈统一调速。迷你栏由用户手动收放，返回时重测目标。书架和历史复用已有布局动效，按实际位置直接移动，没绘制的作品在落点淡入，不动的保持原位。集中更新先走完当前移动，再衔接最新顺序。可延后任务避开转场。",
-      "remaining": "重排、历史插入、跨源行和图标反馈使用内存样例，未以真实同步或收藏写入验收。刷新是否实际读写远端未能确认。迷你栏展开往返已实测，收起落点由逻辑测试覆盖。当前作品原包和候选均未取得图片顺序，正文加载不在本次验收结论内。",
+      "result": "外观提供优雅、均衡、快速三档，默认均衡。布局切换、底栏、详情、迷你栏进出阅读器、书源与搜索新结果及收藏和书签反馈统一调速。迷你栏由用户手动收放，返回时重测目标。书架和历史复用已有布局动效，按实际位置直接移动，没绘制的作品在落点淡入，不动的保持原位。集中更新先走完当前移动，再衔接最新顺序。可延后任务避开转场。主动排序和筛选也沿用这套位置匹配。屏内作品和章节从原位接续，移出项先淡出，没绘制过的项目在目标处淡入。筛选面板完全挡住内容时在关闭后重排。更新页支持新增、日期换组与已读标签原位变化。",
+      "remaining": "后台重排、历史插入、跨源行、图标反馈、章节标读移出和更新记录变动使用内存样例，未以真实同步或收藏写入验收。刷新是否实际读写远端未能确认。迷你栏展开往返已实测，收起落点由逻辑测试覆盖。当前作品原包和候选均未取得图片顺序，正文加载不在本次验收结论内。",
       "evidence": [
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/26-sort.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/27-filter.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/17-chapter-public.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/09-read.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/05-insert.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/06-day.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/16-read-suffix.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/digitsPass.tap",
         ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/01-main-tabs.gif",
         ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/02-minibar.gif",
         ".hvigor/outputs/koma-motion-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/cliprepeat03/repeat03.mp4",
@@ -3332,13 +3340,13 @@
       "title": "书架简洁模式与现代模式",
       "priority": "用户试验",
       "kind": "open",
-      "status": "237 已复测返场起步与顶部连续性，分类切换位置与边界操作继续验证",
+      "status": "237 已复测两行吸顶、切换样式与窄宽显示，分类切换的其余边界继续跟踪",
       "stage": "开发包",
       "reportedAt": null,
       "reportedDate": "2026-11-30",
       "reportedAtSource": "用户确认保留 #374 后要求接入书架，允许切回原布局。",
-      "result": "按用户最新要求，未保存选项时默认使用现代模式，「书架分类徽标」默认关闭。显式保存的模式与徽标开关继续生效；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。",
-      "remaining": "核对正式书架分类切换时的选中颜色过渡、胶囊自动到可见位置以及点击和横滑各自的收起时序。吸顶后连续横滑并轻触或竖滑，检查正文是否贴住胶囊、轮播是否跳回。复测轮播展开时横滑到另一分类再点全部的迟滞和抖动，以及切换根标签、从续读返回书架时的胶囊叠层。197 现代模式切到日漫仍有约 52 毫秒的应用帧。隐私分类向两侧切换和少分类居中已有候选，仍待真机验证。",
+      "result": "按用户最新要求，未保存选项时默认使用现代模式，「书架分类徽标」默认关闭。显式保存的模式与徽标开关继续生效；书架布局与网格、紧凑网格和列表各自保存。现代书架使用最多三张最近阅读作品，右侧封面贴合卡片三边并向左渐变；轮播全宽，卡片停稳与正文对齐。胶囊和标题栏归书架标签页。更多使用原生分组，排序类型和顺序分组。分类切换用虚拟列表，后台查询摘要和进度，普通排序到可见封面时再取章节统计。197 同一候选已核对简洁续读与分类栏恢复全宽，分类从日漫实际切到全部。现代模式直接横滑时保留轮播，点分类后吸顶，再上推时作品连续经过胶囊和标题栏背后。197 已观察到进入多选后标题栏恢复背景。197 宽窗口对照中同屏显示两张续读卡，滑动一次前进一张。主书架和独立隐私书架在分类下方共用随分类吸顶的工具栏。左侧只显示当前作品数，筛选时显示命中数和总数；点击循环三种卡片样式，图标原位衔接，右上角保留直接选择。右侧排序与筛选随背景反色，按容器宽度依次收起筛选文字、使用排序短名，方向与条件数保留。列表不再挪动续读区和分类。",
+      "remaining": "核对正式书架分类切换时的选中颜色过渡、胶囊自动到可见位置以及点击和横滑各自的收起时序。吸顶后连续横滑并轻触或竖滑，检查正文是否贴住胶囊、轮播是否跳回。复测轮播展开时横滑到另一分类再点全部的迟滞和抖动，以及切换根标签、从续读返回书架时的胶囊叠层。197 现代模式切到日漫仍有约 52 毫秒的应用帧。隐私分类向两侧切换和少分类居中已有候选，仍待真机验证。本轮独立隐私书架工具栏用内存分类和作品核对，未验个人分类认证。",
       "relatedItems": ["COLLAPSING_CATEGORIES_LAB", "LIBRARY_MODERN_SCROLL_JANK", "LIBRARY_CLASSIC_LARGE_CATEGORY_SWITCH", "WIDE_STACKED_SUBMENU_POSITION", "MODERN_LIBRARY_ROTATION_HANDOFF", "MODERN_LIBRARY_RESUME_INITIAL_ALIGNMENT"],
       "boundaries": [
         "书架只负责自己的标题和胶囊，切换根标签或打开阅读器均随页进退；不把滚动区从状态栏或胶囊处截断。",
@@ -3346,6 +3354,14 @@
         "实装复用正式书架的分类、隐私认证、全局与分类排序、筛选、续读和详情进退场。#374 的 Debug 页面独立保留。"
       ],
       "evidence": [
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/index.html",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/verification.md",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/31-cycle.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/32-pinned.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/29-private.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/digits237Widths/snapSnug.png",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/normalReadback237/snap.png",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/restoreFinal/run-metadata.json",
         ".hvigor/outputs/modern-chip-theme-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/candidate-change/shelf-chip-after.jpg",
         ".hvigor/outputs/modern-chip-inversion-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fixture-black-pass/chip-inversion-comparison.png",
         ".hvigor/outputs/modern-return-20261201/device237__VDE-AL00/unfolded/portrait-1320x2120/fast2-seamless-reorder/return-frames.jpg",
@@ -3357,7 +3373,7 @@
         ".hvigor/outputs/user-flow-audit/modern-library-20261130/perf-wide-197-one-card-next.json",
         ".hvigor/outputs/user-flow-audit/library-defaults-20261130/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings-library/screen.png"
       ],
-      "updatedAt": "2026-12-03T02:42:50+08:00"
+      "updatedAt": "2026-12-14T11:14:03+08:00"
     },
     {
       "id": "MODERN_LIBRARY_ROTATION_HANDOFF",
@@ -14386,6 +14402,34 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "modern-shelf-tools-responsive-237-20261214",
+      "at": "2026-12-14T11:14:03+08:00",
+      "itemId": "LIBRARY_MODERN_LAYOUT",
+      "kind": "verification",
+      "title": "现代书架两行一起吸顶，点作品数循环换样式，窄时保留数字和排序方向",
+      "detail": "237 实测同一行从 440 vp 收至 320 vp，先收起筛选文字。292 vp 使用「未读数 ↓」，拉宽恢复；这些宽度是样例，实际看文案和容器。点计数循环网格、紧凑网格、列表；「更多」保留直接点选。切到列表时旧的 8 vp 上边距曾使续读和两行胶囊下移 24 像素，现三档续读卡顶均为 321，正文顶均为 1209。吸顶后普通与快速连点均回到原网格，回拉时两行同移 168 像素。独立隐私书架用内存作品验证，未进入个人隐私分类。保留无样例开关的同签调试包，重启复核原偏好，清理录屏并恢复超时和休眠。",
+      "evidence": [
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/index.html",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/verification.md",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/31-cycle.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/32-pinned.gif"
+      ]
+    },
+    {
+      "id": "motion-manual-sort-filter-updates-237-20261214",
+      "at": "2026-12-14T11:07:54+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "verification",
+      "title": "主动排序、筛选和更新记录按实际位置连续重排",
+      "detail": "书架在主动筛选、换排序及方向时按作品标识重排。详情按章节标识接续，更新记录把日期标题、章节行和已读标记分开。237 公开书架从总章节数换为未读章节数，首排三本直接换位。读过筛选从 119 本变为 76 本，重置恢复。公开作品详情实点章序菜单。标为已读后移出、插入更新与跨日变动用内存样例验证，未写入个人已读状态。",
+      "evidence": [
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/26-sort.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/27-filter.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/17-chapter-public.gif",
+        ".hvigor/outputs/koma-reorder-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/09-read.gif"
+      ]
+    },
     {
       "id": "ui-thread-sync-review-writes-20261214",
       "at": "2026-12-14T10:09:40+08:00",
