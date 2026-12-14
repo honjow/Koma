@@ -21,7 +21,7 @@ new Function('exports','readerModeSelection','readerDirectionSelection','readerC
 function settings(current){const ui=new controls.Settings();ui.copyPreferences=()=>({...current});ui.update=next=>{current=next};return {ui,get:()=>current}}
 let captured
 const host={}
-new Function('exports','ReaderDirectionControl',compile(`export class Host { ${method('readerLab/KomaReaderLabPage','KomaReaderLabPage','HostModeControl')} }`))(host,params=>{captured=params})
+new Function('exports','ReaderDirectionControl','KomaReaderPreferenceBridge',compile(`export class Host { ${method('readerLab/KomaReaderLabPage','KomaReaderLabPage','HostModeControl')} }`))(host,params=>{captured=params},Bridge)
 function bottom(current,direction){let policy=Initial.resolveHost(current,'odd_left');new host.Host().HostModeControl({policy,enabled:true,onChange:next=>{policy=next},onMenuVisible(){}});captured.onDirectionChange(direction);return Bridge.applyPolicy(current,policy)}
 for(const initialDirection of [ReadingDirection.LEFT_TO_RIGHT,ReadingDirection.RIGHT_TO_LEFT,ReadingDirection.WEBTOON]) {
  for(const destination of ['single_page','double_page','vertical_page']) test(`settings leaves continuous for ${destination} from ${initialDirection}`,()=>{
