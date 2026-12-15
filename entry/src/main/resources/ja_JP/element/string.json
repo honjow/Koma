@@ -52,7 +52,7 @@
     {"name": "appearance_detail_transition_hint", "value": "一覧から詳細への遷移効果を選択します"},
     {"name": "appearance_group_theme_language", "value": "テーマと言語"},
     {"name": "appearance_group_detail", "value": "作品詳細"},
-    {"name": "appearance_group_bottom_bar", "value": "下部バー"},
+    {"name": "appearance_group_interface", "value": "表示とアニメーション"},
     {"name": "appearance_read_style", "value": "読むボタンのスタイル"},
     {"name": "appearance_read_style_tinted", "value": "淡色"},
     {"name": "appearance_read_style_themed", "value": "テーマカラー"},
@@ -1403,7 +1403,7 @@
     },
     {
       "name": "settings_pane_appearance_detail",
-      "value": "テーマ、アクセントカラー、言語"
+      "value": "テーマ、表示、作品詳細"
     },
     {
       "name": "settings_section_privacy",
@@ -1431,7 +1431,7 @@
     },
     {
       "name": "settings_pane_library_detail",
-      "value": "カテゴリ、更新、ローカルリフレッシュ"
+      "value": "レイアウト、カテゴリ、続きを読む、更新"
     },
     {
       "name": "settings_pane_reader_title",
@@ -1511,7 +1511,15 @@
     },
     {
       "name": "settings_section_library_organization",
-      "value": "ライブラリの組織"
+      "value": "レイアウトとカテゴリ"
+    },
+    {
+      "name": "settings_section_card_layout",
+      "value": "カードのレイアウト"
+    },
+    {
+      "name": "settings_section_card_info",
+      "value": "カードの表示情報"
     },
     {
       "name": "settings_section_library_maintenance",
@@ -1643,7 +1651,11 @@
     },
     {
       "name": "settings_show_resume_mini_bar",
-      "value": "「続きを読む」ミニバー"
+      "value": "下部のミニバー"
+    },
+    {
+      "name": "settings_resume_mini_bar_search",
+      "value": "続きを読む 「続きを読む」ミニバー"
     },
     {
       "name": "settings_mini_bar_expand",
@@ -2187,11 +2199,11 @@
     },
     {
       "name": "settings_row_library_continue_reading_card_title",
-      "value": "リマインダーのカード"
+      "value": "本棚上部のカード"
     },
     {
-      "name": "settings_row_library_continue_reading_card_detail",
-      "value": "Bookshelfのトップに続読カードを表示"
+      "name": "settings_resume_card_search",
+      "value": "続きを読む 続読カード リマインダーのカード"
     },
     {
       "name": "settings_row_local_library_refresh_title",

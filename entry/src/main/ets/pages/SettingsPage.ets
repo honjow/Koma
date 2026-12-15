@@ -224,6 +224,7 @@ interface SettingsRow {
   key: string
   titleKey: string
   detailKey: string
+  searchKey?: string
   leadingIcon?: Resource
 }
 
@@ -290,7 +291,7 @@ interface SettingsSearchEntry {
   pane: SettingsPaneKey
   section: SettingsSection
   row: SettingsRow
-  title: string
+  searchText: string
   detail: string
 }
 
@@ -334,8 +335,6 @@ function createSettingsSections(): SettingsSection[] {
       leadingIcon: $r('sys.symbol.bolt') },
     { key: 'auto-hide-bottom-bar', titleKey: 'settings_bottom_bar_display', detailKey: 'settings_bottom_bar_display_hint',
       leadingIcon: $r('sys.symbol.smart_dock_hide') },
-    { key: 'show-resume-mini-bar', titleKey: 'settings_show_resume_mini_bar', detailKey: '',
-      leadingIcon: $r('sys.symbol.book') },
   ]
   if (AppIconSettings.supported()) {
     appearanceRows.splice(2, 0, { key: 'app-icon', titleKey: 'settings_app_icon_title', detailKey: 'settings_app_icon_detail',
@@ -492,9 +491,11 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.folder') },
         { key: 'library-independent-private-shelf', titleKey: 'settings_row_library_independent_private_shelf',
           detailKey: 'settings_row_library_independent_private_shelf_detail', leadingIcon: $r('sys.symbol.lock') },
+        // 顶部卡片开关和底部迷你栏三档独立保存。旧名称只用于搜索，避免在行内重复分组标题。
         { key: 'library-continue-reading-card', titleKey: 'settings_row_library_continue_reading_card_title',
-          detailKey: 'settings_row_library_continue_reading_card_detail',
-          leadingIcon: $r('sys.symbol.bookmark') },
+          detailKey: '', searchKey: 'settings_resume_card_search', leadingIcon: $r('sys.symbol.bookmark') },
+        { key: 'show-resume-mini-bar', titleKey: 'settings_show_resume_mini_bar',
+          detailKey: '', searchKey: 'settings_resume_mini_bar_search', leadingIcon: $r('sys.symbol.book') },
         { key: 'local-library-refresh', titleKey: 'settings_row_local_library_refresh_title', detailKey: 'settings_row_local_library_refresh_detail',
           leadingIcon: $r('sys.symbol.folder') },
         { key: 'source-hide-in-library', titleKey: 'source_hide_in_library', detailKey: 'source_hide_in_library_hint',
@@ -1139,32 +1140,23 @@ export struct SettingsPage {
     if (pane === 'appearance') {
       return [
         { key: 'appearance-theme-language', titleKey: 'appearance_group_theme_language',
-          rows: this.rowsByKeys(['theme', 'theme-color', 'app-icon', 'language', 'animation-speed', 'material-level']) },
+          rows: this.rowsByKeys(['theme', 'theme-color', 'app-icon', 'language']) },
+        { key: 'appearance-interface', titleKey: 'appearance_group_interface',
+          rows: this.rowsByKeys(['animation-speed', 'material-level', 'auto-hide-bottom-bar']) },
         { key: 'appearance-detail', titleKey: 'appearance_group_detail',
           rows: this.rowsByKeys(['detail-read-style', 'detail-read-opacity', 'detail-read-position', 'detail-transition', 'detail-entry-mode']) },
-        { key: 'appearance-bottom-bar', titleKey: 'appearance_group_bottom_bar',
-          rows: this.rowsByKeys(['auto-hide-bottom-bar', 'show-resume-mini-bar']) },
       ]
     }
     if (pane === 'library') {
       return [
-        {
-          key: 'library-organization',
-          titleKey: 'settings_section_library_organization',
-          rows: this.rowsByKeys([
-            'library-layout-mode',
-            'library-view-mode',
-            'list-density',
-            'grid-spacing',
-            'grid-column-width',
-            'layout-motion',
-            'library-badges',
-            'library-chapter-count',
-            'library-uncategorized',
-            'library-independent-private-shelf',
-            'library-continue-reading-card',
-          ]),
-        },
+        { key: 'library-organization', titleKey: 'settings_section_library_organization',
+          rows: this.rowsByKeys(['library-layout-mode', 'library-uncategorized', 'library-independent-private-shelf']) },
+        { key: 'library-resume', titleKey: 'library_continue_reading',
+          rows: this.rowsByKeys(['library-continue-reading-card', 'show-resume-mini-bar']) },
+        { key: 'library-card-layout', titleKey: 'settings_section_card_layout',
+          rows: this.rowsByKeys(['library-view-mode', 'list-density', 'grid-spacing', 'grid-column-width', 'layout-motion']) },
+        { key: 'library-card-info', titleKey: 'settings_section_card_info',
+          rows: this.rowsByKeys(['library-badges', 'library-chapter-count']) },
         {
           key: 'library-automatic-updates',
           titleKey: 'settings_row_library_auto_update_title',
@@ -1353,7 +1345,9 @@ export struct SettingsPage {
     for (const pane of this.searchablePanes()) {
       for (const section of this.paneSectionsFor(pane)) {
         for (const row of section.rows) {
-          entries.push({ pane, section, row, title: this.rowTitle(row), detail: this.rowBaseDetail(row) })
+          const detail = this.rowBaseDetail(row)
+          const aliases = row.searchKey ? this.t(row.searchKey) + ' ' : ''
+          entries.push({ pane, section, row, searchText: `${aliases}${this.rowTitle(row)} ${detail}`, detail })
         }
       }
     }
@@ -1384,7 +1378,7 @@ export struct SettingsPage {
     // Read the value on each query and keep the original phrase boundaries.
     for (const entry of this.settingsSearchRows) {
       const current = this.rowDetail(entry.row, entry.detail)
-      if (!`${entry.title} ${entry.detail} ${current}`.toLowerCase().includes(query)) continue
+      if (!`${entry.searchText} ${current}`.toLowerCase().includes(query)) continue
       results.push({
         key: `${entry.pane}:${entry.section.key}:${entry.row.key}`,
         pane: entry.pane,
@@ -3344,7 +3338,7 @@ export struct SettingsPage {
           row.key === 'download-notifications' ? s('settings_row_download_notifications_detail') :
           row.key === 'source-auto-health' ||
           row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
-          row.key === 'library-continue-reading-card' || row.key === 'library-chapter-count' ||
+          row.key === 'library-chapter-count' ||
           row.key === 'library-uncategorized' || row.key === 'library-independent-private-shelf' ? this.rowBaseDetail(row) :
           row.key === 'library-background-update' && !this.libraryUpdatePreferences.autoCheckEnabled
             ? s('library_background_update_paused') : '',

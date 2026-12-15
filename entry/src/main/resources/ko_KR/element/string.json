@@ -52,7 +52,7 @@
     {"name": "appearance_detail_transition_hint", "value": "목록에서 상세 화면으로 이동할 때의 전환 효과 선택"},
     {"name": "appearance_group_theme_language", "value": "테마 및 언어"},
     {"name": "appearance_group_detail", "value": "작품 상세"},
-    {"name": "appearance_group_bottom_bar", "value": "하단 바"},
+    {"name": "appearance_group_interface", "value": "화면 및 애니메이션"},
     {"name": "appearance_read_style", "value": "읽기 버튼 스타일"},
     {"name": "appearance_read_style_tinted", "value": "연한 색"},
     {"name": "appearance_read_style_themed", "value": "테마 색상"},
@@ -1403,7 +1403,7 @@
     },
     {
       "name": "settings_pane_appearance_detail",
-      "value": "테마, 강조 색상, 언어"
+      "value": "테마, 화면, 작품 상세"
     },
     {
       "name": "settings_section_privacy",
@@ -1431,7 +1431,7 @@
     },
     {
       "name": "settings_pane_library_detail",
-      "value": "카테고리, 업데이트, 로컬 재구성"
+      "value": "레이아웃, 카테고리, 계속 읽기, 업데이트"
     },
     {
       "name": "settings_pane_reader_title",
@@ -1511,7 +1511,15 @@
     },
     {
       "name": "settings_section_library_organization",
-      "value": "도서관 조직"
+      "value": "레이아웃 및 카테고리"
+    },
+    {
+      "name": "settings_section_card_layout",
+      "value": "카드 레이아웃"
+    },
+    {
+      "name": "settings_section_card_info",
+      "value": "카드 정보"
     },
     {
       "name": "settings_section_library_maintenance",
@@ -1643,7 +1651,11 @@
     },
     {
       "name": "settings_show_resume_mini_bar",
-      "value": "계속 읽기 mini 바 표시"
+      "value": "하단 미니바"
+    },
+    {
+      "name": "settings_resume_mini_bar_search",
+      "value": "계속 읽기 미니바 계속 읽기 mini 바 표시"
     },
     {
       "name": "settings_mini_bar_expand",
@@ -2187,11 +2199,11 @@
     },
     {
       "name": "settings_row_library_continue_reading_card_title",
-      "value": "계속 읽기 카드"
+      "value": "책장 상단 카드"
     },
     {
-      "name": "settings_row_library_continue_reading_card_detail",
-      "value": "도서정리함의 상단에 계속 읽기를 표시"
+      "name": "settings_resume_card_search",
+      "value": "계속 읽기 카드"
     },
     {
       "name": "settings_row_local_library_refresh_title",

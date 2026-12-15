@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-15T19:17:42+08:00",
+  "updatedAt": "2026-12-15T19:58:56+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,51 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "APPEARANCE_LIBRARY_SETTINGS_GROUPS",
+      "number": 499,
+      "title": "整理外观和书架设置，让两个续读入口放在一起",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "owner": "Koma 设置",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-15",
+      "reportedAtSource": "2026-12-15 用户反馈外观与书架设置容易混淆，续读入口分散，书架单张卡片过长。",
+      "relatedItems": [
+        "RESUME_MINIBAR_TAP_MODE",
+        "SETTINGS_SEARCH",
+        "SETTINGS_GROUPING_ADVANCED",
+        "LIBRARY_SETTINGS_SWITCH_ANIMATION"
+      ],
+      "updatedAt": "2026-12-15T19:58:56+08:00",
+      "status": "设置 → 书架 → 继续阅读，可分别调整书架顶部卡片和底部迷你栏。",
+      "result": "书架原先的长卡拆为布局与分类、继续阅读、卡片布局、卡片信息。外观分为主题与语言、界面与动效、作品详情。原有选择保留，旧名称仍可搜索。197 和 237 竖屏首屏都能看到两个续读入口。",
+      "remaining": "",
+      "evidence": [
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/menu-shelf/library.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/off-shelf/appearance.png",
+        ".hvigor/outputs/settings-groups-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/settings/menu237/cards.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/off-shelf/results.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/before/library.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/before/bottom.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/top-return/just-bottom.json",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/off-shelf/just-top.json",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/top-return/mini-options.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/search-restore/run-metadata.json",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/jump-top/destination.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/jump-top/restored.json",
+        ".hvigor/outputs/settings-groups-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/settings/menu237/library.png",
+        ".hvigor/outputs/settings-groups-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/settings/groups237/return.json",
+        ".hvigor/outputs/settings-groups-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/settings/groups237/end.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/power197/run-metadata.json",
+        ".hvigor/outputs/settings-groups-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/settings/power237/run-metadata.json",
+        ".hvigor/outputs/settings-groups-1215/check-menus.log",
+        ".hvigor/outputs/settings-groups-1215/menu01.log",
+        ".hvigor/outputs/settings-groups-1215/menu01.verify",
+        ".hvigor/outputs/settings-groups-1215/tests.log",
+        ".hvigor/outputs/settings-groups-1215/preflight.log"
+      ]
+    },
     {
       "id": "READER_NEXT_BOOK_TITLE_ORDER",
       "number": 498,
@@ -193,7 +238,7 @@
         "BACKUP_SELECTIVE_CONTENT"
       ],
       "updatedAt": "2026-12-15T18:07:18+08:00",
-      "status": "设置 → 外观 → 底栏 → 续读迷你栏，可选点击展开、点击续读或关闭。",
+      "status": "设置 → 书架 → 继续阅读 → 底部迷你栏，可选点击展开、点击续读或关闭。",
       "result": "默认点击展开。点击续读时从圆封面直接进入阅读器并回到圆封面，展开时封面仍进详情、播放仍进阅读器。旧开关和旧备份保留原来的显示选择，只有显式选中相应本地设置时才随备份迁移。圆形入口按控件实测位置展开和收回，圆角占短边的比例连续变化。快照只提供内容，图层取不到仍用原位占位。折叠和展开的封面外沿都显示主题色进度环。",
       "remaining": "",
       "evidence": [
@@ -14915,6 +14960,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "appearance-library-settings-1215-499",
+      "at": "2026-12-15T19:58:56+08:00",
+      "itemId": "APPEARANCE_LIBRARY_SETTINGS_GROUPS",
+      "kind": "verification",
+      "title": "核对两处续读开关、旧名称搜索和分组返回",
+      "detail": "197 分别关闭顶部卡片和底部迷你栏，另一个入口仍在，底栏显示保持原值。迷你栏三档可选，旧名搜索能定位两个设置。237 展开竖屏从网格密度返回后位置不变，更新与维护项仍可见。",
+      "evidence": [
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/menu-shelf/library.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/off-shelf/appearance.png",
+        ".hvigor/outputs/settings-groups-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/settings/menu237/cards.png",
+        ".hvigor/outputs/settings-groups-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/settings/off-shelf/results.png"
+      ]
+    },
     {
       "id": "reader-next-book-1215-498",
       "at": "2026-12-15T19:17:42+08:00",
