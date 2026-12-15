@@ -31,6 +31,7 @@ import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutio
 import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
 import { common } from '@kit.AbilityKit'
 import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
+import { resumeCoverPlaceholder } from '../components/ResumeCardContent'
 import { HdsNavDestination } from '@kit.UIDesignKit'
 import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageSaveHost, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
   ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
@@ -2381,8 +2382,8 @@ export struct KomaReaderLabPage {
     HdsNavDestination() {
       Stack() {
         Stack() {
-          if (this.readButtonTransition?.active && this.readButtonTransition.card) {
-            // The painted card is the button plate. Keep it opaque while
+          if (this.readButtonTransition?.active && this.readButtonTransition.fillsFrame) {
+            // A cover or painted card fills the one animated clip. Keep it opaque while
             // the reader fades over it. Fading both exposes a second title
             // on the shelf between the two layers.
             if (this.readButtonTransition.label !== undefined) {
@@ -2390,6 +2391,8 @@ export struct KomaReaderLabPage {
                 .syncLoad(true).objectFit(ImageFit.Cover)
                 .width('100%').height('100%')
                 .hitTestBehavior(HitTestMode.None)
+            } else {
+              resumeCoverPlaceholder()
             }
           } else if (this.readButtonTransition?.active) {
             Stack() {

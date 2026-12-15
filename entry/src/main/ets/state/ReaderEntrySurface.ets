@@ -9,6 +9,8 @@ export interface ReadButtonBounds {
   width: number
   height: number
   radius?: number | BorderRadiuses
+  // The artwork is an opaque face, not ink on a translucent button.
+  fillsFrame?: boolean
 }
 
 // The owning page supplies the live source again on return. HDS may

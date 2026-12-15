@@ -1,4 +1,4 @@
-import { resumeLabel } from './ResumeCardContent'
+import { resumeCoverPlaceholder, resumeLabel } from './ResumeCardContent'
 import { ComicId } from '../model/ComicModels'
 import { ContinueReadingCardViewModel } from '../model/MockLibraryData'
 import { AppStrings } from '../i18n/AppStrings'
@@ -7,6 +7,9 @@ import { CachedCoverImage, coverDecodeEdgeForDisplay } from './CachedCoverImage'
 import { KomaIconButton } from './ui/KomaIconButton'
 
 const COVER_SIZE = 44
+const RING_STROKE = 2
+const RING_GAP = 1
+const RING_SIZE = COVER_SIZE + (RING_GAP + RING_STROKE) * 2
 // The native floating bar is 56 vp tall. Match each outer inset to the
 // vertical gap of the circular control at that end.
 const FLOATING_BAR_HEIGHT = 56
@@ -15,6 +18,7 @@ const EXPANDED_PLAY_RIGHT_INSET = (FLOATING_BAR_HEIGHT - ThemeConstants.TOUCH_TA
 
 export const MINI_BAR_ID = 'library-resume-minibar'
 export const MINI_BAR_COVER_ID = 'library-resume-minibar-cover'
+export const MINI_BAR_ARTWORK_ID = 'library-resume-minibar-artwork'
 
 export type ResumeMiniBarDestination = 'detail' | 'reader'
 
@@ -43,11 +47,9 @@ export struct LibraryResumeMiniBar {
     (_comicId: ComicId, _destination: ResumeMiniBarDestination) => {}
 
   @Builder
-  private Cover() {
+  private CoverArtwork() {
     Stack({ alignContent: Alignment.Center }) {
-      SymbolGlyph($r('sys.symbol.book'))
-        .fontSize(ThemeConstants.FONT_SIZE_BODY)
-        .fontColor([ThemeConstants.TEXT_TERTIARY])
+      resumeCoverPlaceholder()
       if (this.info.coverUri !== undefined && this.info.coverUri.length > 0) {
         ForEach([this.info], (card: ContinueReadingCardViewModel) => {
           CachedCoverImage({
@@ -64,21 +66,43 @@ export struct LibraryResumeMiniBar {
             .transition(TransitionEffect.OPACITY)
         }, (card: ContinueReadingCardViewModel): string => card.comicId + ':' + (card.coverUri ?? ''))
       }
-      // Keep the same image mounted through collapse, expand and tab changes.
-      if (this.expanded) {
-        Button({ type: ButtonType.Circle }) {}
-          .width(COVER_SIZE)
-          .height(COVER_SIZE)
-          .backgroundColor(Color.Transparent)
-          .accessibilityText(`${AppStrings.get('downloads_action_open_manga')} ${this.info.title}`)
-          .onClick((): void => { this.onOpen(this.info.comicId, 'detail') })
-      }
     }
     .width(COVER_SIZE)
     .height(COVER_SIZE)
-    .borderRadius(COVER_SIZE / 2)
-    .clip(true)
-    .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
+    // Capture the unmasked square. The reader window owns the only moving
+    // outline. Capturing the circle bakes transparent corners into the image.
+    .id(MINI_BAR_ARTWORK_ID)
+  }
+
+  @Builder
+  private Cover() {
+    Stack() {
+      Stack() {
+        this.CoverArtwork()
+        // Keep the same image mounted through collapse, expand and tab changes.
+        if (this.expanded) {
+          Button({ type: ButtonType.Circle }) {}
+            .width(COVER_SIZE)
+            .height(COVER_SIZE)
+            .backgroundColor(Color.Transparent)
+            .accessibilityText(`${AppStrings.get('downloads_action_open_manga')} ${this.info.title}`)
+            .onClick((): void => { this.onOpen(this.info.comicId, 'detail') })
+        }
+      }
+      .borderRadius(COVER_SIZE / 2)
+      .clip(true)
+      // Use the existing margin inside the native 56 vp slot. The ring
+      // belongs to the control, outside the cover captured for navigation.
+      Progress({ value: this.info.progress, total: 100, type: ProgressType.Ring })
+        .width(RING_SIZE).height(RING_SIZE)
+        .style({ strokeWidth: RING_STROKE })
+        .color(ThemeConstants.BRAND_PRIMARY)
+        .backgroundColor(ThemeConstants.SOFT_TINT)
+        .hitTestBehavior(HitTestMode.None)
+        .accessibilityLevel('no')
+    }
+    .width(COVER_SIZE)
+    .height(COVER_SIZE)
     .id(MINI_BAR_COVER_ID)
     .accessibilityText(this.expanded || this.direct ? '' : this.info.title)
     // In expand mode the native HdsTabs slot handles collapsed taps.

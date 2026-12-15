@@ -12,6 +12,7 @@ import {
 
 interface ReadAnchor {
   artworkId: string
+  fillsFrame: boolean
   tint: ResourceColor
   x: number
   y: number
@@ -48,6 +49,9 @@ export class ReadButtonTransition {
     animator?.cancel()
   }
   get card(): boolean { return this.chrome instanceof ReaderCardEntry }
+  // The circular MiniBar keeps the button's geometry, but like a card it
+  // paints the whole window. Re-evaluate on POP if HDS changed the slot.
+  get fillsFrame(): boolean { return this.anchor.fillsFrame }
   get tint(): ResourceColor { return this.anchor.tint }
   get labelWidth(): number { return this.anchor.width }
   get labelHeight(): number { return this.anchor.height }
@@ -107,6 +111,8 @@ export class ReadButtonTransition {
     const growX = a.viewportWidth / a.width - 1
     const growY = a.viewportHeight / a.height - 1
     const ratio = Math.min(growX, growY) / Math.max(0.001, growX, growY)
+    const circle = a.width === a.height && source === a.width / 2
+    const screenSide = Math.min(a.viewportWidth, a.viewportHeight)
     // PUSH must expose the last presented pose. Native keyframe events
     // publish their final targets up front, even while the button is small.
     const from = reversing ? Math.max(this.x, this.y) : 1
@@ -125,13 +131,20 @@ export class ReadButtonTransition {
       const long = card ? progress : progress * (ratio + (1 - ratio) * progress * progress)
       const x = growX > growY ? long : progress
       const y = growY > growX ? long : progress
-      // Radius growth must fit the travel of the near edges. Using a
-      // fraction of the growing short side cuts back into the grip corner.
       const mix = opening ? time : fromTime * (1 - time)
       const clearance = Math.min(dx, dy)
-      const corner = (first: number, last: number): number =>
-        card ? first + (last - first) * progress :
-          first + Math.min(dx * x, dy * y) + (last - first - clearance) * mix
+      const corner = (first: number, last: number): number => {
+        // The short side follows progress on both legs. Interpolate the
+        // fraction it rounds off: a nearly fixed radius squares a circle
+        // as soon as the first few frames double its diameter.
+        if (circle) {
+          const side = a.width + (screenSide - a.width) * progress
+          return side * (0.5 + (last / screenSide - 0.5) * progress)
+        }
+        if (card) return first + (last - first) * progress
+        // A wide pill must keep its grip corner within the near edges.
+        return first + Math.min(dx * x, dy * y) + (last - first - clearance) * mix
+      }
       const radii: number | BorderRadiuses = typeof source === 'number' && typeof screen === 'number' ?
         corner(source, screen) : {
           topLeft: corner(Number(start.topLeft), Number(end.topLeft)),
@@ -195,7 +208,8 @@ export class ReadButtonTransition {
     const y = viewport.height - pill.bottom - pill.height
     if (!(pill.width > 0 && pill.height > 0 && pill.left >= 0 && y >= 0 &&
       pill.left + pill.width <= viewport.width + 1 && pill.bottom >= 0)) return undefined
-    return { artworkId: pill.artworkId, tint: pill.tint, x: pill.left, y, width: pill.width, height: pill.height,
+    return { artworkId: pill.artworkId, fillsFrame: chrome instanceof ReaderCardEntry || pill.fillsFrame === true,
+      tint: pill.tint, x: pill.left, y, width: pill.width, height: pill.height,
       radius: pill.radius ?? Math.min(pill.width, pill.height) / 2,
       viewportWidth: viewport.width, viewportHeight: viewport.height, screenRadius: screenCornerRadii(ui) }
   }

@@ -117,7 +117,7 @@ import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { appMembership, MembershipService } from '../membership/MembershipService'
 import { MembershipAccountContent } from '../membership/MembershipViews'
 import { CollapsingCategoriesLabPage } from './CollapsingCategoriesLabPage'
-import { buildResumeMiniBarContent, MINI_BAR_COVER_ID, MINI_BAR_ID, ResumeMiniBarContentParams,
+import { buildResumeMiniBarContent, MINI_BAR_ARTWORK_ID, MINI_BAR_COVER_ID, MINI_BAR_ID, ResumeMiniBarContentParams,
   ResumeMiniBarDestination } from '../components/LibraryResumeMiniBar'
 import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
 import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
@@ -1284,8 +1284,14 @@ struct Index {
     // Measure both legs independently. HDS decides the location, size and
     // handedness of the slot. Never land on a hidden or different work.
     if (this.displayedResumeMiniBarCard?.comicId !== this.readerSessionConfig.comicId) return undefined
-    const artworkId = !this.resumeMiniBarDirect && this.resumeMiniBarExpanded ? MINI_BAR_ID : MINI_BAR_COVER_ID
-    return readerCardBounds(this.getUIContext(), artworkId)
+    if (!this.resumeMiniBarDirect && this.resumeMiniBarExpanded) return readerCardBounds(this.getUIContext(), MINI_BAR_ID)
+    // The slot owns the geometry even when its image is not available.
+    const bounds = readerCardBounds(this.getUIContext(), MINI_BAR_COVER_ID)
+    if (bounds) {
+      bounds.artworkId = MINI_BAR_ARTWORK_ID
+      bounds.fillsFrame = true
+    }
+    return bounds
   }
 
   private resumeMiniBarParams(): ResumeMiniBarContentParams {

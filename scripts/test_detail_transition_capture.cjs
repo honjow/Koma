@@ -188,11 +188,12 @@ test('reader return uses the current MiniBar surface, not the entry size or artw
   }
   const flight = ReadButtonTransition.capture(ui, surface)
   assert.equal(flight.width, 280)
+  assert.equal(flight.fillsFrame, false)
   const open = flight.transition(ui, true)
   open.transition({ finishTransition: () => open.onTransitionEnd(true) })
   assert.equal(flight.active, false)
   const close = flight.transition(ui, false, run => {
-    target = { artworkId: 'collapsed', left: 374, bottom: 30, width: 44, height: 44 }
+    target = { artworkId: 'collapsed', left: 374, bottom: 30, width: 44, height: 44, fillsFrame: true }
     run()
   })
   close.transition({ finishTransition: () => close.onTransitionEnd(true) })
@@ -200,9 +201,37 @@ test('reader return uses the current MiniBar surface, not the entry size or artw
   assert.deepEqual(released, captured)
   assert.equal(flight.width, 44)
   assert.equal(flight.height, 44)
+  assert.equal(flight.radius, 22)
+  assert.equal(flight.fillsFrame, true)
   assert.equal(flight.offsetX + (440 - flight.width) / 2, 374)
   assert.equal(flight.offsetY + (720 - flight.height) / 2, 646)
   assert.equal(surface.readButtonInTransition, false)
+  // The slot still has a position and a contour when snapshotting fails.
+  const roundTrip = () => {
+    const circle = ReadButtonTransition.capture(ui, surface)
+    assert.ok(circle)
+    const bounds = () => ({ width: circle.width, height: circle.height, radius: circle.radius,
+      x: circle.offsetX, y: circle.offsetY })
+    const origin = bounds()
+    let pose
+    ui.createAnimator = () => ({ play() {
+      this.onFrame(0.25)
+      pose = bounds()
+      this.onFrame(1)
+      this.onFinish()
+    } })
+    const enter = circle.transition(ui, true)
+    enter.transition({ finishTransition: () => enter.onTransitionEnd(true) })
+    const exit = circle.transition(ui, false, run => run())
+    exit.transition({ finishTransition: () => exit.onTransitionEnd(true) })
+    assert.deepEqual(bounds(), origin)
+    return pose
+  }
+  const pose = roundTrip()
+  // The diameter has nearly doubled, but the corners are still nearly round.
+  assert.ok(pose.width > 80 && pose.radius / pose.width > 0.4 && pose.radius / pose.width < 0.5)
+  ui.getComponentSnapshot = () => ({ getSync() { throw new Error('cover detached') } })
+  assert.deepEqual(roundTrip(), pose)
   target = undefined
   assert.equal(ReadButtonTransition.capture(ui, surface), undefined)
 })
