@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T05:29:39+08:00",
+  "updatedAt": "2026-12-16T07:41:55+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -594,11 +594,21 @@
         "APP_POPUP_SYSTEM_MATERIAL",
         "MODAL_SETTINGS_CARD_MATERIAL"
       ],
-      "updatedAt": "2026-12-16T05:29:39+08:00",
-      "status": "197 已验证菜单、对话框的分档和关闭档半模态。轻量半模态的背板有补充修正，待同位置复测。",
-      "result": "设置 → 外观 → 光感效果默认自适应。轻量在支持沉浸光感的设备上降低标题按钮和底栏的光感，减弱悬浮胶囊的折射。设备已在最低算力档时不强行提高档位。关闭去掉可控的实时模糊，仍保留半透明底和列表上沿的渐隐。封面和阅读图像处理不变。档位仅在本机记住，备份、恢复和同步都不传递。设置只显示标题与当前档位。在 237 上切换三档并回到自适应，9 张封面的位置都没变。选中轻量后重启，档位仍为轻量。201 上，原版自适应和轻量的确认框内部、筛选面板标题后方在同一底图上都没有区别。关闭时确认框下的粉色开关完全看不见，排序菜单和筛选面板保留半透明。现已将三类弹层的轻量档切换为普通系统磨砂，关闭档对话框与菜单共用半透明底。197 首轮关闭档三类弹层都读到 #F2F1F3F5。确认框内文字、开关处的颜色与按该底色混合的结果最多差 1 个色阶。轻量档的菜单和确认框与自适应有明显差别，但筛选面板仍有系统不透明背板。",
-      "remaining": "已在轻量半模态上指定透明背板让系统磨砂显示出来，待复测。201 或 237 需在不升级旧包数据库的前提下核对。共享阅读器的图片信息确认框仍使用系统默认样式。237 起手仍偶发长间隔。此前 197 三档起手都出现过约 25 毫秒的显示间隔，关闭模糊后仍有两次，原因待查，关联 #376。103 自适应的长间隔集中在吸顶。197、103 的历史数据对应旧轻量档，不能代表这次的效果。此次只核对弹层的外观与交互。未重测滚动性能、旧系统或完整深色模式。",
+      "updatedAt": "2026-12-16T07:41:55+08:00",
+      "status": "197 已用正常安装包核对菜单、确认框、自定义输入框和半模态。待在 201 或 237 复核新版。",
+      "result": "设置 → 外观 → 光感效果默认自适应。轻量在支持沉浸光感的设备上降低标题按钮和底栏的光感，减弱悬浮胶囊的折射。设备已在最低算力档时不强行提高档位。关闭去掉可控的实时模糊，仍保留半透明底和列表上沿的渐隐。封面和阅读图像处理不变。档位仅在本机记住，备份、恢复和同步都不传递。设置只显示标题与当前档位。在 237 上切换三档并回到自适应，9 张封面的位置都没变。选中轻量后重启，档位仍为轻量。201 上，原版自适应和轻量的确认框内部、筛选面板标题后方在同一底图上都没有区别。关闭时确认框下的粉色开关完全看不见，排序菜单和筛选面板保留半透明。现已将三类弹层的轻量档切换为普通系统磨砂，关闭档对话框与菜单共用半透明底。197 的筛选面板在轻量档改用透明背板后，蓝色封面能透出柔和的色块，字母轮廓被模糊。自适应和关闭档在同一位置的画面没有变化。关闭档的缓存确认框和新建分类输入框都能透出下面的内容。",
+      "remaining": "201 已恢复原档。201 和 237 的旧数据暂不升级。阅读器图片信息对话框由共享库单独弹出，仍用原来的系统默认样式。237 起手仍偶发长间隔。此前 197 三档起手都出现过约 25 毫秒的显示间隔，关闭模糊后仍有两次，原因待查，关联 #376。103 自适应的长间隔集中在吸顶。197、103 的历史数据对应旧轻量档，不能代表这次的效果。此次只核对弹层的外观与交互。未重测滚动性能、旧系统或完整深色模式。",
       "evidence": [
+        ".hvigor/outputs/popup-tiers-1216/current-197.html",
+        ".hvigor/outputs/popup-tiers-1216/compare-197.html",
+        ".hvigor/outputs/popup-tiers-1216/197-background-contrast.json",
+        ".hvigor/outputs/popup-tiers-1216/custom-197-report.json",
+        ".hvigor/outputs/popup-tiers-1216/revised-197-readback.json",
+        ".hvigor/outputs/popup-tiers-1216/revised-197.log",
+        ".hvigor/outputs/popup-tiers-1216/custom-197.log",
+        ".hvigor/outputs/popup-tiers-1216/reuse-device23-197.json",
+        ".hvigor/outputs/popup-tiers-1216/pair-installed197b-revised-197.json",
+        ".hvigor/outputs/popup-tiers-1216/popup-consumers.txt",
         ".hvigor/outputs/popup-tiers-1216/sheet-first-197.html",
         ".hvigor/outputs/popup-tiers-1216/installed197b-readback.json",
         ".hvigor/outputs/popup-tiers-1216/installed197b-cover-band.json",
@@ -15256,6 +15266,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "material-popup-197-comparison-20261216",
+      "at": "2026-12-16T07:41:55+08:00",
+      "itemId": "MATERIAL_EFFECT_LEVEL",
+      "kind": "verification",
+      "title": "197 复测半模态背板及两类对话框的三档效果",
+      "detail": "197 复用已安装的同签普通包。六张封面位置不变，排除两轮变动的缓存计数和部分封面。右下角蓝色字母 B 的底图完全相同，轻量面板从白色恢复为蓝色磨砂，自适应与关闭档该区域的像素不变。关闭档确认框、输入框、菜单和面板均读到 #F2F1F3F5。确认框文字和开关、输入框留白处与预期半透明混色最多差 1 个色阶。取消确认和新建，未清理缓存或创建分类。各次均恢复原档、桌面、息屏与超时。",
+      "evidence": [
+        ".hvigor/outputs/popup-tiers-1216/current-197.html",
+        ".hvigor/outputs/popup-tiers-1216/compare-197.html",
+        ".hvigor/outputs/popup-tiers-1216/197-background-contrast.json",
+        ".hvigor/outputs/popup-tiers-1216/custom-197-report.json",
+        ".hvigor/outputs/popup-tiers-1216/revised-197-readback.json"
+      ]
+    },
     {
       "id": "material-popup-197-cover-20261216",
       "at": "2026-12-16T05:29:39+08:00",
