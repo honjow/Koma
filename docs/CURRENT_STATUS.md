@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-15T17:28:33+08:00",
+  "updatedAt": "2026-12-15T18:07:18+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -158,9 +158,9 @@
         "APP_MOTION_AND_RESUME",
         "BACKUP_SELECTIVE_CONTENT"
       ],
-      "updatedAt": "2026-12-15T17:28:31+08:00",
+      "updatedAt": "2026-12-15T18:07:18+08:00",
       "status": "设置 → 外观 → 底栏 → 续读迷你栏，可选点击展开、点击续读或关闭。",
-      "result": "默认点击展开。点击续读时从圆封面直接进入阅读器并回到圆封面，展开时封面仍进详情、播放仍进阅读器。旧开关和旧备份保留原来的显示选择，只有显式选中相应本地设置时才随备份迁移。",
+      "result": "默认点击展开。点击续读时从圆封面直接进入阅读器并回到圆封面，展开时封面仍进详情、播放仍进阅读器。旧开关和旧备份保留原来的显示选择，只有显式选中相应本地设置时才随备份迁移。圆形入口按控件实测位置展开和收回，圆角占短边的比例连续变化。快照只提供内容，图层取不到仍用原位占位。折叠和展开的封面外沿都显示主题色进度环。",
       "remaining": "",
       "evidence": [
         "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/menu02/now.png",
@@ -172,7 +172,22 @@
         "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/rim-restore02/run-metadata.json",
         "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/logic-final.log",
         "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/preflight03.log",
-        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-clean/restored.png"
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-clean/restored.png",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/circle-comparison-4x.gif",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/circle-final-vs-missing-4x.gif",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/circle-progress-17.png",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/circle-50.png",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/circle-direct02/frames-all/arc.csv",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/circle-final/clip.mp4",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/circle-detached/clip.mp4",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/circle-expand/clip.mp4",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/circle-detail/run-metadata.json",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/circle-clean-prep/run-metadata.json",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/circle-clean/run-metadata.json",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/circle-clean/restored.png",
+        ".hvigor/outputs/favorite-mini-1215/ring-logic3.log",
+        ".hvigor/outputs/favorite-mini-1215/ring-preflight.log",
+        ".hvigor/outputs/favorite-mini-1215/favRingClean.verify"
       ]
     },
     {
@@ -14866,6 +14881,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "minibar-circle-1215",
+      "at": "2026-12-15T18:07:18+08:00",
+      "itemId": "RESUME_MINIBAR_TAP_MODE",
+      "kind": "verification",
+      "title": "迷你栏圆形入口连续进出阅读器，封面外沿显示主题色进度",
+      "detail": "原来把已裁圆的图当按钮文字拉伸，底板又单独裁出圆角矩形。185f65f9 保留一个窗口轮廓，取图与测量分开。197 录屏中原宽约 100 px、半径约 52 px，展开到约 192 px 时半径约 85 px。只对 KomaArc15 同时模拟迷你栏无缩略图、抓不到图层，仍从原位进入并返回。换回正常包后复测点击续读和点击展开，展开栏点封面进详情、播放进阅读器，返回保持展开。清理本轮临时文件及搜索记录后冷启动，书架 1163 本，原续读 50% 显示半圈，恢复点击展开、10 秒超时和息屏。",
+      "evidence": [
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/circle-comparison-4x.gif",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/circle-final-vs-missing-4x.gif",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/circle-progress-17.png",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/circle-50.png",
+        ".hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/circle-direct02/frames-all/arc.csv"
+      ]
+    },
     {
       "id": "shelf-interactions-1215-497",
       "at": "2026-12-15T17:28:33+08:00",
