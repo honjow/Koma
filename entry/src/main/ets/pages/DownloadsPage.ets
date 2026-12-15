@@ -3,7 +3,10 @@ import { ChapterArchiveActions, chapterArchiveFailureText } from '../model/Chapt
 import { komaMenuOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
-import { SymbolGlyphModifier } from '@kit.ArkUI'
+import { SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
+import { appMotion } from '../state/AppMotion'
+import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
+import { LibraryGridMotion } from '../state/LibraryGridMotion'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
@@ -199,6 +202,10 @@ export struct DownloadsPage {
   private queueVisible: boolean = false
   private openDownloadRequest: number = 0
   private queueRefreshTimer: number = -1
+  private pendingDeletes: number = 0
+  private readonly scroller: ListScroller = new ListScroller()
+  private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
+  private firstVisible: number = 0
   private projectedEntries: OfflineDownloadQueueEntry[] = []
   private queueScrolling: boolean = false
   private queueRefreshPending: boolean = false
@@ -237,7 +244,7 @@ export struct DownloadsPage {
     }
   }
 
-  private loadQueue(): void {
+  private loadQueue(afterRemoval: boolean = false): void {
     try {
       this.clearQueueRefresh()
       const store = this.queueStore()
@@ -256,17 +263,52 @@ export struct DownloadsPage {
       }
       const entries = snapshot.entries.map((entry: OfflineDownloadQueueEntry): OfflineDownloadQueueEntry =>
         this.chapterRows.get(this.rowKey(entry))?.entry ?? entry)
-      if (entries.length !== this.projectedEntries.length ||
-        entries.some((entry: OfflineDownloadQueueEntry, index: number): boolean => entry !== this.projectedEntries[index])) {
-        this.projectedEntries = entries
-        this.entries = entries
-      }
       this.preferences = snapshot.preferences
       this.waitReason = downloadBlockedReason(snapshot.preferences)
+      if (entries.length !== this.projectedEntries.length ||
+        entries.some((entry: OfflineDownloadQueueEntry, index: number): boolean => entry !== this.projectedEntries[index])) {
+        const removing = afterRemoval && entries.length < this.projectedEntries.length
+        this.projectedEntries = entries
+        if (removing && this.queueVisible && !this.queueScrolling) {
+          this.showRemainingDownloads(entries)
+          return
+        }
+        this.entries = entries
+      }
       this.syncChrome()
     } catch (_error) {
       DiagnosticLogger.warn('downloads_page', 'load_queue_failed', '[Downloads] step=load_queue_failed code=queue_read_failed')
     }
+  }
+
+  private showRemainingDownloads(entries: OfflineDownloadQueueEntry[]): void {
+    const motion = connectLibraryCoverLayout().layoutMotion
+    const publish = (): void => {
+      if (this.projectedEntries !== entries) return
+      this.entries = entries
+      this.syncChrome()
+    }
+    if (motion === 'off') {
+      publish()
+      return
+    }
+    if (!entries.some((entry: OfflineDownloadQueueEntry): boolean => this.matchesFilter(entry, this.filter))) {
+      this.getUIContext().animateTo({ duration: appMotion().duration(DOWNLOAD_LIST_TRANSITION_MS),
+        curve: Curve.FastOutSlowIn }, (): void => { UIUtils.applySync(publish) })
+      return
+    }
+    // A newly visible work can reuse the removed header. Only rows that
+    // still have the same key may inherit a measured origin.
+    this.rowMotion.reorder(this.getUIContext(), {
+      scroller: this.scroller,
+      listGroup: (): number => this.busyKey === 'rescan' ? 3 : 2,
+      itemCount: this.downloadListRows.length,
+      motion,
+      comicIdAt: (index: number): string | undefined => this.downloadListRows[index]?.key,
+    }, this.firstVisible, (): number => {
+      UIUtils.applySync(publish)
+      return this.downloadListRows.length
+    })
   }
 
   private updateQueueRow(key: string, entry: OfflineDownloadQueueEntry): OfflineDownloadQueueEntry {
@@ -908,7 +950,7 @@ export struct DownloadsPage {
       const pending = this.queueStore().cancelTasks(targets)
       this.loadQueue()
       const removed = await pending
-      this.loadQueue()
+      this.loadQueue(true)
       this.showToast(s('downloads_tasks_canceled_count').replace('%s', String(removed)))
     } catch (error) {
       DiagnosticLogger.exception('downloads_page', 'queue_cancel_failed', error as Error)
@@ -987,6 +1029,7 @@ export struct DownloadsPage {
   }
 
   private async deleteDownloads(targets: OfflineDownloadQueueEntry[]): Promise<void> {
+    this.pendingDeletes++
     try {
       const store = this.queueStore()
       const allowed = new Set<string>(store.loadTasks(targets).filter((entry: OfflineDownloadQueueEntry): boolean =>
@@ -999,7 +1042,7 @@ export struct DownloadsPage {
       DiagnosticLogger.exception('downloads_page', 'batch_remove_failed', error as Error)
       this.showToast(s('downloads_toast_cleanup_failed'))
     } finally {
-      this.loadQueue()
+      if (--this.pendingDeletes === 0 && this.queueVisible) this.loadQueue(true)
     }
   }
 
@@ -1216,6 +1259,7 @@ export struct DownloadsPage {
 
   aboutToDisappear(): void {
     this.queueVisible = false
+    this.rowMotion.reset()
     this.disclosure.finish()
     this.closeActionMenu()
     this.downloadMenuSnapshots.clear()
@@ -1235,7 +1279,9 @@ export struct DownloadsPage {
     if (this.queueScrolling) return
     this.queueRefreshTimer = setTimeout((): void => {
       this.queueRefreshTimer = -1
-      if (!this.queueVisible || this.queueScrolling) return
+      // Chapter files disappear one at a time. The batch finally publishes
+      // the actual remaining queue once, including after a partial failure.
+      if (!this.queueVisible || this.queueScrolling || this.pendingDeletes > 0) return
       this.refreshQueueTasks()
     }, 200)
   }
@@ -1947,12 +1993,16 @@ export struct DownloadsPage {
       }
     }
     .width('100%')
+    .attributeModifier(this.rowMotion.item(this.scroller, row.index))
+    .zIndex(this.rowMotion.itemZIndex(this.scroller, row.index))
     .transition(TransitionEffect.IDENTITY)
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       SecondaryListScaffold({
+        scroller: this.scroller,
+        onVisibleContentChange: (start: VisibleListContentInfo): void => { this.firstVisible = start.itemIndexInGroup ?? 0 },
         listSpace: ThemeConstants.SPACE_MD,
         bottomPadding: ThemeConstants.SPACE_XL + (this.cbzQueue.status === undefined ? 0 :
           this.cbzStatusHeight + ThemeConstants.SPACE_MD),
@@ -1975,7 +2025,7 @@ export struct DownloadsPage {
         if (this.entries.length === 0) {
           ListItem() {
             this.EmptyState()
-          }
+          }.transition(filterRowTransition())
         } else {
           ListItem() {
             this.QueueHeader()

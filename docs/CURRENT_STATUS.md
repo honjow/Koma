@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T03:11:24+08:00",
+  "updatedAt": "2026-12-16T03:17:19+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,38 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "DOWNLOAD_GROUP_REMOVE_REFLOW",
+      "number": 503,
+      "title": "下载管理整组删除后其余分组从原位补齐",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "owner": "Koma 下载",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-16",
+      "reportedAtSource": "用户反馈下载管理删除整组时列表直接跳到新位置",
+      "relatedItems": [
+        "DOWNLOAD_QUEUE_MANAGEMENT",
+        "KOMA_DOWNLOAD_ROW_REMOVED_CRASH",
+        "APP_MOTION_AND_RESUME"
+      ],
+      "updatedAt": "2026-12-16T03:17:19+08:00",
+      "status": "已修复并在 197 复核整组删除、取消和最后一组",
+      "result": "删除整组下载时等待各章节实际处理完，再一次性显示剩余队列。按作品及章节标识复用原重排，保留屏内行的起点，避免新进屏的组借用已删组位置。取消整组任务同样补位，关闭动效时直接更新。197 对照录屏里，原版展开组删除后下一组一帧跳到终点，现有多个连续中间帧，折叠组与取消任务分组也能连续补位。",
+      "remaining": "使用独立临时下载目录和测试任务，没有删除真实下载。",
+      "evidence": [
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/media/download-expanded.gif",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/try2ClosedResult/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/try2OpenResult/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/cancelGroupResult/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/tailGroupResult/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/baseOpen/decoded/frame-timeline.tsv",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/try2Open/decoded/frame-timeline.tsv",
+        ".hvigor/outputs/download-group-1216/downloadTry2.log",
+        ".hvigor/outputs/download-group-1216/downloadNormal1.log",
+        ".hvigor/outputs/download-group-1216/history-confirm.log"
+      ]
+    },
     {
       "id": "HISTORY_REMOVE_ROW_CONSISTENCY",
       "number": 502,
@@ -15089,6 +15121,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "download-history-remove-1216-503",
+      "at": "2026-12-16T03:17:19+08:00",
+      "itemId": "DOWNLOAD_GROUP_REMOVE_REFLOW",
+      "kind": "verification",
+      "title": "下载整组移除后按剩余分组各自的位置补位",
+      "detail": "197 普通入口对照展开、折叠组，另核对取消未完成分组以及最后一组移除后的空态。",
+      "evidence": [
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/media/download-expanded.gif",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/try2ClosedResult/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/try2OpenResult/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/cancelGroupResult/run-metadata.json"
+      ]
+    },
     {
       "id": "download-history-remove-1216-502",
       "at": "2026-12-16T03:11:24+08:00",
