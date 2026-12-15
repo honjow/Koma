@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T03:54:52+08:00",
+  "updatedAt": "2026-12-16T04:29:01+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -529,19 +529,24 @@
       "id": "MATERIAL_EFFECT_LEVEL",
       "number": 493,
       "title": "光感效果分档与半透明控件",
-      "kind": "done",
+      "kind": "pending_verification",
       "reportedDate": "2026-12-15",
-      "reportedAtSource": "用户要求参考 Balabala 为低配置设备提供光感档位，关闭仅去掉模糊并保留透明度。设置项只展示标题和当前值。用户随后要求用 237 或 201 核对轻量档，轻量要降低沉浸光感，只有关闭才使用无模糊半透明底。",
+      "reportedAtSource": "用户要求参考 Balabala 为低配置设备提供光感档位，关闭仅去掉模糊并保留透明度。设置项只展示标题和当前值。用户随后要求用 237 或 201 核对轻量档，轻量要降低沉浸光感，只有关闭才使用无模糊半透明底。12 月 16 日用户确认，轻量的菜单、对话框和半模态统一用普通系统磨砂，关闭的对话框沿用菜单半透明底。",
       "relatedItems": [
         "LIBRARY_MODERN_SCROLL_JANK",
         "APP_POPUP_SYSTEM_MATERIAL",
         "MODAL_SETTINGS_CARD_MATERIAL"
       ],
-      "updatedAt": "2026-12-15T17:25:31+08:00",
-      "status": "轻量档已修正，在 237 内屏验证通过。标题按钮、底栏和两排书架胶囊仍有磨砂，只有关闭才去掉模糊。",
-      "result": "设置 → 外观 → 光感效果默认自适应。轻量在支持沉浸光感的设备上降低标题按钮和底栏的光感，减弱悬浮胶囊的折射。设备已在最低算力档时不强行提高档位。关闭去掉可控的实时模糊，仍保留半透明底和列表上沿的渐隐。封面和阅读图像处理不变。档位仅在本机记住，备份、恢复和同步都不传递。设置只显示标题与当前档位。在 237 上切换三档并回到自适应，9 张封面的位置都没变。选中轻量后重启，档位仍为轻量。",
-      "remaining": "237 起手仍偶发长间隔。此前 197 三档起手都出现过约 25 毫秒的显示间隔，关闭模糊后仍有两次，原因待查，关联 #376。103 自适应的长间隔集中在吸顶。197、103 的历史数据对应旧轻量档，不能代表这次的效果。本轮未在低算力设备、低版本系统或完整深色模式重测。",
+      "updatedAt": "2026-12-16T04:29:01+08:00",
+      "status": "201 已复现。弹层分档已修正并通过编译，待用同一设备对照新包。",
+      "result": "设置 → 外观 → 光感效果默认自适应。轻量在支持沉浸光感的设备上降低标题按钮和底栏的光感，减弱悬浮胶囊的折射。设备已在最低算力档时不强行提高档位。关闭去掉可控的实时模糊，仍保留半透明底和列表上沿的渐隐。封面和阅读图像处理不变。档位仅在本机记住，备份、恢复和同步都不传递。设置只显示标题与当前档位。在 237 上切换三档并回到自适应，9 张封面的位置都没变。选中轻量后重启，档位仍为轻量。201 上，原版自适应和轻量的确认框内部、筛选面板标题后方在同一底图上都没有区别。关闭时确认框下的粉色开关完全看不见，排序菜单和筛选面板保留半透明。现已将三类弹层的轻量档切换为普通系统磨砂，关闭档对话框与菜单共用半透明底。",
+      "remaining": "201 原包已恢复原档。候选包需避开并行开发的数据库升级，待复核弹层的可见效果。237 起手仍偶发长间隔。此前 197 三档起手都出现过约 25 毫秒的显示间隔，关闭模糊后仍有两次，原因待查，关联 #376。103 自适应的长间隔集中在吸顶。197、103 的历史数据对应旧轻量档，不能代表这次的效果。本轮未在低算力设备、低版本系统或完整深色模式重测。",
       "evidence": [
+        ".hvigor/outputs/popup-tiers-1216/before-201.html",
+        ".hvigor/outputs/popup-tiers-1216/baseline3-metrics.json",
+        ".hvigor/outputs/popup-tiers-1216/baseline3.log",
+        ".hvigor/outputs/popup-tiers-1216/smoke2.txt",
+        ".hvigor/outputs/popup-tiers-1216/pop03.sha",
         ".hvigor/outputs/light-tier-1215/237.md",
         ".hvigor/outputs/light-tier-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/shelf/light01-bench/fixed-0-auto.png",
         ".hvigor/outputs/light-tier-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/shelf/light01-bench/fixed-1-light.png",
@@ -15188,6 +15193,21 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "material-popup-201-baseline-20261216",
+      "at": "2026-12-16T04:29:01+08:00",
+      "itemId": "MATERIAL_EFFECT_LEVEL",
+      "kind": "verification",
+      "title": "在 201 复现轻量弹层仍用厚玻璃和关闭时对话框接近实色",
+      "detail": "原版轻量档仍指定厚和超厚沉浸材质。关闭档只撤掉对话框光感，未指定底色和底层模糊。201 按同一位置打开图片缓存确认框、排序菜单和筛选面板后返回取消。三档下方的设置画面相同，确认框和面板内部采样区自适应与轻量逐像素一致，排序菜单采样区最大差 1 个色阶。应用已做相应修正。",
+      "evidence": [
+        ".hvigor/outputs/popup-tiers-1216/before-201.html",
+        ".hvigor/outputs/popup-tiers-1216/baseline3-metrics.json",
+        ".hvigor/outputs/popup-tiers-1216/baseline3.log",
+        ".hvigor/outputs/popup-tiers-1216/smoke2.txt",
+        ".hvigor/outputs/popup-tiers-1216/pop03.sha"
+      ]
+    },
     {
       "id": "download-history-remove-1216-505",
       "at": "2026-12-16T03:54:52+08:00",
