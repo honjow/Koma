@@ -11,11 +11,28 @@ export function komaBlurDisabled(): boolean {
   return connectAppearanceState().materialLevel === MaterialLevel.OFF
 }
 
+// SMOOTH paints a flat translucent bar even on glass-capable devices. GENTLE
+// is the lighter HDS glass. Never promote a device already on the lowest tier.
+let lightHdsLevel: hdsMaterial.MaterialLevel | undefined
+
+function resolveLightHdsLevel(): hdsMaterial.MaterialLevel {
+  if (lightHdsLevel !== undefined) return lightHdsLevel
+  try {
+    const immersive = hdsMaterial.getSystemMaterialTypes().includes(hdsMaterial.MaterialType.IMMERSIVE)
+    const low = deviceInfo.apiAvailable('26.0.0') && uiMaterial.getGlobalMaterialLevel() === uiMaterial.MaterialLevel.SMOOTH
+    lightHdsLevel = immersive && !low ? hdsMaterial.MaterialLevel.GENTLE : hdsMaterial.MaterialLevel.SMOOTH
+    return lightHdsLevel
+  } catch (_) {
+    // Keep the previous fallback on an unavailable capability query. Retry next time.
+    return hdsMaterial.MaterialLevel.SMOOTH
+  }
+}
+
 export function komaHdsMaterial(): SystemMaterialParams {
   const level = connectAppearanceState().materialLevel
   return {
     materialType: level === MaterialLevel.OFF ? hdsMaterial.MaterialType.NONE : hdsMaterial.MaterialType.ADAPTIVE,
-    materialLevel: level === MaterialLevel.LIGHT ? hdsMaterial.MaterialLevel.SMOOTH : hdsMaterial.MaterialLevel.ADAPTIVE,
+    materialLevel: level === MaterialLevel.LIGHT ? resolveLightHdsLevel() : hdsMaterial.MaterialLevel.ADAPTIVE,
   }
 }
 
@@ -47,14 +64,17 @@ export function komaEmptyMaterial(): uiMaterial.Material | undefined {
   return undefined
 }
 
-// ArkUI has no per-component compute level. Light retains the native glass,
-// tint and contrast, dropping its extra shadow, touch lighting and deformation.
+// ArkUI's device level is read-only. Soften the refraction on floating controls
+// by one style step. Keep the denser menu and sheet styles for text contrast.
 export function komaGlass(options: uiMaterial.ImmersiveOptions): uiMaterial.Material | undefined {
   if (deviceInfo.apiAvailable('26.0.0')) {
     const level = connectAppearanceState().materialLevel
     if (level === MaterialLevel.OFF) return uiMaterial.Material.empty
     if (level === MaterialLevel.LIGHT) {
-      return new uiMaterial.ImmersiveMaterial({ style: options.style, materialColor: options.materialColor,
+      let style = options.style
+      if (style === uiMaterial.ImmersiveStyle.ULTRA_THIN) style = uiMaterial.ImmersiveStyle.THIN
+      else if (style === uiMaterial.ImmersiveStyle.THIN) style = uiMaterial.ImmersiveStyle.REGULAR
+      return new uiMaterial.ImmersiveMaterial({ style: style, materialColor: options.materialColor,
         colorInvert: options.colorInvert, applyShadow: false, interactive: false, lightEffect: null })
     }
     return new uiMaterial.ImmersiveMaterial(options)

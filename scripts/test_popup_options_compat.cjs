@@ -4,12 +4,18 @@ const fs = require('node:fs')
 const path = require('node:path')
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 
-function load(available, uiMaterial, state = { materialLevel: 'adaptive' }) {
+const hds = {
+  MaterialType: { NONE: 0, ADAPTIVE: 100, IMMERSIVE: 101 },
+  MaterialLevel: { GENTLE: 1, SMOOTH: 2, ADAPTIVE: 10 },
+  getSystemMaterialTypes: () => [101],
+}
+
+function load(available, uiMaterial, state = { materialLevel: 'adaptive' }, hdsMaterial = hds) {
   const cache = new Map()
   function evaluate(name) {
     if (cache.has(name)) return cache.get(name)
     if (name === '@kit.ArkUI') return { uiMaterial }
-    if (name === '@kit.UIDesignKit') return {}
+    if (name === '@kit.UIDesignKit') return { hdsMaterial }
     if (name === '../state/AppearanceState') return { connectAppearanceState: () => state }
     if (name === './ThemeConstants') return { ThemeConstants: { POPUP_FILL: 'translucent' } }
     if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { warn: () => {} } }
@@ -27,13 +33,43 @@ function load(available, uiMaterial, state = { materialLevel: 'adaptive' }) {
     cache.set(name, exports)
     return exports
   }
-  return evaluate('./KomaPopupOptions')
+  return { ...evaluate('./KomaPopupOptions'), ...evaluate('./KomaMaterial') }
 }
+
+test('light keeps HDS glass and softens the shelf and search material before off removes blur', () => {
+  const state = { materialLevel: 'adaptive' }
+  const empty = {}
+  const style = { ULTRA_THIN: 0, THIN: 1, REGULAR: 2 }
+  const native = { Material: { empty }, ImmersiveStyle: style, isImmersiveMaterialSupported: () => true,
+    MaterialLevel: { EXQUISITE: 0, GENTLE: 1, SMOOTH: 2 }, getGlobalMaterialLevel: () => 0,
+    ImmersiveMaterial: class { constructor(options) { Object.assign(this, options) } } }
+  const api = load(true, native, state)
+  assert.equal(api.komaHdsMaterial().materialLevel, hds.MaterialLevel.ADAPTIVE)
+  assert.equal(api.komaShelfChipMaterial().style, style.THIN)
+  state.materialLevel = 'light'
+  assert.equal(api.komaHdsMaterial().materialLevel, hds.MaterialLevel.GENTLE)
+  const chip = api.komaShelfChipMaterial()
+  assert.equal(chip.style, style.REGULAR)
+  assert.equal(chip.colorInvert, true)
+  assert.equal(chip.applyShadow, false)
+  assert.equal(api.komaShelfChipMaterial('accent').materialColor, 'accent')
+  assert.equal(api.komaGlass({ style: style.ULTRA_THIN }).style, style.THIN)
+  const low = load(true, { ...native, getGlobalMaterialLevel: () => native.MaterialLevel.SMOOTH }, state)
+  assert.equal(low.komaHdsMaterial().materialLevel, hds.MaterialLevel.SMOOTH)
+  state.materialLevel = 'off'
+  assert.equal(api.komaHdsMaterial().materialType, hds.MaterialType.NONE)
+  assert.equal(api.komaShelfChipMaterial(), undefined)
+  assert.equal(api.komaGlass({ style: style.THIN }), empty)
+  state.materialLevel = 'adaptive'
+  assert.equal(api.komaShelfChipMaterial().style, style.THIN)
+})
 
 test('API23 startup never reads the absent material enum for menus, context menus or sheets', () => {
   // The four AGC crash logs have ImmersiveStyle undefined. Also reject any
   // namespace read, proving the guard happens before evaluating the new API.
-  const api = load(false, new Proxy({}, { get: () => { throw Error('API26 namespace accessed') } }))
+  const state = { materialLevel: 'adaptive' }
+  const noArkMaterial = new Proxy({}, { get: () => { throw Error('API26 namespace accessed') } })
+  const api = load(false, noArkMaterial, state)
   const menu = { placement: 'bottom', offset: { x: 1, y: 2 } }
   const context = { responseType: 'long-press' }
   const sheet = { height: 480, onDisappear: () => {} }
@@ -46,6 +82,10 @@ test('API23 startup never reads the absent material enum for menus, context menu
   assert.deepEqual(menu.offset, { x: 1, y: 2 })
   assert.equal(sheet.height, 480)
   assert.equal(api.komaModalContentBackground('original-surface'), 'original-surface')
+  state.materialLevel = 'light'
+  assert.equal(api.komaHdsMaterial().materialLevel, hds.MaterialLevel.GENTLE)
+  const basic = load(false, noArkMaterial, state, { ...hds, getSystemMaterialTypes: () => [] })
+  assert.equal(basic.komaHdsMaterial().materialLevel, hds.MaterialLevel.SMOOTH)
 })
 
 test('API26 keeps the adopted thick menus and ultra-thick sheets', () => {
