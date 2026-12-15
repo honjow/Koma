@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-15T17:25:31+08:00",
+  "updatedAt": "2026-12-15T17:28:33+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,134 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "MODERN_LIBRARY_HEADER_REFLOW",
+      "number": 497,
+      "title": "切换卡片样式或双指变列时，分类胶囊回顶、续读卡跳动",
+      "kind": "done",
+      "reportedDate": "2026-12-15",
+      "reportedAtSource": "用户反馈胶囊半拉时切换样式或双指变列会跳到顶部，网格与列表切换时续读卡会突然变宽或变窄。",
+      "relatedItems": [
+        "LIBRARY_GRID_REFLOW",
+        "MODERN_LIBRARY_COMPACT_RESUME_INSETS",
+        "LIBRARY_MODERN_LAYOUT"
+      ],
+      "updatedAt": "2026-12-15T17:28:33+08:00",
+      "status": "197 已验证胶囊在两种半拉位置均能保持原位，续读卡在三档间距下切换连续。",
+      "result": "布局调整时保留分类栏原来的位置，下一次滑动再跟随手势。续读卡随标题栏的样式切换连续收放，停稳后保留原有左右边距和相邻卡片预览。",
+      "remaining": "",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/trace-zoom-c/reveal.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/trace-zoom-c/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/mid-3x.gif",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/resume-gaps-3x.gif",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/trace-list/shelf.txt",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/trace-style/shelf.txt",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/before-compact-film/hero.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v08-reflow/pill.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v08-reflow/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v08-partial/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v08-compact/hero.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v08-wide/hero.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-search/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/red-dock.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/red-fraction.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/preflight-final.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-reopen/up.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-clean/restored.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/fav09.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/resume-spacing-comparison.gif",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v08-reflow/clip.mp4"
+      ]
+    },
+    {
+      "id": "MODERN_LIBRARY_DOCKED_SEARCH",
+      "number": 496,
+      "title": "现代书架收起标题栏后搜索按钮点不动",
+      "kind": "done",
+      "reportedDate": "2026-12-15",
+      "reportedAtSource": "用户反馈现代书架收起标题栏后，右上角的搜索按钮点不动。",
+      "relatedItems": [
+        "LIBRARY_MODERN_LAYOUT",
+        "COLLAPSING_CATEGORIES_LAB"
+      ],
+      "updatedAt": "2026-12-15T17:28:32+08:00",
+      "status": "197 上实测收起后可打开搜索并原位返回。",
+      "result": "放大镜和相邻分类各自接收点击。分类栏内的导航组件在搜索按钮范围内让出点击，原有位置和层级保持不变。",
+      "remaining": "",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/dock-tap-before/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-search/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-search/retained.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v08-reflow/searched.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/trace-dock/shelf.txt",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v07-search-chip/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v07-restore-chip/run-metadata.json"
+      ]
+    },
+    {
+      "id": "RESUME_MINIBAR_TAP_MODE",
+      "number": 495,
+      "title": "续读迷你栏可选择点击直接阅读",
+      "kind": "done",
+      "reportedDate": "2026-12-15",
+      "reportedAtSource": "用户希望右下角可以点一下就续读，同时保留原来的展开方式。",
+      "relatedItems": [
+        "RESUME_MINIBAR_SETTING",
+        "RESUME_MINIBAR_COVER_AND_PLAY",
+        "APP_MOTION_AND_RESUME",
+        "BACKUP_SELECTIVE_CONTENT"
+      ],
+      "updatedAt": "2026-12-15T17:28:31+08:00",
+      "status": "设置 → 外观 → 底栏 → 续读迷你栏，可选点击展开、点击续读或关闭。",
+      "result": "默认点击展开。点击续读时从圆封面直接进入阅读器并回到圆封面，展开时封面仍进详情、播放仍进阅读器。旧开关和旧备份保留原来的显示选择，只有显式选中相应本地设置时才随备份迁移。",
+      "remaining": "",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/menu02/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/expand02/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/expanded-direct02/expanded-slow.gif",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/direct02/direct-slow.gif",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/direct-cold02/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/off02/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/rim-restore02/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/logic-final.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/preflight03.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-clean/restored.png"
+      ]
+    },
+    {
+      "id": "DETAIL_FAVORITE_CATEGORIES",
+      "number": 494,
+      "title": "详情页管理收藏，移出书架前再次确认",
+      "kind": "done",
+      "reportedDate": "2026-12-15",
+      "reportedAtSource": "用户反馈再次点击已收藏按钮会直接移出书架，本地作品可能需要重新导入。",
+      "relatedItems": [
+        "LIBRARY_UNCATEGORIZED_VIEW",
+        "LOCAL_ARCHIVE_TRANSFER",
+        "LOCAL_FOLDER_REIMPORT_REMOVED"
+      ],
+      "updatedAt": "2026-12-15T17:28:30+08:00",
+      "status": "再次点击收藏先打开分类，移出书架需要单独确认。",
+      "result": "再次点收藏会打开分类选择并勾选已有分类。取消所有勾选并保存只会转为未分类。点移出书架会说明对本地文件的影响，取消确认后保留未保存的分类选择。新收藏仍检查同名作品。",
+      "remaining": "",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/category-saved/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-reopen/ask.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-remove/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-return/shelf.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-reopen/reopened.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-return/history.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-clean/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/empty-category/reopen.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/ask-remove/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/draft02/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/dock-before/kept.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/online-edit02/sheet.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/data02.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/logic-final.log"
+      ]
+    },
     {
       "id": "MATERIAL_EFFECT_LEVEL",
       "number": 493,
@@ -14738,6 +14866,62 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "shelf-interactions-1215-497",
+      "at": "2026-12-15T17:28:33+08:00",
+      "itemId": "MODERN_LIBRARY_HEADER_REFLOW",
+      "kind": "verification",
+      "title": "在 197 复测样式循环、双指往返和两侧留白",
+      "detail": "197 半拉后变列原来会把第一排从 338 像素收回 156 像素。修复后保持 338 像素，继续上滑才回到 156 像素。续读卡部分可见时胶囊保持在 537 像素。紧凑间距下录屏左缘原先从 18 一帧变为 28，修复后双向连续，宽松从 55 连续到 28。双指实测时隔离了列宽写盘，保留原始列宽。已恢复标准间距并装回正常包。",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/trace-zoom-c/reveal.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/trace-zoom-c/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/mid-3x.gif",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/media/resume-gaps-3x.gif"
+      ]
+    },
+    {
+      "id": "shelf-interactions-1215-496",
+      "at": "2026-12-15T17:28:32+08:00",
+      "itemId": "MODERN_LIBRARY_DOCKED_SEARCH",
+      "kind": "verification",
+      "title": "对照吸顶搜索与分类栏的点击范围",
+      "detail": "正常包上点击放大镜中心和左右内缘都进入搜索页，返回后仍在原位置。修复前点中心曾打开下层《開局一座山》的详情，未进入阅读器。另在修复候选上核对相邻日漫分类、全部分类和筛选。 本次实测的是公开书架。",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/dock-tap-before/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-search/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-search/retained.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v08-reflow/searched.json"
+      ]
+    },
+    {
+      "id": "shelf-interactions-1215-495",
+      "at": "2026-12-15T17:28:31+08:00",
+      "itemId": "RESUME_MINIBAR_TAP_MODE",
+      "kind": "verification",
+      "title": "核对续读迷你栏三档与旧开关兼容",
+      "detail": "197 用临时作品验证了点圆封面和外圈续读、退出后回到圆封面、展开播放后保持展开、点封面进详情以及关闭和重启。关闭迷你栏不影响顶部续读卡，完成后恢复点击展开。",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/menu02/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/expand02/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/expanded-direct02/expanded-slow.gif",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/direct02/direct-slow.gif"
+      ]
+    },
+    {
+      "id": "shelf-interactions-1215-494",
+      "at": "2026-12-15T17:28:30+08:00",
+      "itemId": "DETAIL_FAVORITE_CATEGORIES",
+      "kind": "verification",
+      "title": "在书架与详情复用分类编辑和单本移出确认",
+      "detail": "197 上已核对在线作品的分类预选。临时导入的本地漫画切换分类、取消全部勾选、取消移出后仍可阅读，重启后仍有第 1/6 页进度。确认移出后，书架恢复到 1163 本，外部原文件与导入前的哈希一致。 仅清理了核对哈希后的测试文件。应用内副本和目录的实际移出未在本轮真机上执行。",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/category-saved/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-reopen/ask.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-remove/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/favorite-mini-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/favorites/v09-return/shelf.png"
+      ]
+    },
     {
       "id": "light-material-tier-20261215-237",
       "at": "2026-12-15T17:25:31+08:00",
