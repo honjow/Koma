@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-15T01:13:28+08:00",
+  "updatedAt": "2026-12-15T13:34:17+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,55 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "MATERIAL_EFFECT_LEVEL",
+      "number": 493,
+      "title": "光感效果分档与半透明控件",
+      "kind": "done",
+      "reportedDate": "2026-12-15",
+      "reportedAtSource": "用户要求参考 Balabala 为低配置设备提供光感档位，关闭仅去掉模糊并保留透明度。设置项只展示标题和当前值。",
+      "relatedItems": [
+        "LIBRARY_MODERN_SCROLL_JANK",
+        "APP_POPUP_SYSTEM_MATERIAL",
+        "MODAL_SETTINGS_CARD_MATERIAL"
+      ],
+      "updatedAt": "2026-12-15T13:34:17+08:00",
+      "status": "光感效果三档已接入。197 和 103 实测书架滚动改善，三台设备均已核对单行设置。",
+      "result": "设置 → 外观 → 光感效果默认自适应，轻量保留玻璃质感，关闭去掉可控的实时模糊。关闭时控件仍然半透明，封面向上滚动时保留渐隐，上沿不再被整块底色挡住。封面和阅读图像处理不变。档位只在本机记住，备份、恢复和同步不传递。设置只显示标题与当前档位。",
+      "remaining": "197 三档起手都出现过约 25 毫秒的显示间隔，关闭模糊后仍有两次，原因待查，关联 #376。103 自适应的长间隔集中在吸顶。本轮未覆盖低版本真机与完整深色模式。",
+      "evidence": [
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/style08/snapAppearance.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/menu08/snapOptions.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/dock06/snapDock.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/lightDock06/snapDock.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/fieldOff08/snapField.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/readerOff08/snapChrome.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/readerAda06/snapTools.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/menuReader08/snapMenu.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/sheet06/snapPanel.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/base08/run-metadata.json",
+        ".hvigor/outputs/material-level-1215/material08.log",
+        ".hvigor/outputs/material-level-1215/tests08.log",
+        ".hvigor/outputs/material-level-1215/preflight-08.log",
+        ".hvigor/outputs/material-level-1215/reader-suite06.log",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/light06-bench-a/light-summary.json",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/light06-bench-a/long-intervals.json",
+        ".hvigor/outputs/light-level-1215/material06.md",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/material-evidence.json",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/restore08/run-metadata.json",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/released08.json",
+        ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/light06-bench-b/light-summary.json",
+        ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/light06-bench-b/motion-audit.json",
+        ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/light06-bench-b/long-intervals.json",
+        ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/light06-bench-b/off-down-screen.png",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/light06-bench-a/motion-audit.json",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/light06-bench-a/off-down-screen.png",
+        ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/light06-bench-b/identity-audit.log",
+        ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/light08-final-103/appearance-final.png",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/light08-final-197/appearance-final.png",
+        ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/light03-bench-a/light-summary.json"
+      ]
+    },
     {
       "id": "BACKUP_SELECTIVE_CONTENT",
       "number": 492,
@@ -14670,6 +14719,23 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "material-level-20261215-493",
+      "at": "2026-12-15T13:34:17+08:00",
+      "itemId": "MATERIAL_EFFECT_LEVEL",
+      "kind": "verification",
+      "title": "核对光感三档、半透明关闭档及现代书架实际送显",
+      "detail": "197、103 各 20 次滑动，120 Hz 下按等长区间统计实际显示间隔至少 12.5 毫秒的占比。按自适应、轻量、关闭的顺序，197 滑到吸顶为 8.32% / 3.25% / 1.23%，吸顶后续滑为 5.91% / 0.25% / 0.74%。103 滑到吸顶为 17.69% / 6.99% / 1.27%，吸顶后续滑为 22.86% / 4.96% / 0.25%。三档在同一包内测量，早期全实色试验单列。237 另核对重启、吸顶、搜索、菜单、半模态和阅读工具栏，公开续读保持第 13 页。三台均用去掉说明后的新包复核设置。",
+      "evidence": [
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/style08/snapAppearance.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/dock06/snapDock.png",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/readerOff08/snapChrome.png",
+        ".hvigor/outputs/light-level-1215/material06.md",
+        ".hvigor/outputs/material-level-1215/device237__VDE-AL00/unfolded/portrait-1320x2120/material-evidence.json",
+        ".hvigor/outputs/shelf-dock-1214/device103__MLR-AL00/not-applicable/portrait-1600x2560/light08-final-103/appearance-final.png",
+        ".hvigor/outputs/shelf-dock-1214/device197__ALN-AL80/not-applicable/portrait-1260x2720/light08-final-197/appearance-final.png"
+      ]
+    },
     {
       "id": "pixel-review-20261215-375",
       "at": "2026-12-15T01:13:28+08:00",
