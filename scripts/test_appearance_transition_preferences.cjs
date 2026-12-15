@@ -94,7 +94,7 @@ test('new results cover a wide first page once, without replay on reuse or backg
 })
 
 test('a live reorder matches only measured identities and leaves unchanged rows alone', async () => {
-  const { load } = fixture()
+  const { load, advance } = fixture()
   const motion = new (load('state/LibraryGridMotion').LibraryGridMotion)()
   const cells = ['a', 'b', 'c', 'd']
   const scroller = { getItemRectInGroup: (group, i) => {
@@ -149,13 +149,21 @@ test('a live reorder matches only measured identities and leaves unchanged rows 
   // Crossing works take direct paths. The promoted one remains visible
   // across the intersection, and no special layer survives the animation.
   scroller.getItemRectInGroup = measure
+  const scroll = load('state/RootScrollActivity')
   motion.reorder(ui, { ...view, motion: 'synchronized' }, 400, () => {
     cells.splice(0, 2, 'a', 'far')
+    // 197 emits onDidScroll during the layout of a shortened history list
+    // even at offset zero. That notification cannot cancel this same move.
+    scroll.noteRootScroll()
     return 8000
   })
   pending.onFrame()
   assert.deepEqual(inFront.at(-1), ['a'])
   assert.equal(motion.itemZIndex(scroller, 400), 0)
+  let whileScrolling = 0
+  motion.reorder(ui, view, 400, () => { whileScrolling++; return 8000 })
+  assert.equal(whileScrolling, 1, 'scrolling before a new reorder still publishes immediately')
+  advance(200)
 
   // A live spring still paints between slots. The controller can only
   // report the final rectangles. New snapshots must not snap to them.

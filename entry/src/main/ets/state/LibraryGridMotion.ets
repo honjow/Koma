@@ -715,10 +715,14 @@ export class LibraryGridMotion {
       return
     }
     const commit = (): void => {
+      // Scrolling can start during the optional exit fade. Sample it here,
+      // before the synchronous layout itself can emit onDidScroll even at
+      // unchanged offset. That notification must not cancel its own reflow.
+      const scrolling = rootScrollRemainingMs() > 0
       // A changed native pair can recreate a visible cell even when its id
       // survives. Only lend the just-painted identities to that layout pass.
       // A later scroll or a newly visible cell must not force a sync decode.
-      if (view.cellIdsAt && rootScrollRemainingMs() === 0) {
+      if (view.cellIdsAt && !scrolling) {
         this.transferringCells = new Set(before.map((item: LayoutItem): string => item.id))
       }
       try {
@@ -726,7 +730,7 @@ export class LibraryGridMotion {
       } finally {
         this.transferringCells = undefined
       }
-      if (view.itemCount === 0 || rootScrollRemainingMs() > 0) return
+      if (view.itemCount === 0 || scrolling) return
       this.moveItems(ui, view, before, Math.min(pivot, view.itemCount - 1), true)
     }
     if (!view.removeRetained || before.length === 0) {

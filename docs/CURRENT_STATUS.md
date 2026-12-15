@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T03:17:19+08:00",
+  "updatedAt": "2026-12-16T03:48:37+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,37 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "HISTORY_REPEAT_REMOVE_MOTION",
+      "number": 504,
+      "title": "连续移出历史和日期分组消失时保持列表补位动画",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "owner": "Koma 历史与布局动效",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-16",
+      "reportedAtSource": "验证连续移出历史时发现第三本与日期分组最后一本仍直接跳到终点",
+      "relatedItems": [
+        "HISTORY_REMOVE_ROW_CONSISTENCY",
+        "APP_MOTION_AND_RESUME",
+        "DOWNLOAD_GROUP_REMOVE_REFLOW"
+      ],
+      "updatedAt": "2026-12-16T03:48:37+08:00",
+      "status": "197 同一公开历史副本连续操作对照通过",
+      "result": "同步排版在偏移未动时也会触发滚动通知，之前用排版后的通知取消了本次补位。现在在离场结束、排版提交前判断是否正滚动。真实滚动期间仍直接更新。197 对照中第三次移出原来只用一帧就换到新位置，修正后有连续中间帧，日期分组移除时后续分组从原位上移。四次操作后存储、数据和列表均剩 1883 本。",
+      "remaining": "197 测试使用公开历史副本，未动真实记录。",
+      "evidence": [
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/media/history-date-fix.gif",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceD2Result/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlow1Result/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlow3/decoded/frame-timeline.tsv",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlow3Result/hist.txt",
+        ".hvigor/outputs/download-group-1216/trace-motion-old.log",
+        ".hvigor/outputs/download-group-1216/trace-motion-new.log",
+        ".hvigor/outputs/download-group-1216/downloadCopyTraceBoxFlowDetached4.log",
+        ".hvigor/outputs/download-group-1216/downloadNormalTraceFinal.log"
+      ]
+    },
     {
       "id": "DOWNLOAD_GROUP_REMOVE_REFLOW",
       "number": 503,
@@ -15121,6 +15152,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "download-history-remove-1216-504",
+      "at": "2026-12-16T03:48:37+08:00",
+      "itemId": "HISTORY_REPEAT_REMOVE_MOTION",
+      "kind": "verification",
+      "title": "排版自己的滚动回调不再中断本次补位",
+      "detail": "实测 197 连续移出和跨日组补位，临时记录原地移除的三层数量及首屏顺序，补充回调时序和主动滚动的对照。",
+      "evidence": [
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/media/history-date-fix.gif",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceD2Result/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlow1Result/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlow3/decoded/frame-timeline.tsv"
+      ]
+    },
     {
       "id": "download-history-remove-1216-503",
       "at": "2026-12-16T03:17:19+08:00",
