@@ -32,6 +32,7 @@ import { HistoryLocalPositions, HistoryPositionRequest } from '../model/HistoryL
 import { createSeededLibraryStore } from '../model/MockLibraryData'
 import {
   appReaderSessionStore,
+  HistoryRemoval,
   ReadingPresentationChange,
   ReaderSessionStore,
 } from '../model/ReaderSessionStore'
@@ -651,13 +652,13 @@ export struct HistoryPage {
     this.onOpenReader(item.comicId, chapterId, this.recordTransition(item).reader())
   }
 
-  private removeHistoryItem(item: HistoryItem): void {
+  private removeHistoryItem(item: HistoryItem, mode: HistoryRemoval): void {
     if (!this.canShowHistory(item.comicId, this.privacy.visibleCategoryId)) return
     const sessionStore = this.createReaderSessionStore()
     if (sessionStore === undefined) {
       return
     }
-    if (!sessionStore.removeHistoryEntries([item.comicId])) {
+    if (!sessionStore.removeHistoryEntries([item.comicId], false, mode)) {
       this.showHistorySaveFailed()
       return
     }
@@ -668,34 +669,54 @@ export struct HistoryPage {
   }
 
   private confirmRemoveHistoryItem(item: HistoryItem): void {
+    this.showHistoryActions(item.title, false, (mode: HistoryRemoval): void => {
+      this.removeHistoryItem(item, mode)
+    })
+  }
+
+  private showHistoryActions(target: string, bulk: boolean, apply: (mode: HistoryRemoval) => void): void {
     this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
-      title: s('history_remove_title'),
-      message: s('history_remove_message').replace('%s', item.title),
+      title: target,
+      message: s('history_remove_message'),
+      buttonDirection: DialogButtonDirection.VERTICAL,
+      buttons: [
+        { value: s(bulk ? 'history_remove_all' : 'history_remove_title'), action: () => { apply('dismiss') } },
+        { value: s('history_erase'), fontColor: ThemeConstants.DANGER,
+          action: () => { this.confirmEraseHistory(target, apply) } },
+        { value: s('common_cancel'), action: () => {} },
+      ],
+    })
+  }
+
+  private confirmEraseHistory(target: string, apply: (mode: HistoryRemoval) => void): void {
+    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+      title: s('history_erase_title'),
+      message: target + '\n' + s('history_erase_message'),
       autoCancel: true,
       primaryButton: {
         value: s('common_cancel'),
         action: () => {},
       },
       secondaryButton: {
-        value: s('common_remove'),
+        value: s('common_clear'),
         fontColor: ThemeConstants.DANGER,
         action: () => {
-          this.removeHistoryItem(item)
+          apply('erase')
         },
       },
     })
   }
 
-  private clearHistory(): void {
+  private clearHistory(confirmed: Set<ComicId>, mode: HistoryRemoval): void {
     const sessionStore = this.createReaderSessionStore()
     if (sessionStore === undefined) {
       return
     }
     let comicIds: ComicId[]
     try {
-      const ids = sessionStore.listAllHistoryComicIds()
-      // Include session-only records. A destructive action must check the
-      // current shelf independently of the history view's earlier snapshot.
+      // Recheck the confirmed public works. Never widen the selection to
+      // arrivals during the dialog, hidden history or time-only records.
+      const ids = sessionStore.listAllHistoryComicIds().filter((id: ComicId): boolean => confirmed.has(id))
       const missing = new Set<ComicId>()
       this.libraryStore.loadWorkSummaries(ids, missing)
       comicIds = ids.filter((id: ComicId): boolean => this.canShowHistory(id, '', missing))
@@ -703,11 +724,11 @@ export struct HistoryPage {
       this.showHistorySaveFailed()
       return
     }
-    if (!sessionStore.removeHistoryEntries(comicIds, true)) {
+    if (comicIds.length === 0) return
+    if (!sessionStore.removeHistoryEntries(comicIds, true, mode)) {
       this.showHistorySaveFailed()
       return
     }
-    this.reloadHistory('clear_public')
     this.onReadingStateChanged(comicIds)
     console.info('[History] step=clear')
   }
@@ -721,25 +742,11 @@ export struct HistoryPage {
   }
 
   private confirmClearHistory(): void {
-    const publicCount = this.visibleHistory(this.historyItems, '').length
-    if (publicCount === 0) {
-      return
-    }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
-      title: s('history_clear_title'),
-      message: s('history_clear_message').replace('%s', `${publicCount}`),
-      autoCancel: true,
-      primaryButton: {
-        value: s('common_cancel'),
-        action: () => {},
-      },
-      secondaryButton: {
-        value: s('common_clear'),
-        fontColor: ThemeConstants.DANGER,
-        action: () => {
-          this.clearHistory()
-        },
-      },
+    const confirmed = new Set<ComicId>(this.visibleHistory(this.historyItems, '')
+      .map((item: HistoryItem): ComicId => item.comicId))
+    if (confirmed.size === 0) return
+    this.showHistoryActions(s('history_clear_title').replace('%s', String(confirmed.size)), true, (mode: HistoryRemoval): void => {
+      this.clearHistory(confirmed, mode)
     })
   }
 

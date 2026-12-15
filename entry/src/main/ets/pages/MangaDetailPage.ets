@@ -2530,7 +2530,9 @@ export struct MangaDetailPage {
 
   @Computed
   private get progressChapterValue(): string | undefined {
-    const progress = this.currentReadingProgress()
+    // Only this explicit detail action can resume a dismissed book. Looking
+    // it up must not put it back into history, the mini bar or tracker sync.
+    const progress = this.currentReadingProgress() ?? this.readerSessionStore.lastChapterProgress(this.currentComicId())
     if (progress === undefined || progress.chapterId.trim().length === 0) {
       return undefined
     }

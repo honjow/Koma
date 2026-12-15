@@ -1636,10 +1636,72 @@ test('clearing public history requires complete chapter reads and preserves inde
     assert.equal(session.getSourceHistory(target).mangaId, '/200')
     assert.equal(session.removeHistoryEntries(selected, true), true)
     assert.deepEqual(reader.allHistoryComicIds(), [retained])
+    assert.deepEqual(plain(reader.read().readingSessions), [duration], 'time alone is no longer a history entry')
     const saved = reader.read().chapters[0]
     assert.deepEqual(saved.sourceIdentity, { source: 'test.koma', work: '/200' })
     assert.deepEqual(plain(saved.position), position)
     assert.equal(saved.bookmarked, true)
+  } finally {
+    env.close()
+  }
+})
+
+test('dismiss, resume and explicitly erase keep independent work, chapter and session state atomic', async () => {
+  const env = fixture(new Map(), new Map([
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}], ['./ChapterListPreferencesStore', {}],
+  ]))
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/history-and-progress' })
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { PersistentReaderSessionStore } = env.load('ReaderSessionStore')
+    const reader = new ReaderRdbStorage(db)
+    const cold = () => new PersistentReaderSessionStore({
+      activityDatabase: () => reader, supportsPageTurnWrites: () => true,
+      saveSnapshot: (...args) => reader.save(...args),
+    })
+    const current = { comicId: 'a', chapterId: 'second', pageId: 'id51', pageIndex: 50, totalPages: 103,
+      progressRatio: 51 / 103, completed: false, updatedAt: 80 }
+    const previous = { ...current, chapterId: 'first', updatedAt: 51 }
+    const unrelated = { ...current, comicId: 'b', updatedAt: 200 }
+    const time = { comicId: 'a', chapterId: 'second', startedAt: 1, endedAt: 100, pagesRead: 4 }
+    const otherTime = { ...time, comicId: 'b' }
+    const legacy = { ...current, comicId: 'old' }
+    await reader.migrate({ progress: [current, unrelated, legacy], sourceHistory: [], readingSessions: [time, otherTime],
+      chapters: [
+        { comicId: 'a', chapterId: 'first', isRead: true, updatedAt: 101, position: previous, bookmarked: true },
+        { comicId: 'a', chapterId: 'second', isRead: false, updatedAt: 80, position: current },
+        { comicId: 'b', chapterId: 'second', isRead: true, updatedAt: 200, position: unrelated },
+      ] })
+    assert.equal(cold().removeHistoryEntries(['a','old']), true)
+    const dismissed = cold()
+    assert.deepEqual(dismissed.listProgress().map(p => p.comicId), ['b'])
+    assert.deepEqual(plain(dismissed.lastChapterProgress('a')), current, 'bookmark edit must not choose the older chapter')
+    assert.deepEqual(plain(dismissed.lastChapterProgress('old')), legacy, 'legacy work-only position survives dismissal')
+    assert.equal(dismissed.isChapterRead('a','first'), true)
+    assert.equal(dismissed.isChapterBookmarked('a','first'), true)
+    assert.equal(dismissed.restorePageIndex({ comicId: 'a', chapterId: 'second', totalPages: 103 }), 50)
+    assert.deepEqual(plain(dismissed.listReadingSessions()), [time, otherTime])
+    assert.equal(cold().getProgress('a'), undefined, 'reading the button state must not republish a recent entry')
+    dismissed.saveProgress({ ...current, pageIndex: 52 })
+    assert.equal(dismissed.flush(), true)
+    const reopened = cold()
+    assert.equal(reopened.getProgress('a').pageIndex, 52)
+    const before = reader.read()
+    env.failNextCommit()
+    assert.equal(reopened.removeHistoryEntries(['a'], false, 'erase'), false)
+    assert.deepEqual(reader.read(), before)
+    assert.equal(reopened.isChapterRead('a','first'), true)
+    assert.equal(reopened.removeHistoryEntries(['a'], false, 'erase'), true)
+    for (const state of [reopened, cold()]) {
+      assert.equal(state.getProgress('a'), undefined)
+      assert.equal(state.lastChapterProgress('a'), undefined)
+      assert.equal(state.getChapterProgress('a','first'), undefined)
+      assert.equal(state.isChapterBookmarked('a','first'), true)
+      assert.equal(state.isChapterRead('a','first'), false)
+      assert.deepEqual(plain(state.listReadingSessions()), [otherTime])
+      assert.equal(state.isChapterRead('b','second'), true)
+      assert.deepEqual(plain(state.getProgress('b')), unrelated)
+    }
   } finally {
     env.close()
   }

@@ -1001,6 +1001,13 @@ test('detail chapter selection rereads completed chapters while continue keeps a
   assert.deepEqual(opened, [
     ['library', '2', 0], ['library', '4', 9], ['source', '3', 0], ['source', '1', 0], ['source', '2', 4],
   ])
+  recent = undefined
+  store.lastChapterProgress = () => positions.get('3')
+  await detail.handleStartReading()
+  assert.deepEqual(opened.at(-1), ['source', '3', 9], 'dismissed history keeps the original page even in a read chapter')
+  store.lastChapterProgress = () => undefined
+  await detail.handleStartReading()
+  assert.deepEqual(opened.at(-1), ['source', '2', 4], 'no saved position uses the first unread chapter')
   detail.chapters = []
   assert.equal(detail.hasReadableChapters(), false)
 })

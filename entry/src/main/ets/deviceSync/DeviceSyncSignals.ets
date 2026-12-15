@@ -5,7 +5,7 @@ import { SyncRecentValue, SyncShelfMove } from './DeviceSyncData'
 export interface SyncReadingSignal {
   comicId: string
   chapterId: string
-  kind: 'read' | 'unread' | 'bookmark' | 'unbookmark' | 'remove-history' | 'clear-history'
+  kind: 'read' | 'unread' | 'erase-progress' | 'bookmark' | 'unbookmark' | 'remove-history' | 'clear-history'
   identity?: SyncReadingSource
 }
 

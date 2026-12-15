@@ -1053,7 +1053,9 @@ class DeviceSyncRuntime {
           append(syncKey(['read'].concat(suffix)), 'set', 'true')
         } else {
           append(syncKey(['read'].concat(suffix)), 'reset', 'false')
-          append(syncKey(['position'].concat(suffix)), 'reset', '')
+          // Marking unread rewinds to page one. Explicit erasure must leave
+          // no position for the detail button to resume on another device.
+          append(syncKey(['position'].concat(suffix)), action.kind === 'erase-progress' ? 'delete' : 'reset', '')
         }
       }
       if (edits.length > 0) captured.push({ id: util.generateRandomUUID(), space: active.space, source, work,

@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T03:48:37+08:00",
+  "updatedAt": "2026-12-16T03:54:52+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,42 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "HISTORY_DISMISS_AND_ERASE",
+      "number": 505,
+      "title": "移出历史保留进度，另行确认清除阅读痕迹",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "owner": "Koma 历史、详情与阅读同步",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-16",
+      "reportedAtSource": "用户确认日常移出不应丢进度、已读或统计，明确清除另行确认",
+      "relatedItems": [
+        "HISTORY_REMOVE_ROW_CONSISTENCY",
+        "HISTORY_REPEAT_REMOVE_MOTION",
+        "HISTORY_UNDISCLOSED_LIMITS_AUDIT",
+        "APP_MOTION_AND_RESUME"
+      ],
+      "updatedAt": "2026-12-16T03:54:52+08:00",
+      "status": "已修复并以 197 公开历史副本和双端数据库对照核实",
+      "result": "单本与批量均可只移出历史、续读卡和迷你栏，详情用最后实际保存的章节页位续读。保留已读、阅读时长及书签。另选清除阅读痕迹并确认才清各章页位、已读和本机时长。多端同步历史移除和明确的章节删除，保留收藏、书签、下载和阅读偏好。批量只取确认范围与执行时可见历史的交集。197 公开副本中移出后第 51/103 页和 155 段时长仍在，另一本明确清除后 10 个页位、7 个已读与 19 段时长均清空。移出剩余 1883 本后续读卡和迷你栏消失，重新装普通同签包核实原四本及 9 个下载任务在。",
+      "remaining": "删除只用隔离副本。同步为本机两份真实数据库走 WebDAV 协议测试，未接触个人账户、云服务或真实同步目录。未在真实书上打开阅读器。",
+      "evidence": [
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlow1Result/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlow4Result/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlowConfirm4/dialog.png",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlowNoResume/home.png",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlowBulk/result.png",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlowBulk/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceNormal197/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFinish197/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/trace-sync-final.log",
+        ".hvigor/outputs/download-group-1216/order-before.log",
+        ".hvigor/outputs/download-group-1216/order-after.log",
+        ".hvigor/outputs/download-group-1216/trace-index-clock.log",
+        ".hvigor/outputs/download-group-1216/downloadNormalTraceClock.log"
+      ]
+    },
     {
       "id": "HISTORY_REPEAT_REMOVE_MOTION",
       "number": 504,
@@ -15152,6 +15188,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "download-history-remove-1216-505",
+      "at": "2026-12-16T03:54:52+08:00",
+      "itemId": "HISTORY_DISMISS_AND_ERASE",
+      "kind": "verification",
+      "title": "移出与清除分别验证进度、统计和同步",
+      "detail": "固定时钟验证同一毫秒跨章写入仍保留最后一页。197 比较单本移出、二次确认清除及批量移出，核对原库、恢复超时和息屏。",
+      "evidence": [
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlow1Result/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlow4Result/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlowConfirm4/dialog.png",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/traceFlowNoResume/home.png"
+      ]
+    },
     {
       "id": "download-history-remove-1216-504",
       "at": "2026-12-16T03:48:37+08:00",

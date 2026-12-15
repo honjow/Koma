@@ -101,20 +101,7 @@ export interface ChapterReadCommitResult {
 }
 
 export type ComicReadingState = 'unread' | 'reading' | 'completed'
-
-function copyReadingProgressWithTimestamp(progress: ReadingProgress): ReadingProgress {
-  return {
-    comicId: progress.comicId,
-    chapterId: progress.chapterId,
-    pageId: progress.pageId,
-    pageIndex: progress.pageIndex,
-    totalPages: progress.totalPages,
-    progressRatio: progress.progressRatio,
-    completed: progress.completed,
-    updatedAt: Date.now(),
-    columnMode: progress.columnMode,
-  }
-}
+export type HistoryRemoval = 'dismiss' | 'erase'
 
 function copyReadingProgress(progress: ReadingProgress): ReadingProgress {
   return {
@@ -965,6 +952,20 @@ function newestProgressFirst(a: ReadingProgress, b: ReadingProgress): number {
 export abstract class ReaderSessionStore {
   private readonly readingSessions = new Set<ReadingSessionRecord>()
   private readonly readingSessionsByComic = new Map<ComicId, Set<ReadingSessionRecord>>()
+  private lastTurnClock: number = 0
+  private lastTurnTime: number = 0
+
+  // After dismissal the latest chapter position is the resume point. Multiple
+  // turns can share a clock tick. Keep their order without borrowing a remote
+  // timestamp or carrying a future time across a system clock correction.
+  protected timedPageTurn(progress: ReadingProgress): ReadingProgress {
+    const copy = copyReadingProgress(progress)
+    const now = Date.now()
+    this.lastTurnTime = now < this.lastTurnClock ? now : Math.max(now, this.lastTurnTime + 1)
+    this.lastTurnClock = now
+    copy.updatedAt = this.lastTurnTime
+    return copy
+  }
 
   listReadingSessions(): ReadingSessionRecord[] {
     this.prepareReadingSessions()
@@ -979,7 +980,6 @@ export abstract class ReaderSessionStore {
     this.listProgress().forEach((row: ReadingProgress): void => { ids.add(row.comicId) })
     this.listSourceHistory().forEach((row: SourceReadHistoryEntry): void => { ids.add(row.comicId) })
     this.listRemoteHistory().forEach((row: RemoteReadHistoryEntry): void => { ids.add(row.comicId) })
-    this.listReadingSessions().forEach((row: ReadingSessionRecord): void => { ids.add(row.comicId) })
     return Array.from(ids)
   }
 
@@ -1194,16 +1194,66 @@ export abstract class ReaderSessionStore {
     return this.flush()
   }
 
-  removeHistoryEntries(comicIds: ComicId[], clear: boolean = false): boolean {
+  // A history entry feeds recents and the mini bar. Dismissing one does
+  // not change what was read. Only explicitly confirmed erasure resets that
+  // separate state. Both paths keep bookmarks and reading preferences.
+  removeHistoryEntries(comicIds: ComicId[], clear: boolean = false, mode: HistoryRemoval = 'dismiss'): boolean {
+    const ids = new Set(comicIds)
     return this.commitUserMutation((): void => {
+      const changes = this.historyChapterEdits(ids, mode, this.listChapterStates(), [])
+      for (const row of changes) this.chapterStates.set(chapterStateKey(row.comicId, row.chapterId), row)
       comicIds.forEach((comicId: ComicId): void => {
         this.removeProgress(comicId)
         this.removeSourceHistory(comicId)
         this.removeRemoteHistory(comicId)
       })
-      this.removeReadingSessions(comicIds)
+      if (mode === 'erase') this.removeReadingSessions(comicIds)
       this.chapterStatesChanged()
     })
+  }
+
+  /** Detached edits. A failed transaction must not mutate cached flags or
+   * positions. Keep the source identity when its history entry goes away. */
+  protected historyChapterEdits(ids: Set<ComicId>, mode: HistoryRemoval, rows: ChapterReadingState[],
+    actions: SyncReadingSignal[]): ChapterReadingState[] {
+    const edits = new Map<string, ChapterReadingState>()
+    const now = Date.now()
+    for (const row of rows) {
+      if (!ids.has(row.comicId)) continue
+      const key = chapterStateKey(row.comicId, row.chapterId)
+      const state = this.chapterStates.get(key) ?? row
+      const entry = this.getSourceHistory(row.comicId)
+      const reset = mode === 'erase' && (state.isRead || state.position !== undefined)
+      if (!reset && (entry === undefined || (state.sourceIdentity?.source === entry.sourceId &&
+        state.sourceIdentity.work === entry.mangaId))) continue
+      const identity: SyncReadingSource | undefined = entry === undefined ? state.sourceIdentity :
+        { source: entry.sourceId, work: entry.mangaId }
+      if (reset) actions.push({ comicId: row.comicId, chapterId: row.chapterId, kind: 'erase-progress', identity })
+      edits.set(key, { comicId: row.comicId, chapterId: row.chapterId, sourceIdentity: identity,
+        bookmarked: state.bookmarked, isRead: reset ? false : state.isRead,
+        position: reset ? undefined : state.position, updatedAt: reset ? now : state.updatedAt })
+    }
+    // Some older imports have only a work-level page. Save that one page
+    // before removing the last reference to it. A sync stub has no page.
+    if (mode === 'dismiss') {
+      const positions: ReadingProgress[] = []
+      for (const id of ids) {
+        const position = this.getProgress(id)
+        if (position !== undefined && position.totalPages > 0) positions.push(position)
+      }
+      this.prepareUpdateChapterStates(positions)
+      for (const progress of positions) {
+        const key = chapterStateKey(progress.comicId, progress.chapterId)
+        const state = edits.get(key) ?? this.storedChapterState(progress.comicId, progress.chapterId)
+        if (state?.position !== undefined) continue
+        const entry = this.getSourceHistory(progress.comicId)
+        edits.set(key, { comicId: progress.comicId, chapterId: progress.chapterId,
+          isRead: state?.isRead ?? progress.completed, bookmarked: state?.bookmarked,
+          sourceIdentity: entry === undefined ? state?.sourceIdentity : { source: entry.sourceId, work: entry.mangaId },
+          position: copyReadingProgress(progress), updatedAt: state?.updatedAt ?? progress.updatedAt })
+      }
+    }
+    return Array.from(edits.values())
   }
 
   getRemoteHistory(comicId: ComicId): RemoteReadHistoryEntry | undefined {
@@ -1245,6 +1295,15 @@ export abstract class ReaderSessionStore {
 
   getChapterProgress(comicId: ComicId, chapterId: ChapterId): ReadingProgress | undefined {
     return this.storedChapterState(comicId, chapterId)?.position
+  }
+
+  lastChapterProgress(comicId: ComicId): ReadingProgress | undefined {
+    let latest: ReadingProgress | undefined
+    for (const row of this.chapterStates.values()) {
+      if (row.comicId === comicId && row.position !== undefined &&
+        (latest === undefined || row.position.updatedAt >= latest.updatedAt)) latest = row.position
+    }
+    return latest
   }
 
   /** Anchor both saved positions to existing page IDs before replacing a local archive
@@ -1495,7 +1554,7 @@ export class InMemoryReaderSessionStore extends ReaderSessionStore {
   }
 
   saveProgress(progress: ReadingProgress, sourceChapterTitle?: string): void {
-    const copied = copyReadingProgressWithTimestamp(progress)
+    const copied = this.timedPageTurn(progress)
     copied.completed = this.isChapterRead(progress.comicId, progress.chapterId) || progress.completed
     this.progressByComicId.set(progress.comicId, copied)
     const history = this.sourceHistoryForPage(copied, sourceChapterTitle)
@@ -1815,6 +1874,13 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     if (row === undefined) this.missingChapters.add(key)
     else this.chapterStates.set(key, row)
     return row
+  }
+
+  lastChapterProgress(comicId: ComicId): ReadingProgress | undefined {
+    const database = this.deferredChapterDatabase
+    if (database === undefined) return super.lastChapterProgress(comicId)
+    const id = readReaderRecords('last_chapter', () => database.lastPositionChapter(comicId))
+    return id === undefined ? undefined : this.getChapterProgress(comicId, id)
   }
 
   /** Only fill gaps. A pending page turn or a committed sync already present
@@ -2407,7 +2473,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
 
   saveProgress(progress: ReadingProgress, sourceChapterTitle?: string): void {
     if (!allowDeviceSyncReaderProgress(progress)) return
-    const copied = copyReadingProgressWithTimestamp(progress)
+    const copied = this.timedPageTurn(progress)
     copied.completed = this.isChapterRead(progress.comicId, progress.chapterId) || progress.completed
     this.progressByComicId.set(progress.comicId, copied)
     const history = this.sourceHistoryForPage(copied, sourceChapterTitle)
@@ -2465,34 +2531,30 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.flush()
   }
 
-  removeHistoryEntries(comicIds: ComicId[], clear: boolean = false): boolean {
+  removeHistoryEntries(comicIds: ComicId[], clear: boolean = false, mode: HistoryRemoval = 'dismiss'): boolean {
     const ids = new Set<ComicId>(comicIds)
     const database = this.adapter.activityDatabase?.()
-    if (database !== undefined) return this.removeDatabaseHistory(database, ids, clear)
+    if (database !== undefined) return this.removeDatabaseHistory(database, ids, clear, mode)
     const hasHistory = this.listProgress().some((row: ReadingProgress): boolean => ids.has(row.comicId)) ||
       this.listSourceHistory().some((row: SourceReadHistoryEntry): boolean => ids.has(row.comicId)) ||
       this.listRemoteHistory().some((row: RemoteReadHistoryEntry): boolean => ids.has(row.comicId)) ||
-      Array.from(ids).some((id: ComicId): boolean => this.hasReadingSessions(id))
+      (mode === 'erase' && (Array.from(ids).some((id: ComicId): boolean => this.hasReadingSessions(id)) ||
+        this.listChapterStates().some((row: ChapterReadingState): boolean => ids.has(row.comicId))))
     if (!hasHistory) return true
-    const committed = this.commitUserMutation((): void => {
-      // Clearing the recent item keeps independently saved chapter positions.
-      // Carry their identity forward before removing the history that held it.
-      this.chapterStates.forEach((state: ChapterReadingState): void => {
-        if (!ids.has(state.comicId)) return
-        const entry = this.sourceHistoryByComicId.get(state.comicId)
-        if (entry !== undefined) state.sourceIdentity = { source: entry.sourceId, work: entry.mangaId }
-      })
+    const actions = Array.from(ids).map((comicId: string): SyncReadingSignal => ({
+      comicId, chapterId: '', kind: clear ? 'clear-history' : 'remove-history',
+    }))
+    return this.commitUserMutation((): void => {
+      const changes = this.historyChapterEdits(ids, mode, this.listChapterStates(), actions)
+      for (const row of changes) this.chapterStates.set(chapterStateKey(row.comicId, row.chapterId), row)
       ids.forEach((comicId: ComicId): void => {
         this.progressByComicId.delete(comicId)
         this.sourceHistoryByComicId.delete(comicId)
         this.remoteHistoryByComicId.delete(comicId)
       })
-      this.removeReadingSessions(Array.from(ids))
+      if (mode === 'erase') this.removeReadingSessions(Array.from(ids))
       this.schedulePersist()
-    }, Array.from(ids).map((comicId: string): SyncReadingSignal => ({
-      comicId, chapterId: '', kind: clear ? 'clear-history' : 'remove-history',
-    })))
-    return committed
+    }, actions)
   }
 
   protected commitUserMutation(mutation: () => void, actions: SyncReadingSignal[] = [], comicIds?: ComicId[]): boolean {
@@ -2602,7 +2664,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return stable
   }
 
-  private removeDatabaseHistory(database: ReaderRdbStorage, ids: Set<ComicId>, clear: boolean): boolean {
+  private removeDatabaseHistory(database: ReaderRdbStorage, ids: Set<ComicId>, clear: boolean, mode: HistoryRemoval): boolean {
     if (BackupRestoreActivity.hasPendingRecovery() || !this.flush()) return false
     let affected: ComicId[]
     const chapters: ChapterReadingState[] = []
@@ -2624,22 +2686,16 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       affected = requested.filter((id: ComicId): boolean => sources.has(id) ||
         this.progressByComicId.has(id) || additional.has(id))
       if (affected.length === 0) return true
-      // Removing the recent item keeps each chapter's own position and source.
-      const works = Array.from(sources.keys())
-      const stable = this.stableHistorySources(sources)
-      for (let start = 0; start < works.length; start += 200) {
-        const batch = works.slice(start, start + 200)
-        for (const previous of database.readHistoryChapters(batch, stable)) {
-          const id = previous.comicId
-          const source = sources.get(id) as SourceReadHistoryEntry
-          const state = this.chapterStates.get(chapterStateKey(id, previous.chapterId)) ?? previous
-          if (state.sourceIdentity?.source === source.sourceId && state.sourceIdentity.work === source.mangaId) continue
-          chapters.push({ comicId: id, chapterId: state.chapterId, position: state.position, isRead: state.isRead,
-            bookmarked: state.bookmarked, updatedAt: state.updatedAt,
-            sourceIdentity: { source: source.sourceId, work: source.mangaId } })
-        }
+      // Dismiss needs only chapters missing their source. Erase must check
+      // every chapter of the confirmed works, including local archives.
+      const stable = mode === 'erase' ? new Map<ComicId, SourceReadHistoryEntry>() : this.stableHistorySources(sources)
+      for (let start = 0; start < affected.length; start += 200) {
+        const batch = affected.slice(start, start + 200)
+        const works = mode === 'erase' ? batch : batch.filter((id: ComicId): boolean => sources.has(id))
+        const rows = works.length === 0 ? [] : database.readHistoryChapters(works, stable)
+        for (const state of this.historyChapterEdits(new Set(batch), mode, rows, actions)) chapters.push(state)
       }
-      this.saveDatabaseActivity(database, { progress: [], chapters, sourceHistory: [] }, actions, affected)
+      this.saveDatabaseActivity(database, { progress: [], chapters, sourceHistory: [] }, actions, affected, mode === 'erase')
     } catch (_error) {
       DiagnosticLogger.warn('reader_session_store', 'user_mutation_failed', '[ReaderProgress] user_mutation_failed')
       return false
@@ -2654,7 +2710,11 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.remoteEntryCommitted(id)
     }
     for (const chapter of chapters) this.chapterStates.set(chapterStateKey(chapter.comicId, chapter.chapterId), chapter)
-    this.removeReadingSessions(affected)
+    if (mode === 'erase') {
+      this.removeReadingSessions(affected)
+      this.recentChapterDisplayFlags = undefined
+      for (const id of affected) this.shelfFacts.delete(id)
+    }
     this.deviceSyncRevision += 1
     signalDeviceSyncChange('reading')
     return true
@@ -2952,9 +3012,9 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
 
   /** @throws 阅读活动读取或事务失败时交由用户操作路径回滚并报告。 */
   private saveDatabaseActivity(database: ReaderRdbStorage, reading: ReaderSessionDocumentSnapshot,
-    actions: SyncReadingSignal[], removedHistory?: ComicId[]): void {
+    actions: SyncReadingSignal[], removedHistory?: ComicId[], eraseSessions: boolean = false): void {
     const keepActions = this.prepareActivityOutbox(reading, actions)
-    database.saveActivityEdits(reading, removedHistory, keepActions)
+    database.saveActivityEdits(reading, removedHistory, keepActions, eraseSessions)
     this.acceptActivityOutbox(reading)
   }
 

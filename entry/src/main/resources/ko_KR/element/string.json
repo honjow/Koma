@@ -2859,19 +2859,31 @@
     },
     {
       "name": "history_remove_title",
-      "value": "이용 기록을 제거하시겠습니까?"
+      "value": "기록에서 제외"
+    },
+    {
+      "name": "history_remove_all",
+      "value": "기록에서 모두 제외"
     },
     {
       "name": "history_remove_message",
-      "value": "리딩 기록에서 \"%s\"을(를) 제거하시겠습니까? 리더 모드 설정은 유지됩니다"
+      "value": "기록과 이어보기에서 제외하고 읽은 위치와 통계는 유지합니다. 동기화된 기록은 다른 기기에서도 제외됩니다."
     },
     {
       "name": "history_clear_title",
-      "value": "리딩 기록을 모두 지우시겠습니까?"
+      "value": "공개 읽기 기록 (%s)"
     },
     {
-      "name": "history_clear_message",
-      "value": "%s 개의 리딩 기록 항목을 지우시겠습니까? 리더 모드 설정은 유지됩니다"
+      "name": "history_erase",
+      "value": "읽은 흔적 지우기"
+    },
+    {
+      "name": "history_erase_title",
+      "value": "읽은 흔적을 지울까요?"
+    },
+    {
+      "name": "history_erase_message",
+      "value": "기록, 각 화의 읽은 위치, 읽음 표시와 이 기기의 읽기 통계를 지웁니다. 동기화된 기록, 읽은 위치와 읽음 표시는 다른 기기에서도 지워집니다. 북마크, 즐겨찾기와 다운로드는 유지됩니다."
     },
     {
       "name": "library_update_results_unavailable_comic",

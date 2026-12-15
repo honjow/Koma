@@ -191,12 +191,23 @@ test('sessions persist with the reader document, survive backup normalization an
   assert.equal(store.removeHistoryEntries(['a']),false)
   assert.deepEqual(store.listReadingSessions(),[record])
   fail=false; assert.equal(store.removeHistoryEntries(['a']),true)
-  assert.deepEqual(new owner.PersistentReaderSessionStore(adapter).listReadingSessions(),[])
-  fresh.addReadingSession({ ...record, comicId: 'only-session' }); fresh.flush()
-  assert.equal(fresh.removeHistoryEntries(['only-session']),true)
-  assert.equal(fresh.listReadingSessions().some(row => row.comicId === 'only-session'),false)
+  // Organizing history now retains time. Only the separately confirmed erase
+  // operation can clear both a saved page and a session with no recent entry.
+  const dismissed = new owner.PersistentReaderSessionStore(adapter)
+  assert.deepEqual(dismissed.listReadingSessions(),[record])
+  assert.equal(dismissed.getProgress('a'),undefined)
+  assert.equal(dismissed.lastChapterProgress('a').chapterId,'1')
+  dismissed.addReadingSession({ ...record, comicId: 'only-session' }); dismissed.flush()
+  assert.equal(dismissed.removeHistoryEntries(['only-session']),true)
+  assert.equal(dismissed.listReadingSessions().length,2)
+  assert.equal(dismissed.removeHistoryEntries(['a','only-session'],true,'erase'),true)
+  const erased = new owner.PersistentReaderSessionStore(adapter)
+  assert.deepEqual(erased.listReadingSessions(),[])
+  assert.equal(erased.lastChapterProgress('a'),undefined)
   const memory = new owner.InMemoryReaderSessionStore()
   memory.addReadingSession(record); memory.removeHistoryEntries(['a'])
+  assert.deepEqual(memory.listReadingSessions(),[record])
+  memory.removeHistoryEntries(['a'],false,'erase')
   assert.deepEqual(memory.listReadingSessions(),[])
 })
 
@@ -248,7 +259,8 @@ test('history clear stops before deletion when reading or filtering history fail
     removeHistoryEntries() { removed = true; return true },
   })
   page.showHistorySaveFailed = () => { failed = true }
-  page.clearHistory()
+  const confirmed = new Set(['work'])
+  page.clearHistory(confirmed, 'erase')
   assert.equal(failed, true)
   assert.equal(removed, false)
   failed = false
@@ -259,16 +271,25 @@ test('history clear stops before deletion when reading or filtering history fail
   let checked = false
   page.libraryStore = { loadWorkSummaries() { throw new Error('partial shelf') } }
   page.canShowHistory = () => { checked = true; throw new Error('visibility unavailable') }
-  page.clearHistory()
+  page.clearHistory(confirmed, 'erase')
   assert.equal(failed, true)
   assert.equal(checked, false)
   assert.equal(removed, false)
   failed = false
   page.libraryStore = { loadWorkSummaries() {} }
-  page.clearHistory()
+  page.clearHistory(confirmed, 'erase')
   assert.equal(checked, true)
   assert.equal(failed, true)
   assert.equal(removed, false)
+  const calls = []
+  page.createReaderSessionStore = () => ({
+    listAllHistoryComicIds: () => ['new','hidden','private','work'],
+    removeHistoryEntries(...args) { calls.push(args); return true },
+  })
+  page.canShowHistory = id => id !== 'private'
+  page.onReadingStateChanged = () => {}
+  page.clearHistory(new Set(['work','private']), 'erase')
+  assert.deepEqual(calls, [[['work'], true, 'erase']])
 })
 
 test('statistics uses the existing fallback when queue identity cannot be read', async () => {

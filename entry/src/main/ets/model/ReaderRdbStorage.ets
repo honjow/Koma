@@ -507,6 +507,16 @@ export class ReaderRdbStorage {
     return readerChapterStates.read(this.store, 'comic_id = ? AND chapter_id = ?', [comicId, chapterId])
   }
 
+  /** Only detail asks for a resume point outside history. Changing a bookmark
+   * or read flag must not make an older chapter the last one read.
+   * @throws 读取失败时不以第一章覆盖已保存的位置。 */
+  lastPositionChapter(comicId: string): string | undefined {
+    return collectLocalRows(this.store.querySqlSync(
+      'SELECT chapter_id FROM reader_chapter_states_all WHERE comic_id = ? AND has_position = 1 ' +
+      'ORDER BY saved_at DESC, storage_order DESC LIMIT 1', [comicId]),
+      (row: relationalStore.ResultSet): string => row.getString(0), true)[0]
+  }
+
   /** @throws 阅读状态查询失败时不把尚未核对的章节记为未读。 */
   readUpdateChapterStates(keys: ChapterStateLookup[]): ChapterReadingState[] {
     return readerChapterStates.readSelected(this.store, keys)
@@ -952,22 +962,24 @@ export class ReaderRdbStorage {
   }
 
   /** @throws 阅读活动事务失败时向用户操作提交路径传播。 */
-  saveActivityEdits(reading: ReaderSessionDocumentSnapshot, removedHistory: string[] = [], keepActions: boolean = false): void {
+  saveActivityEdits(reading: ReaderSessionDocumentSnapshot, removedHistory: string[] = [], keepActions: boolean = false,
+    eraseSessions: boolean = false): void {
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(reading)
       this.putSelectedChapters(reading.chapters, scope)
       for (const position of reading.progress) this.putPosition(position, scope)
-      // The caller has already checked visibility. Use only those IDs, even
-      // for Clear All. Retain chapter state and commit the outbox atomically.
+      // Both actions remove the recent entry. Only an explicit erase can
+      // remove time, in the same transaction as chapter resets and the outbox.
       for (let start = 0; start < removedHistory.length; start += 200) {
         const ids = removedHistory.slice(start, start + 200)
         const filter = ids.length === 1 ? ' WHERE comic_id = ?' :
           ' WHERE comic_id IN (' + ids.map((): string => '?').join(', ') + ')'
         for (const table of ['reader_current_positions', 'reader_current_positions_local',
           'reader_source_history', 'reader_source_history_local', 'reader_remote_history',
-          'reader_remote_history_paths', 'reader_sessions']) {
+          'reader_remote_history_paths']) {
           this.store.executeSync('DELETE FROM ' + table + filter, ids)
         }
+        if (eraseSessions) this.store.executeSync('DELETE FROM reader_sessions' + filter, ids)
       }
       new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? [], keepActions).replace(this.store)
     })
@@ -1122,8 +1134,7 @@ export class ReaderRdbStorage {
     return collectLocalRows(this.store.querySqlSync(
       'SELECT comic_id FROM reader_current_positions_all UNION ' +
       'SELECT comic_id FROM reader_source_history_all UNION ' +
-      'SELECT comic_id FROM reader_remote_history UNION ' +
-      'SELECT DISTINCT comic_id FROM reader_sessions'),
+      'SELECT comic_id FROM reader_remote_history'),
       (row: relationalStore.ResultSet): string => row.getString(0), true)
   }
 }

@@ -2859,19 +2859,31 @@
     },
     {
       "name": "history_remove_title",
-      "value": "読書履歴からアイテムを削除しますか？"
+      "value": "履歴から外す"
+    },
+    {
+      "name": "history_remove_all",
+      "value": "すべて履歴から外す"
     },
     {
       "name": "history_remove_message",
-      "value": "%s を読書履歴から削除しますか？リーダーモードの設定は維持されます"
+      "value": "履歴と「続きを読む」から外し、読書の進捗と統計は残します。同期済みの履歴はほかの端末からも外れます。"
     },
     {
       "name": "history_clear_title",
-      "value": "読書履歴をクリアしますか？"
+      "value": "公開の読書履歴（%s）"
     },
     {
-      "name": "history_clear_message",
-      "value": "%s の読書履歴アイテムをクリアしますか？リーダーモードの設定は維持されます"
+      "name": "history_erase",
+      "value": "読書記録を消去"
+    },
+    {
+      "name": "history_erase_title",
+      "value": "読書記録を消去しますか？"
+    },
+    {
+      "name": "history_erase_message",
+      "value": "履歴、各話の読書位置、既読マークとこの端末の読書統計を消去します。同期した履歴、読書位置、既読マークはほかの端末からも消えます。しおり、お気に入り、ダウンロードは残ります。"
     },
     {
       "name": "library_update_results_unavailable_comic",

@@ -1069,7 +1069,7 @@ test('a page turn during a large journal write wins before publication and the s
   assert.equal(files.has(path + '.tmp'), false)
 })
 
-test('background page turns retain chapter order and cannot replace a newer durable edit', async () => {
+test('background page turns retain chapter order and cannot replace a newer durable edit', async t => {
   let stage = async () => {}
   const device = await readingDevice(engineFixture(), A, new Map(), false, () => stage())
   const { reader, coldReader } = device
@@ -1080,6 +1080,10 @@ test('background page turns retain chapter order and cannot replace a newer dura
   }
   reader.addReadingSession({ comicId, chapterId: 'earlier', startedAt: 1, endedAt: 2, pagesRead: 1 })
   assert.equal(reader.flush(), true)
+  // The background flush can cross several chapters in the same clock tick.
+  // The last turn, not the chapter's previous insertion order, wins.
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now)
   turn('earlier', 3)
   turn('later', 5)
   turn('earlier', 6)
@@ -1102,7 +1106,9 @@ test('background page turns retain chapter order and cannot replace a newer dura
   const removed = coldReader()
   assert.equal(removed.getProgress(comicId), undefined)
   assert.equal(removed.getChapterProgress(comicId, 'later').pageIndex, 7)
-  assert.equal(removed.listReadingSessions().length, 0)
+  // Moving a book out of history no longer discards its reading statistics.
+  assert.equal(removed.listReadingSessions().length, 1)
+  assert.equal(removed.lastChapterProgress(comicId).pageIndex, 7)
 })
 
 function shelfComic(source, work, categoryIds = [], url = 'https://works.example.test/title/12') {
@@ -2274,6 +2280,29 @@ test('saved history and live page turns from other sources reach a fresh reader 
   await b.engine.syncNow()
   assert.equal(b.coldReader().getSourceHistory(loginWork), undefined)
   assert.equal(b.coldReader().getChapterProgress(loginWork, loginChapter).pageIndex, 6, 'removing history keeps the saved chapter position')
+  const send = async () => {
+    await a.runtime.recordPositions()
+    await a.engine.syncNow()
+    await b.engine.syncNow()
+  }
+  assert.equal(a.reader.commitChapterBookmark(publicComic, chapter, true), true)
+  assert.equal(a.reader.commitChapterReadStates([{ comicId: publicComic, chapterId: chapter, isRead: true }]).committed, true)
+  await send()
+  assert.equal(b.coldReader().isChapterRead(publicComic, chapter), true)
+  assert.equal(a.reader.commitChapterReadStates([{ comicId: publicComic, chapterId: previousChapter, isRead: false }]).committed, true)
+  await send()
+  assert.equal(b.coldReader().getChapterProgress(publicComic, previousChapter).pageIndex, 0, 'unread means page one')
+  assert.equal(a.reader.removeHistoryEntries([publicComic], false, 'erase'), true)
+  await send()
+  await b.engine.syncNow()
+  for (const side of [a, b]) {
+    const state = side.coldReader()
+    assert.equal(state.getProgress(publicComic), undefined)
+    assert.equal(state.lastChapterProgress(publicComic), undefined, 'erasure must not recreate a first-page resume')
+    assert.equal(state.isChapterRead(publicComic, chapter), false)
+    assert.equal(state.isChapterBookmarked(publicComic, chapter), true)
+    assert.equal(state.lastChapterProgress(loginWork).pageIndex, 6, 'a previously dismissed book is unaffected')
+  }
 })
 
 test('opaque chapter identities and ordinary titles are preserved across devices', async () => {
