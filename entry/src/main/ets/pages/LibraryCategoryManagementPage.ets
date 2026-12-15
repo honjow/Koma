@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { CustomContentDialogV2 } from '@kit.ArkUI'
 import { fileUri } from '@kit.CoreFileKit'
-import { komaMenuOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaMenuOptions, komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import {
   Comic,
@@ -48,6 +48,7 @@ export class LibraryCategoryManagementChrome {
 @ComponentV2
 export struct LibraryCategoryManagementPage {
   @Param chrome: LibraryCategoryManagementChrome = new LibraryCategoryManagementChrome()
+  @Param inModal: boolean = false
   @Param libraryStore?: LibraryStore = undefined
   @Param libraryRevision: number = 0
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
@@ -575,12 +576,13 @@ export struct LibraryCategoryManagementPage {
   build() {
     Column() {
       SecondaryListScaffold({
+        inModal: this.inModal,
         listSpace: 0,
         bottomPadding: ThemeConstants.SPACE_XL,
       }) {
         if (this.categories.length === 0) {
           ListItem() {
-            GroupedListSection() {
+            GroupedListSection({ inModal: this.inModal }) {
               ConciseListRow({ title: s('library_category_empty_title'), showChevron: false })
             }
           }
@@ -597,7 +599,7 @@ export struct LibraryCategoryManagementPage {
                 top: this.isFirstCategory(category) ? ThemeConstants.LIST_SECTION_INSET : 0,
                 bottom: this.isLastCategory(category) ? ThemeConstants.LIST_SECTION_INSET : 0 })
             }
-            .backgroundColor(ThemeConstants.CARD)
+            .backgroundColor(this.inModal ? komaModalCardSurface() : ThemeConstants.CARD)
             .borderRadius({
               topLeft: this.isFirstCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
               topRight: this.isFirstCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
@@ -623,7 +625,7 @@ export struct LibraryCategoryManagementPage {
               .padding({ left: ThemeConstants.LIST_SECTION_INSET, right: ThemeConstants.LIST_SECTION_INSET,
                 top: this.isFirstSmartCategory(group) ? ThemeConstants.LIST_SECTION_INSET : 0 })
             }
-            .backgroundColor(ThemeConstants.CARD)
+            .backgroundColor(this.inModal ? komaModalCardSurface() : ThemeConstants.CARD)
             .borderRadius({
               topLeft: this.isFirstSmartCategory(group) ? ThemeConstants.RADIUS_CARD : 0,
               topRight: this.isFirstSmartCategory(group) ? ThemeConstants.RADIUS_CARD : 0,
@@ -646,7 +648,7 @@ export struct LibraryCategoryManagementPage {
             top: this.smartCategories.length === 0 ? ThemeConstants.LIST_SECTION_INSET : 0,
             bottom: ThemeConstants.LIST_SECTION_INSET })
         }
-        .backgroundColor(ThemeConstants.CARD)
+        .backgroundColor(this.inModal ? komaModalCardSurface() : ThemeConstants.CARD)
         .borderRadius({
           topLeft: this.smartCategories.length === 0 ? ThemeConstants.RADIUS_CARD : 0,
           topRight: this.smartCategories.length === 0 ? ThemeConstants.RADIUS_CARD : 0,
@@ -666,6 +668,6 @@ export struct LibraryCategoryManagementPage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(ThemeConstants.BG_SUB)
+    .backgroundColor(this.inModal ? Color.Transparent : ThemeConstants.BG_SUB)
   }
 }

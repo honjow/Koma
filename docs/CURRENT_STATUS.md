@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-15T22:15:33+08:00",
+  "updatedAt": "2026-12-16T02:08:37+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,57 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "PRIVATE_SHELF_EMPTY_ENTRY",
+      "number": 501,
+      "title": "开启独立隐私书架后，没有隐私分类时找不到入口",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "owner": "Koma 书架",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-16",
+      "reportedAtSource": "用户反馈开启后在书架右上角找不到入口，并确认空书架提供分类管理、设置按分类单独分组。原始反馈时刻未核实。",
+      "relatedItems": [
+        "LIBRARY_PRIVATE_CATEGORIES",
+        "APPEARANCE_LIBRARY_SETTINGS_GROUPS",
+        "LIBRARY_CATEGORY_AND_SETTINGS_REVIEW"
+      ],
+      "updatedAt": "2026-12-16T02:08:37+08:00",
+      "status": "开启后可从「更多」进入隐私书架，书架设置也能直接管理分类。",
+      "result": "没有隐私分类时，隐私书架中央显示「分类管理」。已有隐私分类时，即使还没放书，进入前也要验证身份。「设置 → 书架」把分类管理、独立隐私书架和显示未分类放在一起，书架布局移到卡片布局首行。",
+      "remaining": "",
+      "evidence": [
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197oldmenu/menu.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197menu/menu.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197empty/empty.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197restore/off.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197enabled/enabled.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197return/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197finalsimple/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197class/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197back/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197search/search.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197jump/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/landscape-2720x1260/privacy/wide197open/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device237__VDE-AL00/unfolded/portrait-1320x2120/privacy/p237settings/library.png",
+        ".hvigor/outputs/privacy-entry-1216/device237__VDE-AL00/unfolded/portrait-1320x2120/privacy/p237gate/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device237__VDE-AL00/unfolded/portrait-1320x2120/privacy/p237dismiss/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device237__VDE-AL00/unfolded/portrait-1320x2120/privacy/p237restore/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device237__VDE-AL00/unfolded/portrait-1320x2120/privacy/p237finish/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/privacy03.log",
+        ".hvigor/outputs/privacy-entry-1216/privacy03.verify",
+        ".hvigor/outputs/privacy-entry-1216/check-menus.log",
+        ".hvigor/outputs/privacy-entry-1216/auth.log",
+        ".hvigor/outputs/privacy-entry-1216/category-final.log",
+        ".hvigor/outputs/privacy-entry-1216/preflight-final.log",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197dropdown/end.json",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197compactmenu/simple-menu.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197restore/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197done/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197finish/run-metadata.json",
+        ".hvigor/outputs/privacy-entry-1216/settings-197-same-state.png"
+      ]
+    },
     {
       "id": "LIBRARY_NATURAL_TITLE_ORDER",
       "number": 500,
@@ -15006,6 +15057,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "shelf-privacy-entry-1216-501",
+      "at": "2026-12-16T02:08:37+08:00",
+      "itemId": "PRIVATE_SHELF_EMPTY_ENTRY",
+      "kind": "verification",
+      "title": "核对空书架入口、设置分组和验证边界",
+      "detail": "197 原包开启开关后，「更多」仍缺少入口。修复后，现代和简洁模式均可从空书架进入分类管理，再逐级返回。手机设置、横屏弹层和设置搜索均能进入原分类页。简洁模式的分类下拉末尾仍有「分类管理」。237 有隐私分类，取消系统验证后仍在公开书架，关闭开关后保留原分类管理入口。首个分类设为隐私后的解锁、最后一个移除和过期认证回调使用内存分类验证，未更改两机分类。",
+      "evidence": [
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197oldmenu/menu.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197menu/menu.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197empty/empty.png",
+        ".hvigor/outputs/privacy-entry-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/privacy/p197restore/off.png"
+      ]
+    },
     {
       "id": "shelf-natural-title-1215-500",
       "at": "2026-12-15T22:15:33+08:00",

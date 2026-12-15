@@ -250,6 +250,7 @@ import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic, vis
 import { nextReaderBook, ReaderNextBook } from '../model/ReaderNextBook'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
+import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockButton'
 import {
   AppFilesLibraryStorePersistenceAdapter,
@@ -1220,7 +1221,7 @@ struct Index {
 
   private openLibraryContinueReading(comicId: ComicId, privateShelf: boolean = false,
     entry?: ReaderEntrySurface): void {
-    if (privateShelf && (!this.privateShelfIsTopRoute() || !this.allowPrivateShelfWork(comicId))) return
+    if (privateShelf && (this.topPrivateShelf() === undefined || !this.allowPrivateShelfWork(comicId))) return
     if (!this.canOpenLibraryComic(comicId)) return
     const comic = this.libraryStore.getComic(comicId)
     if (comic === undefined) {
@@ -1628,8 +1629,8 @@ struct Index {
     return options
   }
 
-  private openLibraryCategories(): void {
-    this.appPathStack.pushPath({ name: RouteName.LIBRARY_CATEGORIES, param: new LibraryCategoryManagementChrome() })
+  private openLibraryCategories(stack: NavPathStack = this.appPathStack): void {
+    stack.pushPath({ name: RouteName.LIBRARY_CATEGORIES, param: new LibraryCategoryManagementChrome() })
   }
 
   private editShelfCategories(comicIds: ComicId[], added: string[], removed: string[]): void {
@@ -5719,21 +5720,6 @@ struct Index {
       .onHidden((): void => { (param as LibraryUpdatesChrome).covered = true })
     } else if (name === RouteName.PRIVATE_SHELF) {
       this.PrivateShelfDestination(param as PrivateShelfChrome)
-    } else if (name === RouteName.LIBRARY_CATEGORIES) {
-      HdsNavDestination() {
-        LibraryCategoryManagementPage({
-          chrome: param as LibraryCategoryManagementChrome,
-          libraryStore: this.libraryStore,
-          libraryRevision: this.libraryRevision,
-          libraryPersistenceService: this.ensureLibraryPersistenceService(),
-          onRescanLocalFolder: (rootUri: string): Promise<LocalLibraryFolderRescanActionResult> => this.rescanLocalLibraryFolders(undefined, rootUri),
-          onLibraryChanged: (membershipChanged?: boolean) => {
-            this.refreshLibrarySnapshot()
-            if (membershipChanged === true) this.resumeAutomaticDownloadQueue()
-          }
-        })
-      }
-      .titleBar(this.libraryCategoryTitleBarOptions(param as LibraryCategoryManagementChrome))
     } else if (name === RouteName.DOWNLOADS) {
       HdsNavDestination() {
         DownloadsPage({ chrome: param as DownloadsChrome, libraryStore: this.libraryStore,
@@ -5787,7 +5773,30 @@ struct Index {
 
   @Builder
   private SettingsDestination(name: string, param: Object, stack: NavPathStack, inModal: boolean = false) {
-    if (name === RouteName.KOMGA_SERVER) {
+    if (name === RouteName.LIBRARY_CATEGORIES) {
+      HdsNavDestination() {
+        KomaModalContent({ useInset: inModal }) {
+          LibraryCategoryManagementPage({
+            inModal: inModal,
+            chrome: param as LibraryCategoryManagementChrome,
+            libraryStore: this.libraryStore,
+            libraryRevision: this.libraryRevision,
+            libraryPersistenceService: this.ensureLibraryPersistenceService(),
+            onRescanLocalFolder: (rootUri: string): Promise<LocalLibraryFolderRescanActionResult> =>
+              this.rescanLocalLibraryFolders(undefined, rootUri),
+            onLibraryChanged: (membershipChanged?: boolean) => {
+              this.refreshLibrarySnapshot()
+              if (membershipChanged === true) this.resumeAutomaticDownloadQueue()
+            }
+          })
+        }
+      }
+      .backgroundColor(inModal ? Color.Transparent : undefined)
+      .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
+      .titleMode(this.settingsDestinationTitleMode(inModal))
+      .titleBar(this.settingsDestinationTitleOptions(inModal,
+        this.libraryCategoryTitleBarOptions(param as LibraryCategoryManagementChrome)))
+    } else if (name === RouteName.KOMGA_SERVER) {
       HdsNavDestination() {
         KomaModalContent({ useInset: inModal }) {
           KomgaServerPage({ inModal: inModal })
@@ -6063,6 +6072,7 @@ struct Index {
       onOpenSourcePackageManager: () => {
         this.openSettingsSecondary(RouteName.SOURCE_PACKAGE_MANAGER, stack)
       },
+      onOpenLibraryCategories: (): void => { this.openLibraryCategories(stack) },
       onOpenDownloads: () => {
         this.openSettingsSecondary(RouteName.DOWNLOADS, stack)
       },
@@ -6259,8 +6269,9 @@ struct Index {
     // Consume the foreground request once, even if the user came back to a
     // different tab or dismisses the system authentication.
     this.handledForegroundReauthRevision = revision
-    if (this.libraryPrivacy.independentShelfOpen && this.privateShelfIsTopRoute()) {
-      void this.authenticatePrivateShelf(false)
+    const shelf = this.topPrivateShelf()
+    if (this.libraryPrivacy.independentShelfOpen && shelf !== undefined) {
+      void this.openPrivateShelf(shelf)
     } else if (!this.libraryPrivacy.independentShelfOpen &&
       this.libraryPrivacy.categoryId.length > 0 && this.isShelfForeground()) {
       void this.unlockPrivateCategory((): boolean => this.isShelfForeground())
@@ -6500,9 +6511,11 @@ struct Index {
     }
   }
 
-  private privateShelfIsTopRoute(): boolean {
+  private topPrivateShelf(): PrivateShelfChrome | undefined {
     const names = this.appPathStack.getAllPathName()
-    return names[names.length - 1] === RouteName.PRIVATE_SHELF
+    const top = names.length - 1
+    return names[top] === RouteName.PRIVATE_SHELF ?
+      this.appPathStack.getParamByIndex(top) as PrivateShelfChrome : undefined
   }
 
   private privateShelfSearchAllowed(): boolean {
@@ -6525,26 +6538,32 @@ struct Index {
   }
 
   private openShelfSearch(privateShelf: boolean): void {
-    if (privateShelf && (!this.privateShelfIsTopRoute() || !this.privateShelfSearchAllowed())) return
+    if (privateShelf && (this.topPrivateShelf() === undefined || !this.privateShelfSearchAllowed())) return
     RouterHelper.openSearch({ privateShelf })
   }
 
-  private async authenticatePrivateShelf(entering: boolean): Promise<void> {
-    const current = this.libraryPrivacy.categoryId
-    const category = !entering && this.privateCategoryIds.has(current) ? current :
-      this.libraryStore.listCustomCategories().find((item): boolean => item.isPrivate === true)?.id ?? ''
-    const isCurrent = (): boolean => entering ? this.isShelfForeground() && this.appPathStack.size() === 0 :
-      this.privateShelfIsTopRoute() && this.libraryPrivacy.independentShelfOpen
-    if (category.length === 0 || !isCurrent()) return
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const result = await this.libraryPrivacy.openCategory(context, category,
-      (): boolean => isCurrent() && this.privateCategoryIds.has(category), true)
+  private async openPrivateShelf(shelf?: PrivateShelfChrome): Promise<void> {
+    // An empty shelf owns a route but no grant. After the first private category is
+    // added, authenticate on that same route and never grant access to a later visit.
+    const isCurrent = (): boolean => shelf === undefined ? this.isShelfForeground() && this.appPathStack.size() === 0 :
+      this.topPrivateShelf() === shelf
     if (!isCurrent()) return
-    if (result === LibraryPrivacyAuthResult.SUCCESS && entering) {
+    const current = this.libraryPrivacy.categoryId
+    const category = shelf !== undefined && this.privateCategoryIds.has(current) ? current :
+      this.libraryStore.listCustomCategories().find((item): boolean => item.isPrivate === true)?.id ?? ''
+    if (category.length > 0) {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      const result = await this.libraryPrivacy.openCategory(context, category,
+        (): boolean => isCurrent() && this.privateCategoryIds.has(category), true)
+      if (!isCurrent()) return
+      if (result !== LibraryPrivacyAuthResult.SUCCESS) {
+        const message = libraryPrivacyAuthMessage(result)
+        if (message.length > 0) this.showToast(message)
+        return
+      }
+    }
+    if (shelf === undefined) {
       this.appPathStack.pushPath({ name: RouteName.PRIVATE_SHELF, param: new PrivateShelfChrome() })
-    } else if (result !== LibraryPrivacyAuthResult.SUCCESS) {
-      const message = libraryPrivacyAuthMessage(result)
-      if (message.length > 0) this.showToast(message)
     }
   }
 
@@ -6591,10 +6610,21 @@ struct Index {
         }
       } else {
         Column() {
-          LibraryPrivacyUnlockButton({
-            isEnabled: this.libraryPrivacy.presenting && !this.libraryPrivacy.authenticating,
-            action: (): void => { void this.authenticatePrivateShelf(false) },
-          })
+          if (this.privateCategoryIds.size === 0) {
+            KomaEmptyState({
+              centered: true,
+              icon: $r('sys.symbol.lock'),
+              title: AppStrings.get('library_private_shelf_empty'),
+              showAction: true,
+              actionLabel: AppStrings.get('settings_row_library_categories_title'),
+              action: (): void => { this.openLibraryCategories() },
+            })
+          } else {
+            LibraryPrivacyUnlockButton({
+              isEnabled: this.libraryPrivacy.presenting && !this.libraryPrivacy.authenticating,
+              action: (): void => { void this.openPrivateShelf(chrome) },
+            })
+          }
         }
         .width('100%').height('100%')
         .justifyContent(FlexAlign.Center)
@@ -6667,7 +6697,7 @@ struct Index {
       onOpenUpdatesRequested: (): void => {
         RouterHelper.pushLibraryUpdates()
       },
-      onOpenPrivateShelfRequested: (): void => { void this.authenticatePrivateShelf(true) },
+      onOpenPrivateShelfRequested: (): void => { void this.openPrivateShelf() },
       onOpenCategoriesRequested: (): void => { this.openLibraryCategories() },
       onOpenDownloadsRequested: () => {
         this.openSettingsSecondary(RouteName.DOWNLOADS)
@@ -6856,6 +6886,7 @@ struct Index {
                 onOpenSourcePackageManager: () => {
                   this.openSettingsSecondary(RouteName.SOURCE_PACKAGE_MANAGER)
                 },
+                onOpenLibraryCategories: (): void => { this.openLibraryCategories() },
                 onOpenDownloads: () => {
                   this.openSettingsSecondary(RouteName.DOWNLOADS)
                 },

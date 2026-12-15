@@ -3589,7 +3589,8 @@ export struct LibraryPage {
       groups.push({ id: 'appearance', items: [cardStyle] })
     }
     groups.push({ id: 'management', items: selectionItems })
-    if (!this.privateShelf && this.independentPrivateShelf && this.privateCategoryIds.size > 0) {
+    // The switch owns the entry. An empty private shelf leads to category management.
+    if (!this.privateShelf && this.independentPrivateShelf) {
       groups.unshift({ id: 'privacy', items: [
         { label: s('library_private_shelf'), icon: $r('sys.symbol.lock'), action: () => { this.onOpenPrivateShelfRequested() } },
       ] })

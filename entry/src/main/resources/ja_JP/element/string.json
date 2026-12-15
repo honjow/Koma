@@ -1510,10 +1510,6 @@
       "value": "検索結果"
     },
     {
-      "name": "settings_section_library_organization",
-      "value": "レイアウトとカテゴリ"
-    },
-    {
       "name": "settings_section_card_layout",
       "value": "カードのレイアウト"
     },
@@ -2180,6 +2176,10 @@
     {
       "name": "library_private_shelf",
       "value": "プライベート本棚"
+    },
+    {
+      "name": "library_private_shelf_empty",
+      "value": "プライベートカテゴリはまだありません"
     },
     {
       "name": "settings_row_library_uncategorized_title",

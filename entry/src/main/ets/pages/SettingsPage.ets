@@ -486,11 +486,13 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'library-chapter-count', titleKey: 'settings_row_library_chapter_count_title',
           detailKey: 'settings_row_library_chapter_count_detail',
           leadingIcon: $r('sys.symbol.list_number') },
+        { key: 'library-categories', titleKey: 'settings_row_library_categories_title',
+          detailKey: '', searchKey: 'settings_row_library_categories_detail', leadingIcon: $r('sys.symbol.list_bullet') },
+        { key: 'library-independent-private-shelf', titleKey: 'settings_row_library_independent_private_shelf',
+          detailKey: 'settings_row_library_independent_private_shelf_detail', leadingIcon: $r('sys.symbol.lock') },
         { key: 'library-uncategorized', titleKey: 'settings_row_library_uncategorized_title',
           detailKey: 'settings_row_library_uncategorized_detail',
           leadingIcon: $r('sys.symbol.folder') },
-        { key: 'library-independent-private-shelf', titleKey: 'settings_row_library_independent_private_shelf',
-          detailKey: 'settings_row_library_independent_private_shelf_detail', leadingIcon: $r('sys.symbol.lock') },
         // 顶部卡片开关和底部迷你栏三档独立保存。旧名称只用于搜索，避免在行内重复分组标题。
         { key: 'library-continue-reading-card', titleKey: 'settings_row_library_continue_reading_card_title',
           detailKey: '', searchKey: 'settings_resume_card_search', leadingIcon: $r('sys.symbol.bookmark') },
@@ -795,6 +797,7 @@ export struct SettingsPage {
   @Event onOpenWebDavSettings: () => void = () => {}
   @Event onOpenImagePlugins: (request: ImagePluginsRequest) => void = () => {}
   @Event onOpenSourcePackageManager: () => void = () => {}
+  @Event onOpenLibraryCategories: () => void = () => {}
   @Event onOpenDownloads: () => void = () => {}
   @Event onOpenCollapsingCategoriesLab: () => void = () => {}
   @Event onOpenImportRequested: () => void = () => {}
@@ -1149,12 +1152,13 @@ export struct SettingsPage {
     }
     if (pane === 'library') {
       return [
-        { key: 'library-organization', titleKey: 'settings_section_library_organization',
-          rows: this.rowsByKeys(['library-layout-mode', 'library-uncategorized', 'library-independent-private-shelf']) },
+        { key: 'library-organization', titleKey: 'library_action_categories',
+          rows: this.rowsByKeys(['library-categories', 'library-independent-private-shelf', 'library-uncategorized']) },
         { key: 'library-resume', titleKey: 'library_continue_reading',
           rows: this.rowsByKeys(['library-continue-reading-card', 'show-resume-mini-bar']) },
         { key: 'library-card-layout', titleKey: 'settings_section_card_layout',
-          rows: this.rowsByKeys(['library-view-mode', 'list-density', 'grid-spacing', 'grid-column-width', 'layout-motion']) },
+          rows: this.rowsByKeys(['library-layout-mode', 'library-view-mode', 'list-density', 'grid-spacing',
+            'grid-column-width', 'layout-motion']) },
         { key: 'library-card-info', titleKey: 'settings_section_card_info',
           rows: this.rowsByKeys(['library-badges', 'library-chapter-count']) },
         {
@@ -3194,7 +3198,9 @@ export struct SettingsPage {
   }
 
   private handleRowClick(row: SettingsRow): void {
-    if (row.key === 'grid-column-width') {
+    if (row.key === 'library-categories') {
+      this.onOpenLibraryCategories()
+    } else if (row.key === 'grid-column-width') {
       this.onOpenSettingsPane('grid-column-width')
     } else if (row.key === 'app-icon' && AppIconSettings.supported()) {
       this.onOpenSettingsPane('app-icon')
@@ -3456,7 +3462,7 @@ export struct SettingsPage {
     }
     const navigationRows: string[] = ['komga', 'kavita', 'opds', 'webdav', 'sources',
       'translation', 'enhancement-models', 'diagnostics',
-      'image-plugins', 'grid-column-width', 'app-icon']
+      'image-plugins', 'grid-column-width', 'library-categories', 'app-icon']
     // When a full-screen pane covers search, don't flash the root menu and
     // build both lists on the same frame. Wide sheets keep the root visible.
     // Backup and the two WebDAV destinations share a search return path.

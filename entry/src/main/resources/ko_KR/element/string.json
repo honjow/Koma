@@ -1510,10 +1510,6 @@
       "value": "검색 결과"
     },
     {
-      "name": "settings_section_library_organization",
-      "value": "레이아웃 및 카테고리"
-    },
-    {
       "name": "settings_section_card_layout",
       "value": "카드 레이아웃"
     },
@@ -2180,6 +2176,10 @@
     {
       "name": "library_private_shelf",
       "value": "비공개 책장"
+    },
+    {
+      "name": "library_private_shelf_empty",
+      "value": "아직 비공개 카테고리가 없습니다"
     },
     {
       "name": "settings_row_library_uncategorized_title",

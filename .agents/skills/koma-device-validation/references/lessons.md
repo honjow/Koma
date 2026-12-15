@@ -37,3 +37,7 @@ Rule: Read one complete structural sample or schema before selecting fields. Par
 Failure: A layout retained the text bounds of a mostly hidden navigation tab. Tapping its reported position opened the shelf item underneath instead of navigating.
 
 Rule: Before tapping a floating or auto-hidden control, verify that its entire hit area is visible and unobstructed in the current screenshot. Reveal the control first; a layout node alone does not prove its hit area is usable.
+
+## 2026-12-16 - System authentication stayed open after Back
+
+The system authentication sheet kept focus after Back during a private shelf check. When testing cancellation, confirm the foreground authentication window, use its visible close control and verify the return to the public page before further input.
