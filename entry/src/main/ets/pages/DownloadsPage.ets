@@ -1,6 +1,6 @@
 import { DOWNLOAD_CBZ_INSUFFICIENT_SPACE, listLooseDownloadChapters } from '../model/OfflineDownloadCbz'
 import { ChapterArchiveActions, chapterArchiveFailureText } from '../model/ChapterArchiveExport'
-import { komaMenuOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaMenuOptions, komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
@@ -388,8 +388,8 @@ export struct DownloadsPage {
 
   private confirmConvertDownloads(comicId: string, title: string, chapterIds: string[], group: boolean): void {
     if (chapterIds.length === 0) return
-    this.getUIContext().showAlertDialog({
-      systemMaterial: komaDialogMaterial(), title: s(group ? 'downloads_convert_cbz_group' : 'downloads_convert_cbz'),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
+      title: s(group ? 'downloads_convert_cbz_group' : 'downloads_convert_cbz'),
       message: group ? s('downloads_convert_cbz_group_confirm').replace('%s', String(chapterIds.length)) :
         s('downloads_convert_cbz_confirm'),
       autoCancel: true,
@@ -400,7 +400,7 @@ export struct DownloadsPage {
         this.showToast(accepted > 0 ? s('downloads_convert_cbz_queued').replace('%s', String(accepted)) :
           s('downloads_convert_cbz_already_queued'))
       } },
-    })
+    }))
   }
 
   private entryForKey(key: string): OfflineDownloadQueueEntry | undefined {
@@ -937,12 +937,12 @@ export struct DownloadsPage {
     message: string = s('downloads_cancel_tasks_confirm')): void {
     const targets = entries.filter((entry: OfflineDownloadQueueEntry): boolean => this.canCancel(entry))
     if (targets.length === 0) return
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(), title,
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title,
       message: message.replace('%s', String(targets.length)), autoCancel: true,
       primaryButton: { value: s('common_cancel'), action: () => {} },
       secondaryButton: { value: s('common_confirm'), fontColor: ThemeConstants.DANGER,
         action: () => { void this.cancelTasks(targets) } },
-    })
+    }))
   }
 
   private async cancelTasks(targets: OfflineDownloadQueueEntry[]): Promise<void> {
@@ -1020,12 +1020,12 @@ export struct DownloadsPage {
   private confirmDelete(entries: OfflineDownloadQueueEntry[], title: string): void {
     const targets = entries.filter((entry: OfflineDownloadQueueEntry): boolean => this.canRead(entry))
     if (targets.length === 0) return
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(), title,
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title,
       message: s('downloads_delete_completed_confirm').replace('%s', String(targets.length)), autoCancel: true,
       primaryButton: { value: s('common_cancel'), action: () => {} },
       secondaryButton: { value: s('common_confirm'), fontColor: ThemeConstants.DANGER,
         action: () => { void this.deleteDownloads(targets) } },
-    })
+    }))
   }
 
   private async deleteDownloads(targets: OfflineDownloadQueueEntry[]): Promise<void> {

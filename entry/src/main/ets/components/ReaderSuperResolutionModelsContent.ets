@@ -1,4 +1,4 @@
-import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 // Ported from NextE ReaderSuperResolutionModelsPage: file management is separate from selection.
 import { common } from '@kit.AbilityKit'
 import { ReaderSuperResolutionModel } from '../state/ReaderModeState'
@@ -167,7 +167,7 @@ export struct ReaderSuperResolutionModelsContent {
     }
     const message: string = AppStrings.get('settings_reader_super_resolution_model_delete_confirm')
       .replace('%s', this.modelTitleText(state.definition.id))
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       message: message,
       primaryButton: {
         value: $r('app.string.common_cancel'),
@@ -180,7 +180,7 @@ export struct ReaderSuperResolutionModelsContent {
           this.removeModel(state)
         },
       },
-    })
+    }))
   }
 
   private removeModel(state: ReaderSuperResolutionModelFileState): void {

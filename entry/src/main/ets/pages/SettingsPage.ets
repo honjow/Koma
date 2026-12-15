@@ -12,7 +12,7 @@ import { IncognitoPreferences, IncognitoPreferencesStore } from '../model/Incogn
 import { ImagePluginsRequest } from '../model/ImagePluginManagement'
 import { ReaderDisplaySettingsContent } from '../components/ReaderDisplaySettingsContent'
 import { ReaderDisplaySettings } from '../model/ReaderDisplaySettings'
-import { komaSheetOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions, komaPromptDialogOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { FormTitleActionState } from '../state/FormTitleActionState'
 import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import { LibraryAutomationSettingRow, LIBRARY_AUTOMATION_SETTING_KEYS } from '../components/LibraryAutomationSettingRow'
@@ -2603,13 +2603,13 @@ export struct SettingsPage {
 
   private showInfoDialog(title: string, message: string): void {
     try {
-      void this.getUIContext().getPromptAction().showDialog({ systemMaterial: komaDialogMaterial(),
+      void this.getUIContext().getPromptAction().showDialog(komaPromptDialogOptions({
         title,
         message,
         buttons: [
           { text: s('common_confirm'), color: $r('app.color.koma_accent') },
         ],
-      }).catch((): void => { DiagnosticLogger.warn('settings_page', 'dialog_open_failed', 'reason=unavailable') })
+      })).catch((): void => { DiagnosticLogger.warn('settings_page', 'dialog_open_failed', 'reason=unavailable') })
     } catch (_error) {
       DiagnosticLogger.warn('settings_page', 'dialog_open_failed', 'reason=unavailable')
     }
@@ -2622,7 +2622,7 @@ export struct SettingsPage {
     // A new archive import at a different path would create a second work.
     if (summary.results.some((item) => item.status === 'reselect_required' &&
       !isLinkedArchive(this.libraryStore?.getComicSummary(item.comicId)))) {
-      this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+      this.getUIContext().showAlertDialog(komaAlertOptions({
         title,
         message,
         autoCancel: true,
@@ -2636,7 +2636,7 @@ export struct SettingsPage {
             this.onOpenImportRequested()
           },
         },
-      })
+      }))
       return
     }
     this.showInfoDialog(title, message)
@@ -2646,7 +2646,7 @@ export struct SettingsPage {
     const title = s('settings_row_local_library_refresh_title')
     const message = formatLocalLibraryFolderRescanActionResult(result)
     if (result.reselectRequiredCount > 0) {
-      this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+      this.getUIContext().showAlertDialog(komaAlertOptions({
         title,
         message,
         autoCancel: true,
@@ -2660,7 +2660,7 @@ export struct SettingsPage {
             this.onOpenImportRequested()
           },
         },
-      })
+      }))
       return
     }
     this.showInfoDialog(title, message)
@@ -3181,7 +3181,7 @@ export struct SettingsPage {
   }
 
   private showImageCacheConfirm(): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       message: `${s('settings_image_cache_confirm')}\n${this.imageCacheDetailText()}`,
       primaryButton: {
         value: s('common_cancel'),
@@ -3194,7 +3194,7 @@ export struct SettingsPage {
           this.clearImageCache()
         },
       },
-    })
+    }))
   }
 
   private handleRowClick(row: SettingsRow): void {

@@ -6,7 +6,7 @@ import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSec
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { AppIconOption } from '../model/AppIconSettings'
-import { komaDialogMaterial, komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaShowToast, komaCustomDialogOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { appMembership, MembershipAccount, MembershipService } from './MembershipService'
 import { membershipStatusText } from './MembershipStatusText'
@@ -160,8 +160,7 @@ export struct MembershipAccountCard {
     this.guestSubtitle = this.loginStatus()
     this.loginDialogOpen = true
     const prompt = this.getUIContext().getPromptAction()
-    void prompt.openCustomDialog({
-      systemMaterial: komaDialogMaterial(),
+    void prompt.openCustomDialog(komaCustomDialogOptions({
       alignment: DialogAlignment.Center,
       autoCancel: true,
       builder: (): void => { this.LoginDialog() },
@@ -171,7 +170,7 @@ export struct MembershipAccountCard {
         this.loginDialogOpen = false
         if (wasOpen) this.syncDisplayedAccount()
       },
-    }).then((id: number): void => {
+    })).then((id: number): void => {
       if (this.loginDialogOpen) this.loginDialogId = id
       else prompt.closeCustomDialog(id)
     }).catch((): void => {

@@ -1,4 +1,4 @@
-import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaCustomDialogOptions } from '../theme/KomaPopupOptions'
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
 import { ImageRuleStore, SubscriptionReadError, subscriptionDocumentKind } from '../model/ImageRuleStore'
@@ -73,13 +73,13 @@ export struct SourceSubscriptionsPage {
     this.name = rule?.customName ?? repository?.customName ?? ''
     this.error = ''
     try {
-      void this.getUIContext().getPromptAction().openCustomDialog({ systemMaterial: komaDialogMaterial(),
+      void this.getUIContext().getPromptAction().openCustomDialog(komaCustomDialogOptions({
         builder: () => { this.AddDialog() }, alignment: DialogAlignment.Center, autoCancel: true,
         onWillDismiss: (action: DismissDialogAction): void => {
           if (!this.busy) { this.error = ''; action.dismiss() }
         },
         onDidDisappear: (): void => { this.dialogId = -1 },
-      }).then((id: number): void => { this.dialogId = id })
+      })).then((id: number): void => { this.dialogId = id })
         .catch((): void => { DiagnosticLogger.warn('source_subscription', 'dialog_open_failed', 'reason=unavailable') })
     } catch (_error) {
       DiagnosticLogger.warn('source_subscription', 'dialog_open_failed', 'reason=unavailable')

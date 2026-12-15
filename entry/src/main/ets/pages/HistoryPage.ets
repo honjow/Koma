@@ -1,4 +1,4 @@
-import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { UIUtils } from '@kit.ArkUI'
@@ -675,7 +675,7 @@ export struct HistoryPage {
   }
 
   private showHistoryActions(target: string, bulk: boolean, apply: (mode: HistoryRemoval) => void): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: target,
       message: s('history_remove_message'),
       buttonDirection: DialogButtonDirection.VERTICAL,
@@ -685,11 +685,11 @@ export struct HistoryPage {
           action: () => { this.confirmEraseHistory(target, apply) } },
         { value: s('common_cancel'), action: () => {} },
       ],
-    })
+    }))
   }
 
   private confirmEraseHistory(target: string, apply: (mode: HistoryRemoval) => void): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: s('history_erase_title'),
       message: target + '\n' + s('history_erase_message'),
       autoCancel: true,
@@ -704,7 +704,7 @@ export struct HistoryPage {
           apply('erase')
         },
       },
-    })
+    }))
   }
 
   private clearHistory(confirmed: Set<ComicId>, mode: HistoryRemoval): void {

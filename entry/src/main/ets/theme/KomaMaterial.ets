@@ -11,6 +11,15 @@ export function komaBlurDisabled(): boolean {
   return connectAppearanceState().materialLevel === MaterialLevel.OFF
 }
 
+// A lighter immersive style still refracts the content behind a popup. Only
+// adaptive popups should inherit glass. LIGHT uses ArkUI's regular component blur.
+export function komaPopupBlurStyle(): BlurStyle | undefined {
+  const level = connectAppearanceState().materialLevel
+  if (level === MaterialLevel.LIGHT) return BlurStyle.COMPONENT_REGULAR
+  if (level === MaterialLevel.OFF) return BlurStyle.NONE
+  return undefined
+}
+
 // SMOOTH paints a flat translucent bar even on glass-capable devices. GENTLE
 // is the lighter HDS glass. Never promote a device already on the lowest tier.
 let lightHdsLevel: hdsMaterial.MaterialLevel | undefined
@@ -65,7 +74,7 @@ export function komaEmptyMaterial(): uiMaterial.Material | undefined {
 }
 
 // ArkUI's device level is read-only. Soften the refraction on floating controls
-// by one style step. Keep the denser menu and sheet styles for text contrast.
+// by one style step. Menus, dialogs and sheets use komaPopupBlurStyle instead.
 export function komaGlass(options: uiMaterial.ImmersiveOptions): uiMaterial.Material | undefined {
   if (deviceInfo.apiAvailable('26.0.0')) {
     const level = connectAppearanceState().materialLevel

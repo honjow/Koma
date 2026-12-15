@@ -1,4 +1,4 @@
-import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
@@ -172,7 +172,7 @@ export struct SourceSettingsSheetContent {
     if (this.settingsSourceId.length === 0) {
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: t('source_pkg_clear_settings_title'),
       message: tf('source_pkg_clear_settings_message', sourceDisplayName(this.settingsSourceId, this.settingsSourceName)),
       autoCancel: true,
@@ -187,7 +187,7 @@ export struct SourceSettingsSheetContent {
           this.clearSavedSettings()
         },
       },
-    })
+    }))
   }
 
   private updateSettingValue(id: string, value: SourceSettingValue): void {

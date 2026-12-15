@@ -18,7 +18,8 @@ import { util } from '@kit.ArkTS'
 import { sha256Hex } from '../Sha256'
 import { KomaReaderTranslationConfiguration, KomaReaderTranslationProvider } from './KomaReaderTranslationProvider'
 import { KomaTranslationSettings, KomaTranslationSettingsSnapshot, KomaTranslationSettingsState, connectKomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
-import { komaSheetOptions, komaToastOptions, komaMenuOptions, komaDialogMaterial, komaReaderMenuTextColor, komaShowToast } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions, komaMenuOptions, komaReaderMenuTextColor, komaShowToast,
+  komaAlertOptions } from '../theme/KomaPopupOptions'
 import { Binding, FrameCallback, LengthMetrics, window } from '@kit.ArkUI'
 import { ReaderTitleContent } from '../components/ReaderTitleContent'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -1504,14 +1505,14 @@ export struct KomaReaderLabPage {
       this.manualCropTarget = null
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       message: AppStrings.get('reader_manual_crop_discard_title'),
       primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => {} },
       secondaryButton: { value: AppStrings.get('reader_manual_crop_discard'), action: (): void => {
         if (this.manualCropTarget !== target || this.manualCropSaving) return
         this.manualCropDirty = false
         this.manualCropTarget = null
-      } } })
+      } } }))
   }
 
   private openHostSettings(): void {
@@ -1810,7 +1811,7 @@ export struct KomaReaderLabPage {
     }
     if (id === 'translate_auto') {
       const revision = this.translationSettings.revision
-      this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(), title: AppStrings.get('reader_comic_translation_auto'),
+      this.getUIContext().showAlertDialog(komaAlertOptions({ title: AppStrings.get('reader_comic_translation_auto'),
         message: AppStrings.get('reader_comic_translation_auto_confirm'),
         primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => {} },
         secondaryButton: { value: AppStrings.get('common_on'), action: (): void => {
@@ -1821,7 +1822,7 @@ export struct KomaReaderLabPage {
           if (this.translationFrame(index)?.asset.variant !== 'translated') this.translationBusyPage = index
           this.translationAutoEnabled = true; this.translationRevision += 1
           this.refreshTranslationPresentation()
-        } } })
+        } } }))
       return
     }
     if (id !== 'translate_page' || this.translationBusyPage === index) return

@@ -9,7 +9,7 @@ import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { AppStrings } from '../i18n/AppStrings'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { KomaModalScaffold, komaModalSheetOptions } from './KomaModalScaffold'
@@ -106,11 +106,11 @@ export struct LibrarySmartCategorySection {
   }
 
   private confirmDelete(group: LibrarySmartCategory): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(), title: s('library_smart_delete'), message: group.name,
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title: s('library_smart_delete'), message: group.name,
       primaryButton: { value: s('common_cancel'), action: (): void => {} },
       secondaryButton: { value: s('common_delete'), fontColor: ThemeConstants.DANGER,
         action: (): void => { this.commit((this.libraryStore?.listSmartCategories() ?? [])
-          .filter((item: LibrarySmartCategory): boolean => item.id !== group.id)) } } })
+          .filter((item: LibrarySmartCategory): boolean => item.id !== group.id)) } } }))
   }
 
   private state(method: LibrarySmartFilterMethod, value?: string): string {

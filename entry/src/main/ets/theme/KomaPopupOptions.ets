@@ -1,13 +1,11 @@
-import { komaEmptyMaterial, komaGlass, komaBlurDisabled } from './KomaMaterial'
+import { komaGlass, komaBlurDisabled, komaPopupBlurStyle } from './KomaMaterial'
 import { promptAction, UIContext, uiAppearance, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { ThemeConstants } from './ThemeConstants'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
-// Match NextE's native popup materials. Callers continue owning geometry,
-// dismissal, keyboard avoidance and every action; this layer only supplies material.
-// Both declarative bindings and KomaMenuController consume these defaults;
-// imperative openMenu is not a separate visual contract.
+// Use the same surface policy for bound and imperative popups. Callers keep
+// ownership of geometry, keyboard avoidance, dismissal and every action.
 function popupMaterial(isSheet: boolean = false): SystemUiMaterial | undefined {
   // Enum arguments are evaluated before a helper's guard. Keep every access
   // to the API-26 namespace inside the direct guard so API-23 startup retains its original surface.
@@ -19,7 +17,7 @@ function popupMaterial(isSheet: boolean = false): SystemUiMaterial | undefined {
 }
 
 function komaSheetOwnsBackground(): boolean {
-  return deviceInfo.apiAvailable('26.0.0') || komaBlurDisabled()
+  return deviceInfo.apiAvailable('26.0.0') || komaPopupBlurStyle() !== undefined
 }
 
 // Tint only the card fill, so text and icons keep their normal contrast.
@@ -27,21 +25,35 @@ export function komaModalCardSurface(): ResourceColor {
   return komaSheetOwnsBackground() ? ThemeConstants.MODAL_CARD : ThemeConstants.CARD
 }
 
-function applyMenuMaterial(options: ContextMenuOptions): void {
-  if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial()
-  if (komaBlurDisabled()) {
-    options.backgroundBlurStyle = BlurStyle.NONE
-    options.backgroundColor = options.backgroundColor ?? ThemeConstants.POPUP_FILL
+type KomaPopupOptions = ContextMenuOptions | AlertDialogParam | promptAction.CustomDialogOptions |
+  promptAction.ShowDialogOptions | TextPickerDialogOptionsExt | DatePickerDialogOptions
+
+// Material.empty only removes the inherited immersive surface. It does not
+// select ArkUI's fallback blur or tint. Specify both for OFF, and never leave
+// the old tint over a regular blur if a retained binding reuses its options.
+function applyPopupSurface(options: KomaPopupOptions | SheetOptions,
+  adaptive: 'standard' | 'sheet' | 'native'): BlurStyle | undefined {
+  const blur = komaPopupBlurStyle()
+  if (deviceInfo.apiAvailable('26.0.0')) {
+    if (blur !== undefined) options.systemMaterial = uiMaterial.Material.empty
+    else options.systemMaterial = adaptive === 'native' ? undefined : popupMaterial(adaptive === 'sheet')
   }
+  if (blur === BlurStyle.NONE) options.backgroundColor = options.backgroundColor ?? ThemeConstants.POPUP_FILL
+  else if (options.backgroundColor === ThemeConstants.POPUP_FILL) options.backgroundColor = undefined
+  return blur
+}
+
+function applyPopupMaterial(options: KomaPopupOptions): void {
+  options.backgroundBlurStyle = applyPopupSurface(options, 'standard')
 }
 
 export function komaMenuOptions(options: MenuOptions = {}): MenuOptions {
-  applyMenuMaterial(options)
+  applyPopupMaterial(options)
   return options
 }
 
 export function komaContextMenuOptions(options: ContextMenuOptions = {}): ContextMenuOptions {
-  applyMenuMaterial(options)
+  applyPopupMaterial(options)
   return options
 }
 
@@ -56,11 +68,7 @@ export function komaSheetOptions(options: KomaSheetOptions): SheetOptions {
   // App sheets have a close action in the shared modal title bar. A second
   // native close button overlaps it on wide windows and uses a different surface.
   options.showClose = false
-  if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial(true)
-  if (komaBlurDisabled()) {
-    options.blurStyle = BlurStyle.NONE
-    options.backgroundColor = options.backgroundColor ?? ThemeConstants.POPUP_FILL
-  }
+  options.blurStyle = applyPopupSurface(options, 'sheet')
   return options
 }
 
@@ -84,13 +92,37 @@ export function komaShowToast(context: UIContext, options: promptAction.ShowToas
 // Their caller supplies this shared surface instead of a separate local style.
 // Two-button confirmations use primaryButton for cancel (left), secondaryButton
 // for the confirmed action (right), matching the existing input-dialog order.
-export function komaDialogMaterial(): SystemUiMaterial | undefined {
-  return popupMaterial()
+type KomaAlertOptions = AlertDialogParamWithConfirm | AlertDialogParamWithButtons | AlertDialogParamWithOptions
+
+export function komaAlertOptions(options: KomaAlertOptions): KomaAlertOptions {
+  applyPopupMaterial(options)
+  return options
 }
 
-// Busy dialogs rely on the platform's own default thickness when enabled.
-export function komaLoadingDialogMaterial(): SystemUiMaterial | undefined {
-  return komaBlurDisabled() ? komaEmptyMaterial() : undefined
+export function komaCustomDialogOptions(options: promptAction.CustomDialogOptions): promptAction.CustomDialogOptions {
+  applyPopupMaterial(options)
+  return options
+}
+
+// Only the adaptive loading dialog uses the platform's default thickness.
+export function komaLoadingDialogOptions(options: promptAction.CustomDialogOptions): promptAction.CustomDialogOptions {
+  options.backgroundBlurStyle = applyPopupSurface(options, 'native')
+  return options
+}
+
+export function komaPromptDialogOptions(options: promptAction.ShowDialogOptions): promptAction.ShowDialogOptions {
+  applyPopupMaterial(options)
+  return options
+}
+
+export function komaTextPickerOptions(options: TextPickerDialogOptionsExt): TextPickerDialogOptionsExt {
+  applyPopupMaterial(options)
+  return options
+}
+
+export function komaDatePickerOptions(options: DatePickerDialogOptions): DatePickerDialogOptions {
+  applyPopupMaterial(options)
+  return options
 }
 
 // bindSheet owns both the glass and the unblurred tint. A second fill would hide them.

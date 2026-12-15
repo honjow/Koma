@@ -703,7 +703,7 @@ test('reader translation rechecks membership on tap and confirmation, and retire
       },
       AppStrings: { get: key => key }, komaToastOptions: options => options,
       komaShowToast: (context, options) => context.getPromptAction().showToast(options),
-      komaDialogMaterial: () => undefined,
+      komaAlertOptions: options => options,
       $r: key => key,
       ReaderHostAction: class {
         constructor(id, label, _enabled, _checked, _busy, _menuGroup, badge) {

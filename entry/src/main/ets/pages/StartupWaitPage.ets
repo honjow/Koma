@@ -1,4 +1,4 @@
-import { komaLoadingDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaLoadingDialogOptions } from '../theme/KomaPopupOptions'
 import { LoadingDialogV2 } from '@kit.ArkUI'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
@@ -14,13 +14,12 @@ struct StartupWaitPage {
     this.active = true
     if (this.startupFailed) return
     const prompt = this.getUIContext().getPromptAction()
-    void prompt.openCustomDialog({
-      systemMaterial: komaLoadingDialogMaterial(),
+    void prompt.openCustomDialog(komaLoadingDialogOptions({
       builder: () => { this.Loading() },
       alignment: DialogAlignment.Center,
       autoCancel: false,
       onWillDismiss: (): void => {},
-    }).then((id: number): void => {
+    })).then((id: number): void => {
       if (this.active && !this.startupFailed) this.dialogId = id
       else prompt.closeCustomDialog(id)
     }).catch((): void => {})

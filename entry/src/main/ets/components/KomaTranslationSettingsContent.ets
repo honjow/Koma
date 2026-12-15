@@ -4,7 +4,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { appMembership } from '../membership/MembershipService'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { FormTitleActionState } from '../state/FormTitleActionState'
-import { komaSheetOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { KomaModalScaffold } from './KomaModalScaffold'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
@@ -166,7 +166,7 @@ export struct KomaTranslationSettingsContent {
 
   private manageModels(): void {
     if (!this.ready || this.modelDownloading) return
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: t(this.modelInstalled ? 'comic_local_detector_remove_title' : 'comic_local_detector_install_title'),
       message: t(this.modelInstalled ? 'comic_local_detector_remove_message' : 'comic_local_detector_install_message'),
       primaryButton: { value: t('common_cancel'), action: () => {} },
@@ -180,7 +180,7 @@ export struct KomaTranslationSettingsContent {
           } else void this.downloadModels()
         },
       },
-    })
+    }))
   }
 
   private async refreshCredits(): Promise<void> {
@@ -212,11 +212,11 @@ export struct KomaTranslationSettingsContent {
       this.evaluationShown = true
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: t('comic_translation_live_evaluation_title'), message: t('comic_translation_live_evaluation_confirm'),
       primaryButton: { value: t('common_cancel'), action: () => {} },
       secondaryButton: { value: t('comic_translation_live_evaluation_start'), action: () => { void this.runEvaluation() } },
-    })
+    }))
   }
 
   private async runEvaluation(): Promise<void> {
@@ -234,9 +234,9 @@ export struct KomaTranslationSettingsContent {
         if (!this.active || lifetime !== this.lifetime) return
         this.toriiEvaluationReport = report
         if (report.passed()) this.evaluationShown = true
-        else this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(), title: t('comic_torii_live_evaluation_failed_short'),
+        else this.getUIContext().showAlertDialog(komaAlertOptions({ title: t('comic_torii_live_evaluation_failed_short'),
           message: report.errorDetail || report.errorCode,
-          primaryButton: { value: t('common_ok'), action: () => {} } })
+          primaryButton: { value: t('common_ok'), action: () => {} } }))
         void this.refreshCredits()
       } else {
         const report = await ComicTranslationLiveEvaluationService.run(this.context())

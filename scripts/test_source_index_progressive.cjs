@@ -59,7 +59,7 @@ test('source notices require confirmation for each first-use action and survive 
   const bindings = {
     preferences: { getPreferences: async () => store },
     AppStrings: { get: key => key },
-    komaDialogMaterial: () => ({}),
+    komaPromptDialogOptions: options => options,
     komaToastOptions: options => options,
     $r: key => key,
   }

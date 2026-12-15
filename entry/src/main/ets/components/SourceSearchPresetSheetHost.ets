@@ -1,4 +1,4 @@
-import { komaDialogMaterial, komaSheetOptions, komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions, komaShowToast, komaCustomDialogOptions } from '../theme/KomaPopupOptions'
 import { AppStrings } from '../i18n/AppStrings'
 import { appSourceFilterPreferencesStore, SourceSearchPreset } from '../sourceRuntime/SourceFilterPreferencesStore'
 import { BrowseViewModel } from '../viewmodel/BrowseViewModel'
@@ -55,10 +55,10 @@ export struct SourceSearchPresetSheetHost {
     this.presetDialogOpening = true
     this.presetName = ''
     this.presetError = ''
-    void this.getUIContext().getPromptAction().openCustomDialog({ systemMaterial: komaDialogMaterial(),
+    void this.getUIContext().getPromptAction().openCustomDialog(komaCustomDialogOptions({
       builder: (): void => { this.PresetNameDialog() }, alignment: DialogAlignment.Center, autoCancel: true,
       onDidDisappear: (): void => { this.presetDialogId = -1 },
-    }).then((id: number): void => {
+    })).then((id: number): void => {
       this.presetDialogId = id
       if (!this.active) this.closePresetNameDialog()
     }).catch((): void => { this.presetToast('source_search_preset_unavailable') })

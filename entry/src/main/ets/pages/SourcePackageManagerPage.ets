@@ -19,7 +19,7 @@ import { groupSourcesByLanguage, sourceCatalogLanguage, sourceCatalogRating, Sou
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
 import { requireSourceUseNotice } from '../components/ui/SourceUseNotice'
 import { SourcePackageManagerCache, appSourcePackageManagerCache, SourcePackageUpdateStatus, SourcePackageUpdateCandidate, SourcePackageUpdateState } from '../viewmodel/SourcePackageManagerCache'
-import { komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaModalCardSurface, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { SourceSettingsSheetContent as SourceSettingsForm, sourceSettingsDraft } from '../components/SourceSettingsSheetContent'
 import { sourceHasAuthentication } from '../sourceRuntime/SourceAuthenticationService'
@@ -1216,13 +1216,13 @@ export struct SourcePackageManagerPage {
       .map((card: SourceManagerCard): string => this.batchTargetName(card)).join('\n')
     const remaining = targets.length - BATCH_DELETE_PREVIEW_LIMIT
     const names = remaining > 0 ? preview + '\n' + tf('source_pkg_batch_more_sources', remaining) : preview
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: tf('source_pkg_batch_delete_title', targets.length),
       message: names + '\n\n' + t('source_pkg_batch_delete_message'),
       primaryButton: { value: t('common_cancel'), action: () => {} },
       secondaryButton: { value: t('source_pkg_delete'), fontColor: ThemeConstants.DANGER,
         action: () => { void this.runSourceBatch('delete', targets, selected) } },
-    })
+    }))
   }
 
   private presentBatchResult(): void {
@@ -2370,7 +2370,7 @@ export struct SourcePackageManagerPage {
     if (this.busy || this.localImport.busy || this.batch.action !== undefined) {
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: t('source_pkg_remove_title'),
       message: tf('source_pkg_remove_message', sourceDisplayName(source.id, source.name)),
       autoCancel: true,
@@ -2385,7 +2385,7 @@ export struct SourcePackageManagerPage {
           void this.removePackage(source)
         },
       },
-    })
+    }))
   }
 
   private async smokePackage(source: InstalledSourcePackage): Promise<void> {

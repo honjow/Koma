@@ -6,7 +6,7 @@ import { PrivateLibraryFailure, PrivateLibraryState } from '../components/Privat
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { appDeviceSync, DeviceSyncViewState } from '../deviceSync/DeviceSyncRuntime'
 import { SearchResultRow, SearchResultRowSource } from '../model/SearchResultRowSource'
-import { komaSheetOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { SourceWebSessionSheet } from '../components/SourceWebSessionSheet'
 import { MangaWebRouteParam } from '../common/RouterHelper'
 import { SourceWebChallengeReceipt } from '../sourceRuntime/SourceWebChallengeGate'
@@ -691,7 +691,7 @@ export struct SearchPage {
     if (count === 0) {
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: s('search_history_clear_title'),
       message: appDeviceSync.view.connected && appDeviceSync.view.selected.includes('search-history') ?
         s('device_sync_search_clear_hint') : s('search_history_clear_message').replace('%s', `${count}`),
@@ -707,7 +707,7 @@ export struct SearchPage {
           this.clearHistory()
         },
       },
-    })
+    }))
   }
 
   private removeHistoryEntry(observed: SearchHistoryEntry): void {

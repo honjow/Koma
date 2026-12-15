@@ -1,7 +1,8 @@
 import { common } from '@kit.AbilityKit'
 import { CustomContentDialogV2 } from '@kit.ArkUI'
 import { fileUri } from '@kit.CoreFileKit'
-import { komaMenuOptions, komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
+import { komaMenuOptions, komaToastOptions, komaModalCardSurface, komaCustomDialogOptions,
+  komaAlertOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import {
   Comic,
@@ -104,10 +105,10 @@ export struct LibraryCategoryManagementPage {
     let path = link.rootUri
     try { path = new fileUri.FileUri(path).path } catch (_error) {}
     try {
-      const id = await prompt.openCustomDialog({ systemMaterial: komaDialogMaterial(), alignment: DialogAlignment.Center,
+      const id = await prompt.openCustomDialog(komaCustomDialogOptions({ alignment: DialogAlignment.Center,
         builder: (): void => { this.FolderLinkDialog(category.name, link.rootUri, path, request) },
         onDidDisappear: (): void => { if (request === this.folderLinkRequest) this.resetFolderLinkDialog() },
-      })
+      }))
       if (!this.pageVisible || request !== this.folderLinkRequest) {
         prompt.closeCustomDialog(id)
         return
@@ -234,13 +235,12 @@ export struct LibraryCategoryManagementPage {
     this.draftName = category?.name ?? ''
     this.draftError = ''
     const prompt = this.getUIContext().getPromptAction()
-    void prompt.openCustomDialog({
-      systemMaterial: komaDialogMaterial(),
+    void prompt.openCustomDialog(komaCustomDialogOptions({
       builder: (): void => { this.CategoryDialog() },
       alignment: DialogAlignment.Center,
       autoCancel: true,
       onDidDisappear: (): void => { this.categoryDialogId = -1 },
-    }).then((id: number): void => {
+    })).then((id: number): void => {
       this.categoryDialogId = id
       if (!this.pageVisible) this.closeCategoryDialog()
     }).catch((): void => {
@@ -283,7 +283,7 @@ export struct LibraryCategoryManagementPage {
   }
 
   private confirmDelete(category: CustomLibraryCategory): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: s('library_category_delete_title'),
       message: s('library_category_delete_message').replace('%s', category.name),
       autoCancel: true,
@@ -298,7 +298,7 @@ export struct LibraryCategoryManagementPage {
           void this.deleteAfterPrivacyCheck(category.id)
         },
       },
-    })
+    }))
   }
 
   private async verifyPrivacyChange(): Promise<boolean> {
@@ -317,11 +317,11 @@ export struct LibraryCategoryManagementPage {
   private confirmPrivacyChange(category: CustomLibraryCategory): void {
     const enabled = category.isPrivate !== true
     const title = s(enabled ? 'library_privacy_set' : 'library_privacy_unset')
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(), title,
-      message: enabled ? undefined : s('library_privacy_disable_message'),
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title,
+      message: enabled ? '' : s('library_privacy_disable_message'),
       primaryButton: { value: s('common_cancel'), action: () => {} },
       secondaryButton: { value: s('common_confirm'), action: () => { void this.persistPrivacyChange(category.id, enabled) } },
-    })
+    }))
   }
 
   private async persistPrivacyChange(id: string, enabled: boolean): Promise<void> {

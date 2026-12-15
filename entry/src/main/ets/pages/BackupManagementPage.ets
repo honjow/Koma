@@ -6,7 +6,8 @@ import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance
 import { selectAutomaticBackupDirectory, AutomaticBackupDirectorySelection } from '../model/BackupAutomaticDirectory'
 import { BackupCloudRecord, listCloudBackups } from '../model/BackupCloudStorage'
 import { appMembership, MembershipService } from '../membership/MembershipService'
-import { komaMenuOptions, komaToastOptions, komaDialogMaterial, komaLoadingDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
+import { komaMenuOptions, komaToastOptions, komaModalCardSurface, komaPromptDialogOptions, komaCustomDialogOptions,
+  komaLoadingDialogOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { CustomContentDialogV2, LengthMetrics, LoadingDialogV2 } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
@@ -273,13 +274,13 @@ export struct BackupManagementPage {
 
   private showInfoDialog(title: string, message: string): void {
     try {
-      void this.getUIContext().getPromptAction().showDialog({ systemMaterial: komaDialogMaterial(),
+      void this.getUIContext().getPromptAction().showDialog(komaPromptDialogOptions({
         title,
         message,
         buttons: [
           { text: t('common_confirm'), color: ThemeConstants.BRAND_PRIMARY },
         ],
-      }).catch((): void => { DiagnosticLogger.warn('backup_management_page', 'dialog_open_failed', 'reason=unavailable') })
+      })).catch((): void => { DiagnosticLogger.warn('backup_management_page', 'dialog_open_failed', 'reason=unavailable') })
     } catch (_error) {
       DiagnosticLogger.warn('backup_management_page', 'dialog_open_failed', 'reason=unavailable')
     }
@@ -611,8 +612,7 @@ export struct BackupManagementPage {
     this.backupDialog = kind
     this.backupDialogShown = true
     const prompt = this.getUIContext().getPromptAction()
-    void prompt.openCustomDialog({
-      systemMaterial: komaDialogMaterial(),
+    void prompt.openCustomDialog(komaCustomDialogOptions({
       alignment: DialogAlignment.Center,
       autoCancel: true,
       builder: () => { this.BackupDialogContent() },
@@ -622,7 +622,7 @@ export struct BackupManagementPage {
       onDidDisappear: (): void => {
         if (request === this.backupDialogRequest) this.resetBackupDialog()
       },
-    }).then((id: number): void => {
+    })).then((id: number): void => {
       if (request === this.backupDialogRequest && this.backupDialogShown) {
         this.backupDialogId = id
         if (this.finishBackupDialogClose !== undefined) prompt.closeCustomDialog(id)
@@ -801,15 +801,14 @@ export struct BackupManagementPage {
     const dismissed = new Promise<void>((resolve: () => void) => { didDisappear = resolve })
     let closed = false
     try {
-      const id = await prompt.openCustomDialog({
-        systemMaterial: komaLoadingDialogMaterial(),
+      const id = await prompt.openCustomDialog(komaLoadingDialogOptions({
         alignment: DialogAlignment.Center,
         autoCancel: false,
         onWillDismiss: (_action: DismissDialogAction): void => {},
         onDidAppear: (): void => { didAppear() },
         onDidDisappear: (): void => { closed = true; didAppear(); didDisappear() },
         builder: () => { this.BackupLoadingDialog() },
-      })
+      }))
       this.finishBackupLoading = (): Promise<void> => {
         if (!closed) prompt.closeCustomDialog(id)
         return dismissed
@@ -966,7 +965,7 @@ export struct BackupManagementPage {
 
   private confirmDeleteLocalBackup(record: BackupLocalFileRecord): void {
     if (this.busy) return
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: t('backup_local_delete_title'),
       message: tf('backup_local_delete_message', this.backupRecordTitle(record)),
       autoCancel: true,
@@ -981,7 +980,7 @@ export struct BackupManagementPage {
           this.deleteLocalBackup(record.fileName)
         },
       },
-    })
+    }))
   }
 
   private deleteLocalBackup(fileName: string): void {
@@ -1053,7 +1052,7 @@ export struct BackupManagementPage {
       this.showToast(t('backup_part_required'))
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: t('backup_restore_confirm_title'),
       message: this.restoreConfirmationMessage(preview),
       autoCancel: true,
@@ -1068,7 +1067,7 @@ export struct BackupManagementPage {
           this.runRestoreSelectedBackup()
         },
       },
-    })
+    }))
   }
 
   private restorePolicy(): string {

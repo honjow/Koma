@@ -12,7 +12,7 @@ import { ExperimentalCodexOAuthService } from '../readerTranslation/services/Exp
 import { ComicTranslationCodexUsageService, CodexUsageSnapshot,
   CodexUsageWindow } from '../readerTranslation/services/ComicTranslationCodexUsageService'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
-import { komaSheetOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
 import { KomaFormTextField } from './ui/KomaFormTextField'
@@ -203,11 +203,11 @@ export struct KomaTranslationSourcesContent {
   private codexAccountAction(): void {
     if (this.codexLoginBusy) { this.copyCodexUserCode(); return }
     if (!this.codexConnected) { void this.startCodexLogin(); return }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: t('comic_translation_codex_logout'), message: t('llm_source_codex_logout_confirm'),
       primaryButton: { value: t('common_cancel'), action: () => {} },
       secondaryButton: { value: t('comic_translation_codex_logout'), action: () => { void this.logoutCodex() } },
-    })
+    }))
   }
 
   private async logoutCodex(): Promise<void> {
@@ -295,12 +295,12 @@ export struct KomaTranslationSourcesContent {
   }
 
   private confirmDelete(): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: t('llm_source_delete'), message: this.settings.sourceProfileId === this.editing.profile.sourceProfileId ?
         AppStrings.format('llm_source_delete_referenced', t('comic_translation_settings_title')) : t('llm_source_delete_confirm'),
       primaryButton: { value: t('common_cancel'), action: () => {} },
       secondaryButton: { value: t('common_delete'), action: () => { void this.deleteSource() } },
-    })
+    }))
   }
 
   private async deleteSource(): Promise<void> {

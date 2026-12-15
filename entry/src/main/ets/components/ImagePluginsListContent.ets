@@ -7,7 +7,7 @@ import { imagePluginDefaults } from '../model/ImageProcessingPlugins'
 import { SettingsFieldDescriptor, SettingsFieldValue, SettingsFieldValues } from '../model/SettingsFormFields'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { SettingsFieldRow } from './ui/SettingsFieldRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
@@ -167,13 +167,13 @@ export struct ImagePluginsListContent {
   }
   private remove(row: ImagePluginRow): void {
     if ((!row.plugin && !row.pack) || this.isEditingBusy(row.key())) return
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(), title: AppStrings.get('image_plugins_uninstall'),
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title: AppStrings.get('image_plugins_uninstall'),
       message: AppStrings.format('image_plugins_uninstall_message', this.title(row)),
       primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => {} },
       secondaryButton: { value: AppStrings.get('image_plugins_uninstall'), fontColor: ThemeConstants.DANGER,
         action: (): void => { void this.edit(row, async (): Promise<void> => {
           await this.store().uninstallPlugin(row.source.origin, row.id(), row.rule?.id); this.editorShown = false
-        }) } } })
+        }) } } }))
   }
   @Builder
   private PluginRow(row: ImagePluginRow) {

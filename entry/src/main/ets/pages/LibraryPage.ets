@@ -6,7 +6,7 @@ import {
   connectMangaDetailTransition, MangaDetailReturnLayout, MangaDetailTransitionState,
 } from '../state/MangaDetailTransitionState'
 import { canMigrateLibraryComic } from '../model/SourceMangaMigration'
-import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import {
   BADGE_INSET, LIBRARY_UNREAD_BADGE_FROSTING_ENABLED, libraryUnreadBadgeBackdrop, libraryUnreadBadgeOptions,
 } from '../components/LibraryUnreadBadge'
@@ -3266,7 +3266,7 @@ export struct LibraryPage {
     if (count === 0) {
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: s('library_batch_remove_title'),
       message: s('library_batch_remove_message').replace('%s', `${count}`),
       autoCancel: true,
@@ -3281,7 +3281,7 @@ export struct LibraryPage {
           void this.removeSelectedComics()
         },
       },
-    })
+    }))
   }
 
   private batchDownloadMessage(plan: LibraryBatchDownloadPlan): string {
@@ -3315,20 +3315,20 @@ export struct LibraryPage {
       const title = s(unreadOnly ? 'library_download_unread' : 'library_download_all')
       const message = this.batchDownloadMessage(plan)
       if (plan.targets.length === 0) {
-        this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+        this.getUIContext().showAlertDialog(komaAlertOptions({
           title, message, autoCancel: true,
           confirm: { value: s('common_confirm'), action: () => {} },
-        })
+        }))
         return
       }
-      this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+      this.getUIContext().showAlertDialog(komaAlertOptions({
         title, message, autoCancel: true,
         primaryButton: { value: s('common_cancel'), action: () => {} },
         secondaryButton: {
           value: s('manga_detail_action_download_chapter'),
           action: () => { void this.enqueueSelectedComicsDownload(queue, plan, unreadOnly) },
         },
-      })
+      }))
     } catch (_error) {
       this.showToast(s('library_download_enqueue_failed'))
     } finally {

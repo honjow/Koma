@@ -1,4 +1,4 @@
-import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaCustomDialogOptions } from '../theme/KomaPopupOptions'
 // About layout and update/history behavior ported from NextE. Koma supplies its own identity and routes.
 // NextE-only account/debug hooks and license claims are omitted; Koma's packaged third-party notices remain intact.
 import { bundleManager, common, Want } from '@kit.AbilityKit'
@@ -171,13 +171,13 @@ export struct KomaAboutContent {
     }
     this.selectedReleaseIndex = AppReleaseService.indexForVersion(this.releaseHistory, this.versionText())
     this.updateDialogId = -1
-    this.getUIContext().getPromptAction().openCustomDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().getPromptAction().openCustomDialog(komaCustomDialogOptions({
       builder: () => {
         this.UpdateDialog()
       },
       autoCancel: true,
       alignment: DialogAlignment.Center,
-    })
+    }))
       .then((dialogId: number) => {
         this.updateDialogId = dialogId
       })

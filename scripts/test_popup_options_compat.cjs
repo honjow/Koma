@@ -29,7 +29,7 @@ function load(available, uiMaterial, state = { materialLevel: 'adaptive' }, hdsM
     }).outputText
     const exports = {}
     new Function('exports', 'require', 'Color', 'BlurStyle', '$r', js)(
-      exports, evaluate, { Transparent: 'transparent' }, { NONE: 'none' }, key => key)
+      exports, evaluate, { Transparent: 'transparent' }, { NONE: 'none', COMPONENT_REGULAR: 'frost' }, key => key)
     cache.set(name, exports)
     return exports
   }
@@ -84,8 +84,14 @@ test('API23 startup never reads the absent material enum for menus, context menu
   assert.equal(api.komaModalContentBackground('original-surface'), 'original-surface')
   state.materialLevel = 'light'
   assert.equal(api.komaHdsMaterial().materialLevel, hds.MaterialLevel.GENTLE)
+  assert.equal(api.komaSheetOptions(sheet).blurStyle, 'frost')
+  assert.equal(api.komaAlertOptions({}).backgroundBlurStyle, 'frost')
+  assert.equal(api.komaModalContentBackground('card'), 'transparent')
   const basic = load(false, noArkMaterial, state, { ...hds, getSystemMaterialTypes: () => [] })
   assert.equal(basic.komaHdsMaterial().materialLevel, hds.MaterialLevel.SMOOTH)
+  state.materialLevel = 'off'
+  assert.equal(api.komaLoadingDialogOptions({}).backgroundColor, 'translucent')
+  assert.equal(api.komaAlertOptions({}).backgroundBlurStyle, 'none')
 })
 
 test('API26 keeps the adopted thick menus and ultra-thick sheets', () => {
@@ -97,28 +103,49 @@ test('API26 keeps the adopted thick menus and ultra-thick sheets', () => {
   assert.equal(api.komaModalContentBackground('original-surface'), 'transparent')
 })
 
-test('a live level change preserves translucent light menus and explicitly cancels inherited glass only when off', () => {
+test('light uses ordinary system blur for popups, off keeps only the translucent fill, adaptive restores glass', () => {
   const state = { materialLevel: 'light' }
   const empty = {}
   const api = load(true, { Material: { empty }, ImmersiveStyle: { THICK: 3, ULTRA_THICK: 4 },
     ImmersiveMaterial: class { constructor(options) { Object.assign(this, options) } } }, state)
-  const light = api.komaMenuOptions().systemMaterial
-  assert.equal(light.style, 3)
-  assert.equal(light.applyShadow, false)
+  // The user chose ordinary frosted surfaces for all three popup families on 2026-12-16.
+  // Keeping THICK and just disabling shadows was still drawing immersive glass.
+  const dialogs = [api.komaAlertOptions, api.komaCustomDialogOptions, api.komaPromptDialogOptions,
+    api.komaLoadingDialogOptions, api.komaTextPickerOptions, api.komaDatePickerOptions]
+  const menu = { placement: 'bottom' }
+  const sheet = { height: 480, onDisappear: () => {} }
+  const surfaces = () => [api.komaMenuOptions(menu), api.komaContextMenuOptions(), ...dialogs.map(resolve => resolve({}))]
+  for (const surface of surfaces()) {
+    assert.equal(surface.systemMaterial, empty)
+    assert.equal(surface.backgroundBlurStyle, 'frost')
+    assert.equal(surface.backgroundColor, undefined)
+  }
+  assert.equal(api.komaSheetOptions(sheet).blurStyle, 'frost')
+  assert.equal(sheet.systemMaterial, empty)
+  assert.equal(sheet.backgroundColor, undefined)
   assert.equal(api.komaModalContentBackground('card'), 'transparent')
   state.materialLevel = 'off'
-  for (const popup of [api.komaMenuOptions(), api.komaContextMenuOptions(), api.komaSheetOptions({}),
-    api.komaToastOptions({ message: 'saved' })]) assert.equal(popup.systemMaterial, empty)
-  assert.equal(api.komaDialogMaterial(), empty)
-  assert.equal(api.komaLoadingDialogMaterial(), empty)
+  for (const surface of surfaces()) {
+    assert.equal(surface.systemMaterial, empty)
+    assert.equal(surface.backgroundBlurStyle, 'none')
+    assert.equal(surface.backgroundColor, 'translucent')
+  }
+  assert.equal(api.komaToastOptions({ message: 'saved' }).systemMaterial, empty)
   // Turning blur off still leaves the sheet's translucent backdrop visible.
   // Painting an opaque root here would cover both it and the original content.
-  const sheet = api.komaSheetOptions({})
+  assert.equal(api.komaSheetOptions(sheet).systemMaterial, empty)
   assert.equal(sheet.blurStyle, 'none')
   assert.equal(sheet.backgroundColor, 'translucent')
   assert.equal(api.komaModalContentBackground('card'), 'transparent')
   assert.equal(api.komaMenuOptions({ backgroundColor: '#B3000000' }).backgroundColor, '#B3000000')
+  state.materialLevel = 'light'
+  assert.equal(api.komaSheetOptions(sheet).backgroundColor, undefined)
+  assert.equal(api.komaMenuOptions(menu).backgroundColor, undefined)
   state.materialLevel = 'adaptive'
-  assert.equal(api.komaSheetOptions({}).systemMaterial.style, 4)
-  assert.equal(api.komaLoadingDialogMaterial(), undefined)
+  assert.equal(api.komaSheetOptions(sheet).systemMaterial.style, 4)
+  assert.equal(sheet.blurStyle, undefined)
+  assert.equal(api.komaMenuOptions(menu).systemMaterial.style, 3)
+  assert.equal(menu.backgroundBlurStyle, undefined)
+  assert.equal(api.komaAlertOptions({}).systemMaterial.style, 3)
+  assert.equal(api.komaLoadingDialogOptions({}).systemMaterial, undefined)
 })

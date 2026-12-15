@@ -1,4 +1,4 @@
-import { komaToastOptions, komaDialogMaterial, komaShowToast } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaShowToast, komaAlertOptions, komaCustomDialogOptions } from '../theme/KomaPopupOptions'
 import { common } from '@kit.AbilityKit'
 import { AdvancedDialogV2Button, CustomContentDialogV2 } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
@@ -429,13 +429,13 @@ export struct MangaMigrationPage {
 
   private confirm(copy: boolean): void {
     const action = s(this.fromMihon ? 'mihon_import_match_action' : copy ? 'migration_copy' : 'migration_move')
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(), title: action,
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title: action,
       message: s(this.fromMihon ? 'mihon_import_link_confirm' :
         copy ? 'migration_copy_confirm' : 'migration_move_confirm').replace('%s', `${this.readyCount()}`),
       autoCancel: true,
       primaryButton: { value: s('common_cancel'), action: () => {} },
       secondaryButton: { value: action, action: () => { void this.commit(copy) } },
-    })
+    }))
   }
 
   private async commit(copy: boolean): Promise<void> {
@@ -638,7 +638,7 @@ export struct MangaMigrationPage {
   private showSingleConfirmation(): void {
     if (this.singleConfirmationShown) return
     this.singleConfirmationShown = true
-    this.getUIContext().getPromptAction().openCustomDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().getPromptAction().openCustomDialog(komaCustomDialogOptions({
       builder: () => { this.SingleConfirmation() },
       alignment: DialogAlignment.Center,
       autoCancel: true,
@@ -648,7 +648,7 @@ export struct MangaMigrationPage {
         this.singleConfirmationShown = false
         action.dismiss()
       },
-    }).then((id: number): void => {
+    })).then((id: number): void => {
       if (this.singleConfirmationShown && this.active) this.singleDialogId = id
       else this.getUIContext().getPromptAction().closeCustomDialog(id)
     }).catch((): void => { this.singleConfirmationShown = false })

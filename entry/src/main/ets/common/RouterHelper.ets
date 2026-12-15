@@ -19,7 +19,7 @@ import { connectIncognitoState } from '../state/IncognitoState'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { UIContext } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
-import { komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaAlertOptions } from '../theme/KomaPopupOptions'
 
 export interface MangaDetailRouteParam {
   /** 本次卡片导航的运行时身份；不属于作品信息或持久化数据。 */
@@ -322,15 +322,14 @@ export class RouterHelper {
   }
 
   static promptMissingSourceRecovery(context: UIContext, sourceId: string, name: string, hasSavedLocation: boolean): void {
-    context.showAlertDialog({
+    context.showAlertDialog(komaAlertOptions({
       title: AppStrings.get('device_sync_missing_source').replace('%s', name),
       message: hasSavedLocation ? AppStrings.get('device_sync_saved_location') : '',
-      systemMaterial: komaDialogMaterial(),
       primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => {} },
       secondaryButton: { value: AppStrings.get('device_sync_find_source'), action: (): void => {
         RouterHelper.openMissingSourceRecovery(sourceId, name)
       } },
-    })
+    }))
   }
 
   static pop(): void {

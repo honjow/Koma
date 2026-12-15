@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import { promptAction } from '@kit.ArkUI'
 import { AppStrings } from '../../i18n/AppStrings'
-import { komaDialogMaterial, komaToastOptions } from '../../theme/KomaPopupOptions'
+import { komaToastOptions, komaPromptDialogOptions } from '../../theme/KomaPopupOptions'
 
 export type SourceUseNoticeAction = 'import' | 'subscription'
 
@@ -11,17 +11,16 @@ const CONFIRMED_ACTIONS = 'sourceUseNotice.confirmedActions'
 let confirmationPending = false
 
 export async function showSourceUseNotice(ui: UIContext, confirmation: boolean = false): Promise<boolean> {
-  const options: promptAction.ShowDialogOptions = {
+  const options: promptAction.ShowDialogOptions = komaPromptDialogOptions({
     title: AppStrings.get('source_use_notice_title'),
     message: AppStrings.get('source_use_notice_message'),
-    systemMaterial: komaDialogMaterial(),
     buttons: confirmation ? [
       { text: AppStrings.get('common_cancel'), color: $r('sys.color.font_secondary') },
       { text: AppStrings.get('source_use_notice_continue'), color: $r('app.color.koma_accent') },
     ] : [
       { text: AppStrings.get('common_confirm'), color: $r('app.color.koma_accent') },
     ],
-  }
+  })
   try {
     const result = await ui.getPromptAction().showDialog(options)
     return confirmation && result.index === 1

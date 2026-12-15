@@ -1,5 +1,5 @@
 import { AppStrings } from '../i18n/AppStrings'
-import { komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaAlertOptions } from '../theme/KomaPopupOptions'
 import { sourceMangaDetailSnapshotCache } from '../model/SourceMangaDetailSnapshotCache'
 import { sourceMangaDetailSnapshotPersistence } from '../model/SourceMangaDetailSnapshotPersistence'
 import { ConciseListRow } from './ui/ConciseListRow'
@@ -28,7 +28,7 @@ export struct KomaPageCacheRow {
   }
 
   private confirmClear(): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: AppStrings.get('cache_content_title'),
       message: AppStrings.format('cache_clear_confirm', AppStrings.get('cache_content_title')),
       primaryButton: { value: AppStrings.get('common_cancel'), action: () => {} },
@@ -42,7 +42,7 @@ export struct KomaPageCacheRow {
           if (this.active) this.count = 0
         })
       } },
-    })
+    }))
   }
 
   build() {

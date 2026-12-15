@@ -46,7 +46,8 @@ import { applyBackgroundLibraryResults, synchronizeBackgroundMaintenance } from 
 import { bindRemoteProgressLibrary } from '../model/RemoteProgressBootstrapSync'
 import { SourcePackageManagerCache, appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
-import { komaDialogMaterial, komaLoadingDialogMaterial, komaMenuOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
+import { komaMenuOptions, komaToastOptions, komaShowToast, komaAlertOptions, komaLoadingDialogOptions,
+  komaCustomDialogOptions } from "../theme/KomaPopupOptions"
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { connectDownloadCbzConversionQueue } from '../state/DownloadCbzConversionQueue'
@@ -2085,13 +2086,13 @@ struct Index {
   }
 
   private showSyncedChapterChanged(request: SourceReaderSessionRequest): void {
-    this.getUIContext().showAlertDialog({ title: AppStrings.get('device_sync_changed_chapter'),
-      message: AppStrings.get('device_sync_saved_location'), systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title: AppStrings.get('device_sync_changed_chapter'),
+      message: AppStrings.get('device_sync_saved_location'),
       primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => { this.closeReader() } },
       secondaryButton: { value: AppStrings.get('device_sync_start_chapter'), action: (): void => {
         void this.openSourceReader(request, 'start')
       } },
-    })
+    }))
   }
 
   private readerLabInitialConfig(work: string, unit: string): ReaderSessionConfig | null {
@@ -2707,8 +2708,7 @@ struct Index {
     // Delay only the dialog so a warm resume never flashes before navigation.
     const timer = setTimeout((): void => {
       if (!isCurrent()) return
-      void prompt.openCustomDialog({
-        systemMaterial: komaLoadingDialogMaterial(),
+      void prompt.openCustomDialog(komaLoadingDialogOptions({
         builder: () => { this.OperationLoading(content) },
         alignment: DialogAlignment.Center,
         autoCancel: false,
@@ -2720,7 +2720,7 @@ struct Index {
           }
           action.dismiss()
         },
-      }).then((id: number): void => {
+      })).then((id: number): void => {
         if (dismissed) return
         if (this.historyResumeLoadingTimer === timer && isCurrent()) this.historyResumeLoadingDialog = id
         else prompt.closeCustomDialog(id)
@@ -2745,15 +2745,15 @@ struct Index {
     const message = AppStrings.get('device_sync_progress_conflict_message') + '\n' +
       AppStrings.get('device_sync_progress_remote') + ': ' + this.readingProgressLabel(conflict.remote) + '\n' +
       AppStrings.get('device_sync_progress_local') + ': ' + this.readingProgressLabel(conflict.local)
-    this.getUIContext().showAlertDialog({ title: AppStrings.get('device_sync_progress_conflict_title'), message,
-      systemMaterial: komaDialogMaterial(), autoCancel: false,
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title: AppStrings.get('device_sync_progress_conflict_title'), message,
+      autoCancel: false,
       primaryButton: { value: AppStrings.get('device_sync_keep_local_progress'), action: (): void => {
         void this.resolveReadingResumeConflict(conflict, false, request)
       } },
       secondaryButton: { value: AppStrings.get('device_sync_use_remote_progress'), action: (): void => {
         void this.resolveReadingResumeConflict(conflict, true, request)
       } },
-    })
+    }))
   }
 
   private async resolveReadingResumeConflict(conflict: SyncReadingWorkConflict, useRemote: boolean,
@@ -3127,13 +3127,12 @@ struct Index {
     if (this.continuationAwayDialogId >= 0) return
     this.continuationAwayResuming = false
     const prompt = this.getUIContext().getPromptAction()
-    void prompt.openCustomDialog({
-      systemMaterial: komaDialogMaterial(),
+    void prompt.openCustomDialog(komaCustomDialogOptions({
       alignment: DialogAlignment.Center,
       autoCancel: false,
       builder: (): void => { this.ContinuationAwayDialog() },
       onWillDismiss: (_action: DismissDialogAction): void => {},
-    }).then((id: number): void => {
+    })).then((id: number): void => {
       if (this.continuationRuntime.continuedAway && this.readerOpen && !this.readerClosing) {
         this.continuationAwayDialogId = id
       } else {
@@ -3330,10 +3329,9 @@ struct Index {
         const finish = (value: boolean): void => {
           if (!settled) { settled = true; resolve(value) }
         }
-        this.getUIContext().showAlertDialog({
+        this.getUIContext().showAlertDialog(komaAlertOptions({
           title: AppStrings.format('continuation_enable_source_title', payload.sourceName),
           message: AppStrings.format('continuation_enable_source_message', payload.sourceName),
-          systemMaterial: komaDialogMaterial(),
           autoCancel: false,
           primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => { finish(false) } },
           secondaryButton: {
@@ -3341,7 +3339,7 @@ struct Index {
             action: (): void => { finish(isCurrent() && this.enableContinuationSource(context, payload)) },
           },
           cancel: (): void => { finish(false) },
-        })
+        }))
       })
     }
 
@@ -3354,12 +3352,11 @@ struct Index {
         const finish = (value: boolean): void => {
           if (!settled) { settled = true; resolve(value) }
         }
-        this.getUIContext().showAlertDialog({
+        this.getUIContext().showAlertDialog(komaAlertOptions({
           title: AppStrings.get('continuation_install_source_title'),
           message: payload.requiresPrivacyAuth
             ? payload.sourceName
             : AppStrings.format('continuation_install_source_message', payload.sourceName, payload.sourceId, payload.title),
-          systemMaterial: komaDialogMaterial(),
           autoCancel: false,
           primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => { finish(false) } },
           secondaryButton: {
@@ -3367,7 +3364,7 @@ struct Index {
             action: (): void => { finish(true) },
           },
           cancel: (): void => { finish(false) },
-        })
+        }))
       })
       if (!isCurrent() || !accepted) return false
       return this.installContinuationSourceArchive(context, task, isCurrent)
@@ -3780,13 +3777,12 @@ struct Index {
         }
       }
       this.closeLocalImportDialog = close
-      void prompt.openCustomDialog({
-        systemMaterial: komaLoadingDialogMaterial(),
+      void prompt.openCustomDialog(komaLoadingDialogOptions({
         builder: () => { this.OperationLoading($r('app.string.import_feedback_busy')) },
         alignment: DialogAlignment.Center,
         autoCancel: false,
         onWillDismiss: (_action: DismissDialogAction): void => {},
-      }).then((id: number): void => {
+      })).then((id: number): void => {
         if (this.closeLocalImportDialog === close) dialogId = id
         else prompt.closeCustomDialog(id)
       }).catch((): void => {
@@ -3955,11 +3951,11 @@ struct Index {
         finished = true
         resolve(choice)
       }
-      void prompt.openCustomDialog({
-        systemMaterial: komaDialogMaterial(), alignment: DialogAlignment.Center, autoCancel: true,
+      void prompt.openCustomDialog(komaCustomDialogOptions({
+        alignment: DialogAlignment.Center, autoCancel: true,
         builder: (): void => { content((choice?: T): void => { complete(choice); close() }) },
         onDidDisappear: (): void => { complete() },
-      }).then((id: number): void => {
+      })).then((id: number): void => {
         dialogId = id
         if (finished) close()
       }).catch((error: Error): void => { reject(error) })
@@ -7622,12 +7618,12 @@ struct Index {
       items.push({ 'content': automatic })
       const disconnect: Record<string, Object> = { 'type': TextStyleMode.NORMAL, 'label': AppStrings.get('device_sync_disconnect'),
         'action': (): void => {
-          this.getUIContext().showAlertDialog({ title: AppStrings.get('device_sync_disconnect'),
-            message: AppStrings.get('device_sync_disconnect_detail'), systemMaterial: komaDialogMaterial(),
+          this.getUIContext().showAlertDialog(komaAlertOptions({ title: AppStrings.get('device_sync_disconnect'),
+            message: AppStrings.get('device_sync_disconnect_detail'),
             primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => {} },
             secondaryButton: { value: AppStrings.get('device_sync_disconnect'), action: (): void => {
               void appDeviceSync.disconnect().catch((): void => {})
-            } } })
+            } } }))
         } }
       items.push({ 'content': disconnect })
     }

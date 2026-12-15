@@ -16,7 +16,7 @@ import { ReaderCardEntry } from '../state/ReaderEntrySurface'
 import { appMotion } from '../state/AppMotion'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
 import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotion'
-import { komaDialogMaterial, komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { LibraryChapterSelectionCheck, LibraryChapterTargets, LibraryChapterUpdate, LibraryChapterUpdateList, LibraryChapterUpdateRow as ChapterUpdateRow,
   cachedLibraryChapterUpdates, initialLibraryChapterUpdates } from '../model/LibraryChapterUpdates'
 import { LibraryUpdateFailureDetails,
@@ -526,7 +526,7 @@ export struct LibraryUpdatesPage {
       this.toast(downloading ? 'manga_detail_no_matching_chapters' : 'manga_detail_no_markable_chapters')
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(), autoCancel: true,
+    this.getUIContext().showAlertDialog(komaAlertOptions({ autoCancel: true,
       title: AppStrings.get(downloading ? 'manga_detail_action_download_chapter' : 'chapter_list_menu_mark_read'),
       message: AppStrings.get(downloading ? 'downloads_confirm_chapters' : 'manga_detail_mark_selected_read_confirm')
         .replace('%s', `${targets.length}`),
@@ -535,7 +535,7 @@ export struct LibraryUpdatesPage {
         if (downloading) void this.downloadSelected(targets)
         else void this.markSelectedRead(targets)
       } },
-    })
+    }))
   }
 
   private toast(key: string, count?: number): void {

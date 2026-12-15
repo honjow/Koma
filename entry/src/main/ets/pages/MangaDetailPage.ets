@@ -20,7 +20,9 @@ import { canMigrateLibraryComic } from '../model/SourceMangaMigration'
 import { mihonPlaceholder } from '../model/MihonImportPlanning'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { chapterReadingSortFor } from '../model/ChapterListPreferencesStore'
-import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial, komaLoadingDialogMaterial, komaShowToast } from '../theme/KomaPopupOptions'
+import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaShowToast, komaLoadingDialogOptions,
+  komaAlertOptions, komaCustomDialogOptions, komaTextPickerOptions,
+  komaDatePickerOptions } from '../theme/KomaPopupOptions'
 import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
 import { SEARCH_TITLE_BOTTOM_HEIGHT, TrackerSearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
@@ -998,8 +1000,7 @@ export struct MangaDetailPage {
     const active = (): boolean => !canceled && this.chrome.visible && this.currentComicId() === comicId
     const timer = setTimeout((): void => {
       if (!local || !preparing || !active()) return
-      void prompt.openCustomDialog({
-        systemMaterial: komaLoadingDialogMaterial(),
+      void prompt.openCustomDialog(komaLoadingDialogOptions({
         builder: (): void => { this.ArchiveLoading() },
         alignment: DialogAlignment.Center, autoCancel: false,
         onWillDismiss: (action: DismissDialogAction): void => {
@@ -1007,7 +1008,7 @@ export struct MangaDetailPage {
           dialog = -1
           action.dismiss()
         },
-      }).then((id: number): void => {
+      })).then((id: number): void => {
         if (preparing && active()) dialog = id
         else prompt.closeCustomDialog(id)
       }).catch((): void => {})
@@ -1265,12 +1266,12 @@ export struct MangaDetailPage {
           .format(new Date(comic.updateSchedule.nextCheckAt))
         message += '\n' + AppStrings.format('manga_update_policy_expected', date)
       }
-      this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+      this.getUIContext().showAlertDialog(komaAlertOptions({
         title: s('manga_update_policy'), message, autoCancel: true,
         primaryButton: { value: s('common_cancel'), action: () => {} },
         secondaryButton: { value: s(manualOnly ? 'manga_update_policy_follow' : 'library_update_skip_manual_only'),
           action: (): void => { void this.saveUpdatePolicy(context, comicId, !manualOnly) } },
-      })
+      }))
     } catch (_error) {
       if (this.chrome.visible) this.showToast(s('manga_update_policy_load_failed'))
     } finally {
@@ -1671,15 +1672,14 @@ export struct MangaDetailPage {
       if (id >= 0) prompt.closeCustomDialog(id)
     }
     this.closeLocalMetadataDialog = close
-    void prompt.openCustomDialog({
-      systemMaterial: komaDialogMaterial(),
+    void prompt.openCustomDialog(komaCustomDialogOptions({
       alignment: DialogAlignment.Center,
       autoCancel: true,
       builder: (): void => { this.LocalMetadataForm(comic, close) },
       onDidDisappear: (): void => {
         if (this.closeLocalMetadataDialog === close) this.closeLocalMetadataDialog = undefined
       },
-    }).then((dialogId: number): void => {
+    })).then((dialogId: number): void => {
       id = dialogId
       if (this.closeLocalMetadataDialog !== close) prompt.closeCustomDialog(id)
     }).catch((): void => {
@@ -3038,14 +3038,14 @@ export struct MangaDetailPage {
     const title = scope === ChapterBatchScope.SELECTED ? s('manga_detail_action_download_chapter') :
       mode === ChapterBatchDownloadMode.FAILED_ONLY ? s('chapter_list_menu_retry_failed') :
       s('chapter_list_menu_download_filtered')
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title,
       message: this.formatString('downloads_confirm_chapters', [targets.length]),
       autoCancel: true,
       primaryButton: { value: s('common_cancel'), action: () => {} },
       secondaryButton: { value: s('manga_detail_action_download_chapter'),
         action: () => { void this.requestDownloads(targets) } },
-    })
+    }))
   }
 
   private async requestDownloads(chapterIds: string[]): Promise<void> {
@@ -3096,7 +3096,7 @@ export struct MangaDetailPage {
 
   private confirmRemoveChapterDownload(chapterId: string, cancel: boolean): void {
     const chapter = this.chapters.find((item: MangaChapterItem): boolean => item.id === chapterId)
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: s(cancel ? 'downloads_cancel_task' : 'downloads_remove_title'),
       message: this.formatString(cancel ? 'downloads_cancel_message' : 'downloads_remove_message',
         [chapter?.title ?? chapterId]),
@@ -3104,7 +3104,7 @@ export struct MangaDetailPage {
       primaryButton: { value: s('common_cancel'), action: () => {} },
       secondaryButton: { value: s('common_confirm'), fontColor: ThemeConstants.DANGER,
         action: () => { void this.removeChapterDownload(chapterId, cancel) } },
-    })
+    }))
   }
 
   private async removeChapterDownload(chapterId: string, cancel: boolean): Promise<void> {
@@ -3210,15 +3210,15 @@ export struct MangaDetailPage {
       ? (isRead ? 'manga_detail_mark_selected_read_confirm' : 'manga_detail_mark_selected_unread_confirm')
       : (isRead ? 'manga_detail_mark_filtered_read_confirm' : 'manga_detail_mark_filtered_unread_confirm'), [targetIds.length])
     if (targetIds.length === 0) {
-      this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+      this.getUIContext().showAlertDialog(komaAlertOptions({
         title,
         message,
         autoCancel: true,
         confirm: { value: s('common_confirm'), action: () => {} },
-      })
+      }))
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title,
       message,
       autoCancel: true,
@@ -3229,7 +3229,7 @@ export struct MangaDetailPage {
           this.markChaptersReadState(targetIds, isRead)
         },
       },
-    })
+    }))
   }
 
   private markChaptersReadState(chapterIds: string[], isRead: boolean): void {
@@ -3460,12 +3460,12 @@ export struct MangaDetailPage {
   }
 
   private confirmTrackingUnbind(provider: TrackerProviderConfig): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: s('manga_detail_tracker_unbind'), message: s('manga_detail_tracker_unbind_message'),
       primaryButton: { value: s('common_cancel'), action: () => {} },
       secondaryButton: { value: s('manga_detail_tracker_unbind'), fontColor: ThemeConstants.DANGER,
         action: () => { void this.unbindTrackingTitle(provider.providerId) } },
-    })
+    }))
   }
 
   private async unbindTrackingTitle(providerId: TrackerProviderId): Promise<void> {
@@ -3640,7 +3640,7 @@ export struct MangaDetailPage {
             matchingIds.length === 0 ? 'manga_detail_tracker_pull_no_match' : 'manga_detail_tracker_pull_up_to_date'))
           return
         }
-        this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+        this.getUIContext().showAlertDialog(komaAlertOptions({
           title: s('manga_detail_menu_pull_tracker'),
           message: this.formatString('manga_detail_tracker_pull_confirm', [targetIds.length]),
           primaryButton: { value: s('common_cancel'), action: () => {} },
@@ -3658,7 +3658,7 @@ export struct MangaDetailPage {
             this.onReadingStateChanged(this.currentComicId())
             this.showToast(s('manga_detail_tracker_pull_done'))
           } },
-        })
+        }))
         return
       }
       if (result.reason === 'remote_progress_missing') {
@@ -4184,8 +4184,7 @@ export struct MangaDetailPage {
     const max = field === 'score' ? (provider.providerId === 'anilist' ? 100 : 10)
       : Math.max(field === 'volumes' ? 200 : 1000, selected + 100, this.chapters.length)
     const range = Array.from({ length: max + 1 }, (_: string, index: number): string => String(index))
-    this.getUIContext().showTextPickerDialog({
-      systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showTextPickerDialog(komaTextPickerOptions({
       selectedTextStyle: { color: ThemeConstants.BRAND_PRIMARY },
       acceptButtonStyle: { fontColor: ThemeConstants.BRAND_PRIMARY },
       cancelButtonStyle: { fontColor: ThemeConstants.TEXT_SECONDARY },
@@ -4201,7 +4200,7 @@ export struct MangaDetailPage {
           void this.saveTrackingProgress(provider, undefined, undefined, fields)
         }
       },
-    })
+    }))
   }
 
   private openTrackingDatePicker(provider: TrackerProviderConfig, start: boolean): void {
@@ -4210,8 +4209,7 @@ export struct MangaDetailPage {
     if (progress === undefined || this.trackerSyncBusy || !this.trackingProviderConnected(provider.providerId)) return
     const value = start ? state?.startedAt : state?.completedAt
     const date = value ? new Date(value + 'T12:00:00') : new Date()
-    this.getUIContext().showDatePickerDialog({
-      systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showDatePickerDialog(komaDatePickerOptions({
       selectedTextStyle: { color: ThemeConstants.BRAND_PRIMARY },
       acceptButtonStyle: { fontColor: ThemeConstants.BRAND_PRIMARY },
       cancelButtonStyle: { fontColor: ThemeConstants.TEXT_SECONDARY },
@@ -4221,7 +4219,7 @@ export struct MangaDetailPage {
         const fields: TrackerEntryFields = start ? { startedAt: dateValue } : { completedAt: dateValue }
         void this.saveTrackingProgress(provider, undefined, undefined, fields)
       },
-    })
+    }))
   }
 
   private trackingFieldWidth(providerId: TrackerProviderId): number {

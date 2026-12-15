@@ -1,4 +1,4 @@
-import { komaToastOptions, komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { common } from '@kit.AbilityKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -50,11 +50,11 @@ export struct KomaTranslationCacheRow {
   }
 
   private confirmClear(): void {
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: AppStrings.get('cache_comic_translation'), message: AppStrings.format('cache_clear_confirm', AppStrings.get('cache_comic_translation')),
       primaryButton: { value: AppStrings.get('common_cancel'), action: () => {} },
       secondaryButton: { value: AppStrings.get('common_clear'), action: () => { void this.clear() } },
-    })
+    }))
   }
 
   private async clear(): Promise<void> {

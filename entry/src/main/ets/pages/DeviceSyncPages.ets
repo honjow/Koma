@@ -5,7 +5,7 @@ import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { komaDialogMaterial, komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaShowToast, komaAlertOptions, komaPromptDialogOptions } from '../theme/KomaPopupOptions'
 import { FormTitleActionState } from '../state/FormTitleActionState'
 import { ReadingDirection } from '../model/ComicModels'
 import { readerControlDirection, readerControlDirectionLabelKey } from '../model/ReaderControlChoices'
@@ -889,13 +889,13 @@ export struct DeviceSyncReviewPage {
               ConciseListRow({ title: item.title || t('device_sync_group_reading'), showChevron: false,
                 subtitle: t('device_sync_reading_retained').replace('%s', (item.capture.page + 1).toString()),
                 isEnabled: this.state.enabled && !this.state.busy && !this.state.requiresExplicitReview, action: (): void => {
-                  this.getUIContext().showAlertDialog({
+                  this.getUIContext().showAlertDialog(komaAlertOptions({
                     title: t('device_sync_apply_reading'), message: t('device_sync_reading_retained_confirmation'),
-                    systemMaterial: komaDialogMaterial(), primaryButton: { value: t('common_cancel'), action: (): void => {} },
+                    primaryButton: { value: t('common_cancel'), action: (): void => {} },
                     secondaryButton: { value: t('common_confirm'), action: (): void => {
                       this.itemAction((): Promise<void> => appDeviceSync.recoverBlockedReading(item))
                     } },
-                  })
+                  }))
                 } })
             }, (item: SyncBlockedReading): string => item.capture.id)
           }
@@ -905,13 +905,13 @@ export struct DeviceSyncReviewPage {
   }
 
   private reviewShelfRemoval(item: SyncShelfRemoval): void {
-    void this.getUIContext().getPromptAction().showDialog({
-      title: item.title, message: t('device_sync_shelf_removal_detail'), systemMaterial: komaDialogMaterial(),
+    void this.getUIContext().getPromptAction().showDialog(komaPromptDialogOptions({
+      title: item.title, message: t('device_sync_shelf_removal_detail'),
       buttons: [
         { text: t('device_sync_remove_from_shelf'), color: $r('sys.color.font_emphasize') },
         { text: t('device_sync_keep_on_shelf'), color: $r('app.color.koma_accent') },
       ],
-    }).then((result): void => {
+    })).then((result): void => {
       if (result.index >= 0 && result.index <= 1) {
         this.itemAction((): Promise<void> => appDeviceSync.resolveShelfRemoval(item, result.index === 1))
       }

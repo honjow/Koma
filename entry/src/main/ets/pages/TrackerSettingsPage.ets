@@ -2,7 +2,7 @@ import { AdvancedDialogV2Button, CustomContentDialogV2 } from '@kit.ArkUI'
 import { connectTrackerBrowserAuthorization, TrackerBrowserAuthorizationState } from '../state/TrackerBrowserAuthorizationState'
 import { SettingsPage } from './SettingsPage'
 import { TRACKER_BRAND_IMAGES } from '../components/TrackerBrandIcons'
-import { komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
+import { komaToastOptions, komaModalCardSurface, komaAlertOptions, komaCustomDialogOptions } from '../theme/KomaPopupOptions'
 import { TrackerDirectConnectionService, DirectTrackerProviderId } from '../model/TrackerDirectConnectionService'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
@@ -256,7 +256,7 @@ export struct TrackerSettingsPage {
     if (!this.canDisconnectProvider(provider) || this.busyProviderId.length > 0 || this.refreshingProviderId.length > 0) {
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: AppStrings.format('tracker_disconnect_confirm_title', provider.displayName),
       message: s('tracker_disconnect_confirm_message'),
       autoCancel: true,
@@ -271,7 +271,7 @@ export struct TrackerSettingsPage {
           this.disconnectAccount(provider)
         },
       },
-    })
+    }))
   }
 
   private async connectDirectProvider(providerId: DirectTrackerProviderId, username: string, secret: string): Promise<void> {
@@ -356,8 +356,7 @@ export struct TrackerSettingsPage {
     this.clearDirectCredentials()
     this.providerDialogShown = true
     const prompt = this.getUIContext().getPromptAction()
-    void prompt.openCustomDialog({
-      systemMaterial: komaDialogMaterial(),
+    void prompt.openCustomDialog(komaCustomDialogOptions({
       alignment: DialogAlignment.Center,
       autoCancel: true,
       builder: () => { this.ProviderDialog(provider) },
@@ -369,7 +368,7 @@ export struct TrackerSettingsPage {
         this.providerDialogShown = false
         this.clearDirectCredentials()
       },
-    }).then((id: number): void => {
+    })).then((id: number): void => {
       if (this.providerDialogShown && this.active) this.providerDialogId = id
       else prompt.closeCustomDialog(id)
     }).catch((): void => {
@@ -526,7 +525,7 @@ export struct TrackerSettingsPage {
     if (this.pendingClearBusy || this.pendingRetryBusy || this.pendingSummary.totalCount === 0) {
       return
     }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
+    this.getUIContext().showAlertDialog(komaAlertOptions({
       title: s('tracker_pending_clear_confirm_title'),
       message: s('tracker_pending_clear_confirm_message'),
       autoCancel: true,
@@ -541,7 +540,7 @@ export struct TrackerSettingsPage {
           this.clearPendingProgressNow()
         },
       },
-    })
+    }))
   }
 
   private clearPendingProgressNow(): void {

@@ -1,7 +1,7 @@
 import { UIContext } from '@kit.ArkUI'
 import { Comic, ComicSourceKind, isLinkedArchive } from '../model/ComicModels'
 import { AppStrings } from '../i18n/AppStrings'
-import { komaDialogMaterial } from '../theme/KomaPopupOptions'
+import { komaAlertOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
 // A managed copy may be the user's only remaining copy. An external file
@@ -19,12 +19,11 @@ function removalMessage(comic: Comic): string {
 }
 
 export function confirmLibraryRemoval(context: UIContext, comic: Comic, remove: () => void): void {
-  context.showAlertDialog({
-    systemMaterial: komaDialogMaterial(),
+  context.showAlertDialog(komaAlertOptions({
     title: AppStrings.get('library_remove_title'),
     message: removalMessage(comic),
     autoCancel: true,
     primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => {} },
     secondaryButton: { value: AppStrings.get('common_remove'), fontColor: ThemeConstants.DANGER, action: remove },
-  })
+  }))
 }
