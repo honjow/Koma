@@ -1,3 +1,5 @@
+import type { preferences } from '@kit.ArkData'
+
 export const APPEARANCE_PREFERENCES_STORE_NAME: string = 'koma_appearance_preferences_v1'
 export const ANIMATION_SPEED_KEY: string = 'appearance.animationSpeed'
 // A rendering budget belongs to this device. Keep it out of portable appearance settings.
@@ -15,8 +17,34 @@ export const ACCENT_COLOR_KEY: string = 'appearance.accentColor'
 export const ACCENT_FAVORITES_KEY: string = 'appearance.accentColorFavorites'
 export const AUTO_HIDE_BOTTOM_BAR_KEY: string = 'appearance.autoHideBottomBar'
 export const BOTTOM_BAR_DISPLAY_MODE_KEY: string = 'appearance.bottomBarDisplayMode'
-export const SHOW_RESUME_MINI_BAR_KEY: string = 'appearance.showResumeMiniBar'
+const SHOW_RESUME_MINI_BAR_KEY: string = 'appearance.showResumeMiniBar'
+export const RESUME_MINI_BAR_MODE_KEY: string = 'appearance.resumeMiniBarMode'
 export const DOUBLE_BACK_TO_EXIT_KEY: string = 'navigation.backGuardEnabled'
+
+export enum ResumeMiniBarMode {
+  EXPAND = 'expand',
+  READ = 'read',
+  OFF = 'off',
+}
+
+export const RESUME_MINI_BAR_LABELS: Record<ResumeMiniBarMode, string> = {
+  [ResumeMiniBarMode.EXPAND]: 'settings_mini_bar_expand',
+  [ResumeMiniBarMode.READ]: 'settings_mini_bar_read',
+  [ResumeMiniBarMode.OFF]: 'common_off',
+}
+
+/**
+ * The original visibility switch is a fallback for upgrades. The saved mode
+ * takes precedence even when the switch still contains a different value.
+ * @throws 读取失败交给外观加载或备份流程处理，避免将默认值写进备份。
+ */
+export async function readResumeMiniBarMode(store: preferences.Preferences): Promise<ResumeMiniBarMode> {
+  const value = await store.get(RESUME_MINI_BAR_MODE_KEY, '')
+  if (value === ResumeMiniBarMode.EXPAND || value === ResumeMiniBarMode.READ || value === ResumeMiniBarMode.OFF) {
+    return value as ResumeMiniBarMode
+  }
+  return await store.get(SHOW_RESUME_MINI_BAR_KEY, true) === false ? ResumeMiniBarMode.OFF : ResumeMiniBarMode.EXPAND
+}
 
 export enum MaterialLevel {
   ADAPTIVE = 'adaptive',

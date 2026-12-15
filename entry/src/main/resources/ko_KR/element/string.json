@@ -1646,8 +1646,12 @@
       "value": "계속 읽기 mini 바 표시"
     },
     {
-      "name": "settings_show_resume_mini_bar_hint",
-      "value": "하단 탐색 모음 옆에 이어 읽기를 표시합니다"
+      "name": "settings_mini_bar_expand",
+      "value": "탭하여 펼치기"
+    },
+    {
+      "name": "settings_mini_bar_read",
+      "value": "탭하여 이어 읽기"
     },
     {
       "name": "settings_show_resume_mini_bar_save_failed",
@@ -3664,6 +3668,22 @@
     {
       "name": "library_remove_message",
       "value": "도서관에서 \"%s\"을 제거하시겠습니까?"
+    },
+    {
+      "name": "library_remove_copy",
+      "value": "앱에 저장된 사본이 삭제됩니다. 원본 파일이 남아 있는지 먼저 확인하세요"
+    },
+    {
+      "name": "library_remove_linked",
+      "value": "원본 파일은 유지됩니다. 다시 읽으려면 파일을 다시 가져오세요"
+    },
+    {
+      "name": "library_remove_folder",
+      "value": "원본 파일은 유지됩니다. 원래 폴더를 다시 선택하면 이 책을 다시 추가할 수 있습니다"
+    },
+    {
+      "name": "library_remove_images",
+      "value": "원본 이미지는 유지됩니다. 다시 읽으려면 이미지를 다시 가져오세요"
     },
     {
       "name": "library_action_remove_from_library",

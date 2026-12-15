@@ -25,7 +25,8 @@ import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } 
 import { SEARCH_TITLE_BOTTOM_HEIGHT, TrackerSearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
-import { LibraryCategoryChoice, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
+import { LibraryCategoryChoice, libraryCategoryChoices, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
+import { confirmLibraryRemoval } from '../components/LibraryRemoveConfirmation'
 import { SourceWebSessionSheet } from '../components/SourceWebSessionSheet'
 import { MangaWebRouteParam } from '../common/RouterHelper'
 import { RouteName } from '../common/Constants'
@@ -56,7 +57,7 @@ import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ChapterArchiveActions, ChapterArchiveFile, CHAPTER_ARCHIVE_CANCELED, chapterArchiveFailureText,
   prepareChapterArchive } from '../model/ChapterArchiveExport'
 import { prepareOriginalArchive, singleArchiveUri, writeLocalChapter } from '../import/LocalArchiveTransfer'
-import { releaseLinkedArchive, repairLinkedCover } from '../import/LocalLinkedArchive'
+import { repairLinkedCover } from '../import/LocalLinkedArchive'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { repairLocalEpubCover } from '../import/EpubArchiveReader'
 import { localFolderArchiveCoverChapter, repairLocalFolderArchiveCover, repairLocalPdfCover } from '../import/LocalFolderArchiveCover'
@@ -139,6 +140,8 @@ import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import {
   LibraryStorePersistenceService,
   editComicCategoriesAndPersistLibraryStore,
+  isRemovableLocalComic,
+  isRemovableShelfComic,
   removeComicRecordAndPersistLibraryStore,
   updateLocalLibraryMetadataAndPersistLibraryStore,
   upsertComicAndPersistLibraryStore,
@@ -416,6 +419,8 @@ export struct MangaDetailPage {
   @Local private isInLibrary: boolean = false
   @Local private favoriteCategoryPickerShown: boolean = false
   @Local private favoriteCategoryChoices: LibraryCategoryChoice[] = []
+  @Local private editingFavoriteId: string = ''
+  private favoriteChangePending: boolean = false
   @Local private favoriteMatchesShown: boolean = false
   @Local private favoriteMatches: Comic[] = []
   private favoriteAfterMatch: string = ''
@@ -529,7 +534,10 @@ export struct MangaDetailPage {
   @Event onRefreshLocalFolder: (comicId: string) => Promise<LocalLibraryFolderRescanActionResult | undefined> =
     async (_comicId: string) => undefined
   @Event onLibraryChanged: () => void = () => {}
-  @Event onLocalArchiveRemoved: () => void = () => {}
+  @Event onRemoveLocalComic: (comicId: string) => Promise<boolean> = async (_id: string) => false
+  @Event onEditCategories: (comicId: string, added: string[], removed: string[]) => void =
+    (_id: string, _added: string[], _removed: string[]) => {}
+  @Event onManageCategories: () => void = () => {}
   @Event onOpenExistingFavorite: (comicId: string) => void = () => {}
   @Event onMigrationRequested: (comicId: string) => void = () => {}
   @Local private detailWebChallenge: SourceWebChallengeReceipt | null = null
@@ -2624,13 +2632,22 @@ export struct MangaDetailPage {
   }
 
   private handleLibraryBookmark(): void {
-    if (this.favoriteMatchesShown || this.favoriteCategoryPickerShown || !this.canAddCurrentMangaToLibrary()) return
-    if (this.isInLibrary) {
-      void this.handleRemoveFromLibrary()
+    if (this.favoriteChangePending || this.favoriteMatchesShown || this.favoriteCategoryPickerShown ||
+      !this.canAddCurrentMangaToLibrary()) return
+    const comicId = this.currentComicId()
+    const existing = this.libraryStore?.getComicSummary(comicId)
+    if (existing !== undefined) {
+      this.openFavoriteCategoryPicker(existing)
+      return
+    }
+    // A removed local file can only come back through import. Its cached
+    // metadata cannot create a readable source favorite.
+    if (this.isInLibrary || (this.sourceDetailContentState === SourceDetailContentState.LOCAL &&
+      !this.activeLibraryComicId && !this.manga?.sourceId)) {
+      this.showToast(s('manga_detail_library_unavailable'))
       return
     }
     const title = normalizeSearchText(this.manga?.title ?? '')
-    const comicId = this.currentComicId()
     const privateIds = privateLibraryCategoryIds(this.libraryStore?.listCustomCategories() ?? [])
     const matches = title.length === 0 ? [] : (this.libraryStore?.listComicSummaries(false) ?? [])
       .filter((comic: Comic): boolean => comic.id !== comicId && showLibraryComic(comic, privateIds) &&
@@ -2643,16 +2660,15 @@ export struct MangaDetailPage {
     this.openFavoriteCategoryPicker()
   }
 
-  private openFavoriteCategoryPicker(): void {
-    if (!this.canAddCurrentMangaToLibrary() || this.isInLibrary) return
+  private openFavoriteCategoryPicker(existing?: Comic): void {
+    if (!this.canAddCurrentMangaToLibrary() || (existing === undefined && this.isInLibrary)) return
     const categories = this.libraryStore?.listCustomCategories() ?? []
-    if (categories.length === 0) {
+    if (categories.length === 0 && existing === undefined) {
       this.handleAddToLibrary()
       return
     }
-    this.favoriteCategoryChoices = categories.map((category: CustomLibraryCategory): LibraryCategoryChoice => {
-      return { id: category.id, name: category.name, initial: 'none' }
-    })
+    this.editingFavoriteId = existing?.id ?? ''
+    this.favoriteCategoryChoices = libraryCategoryChoices(categories, existing === undefined ? [] : [existing])
     this.favoriteCategoryPickerShown = true
   }
 
@@ -2698,62 +2714,116 @@ export struct MangaDetailPage {
     }
   }
 
-  private confirmFavoriteCategories(categoryIds: string[]): void {
-    if (this.favoriteCategoryPickerShown && this.handleAddToLibrary(true, categoryIds)) {
+  private editingCurrentFavorite(id: string): boolean {
+    return this.favoriteCategoryPickerShown && this.chrome.visible && this.editingFavoriteId === id &&
+      this.currentComicId() === id && this.libraryStore?.getComicSummary(id) !== undefined
+  }
+
+  private async verifyFavoriteChange(comicId: string): Promise<boolean> {
+    const result = await connectLibraryPrivacyState().verify(this.getUIContext().getHostContext() as common.UIAbilityContext)
+    const message = libraryPrivacyAuthMessage(result)
+    if (message.length > 0 && this.chrome.visible) this.showToast(message)
+    return result === LibraryPrivacyAuthResult.SUCCESS && this.editingCurrentFavorite(comicId)
+  }
+
+  private async confirmFavoriteCategories(added: string[], removed: string[]): Promise<void> {
+    if (!this.favoriteCategoryPickerShown || this.favoriteChangePending) return
+    const comicId = this.editingFavoriteId
+    if (!comicId) {
+      if (this.handleAddToLibrary(true, added)) this.favoriteCategoryPickerShown = false
+      return
+    }
+    const library = this.libraryStore
+    if (!library || !this.editingCurrentFavorite(comicId)) return
+    this.favoriteChangePending = true
+    try {
+      const privateIds = privateLibraryCategoryIds(library.listCustomCategories())
+      if (removed.some((id: string): boolean => privateIds.has(id)) && !await this.verifyFavoriteChange(comicId)) return
+      // Edit memberships in place. Even an empty selection must keep the
+      // original record, read permission, progress and local archive alive.
+      this.onEditCategories(comicId, added, removed)
       this.favoriteCategoryPickerShown = false
+    } catch (_error) {
+      this.showToast(s('library_category_save_failed'))
+    } finally {
+      this.favoriteChangePending = false
     }
   }
 
   @Builder
   private FavoriteCategoryPicker() {
     LibraryCategoryPicker({
-      title: s('common_add_to_library'),
-      confirmLabel: s('common_confirm'),
+      title: s(this.editingFavoriteId ? 'library_action_categories' : 'common_add_to_library'),
+      confirmLabel: s(this.editingFavoriteId ? 'common_save' : 'common_confirm'),
       choices: this.favoriteCategoryChoices,
-      confirmWithoutChanges: true,
-      onConfirm: (added: string[]): void => { this.confirmFavoriteCategories(added) },
+      confirmWithoutChanges: !this.editingFavoriteId,
+      onConfirm: (added: string[], removed: string[]): void => { void this.confirmFavoriteCategories(added, removed) },
       onClose: (): void => { this.favoriteCategoryPickerShown = false },
+      onManageCategories: (): void => {
+        this.favoriteCategoryPickerShown = false
+        this.onManageCategories()
+      },
+      onRequestRemoval: this.editingFavoriteId && isRemovableShelfComic(this.libraryStore?.getComicSummary(this.editingFavoriteId))
+        ? (): void => { this.requestFavoriteRemoval() } : undefined,
     })
   }
 
-  private async handleRemoveFromLibrary(): Promise<void> {
+  private requestFavoriteRemoval(): void {
+    const comic = this.libraryStore?.getComicSummary(this.editingFavoriteId)
+    if (!comic || this.favoriteChangePending || !this.editingCurrentFavorite(comic.id)) return
+    confirmLibraryRemoval(this.getUIContext(), comic, (): void => { void this.handleRemoveFromLibrary(comic) })
+  }
+
+  private async handleRemoveFromLibrary(confirmed: Comic): Promise<void> {
     const library = this.libraryStore
     const manga = this.manga
-    if (library === undefined || manga === undefined) return
-    const comicId = this.currentComicId()
-    if (!showLibraryComic(library.getComicSummary(comicId), privateLibraryCategoryIds(library.listCustomCategories()))) {
-      const result = await connectLibraryPrivacyState().verify(this.getUIContext().getHostContext() as common.UIAbilityContext)
-      const message = libraryPrivacyAuthMessage(result)
-      if (message.length > 0 && this.chrome.visible) this.showToast(message)
-      if (result !== LibraryPrivacyAuthResult.SUCCESS || !this.chrome.visible || this.currentComicId() !== comicId) return
-    }
+    const comicId = confirmed.id
+    if (!library || !manga || this.favoriteChangePending || !this.editingCurrentFavorite(comicId)) return
+    this.favoriteChangePending = true
     try {
+      if (!showLibraryComic(library.getComicSummary(comicId), privateLibraryCategoryIds(library.listCustomCategories())) &&
+        !await this.verifyFavoriteChange(comicId)) return
       const previous = library.getComicSummary(comicId)
-      const removedArchive = this.libraryPersistenceService !== undefined &&
-        previous?.sourceKind === ComicSourceKind.LOCAL_ARCHIVE
-      const removed = this.libraryPersistenceService === undefined
-        ? library.getComicSummary(comicId) !== undefined
-        : removeComicRecordAndPersistLibraryStore(library, this.libraryPersistenceService, comicId)
-      if (this.libraryPersistenceService === undefined && removed) {
-        library.removeComic(comicId)
+      if (!previous || previous.sourceKind !== confirmed.sourceKind || previous.sourcePath !== confirmed.sourcePath ||
+        isLinkedArchive(previous) !== isLinkedArchive(confirmed)) {
+        this.showToast(s('common_remove_from_library_failed'))
+        return
       }
+      // The shelf owns local file grants, folder exclusions and copy cleanup.
+      // Removing an online favorite keeps its downloaded chapters available.
+      const local = isRemovableLocalComic(previous)
+      const removed = local ? await this.onRemoveLocalComic(comicId) : this.removeSourceFavorite(library, comicId)
       if (!removed) {
         this.showToast(s('common_remove_from_library_failed'))
         return
       }
-      if (removedArchive) this.onLocalArchiveRemoved()
-      if (removedArchive && previous !== undefined && isLinkedArchive(previous)) await releaseLinkedArchive(previous.sourcePath)
-      await new ReaderPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).copyBannerOverride(comicId, '', true)
+      if (this.manga !== manga || this.currentComicId() !== comicId) return
+      this.favoriteCategoryPickerShown = false
       this.activeLibraryComicId = ''
       this.bookmarkFeedback((): void => { this.isInLibrary = false })
       manga.isInLibrary = false
-      this.onLibraryChanged()
+      if (!local) this.onLibraryChanged()
       this.showToast(s('common_removed_from_library'))
     } catch (error) {
       void error
       DiagnosticLogger.error('manga_detail_page', 'remove_from_library_failed', '[manga-detail] step=remove_from_library_failed reason=library_persist')
       this.showToast(s('common_remove_from_library_failed'))
+    } finally {
+      this.favoriteChangePending = false
     }
+  }
+
+  private removeSourceFavorite(library: LibraryStore, comicId: string): boolean {
+    if (this.libraryPersistenceService === undefined) {
+      library.removeComic(comicId)
+    } else if (!removeComicRecordAndPersistLibraryStore(library, this.libraryPersistenceService, comicId)) {
+      return false
+    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    void new ReaderPreferencesStore(context).copyBannerOverride(comicId, '', true).catch((): void => {
+      DiagnosticLogger.warn('manga_detail_page', 'banner_choice_cleanup_failed', '[library-remove] banner_choice_cleanup_failed')
+    })
+    return true
   }
 
   private handleAddToLibrary(showFeedback: boolean = true, categoryIds: string[] = []): boolean {
@@ -3812,6 +3882,7 @@ export struct MangaDetailPage {
           iconSize: ThemeConstants.FONT_SIZE_TITLE,
           // Match the adjacent tracking glyph's weight while the bookmark is outlined.
           iconWeight: this.isInLibrary ? FontWeight.Normal : FontWeight.Bold,
+          accessibilityLabel: s(this.isInLibrary ? 'library_action_categories' : 'common_add_to_library'),
           action: () => { this.handleLibraryBookmark() },
         })
       }

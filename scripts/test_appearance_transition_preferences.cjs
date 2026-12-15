@@ -534,6 +534,29 @@ test('only a successful local save changes the material level, independently of 
   assert.equal(f.state.materialLevel, 'adaptive')
 })
 
+test('resume actions preserve the old switch and publish a new mode only after it is saved', async () => {
+  const f = fixture(), store = new f.Store(f.context)
+  await store.load()
+  assert.equal(f.state.resumeMiniBarMode, 'expand')
+  f.values.set('appearance.showResumeMiniBar', false)
+  await store.load()
+  assert.equal(f.state.resumeMiniBarMode, 'off')
+  f.values.set('appearance.showResumeMiniBar', true)
+  await store.load()
+  assert.equal(f.state.resumeMiniBarMode, 'expand')
+  await store.saveResumeMiniBarMode('read')
+  f.failNextFlush()
+  await assert.rejects(store.saveResumeMiniBarMode('off'), /disk full/)
+  assert.equal(f.state.resumeMiniBarMode, 'read')
+  await new f.Store(f.context).load()
+  assert.equal(f.state.resumeMiniBarMode, 'read')
+  for (const mode of ['off', 'expand']) {
+    await store.saveResumeMiniBarMode(mode)
+    await new f.Store(f.context).load()
+    assert.equal(f.state.resumeMiniBarMode, mode)
+  }
+})
+
 test('one saved speed controls duration and stagger without changing an active transition', async () => {
   const f = fixture(), store = new f.Store(f.context)
   await store.load()

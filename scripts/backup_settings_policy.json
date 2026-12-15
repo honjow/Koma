@@ -59,7 +59,7 @@
       "tracker.updateStrategy"
     ],
     "model/BackupService.ets": [
-      "appearance.showResumeMiniBar",
+      "appearance.resumeMiniBarMode",
       "sourceBrowse.rootSection",
       "server.endpoint-identities",
       "komga.server",
@@ -80,7 +80,10 @@
     ],
     "model/AppearancePreferencesStore.ets": [
       "appearance.materialLevel",
-      "appearance.showResumeMiniBar"
+      "appearance.resumeMiniBarMode"
+    ],
+    "model/AppearancePreferenceValues.ets": [
+      "appearance.resumeMiniBarMode"
     ],
     "membership/MembershipService.ets": [
       "hide_vip_badges"
@@ -266,6 +269,9 @@
     ]
   },
   "legacyMigrationInputs": {
+    "model/AppearancePreferenceValues.ets": [
+      "appearance.showResumeMiniBar"
+    ],
     "model/ApplicationSettingsBackup.ets": [
       "library.gridColumnWidth"
     ],

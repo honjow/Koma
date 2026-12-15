@@ -815,6 +815,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   }
   const raw = await service.export(content)
   const document = JSON.parse(raw)
+  assert.equal(document.localChoices, undefined)
   assert.deepEqual(document.applicationSettings, await applicationSettings.exportApplicationSettings(context))
   assert.deepEqual(document.settings, readerSettings)
   assert.equal(document.sourceIndexUrl, sourceIndexUrl)
@@ -887,6 +888,19 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   assert.deepEqual(destinationShelf.comics[0], { id: 'work', personalNotes: 'new', categoryIds: ['A'], customCoverUri: 'file://restored', coverUri: 'file://restored' })
   await assert.rejects(service.import(JSON.stringify({ ...notes, parts: undefined })), /backup_content_invalid/)
   await assert.rejects(service.import(JSON.stringify({ ...notes, personalItems: [source] })), /backup_content_invalid/)
+  const appearance = stores.get('koma_appearance_preferences_v1')
+  const mode = 'appearance.resumeMiniBarMode'
+  appearance[mode] = 'read'
+  const local = JSON.parse(await service.export({ ...content, parts: ['local'] }))
+  assert.equal(local.localChoices.miniBar, true)
+  assert.equal(local.localChoices.miniBarDirect, true)
+  appearance[mode] = 'off'
+  await service.import(JSON.stringify(local))
+  assert.equal(appearance[mode], 'read')
+  for (const miniBar of [true, false]) {
+    await service.import(JSON.stringify({ ...local, localChoices: { miniBar, section: 'libraries' } }))
+    assert.equal(appearance[mode], miniBar ? 'expand' : 'off')
+  }
   sourceConstructionFailure = true
   await assert.rejects(service.import(raw), /fixture_cache_directory_failed/)
   assert.equal(restoreActive, false, 'Owner initialization failures must release the restore gate')

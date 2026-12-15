@@ -1,6 +1,8 @@
 import { backupParts, SELECTIVE_SCHEMA, contentForParts, checkedParts, STANDARD_PARTS, BackupLocalChoices, BackupPersonalItem, filterBackupMetadata,
   mergePersonal, mergeReading, includesAllReading, needsReadingSnapshot, needsShelfSnapshot } from './BackupSelection'
 import { exportBackupTask } from './BackupExportWorker'
+import { APPEARANCE_PREFERENCES_STORE_NAME, RESUME_MINI_BAR_MODE_KEY,
+  ResumeMiniBarMode, readResumeMiniBarMode } from './AppearancePreferenceValues'
 import { BackupSensitiveData, exportBackupSensitiveData } from './BackupSensitiveData'
 import { liveLibraryWorkIds, liveLocalFolderRoots } from './LibraryPersistence'
 import { liveReadingProgressIds } from './ReaderSessionStore'
@@ -1332,9 +1334,10 @@ export class BackupService {
       document.trackerMappings = await this.exportTrackerMappings()
     }
     if (keys.includes('local')) {
-      const appearance = await preferences.getPreferences(this.context, 'koma_appearance_preferences_v1')
+      const appearance = await preferences.getPreferences(this.context, APPEARANCE_PREFERENCES_STORE_NAME)
       const browse = await preferences.getPreferences(this.context, 'koma_source_browse_preferences_v1')
-      document.localChoices = { miniBar: await appearance.get('appearance.showResumeMiniBar', true) === true,
+      const mode = await readResumeMiniBarMode(appearance)
+      document.localChoices = { miniBar: mode !== ResumeMiniBarMode.OFF, miniBarDirect: mode === ResumeMiniBarMode.READ,
         section: await browse.get('sourceBrowse.rootSection', 'libraries') === 'sources' ? 'sources' : 'libraries' }
     }
     if (partial) filterBackupMetadata(document, keys)
@@ -1491,10 +1494,13 @@ export class BackupService {
       if (keys.includes('servers') && document.remoteServers !== undefined) await this.importRemoteServers(document.remoteServers)
       if (document.localChoices !== undefined && keys.includes('local')) {
         const choices = document.localChoices
-        if (typeof choices.miniBar !== 'boolean' || !['sources', 'libraries'].includes(choices.section)) throw new Error('backup_content_invalid')
-        const appearance = await preferences.getPreferences(this.context, 'koma_appearance_preferences_v1')
+        if (typeof choices.miniBar !== 'boolean' || !['sources', 'libraries'].includes(choices.section) ||
+          (choices.miniBarDirect !== undefined && typeof choices.miniBarDirect !== 'boolean')) throw new Error('backup_content_invalid')
+        const appearance = await preferences.getPreferences(this.context, APPEARANCE_PREFERENCES_STORE_NAME)
         const browse = await preferences.getPreferences(this.context, 'koma_source_browse_preferences_v1')
-        await appearance.put('appearance.showResumeMiniBar', choices.miniBar)
+        const mode = !choices.miniBar ? ResumeMiniBarMode.OFF :
+          choices.miniBarDirect ? ResumeMiniBarMode.READ : ResumeMiniBarMode.EXPAND
+        await appearance.put(RESUME_MINI_BAR_MODE_KEY, mode)
         await appearance.flush()
         await browse.put('sourceBrowse.rootSection', choices.section)
         await browse.flush()

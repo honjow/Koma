@@ -21,6 +21,7 @@ export type ResumeMiniBarDestination = 'detail' | 'reader'
 export interface ResumeMiniBarContentParams {
   info?: ContinueReadingCardViewModel
   expanded: boolean
+  direct: boolean
   onOpen: (comicId: ComicId, destination: ResumeMiniBarDestination) => void
 }
 
@@ -29,7 +30,7 @@ export function buildResumeMiniBarContent(params: ResumeMiniBarContentParams) {
   if (params.info !== undefined) {
     // The reader's material covers the live slot while expanding. Leave
     // the native content mounted and visible for the final handoff.
-    LibraryResumeMiniBar({ info: params.info, expanded: params.expanded, onOpen: params.onOpen })
+    LibraryResumeMiniBar({ info: params.info, expanded: params.expanded, direct: params.direct, onOpen: params.onOpen })
   }
 }
 
@@ -37,6 +38,7 @@ export function buildResumeMiniBarContent(params: ResumeMiniBarContentParams) {
 export struct LibraryResumeMiniBar {
   @Param @Require info: ContinueReadingCardViewModel
   @Param expanded: boolean = false
+  @Param direct: boolean = false
   @Event onOpen: (comicId: ComicId, destination: ResumeMiniBarDestination) => void =
     (_comicId: ComicId, _destination: ResumeMiniBarDestination) => {}
 
@@ -78,8 +80,8 @@ export struct LibraryResumeMiniBar {
     .clip(true)
     .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
     .id(MINI_BAR_COVER_ID)
-    .accessibilityText(this.expanded ? '' : this.info.title)
-    // HdsTabs owns the tap that expands the collapsed slot.
+    .accessibilityText(this.expanded || this.direct ? '' : this.info.title)
+    // In expand mode the native HdsTabs slot handles collapsed taps.
     .hitTestBehavior(this.expanded ? HitTestMode.Default : HitTestMode.None)
   }
 
@@ -111,5 +113,9 @@ export struct LibraryResumeMiniBar {
     .padding(this.expanded ? { left: EXPANDED_COVER_LEFT_INSET, right: EXPANDED_PLAY_RIGHT_INSET } : 0)
     .justifyContent(this.expanded ? FlexAlign.Start : FlexAlign.Center)
     .id(MINI_BAR_ID)
+    // Use the native slot's full hit area. An overlay, even with no button,
+    // would mask the expanded cover and play controls.
+    .accessibilityText(this.direct ? `${AppStrings.get('library_continue_reading')} ${this.info.title}` : undefined)
+    .onClick(this.direct ? (): void => { this.onOpen(this.info.comicId, 'reader') } : undefined)
   }
 }

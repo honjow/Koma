@@ -19,6 +19,7 @@ import { DeviceSyncConnectionPage, DeviceSyncHuaweiCloudPage, DeviceSyncOverview
 import { ImagePluginsPage } from './ImagePluginsPage'
 import { ImageRuleStore } from '../model/ImageRuleStore'
 import { AppearanceState, connectAppearanceState } from '../state/AppearanceState'
+import { ResumeMiniBarMode } from '../model/AppearancePreferenceValues'
 import { shouldHideBottomBarOnScroll } from '../model/BottomBarDisplayMode'
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
 import { SourceCatalogSectionsBuilder, SourceCatalogSectionsParams, SOURCE_MANAGER_SECTIONS_HEIGHT } from '../components/SourceCatalogSections'
@@ -1238,7 +1239,7 @@ struct Index {
 
   private canShowResumeMiniBar(): boolean {
     // This device's bottom MiniBar preference is independent of the shelf card.
-    if (!this.appearanceState.showResumeMiniBar) return false
+    if (this.appearanceState.resumeMiniBarMode === ResumeMiniBarMode.OFF) return false
     const comicId = this.resumeMiniBarCard().comicId
     return comicId.length > 0 && this.canOpenLibraryComic(comicId) &&
       (this.selectedTab !== TabIndex.LIBRARY || !this.libraryTitleBar.selectionMode)
@@ -1247,6 +1248,11 @@ struct Index {
   @Computed
   private get resumeMiniBarVisible(): boolean {
     return this.displayedResumeMiniBarCard !== undefined
+  }
+
+  @Computed
+  private get resumeMiniBarDirect(): boolean {
+    return this.appearanceState.resumeMiniBarMode === ResumeMiniBarMode.READ
   }
 
   @Computed
@@ -1264,6 +1270,7 @@ struct Index {
       // callback can recreate the Image when HDS attaches the slot again.
       miniBar: content === undefined || !this.resumeMiniBarVisible ? undefined : {
         miniBarBuilder: content,
+        miniBarStyle: this.resumeMiniBarDirect ? HdsBarStyle.COLLAPSE : undefined,
         // An interrupted animation can report its old style on completion.
         onBarStyleChange: (style: HdsBarStyle): void => {
           this.resumeMiniBarExpanded = style === HdsBarStyle.EXPAND
@@ -1277,16 +1284,17 @@ struct Index {
     // Measure both legs independently. HDS decides the location, size and
     // handedness of the slot. Never land on a hidden or different work.
     if (this.displayedResumeMiniBarCard?.comicId !== this.readerSessionConfig.comicId) return undefined
-    const artworkId = this.resumeMiniBarExpanded ? MINI_BAR_ID : MINI_BAR_COVER_ID
+    const artworkId = !this.resumeMiniBarDirect && this.resumeMiniBarExpanded ? MINI_BAR_ID : MINI_BAR_COVER_ID
     return readerCardBounds(this.getUIContext(), artworkId)
   }
 
   private resumeMiniBarParams(): ResumeMiniBarContentParams {
     return {
       info: this.displayedResumeMiniBarCard,
-      expanded: this.resumeMiniBarExpanded,
+      expanded: !this.resumeMiniBarDirect && this.resumeMiniBarExpanded,
+      direct: this.resumeMiniBarDirect,
       onOpen: (comicId: ComicId, destination: ResumeMiniBarDestination): void => {
-        if (this.resumeMiniBarExpanded && this.canShowResumeMiniBar() &&
+        if ((this.resumeMiniBarDirect ? destination === 'reader' : this.resumeMiniBarExpanded) && this.canShowResumeMiniBar() &&
           comicId === this.resumeMiniBarCard().comicId) {
           // Only the user controls the native MiniBar. Opening a destination
           // must not ask HDS to collapse it underneath the outgoing frame.
@@ -1297,14 +1305,15 @@ struct Index {
     }
   }
 
-  @Monitor('displayedResumeMiniBarCard', 'resumeMiniBarExpanded')
+  @Monitor('displayedResumeMiniBarCard', 'resumeMiniBarExpanded', 'resumeMiniBarDirect')
   private updateResumeMiniBarContent(change: IMonitor): void {
     const params = this.resumeMiniBarParams()
     const previous = change.value<ContinueReadingCardViewModel | undefined>('displayedResumeMiniBarCard')?.before
-    if (!change.dirty.includes('resumeMiniBarExpanded') && previous && params.info &&
+    const styleChanged = change.dirty.includes('resumeMiniBarExpanded') || change.dirty.includes('resumeMiniBarDirect')
+    if (!styleChanged && previous && params.info &&
       sameContinueReadingCard(previous, params.info)) return
     // Native HDS owns expand/collapse. Only fade a visible card's contents.
-    const replace = !!previous && !!params.info && !change.dirty.includes('resumeMiniBarExpanded') &&
+    const replace = !!previous && !!params.info && !styleChanged &&
       this.canOpenLibraryComic(previous.comicId)
     this.miniBarMotion.update(this.getUIContext(), 200, (): boolean => replace && this.rootNavigation.visible,
       (): void => { this.resumeMiniBarContent?.update(params) })
@@ -1572,6 +1581,19 @@ struct Index {
     const items: Record<string, Object>[] = [{ 'content': visibility }, { 'content': check }]
     content['menu'] = { 'value': items, 'maxCount': 2 } as Record<string, Object>
     return options
+  }
+
+  private openLibraryCategories(): void {
+    this.appPathStack.pushPath({ name: RouteName.LIBRARY_CATEGORIES, param: new LibraryCategoryManagementChrome() })
+  }
+
+  private editShelfCategories(comicIds: ComicId[], added: string[], removed: string[]): void {
+    const changed = editComicCategoriesAndPersistLibraryStore(this.libraryStore,
+      this.ensureLibraryPersistenceService(), comicIds, added, removed)
+    if (changed > 0) {
+      this.refreshLibrarySnapshot()
+      this.resumeAutomaticDownloadQueue()
+    }
   }
 
   private onMangaDetailLibraryChanged(): void {
@@ -5448,7 +5470,11 @@ struct Index {
             onOpenImportRequested: () => { this.openImport() },
             onRefreshLocalFolder: (comicId: string) => this.rescanLocalLibraryFolders(comicId),
             onLibraryChanged: () => { this.onMangaDetailLibraryChanged() },
-            onLocalArchiveRemoved: () => { this.requestArchiveStorageCleanup() },
+            onRemoveLocalComic: (comicId: ComicId): Promise<boolean> => this.handleRemoveComicRequested(comicId),
+            onEditCategories: (comicId: ComicId, added: string[], removed: string[]): void => {
+              this.editShelfCategories([comicId], added, removed)
+            },
+            onManageCategories: (): void => { this.openLibraryCategories() },
             onOpenExistingFavorite: (comicId: string): void => { this.openLibraryMangaDetail(comicId, true) },
             onMigrationRequested: (comicId: string) => {
               const imported = this.libraryStore.getMihonImportWork(comicId)
@@ -6589,9 +6615,7 @@ struct Index {
         RouterHelper.pushLibraryUpdates()
       },
       onOpenPrivateShelfRequested: (): void => { void this.authenticatePrivateShelf(true) },
-      onOpenCategoriesRequested: (): void => {
-        this.appPathStack.pushPath({ name: RouteName.LIBRARY_CATEGORIES, param: new LibraryCategoryManagementChrome() })
-      },
+      onOpenCategoriesRequested: (): void => { this.openLibraryCategories() },
       onOpenDownloadsRequested: () => {
         this.openSettingsSecondary(RouteName.DOWNLOADS)
       },
@@ -6606,12 +6630,7 @@ struct Index {
         return this.handleRemoveComicsRequested(comicIds)
       },
       onEditCategoriesRequested: (comicIds: ComicId[], added: string[], removed: string[]): void => {
-        const changed = editComicCategoriesAndPersistLibraryStore(this.libraryStore,
-          this.ensureLibraryPersistenceService(), comicIds, added, removed)
-        if (changed > 0) {
-          this.refreshLibrarySnapshot()
-          this.resumeAutomaticDownloadQueue()
-        }
+        this.editShelfCategories(comicIds, added, removed)
       }
     })
   }

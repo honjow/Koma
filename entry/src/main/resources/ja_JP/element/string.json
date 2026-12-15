@@ -1646,8 +1646,12 @@
       "value": "「続きを読む」ミニバー"
     },
     {
-      "name": "settings_show_resume_mini_bar_hint",
-      "value": "下部ナビゲーションの横に「続きを読む」を表示します"
+      "name": "settings_mini_bar_expand",
+      "value": "タップで展開"
+    },
+    {
+      "name": "settings_mini_bar_read",
+      "value": "タップで続きを読む"
     },
     {
       "name": "settings_show_resume_mini_bar_save_failed",
@@ -3664,6 +3668,22 @@
     {
       "name": "library_remove_message",
       "value": "「%s」をライブラリから削除しますか？"
+    },
+    {
+      "name": "library_remove_copy",
+      "value": "アプリ内のコピーが削除されます。元のファイルが残っていることをご確認ください"
+    },
+    {
+      "name": "library_remove_linked",
+      "value": "元のファイルは残ります。再度読むにはもう一度インポートしてください"
+    },
+    {
+      "name": "library_remove_folder",
+      "value": "元のファイルは残ります。元のフォルダを選び直すとこの本を追加し直せます"
+    },
+    {
+      "name": "library_remove_images",
+      "value": "元の画像は残ります。再度読むにはもう一度インポートしてください"
     },
     {
       "name": "library_action_remove_from_library",

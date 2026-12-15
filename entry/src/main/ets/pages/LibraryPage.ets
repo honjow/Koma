@@ -47,7 +47,8 @@ import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockButton'
 import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
-import { LibraryCategoryChoice, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
+import { LibraryCategoryChoice, libraryCategoryChoices, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
+import { confirmLibraryRemoval } from '../components/LibraryRemoveConfirmation'
 import type { LibraryUpdateCategoryTarget } from '../model/LibraryUpdateCoordinator'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
@@ -3187,10 +3188,7 @@ export struct LibraryPage {
       .filter((comic: Comic | undefined): boolean => comic !== undefined) as Comic[]
     if (comics.length === 0) return
     this.categoryEditComicIds = comics.map((comic: Comic): ComicId => comic.id)
-    this.categoryChoices = this.libraryStore.listCustomCategories().map((category: CustomLibraryCategory): LibraryCategoryChoice => {
-      const count = comics.filter((comic: Comic): boolean => normalizeCategoryIds(comic.categoryIds).includes(category.id)).length
-      return { id: category.id, name: category.name, initial: count === 0 ? 'none' : count === comics.length ? 'all' : 'mixed' }
-    })
+    this.categoryChoices = libraryCategoryChoices(this.libraryStore.listCustomCategories(), comics)
     this.categoryEditorShown = true
   }
 
@@ -3356,25 +3354,9 @@ export struct LibraryPage {
   }
 
   private showRemoveConfirmation(comic: ComicCoverInfo): void {
-    if (!this.canRemoveComic(comic.id)) {
-      return
-    }
-    this.getUIContext().showAlertDialog({ systemMaterial: komaDialogMaterial(),
-      title: s('library_remove_title'),
-      message: s('library_remove_message').replace('%s', comic.title),
-      autoCancel: true,
-      primaryButton: {
-        value: s('common_cancel'),
-        action: () => {},
-      },
-      secondaryButton: {
-        value: s('common_remove'),
-        fontColor: ThemeConstants.DANGER,
-        action: () => {
-          void this.removeConfirmedComic(comic.id)
-        },
-      },
-    })
+    const work = this.libraryStore.getComicSummary(comic.id)
+    if (work === undefined || !isRemovableLocalComic(work)) return
+    confirmLibraryRemoval(this.getUIContext(), work, (): void => { void this.removeConfirmedComic(work.id) })
   }
 
   @Builder

@@ -3,6 +3,7 @@ import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { Comic, CustomLibraryCategory, normalizeCategoryIds } from '../model/ComicModels'
 
 type CategoryCheckState = 'none' | 'mixed' | 'all'
 
@@ -10,6 +11,16 @@ export interface LibraryCategoryChoice {
   id: string
   name: string
   initial: CategoryCheckState
+}
+
+// Only manual categories are editable. No checked categories means uncategorized,
+// including when the user clears the last membership of an existing favorite.
+export function libraryCategoryChoices(categories: CustomLibraryCategory[], comics: Comic[]): LibraryCategoryChoice[] {
+  const memberships = comics.map((comic: Comic): string[] => normalizeCategoryIds(comic.categoryIds))
+  return categories.map((category: CustomLibraryCategory): LibraryCategoryChoice => {
+    const count = memberships.filter((ids: string[]): boolean => ids.includes(category.id)).length
+    return { id: category.id, name: category.name, initial: count === 0 ? 'none' : count === comics.length ? 'all' : 'mixed' }
+  })
 }
 
 export function libraryCategoryPickerSheetOptions(): SheetOptions {
@@ -30,6 +41,7 @@ export struct LibraryCategoryPicker {
   @Event onConfirm: (added: string[], removed: string[]) => void = (_added: string[], _removed: string[]) => {}
   @Event onClose: () => void = () => {}
   @Event onManageCategories: () => void = () => {}
+  @Event onRequestRemoval?: () => void
   @Local private checks: Map<string, CategoryCheckState> = new Map<string, CategoryCheckState>()
 
   private categoryCheck(choice: LibraryCategoryChoice): CategoryCheckState {
@@ -84,6 +96,14 @@ export struct LibraryCategoryPicker {
               })
               if (index < this.choices.length - 1) ListDivider()
             }, (choice: LibraryCategoryChoice): string => choice.id)
+          }
+        }
+      }
+      if (this.onRequestRemoval !== undefined) {
+        ListItem() {
+          GroupedListSection({ inModal: true }) {
+            ConciseListRow({ title: AppStrings.get('library_action_remove_from_library'),
+              showChevron: false, destructive: true, action: (): void => { this.onRequestRemoval?.() } })
           }
         }
       }

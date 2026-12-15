@@ -59,7 +59,9 @@ export interface BackupPersonalItem {
 }
 
 export interface BackupLocalChoices {
+  // Keep the visibility flag readable by earlier versions of selective backup.
   miniBar: boolean
+  miniBarDirect?: boolean
   section: string
 }
 

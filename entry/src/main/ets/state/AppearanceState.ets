@@ -1,5 +1,5 @@
 import { AppStorageV2 } from '@kit.ArkUI'
-import { AnimationSpeed, MaterialLevel, DETAIL_READ_OPACITY_DEFAULT, MangaDetailEntryMode, MangaDetailTransitionMode,
+import { AnimationSpeed, MaterialLevel, ResumeMiniBarMode, DETAIL_READ_OPACITY_DEFAULT, MangaDetailEntryMode, MangaDetailTransitionMode,
   MangaDetailReadStyle, MangaDetailReadPosition } from '../model/AppearancePreferenceValues'
 import { BottomBarDisplayMode, DEFAULT_BOTTOM_BAR_DISPLAY_MODE } from '../model/BottomBarDisplayMode'
 
@@ -48,7 +48,7 @@ export class AppearanceState {
   @Trace accentColor: string = 'emerald'
   @Trace accentColorFavorites: string[] = DEFAULT_APPEARANCE_COLOR_FAVORITES.slice()
   @Trace bottomBarDisplayMode: BottomBarDisplayMode = DEFAULT_BOTTOM_BAR_DISPLAY_MODE
-  @Trace showResumeMiniBar: boolean = true
+  @Trace resumeMiniBarMode: ResumeMiniBarMode = ResumeMiniBarMode.EXPAND
   @Trace doubleBackToExit: boolean = true
   @Trace colorMode: number = -1
 }

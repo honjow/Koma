@@ -140,7 +140,7 @@ import {
 } from '../model/AppearancePreferencesStore'
 import { DETAIL_READ_STYLE_LABELS, DETAIL_READ_OPACITY_MIN, DETAIL_READ_OPACITY_MAX,
   DETAIL_READ_OPACITY_STEP, MangaDetailReadStyle, AnimationSpeed, ANIMATION_SPEED_LABELS,
-  MaterialLevel, MATERIAL_LEVEL_LABELS } from '../model/AppearancePreferenceValues'
+  MaterialLevel, MATERIAL_LEVEL_LABELS, ResumeMiniBarMode, RESUME_MINI_BAR_LABELS } from '../model/AppearancePreferenceValues'
 import { MangaDetailReadPosition, MANGA_DETAIL_READ_POSITION_LABELS, effectiveMangaDetailReadPosition,
   supportsMangaDetailReadGrip } from '../model/MangaDetailReadPosition'
 import {
@@ -334,7 +334,7 @@ function createSettingsSections(): SettingsSection[] {
       leadingIcon: $r('sys.symbol.bolt') },
     { key: 'auto-hide-bottom-bar', titleKey: 'settings_bottom_bar_display', detailKey: 'settings_bottom_bar_display_hint',
       leadingIcon: $r('sys.symbol.smart_dock_hide') },
-    { key: 'show-resume-mini-bar', titleKey: 'settings_show_resume_mini_bar', detailKey: 'settings_show_resume_mini_bar_hint',
+    { key: 'show-resume-mini-bar', titleKey: 'settings_show_resume_mini_bar', detailKey: '',
       leadingIcon: $r('sys.symbol.book') },
   ]
   if (AppIconSettings.supported()) {
@@ -994,6 +994,7 @@ export struct SettingsPage {
     if (row.key === 'detail-read-style') return s(DETAIL_READ_STYLE_LABELS[this.appearanceState.detailReadStyle])
     if (row.key === 'detail-read-position') return s(MANGA_DETAIL_READ_POSITION_LABELS[this.effectiveDetailReadPosition()])
     if (row.key === 'auto-hide-bottom-bar') return s(BOTTOM_BAR_DISPLAY_LABELS[this.appearanceState.bottomBarDisplayMode])
+    if (row.key === 'show-resume-mini-bar') return s(RESUME_MINI_BAR_LABELS[this.appearanceState.resumeMiniBarMode])
     if (row.key === 'language') {
       return LanguageSettings.label(this.language.mode)
     }
@@ -2681,7 +2682,7 @@ export struct SettingsPage {
       row.key === 'theme-color' || row.key === 'animation-speed' || row.key === 'material-level' ||
       row.key === 'detail-transition' || row.key === 'detail-entry-mode' ||
       row.key === 'detail-read-style' || row.key === 'detail-read-position' ||
-      row.key === 'auto-hide-bottom-bar' ||
+      row.key === 'auto-hide-bottom-bar' || row.key === 'show-resume-mini-bar' ||
       row.key === 'language' ||
       row.key === 'reader-screen-orientation' ||
       row.key === 'reader-spread-layout' ||
@@ -2703,7 +2704,7 @@ export struct SettingsPage {
   }
 
   private isSwitchRow(row: SettingsRow): boolean {
-    return row.key === 'source-hide-in-library' || row.key === 'source-auto-health' || row.key === 'show-resume-mini-bar' || row.key === 'double-back-to-exit' ||
+    return row.key === 'source-hide-in-library' || row.key === 'source-auto-health' || row.key === 'double-back-to-exit' ||
       row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
       row.key === 'library-background-update' || row.key === 'library-auto-update' ||
       row.key === 'library-badges' || row.key === 'library-chapter-count' || row.key === 'library-uncategorized' ||
@@ -2729,7 +2730,6 @@ export struct SettingsPage {
     if (row.key === 'source-auto-health') return this.sourceBrowseState.autoHealthEnabled
     if (row.key === 'continuation-enabled') return this.continuationState.enabled
     if (row.key === 'continuation-auto-install-source') return this.continuationState.autoInstallMissingSource
-    if (row.key === 'show-resume-mini-bar') return this.appearanceState.showResumeMiniBar
     if (row.key === 'double-back-to-exit') return this.appearanceState.doubleBackToExit
     if (row.key === 'library-background-update') return !this.libraryUpdatePreferences.foregroundOnly
     if (row.key === 'library-auto-update') {
@@ -2810,13 +2810,6 @@ export struct SettingsPage {
       void new ContinuationPreferencesStore(this.context()).saveAutoInstallMissingSource(value).catch((error: Error): void => {
         DiagnosticLogger.exception('settings_page', 'save_continuation_auto_install_failed', error)
         this.showToast(s('settings_continuation_save_failed'))
-      })
-      return
-    }
-    if (row.key === 'show-resume-mini-bar') {
-      void this.appearancePreferencesStore().saveShowResumeMiniBar(value).catch((error: Error): void => {
-        DiagnosticLogger.exception('settings_page', 'save_resume_mini_bar_failed', error)
-        this.showToast(s('settings_show_resume_mini_bar_save_failed'))
       })
       return
     }
@@ -3044,6 +3037,16 @@ export struct SettingsPage {
             this.effectiveDetailReadPosition() === position,
             (): void => { void this.saveDetailReadPosition(position) })
         }, (position: MangaDetailReadPosition): string => position)
+      } else if (row.key === 'show-resume-mini-bar') {
+        ForEach([ResumeMiniBarMode.EXPAND, ResumeMiniBarMode.READ, ResumeMiniBarMode.OFF], (mode: ResumeMiniBarMode) => {
+          this.SelectionMenuItem(select, s(RESUME_MINI_BAR_LABELS[mode]), this.appearanceState.resumeMiniBarMode === mode,
+            (): void => {
+              void this.appearancePreferencesStore().saveResumeMiniBarMode(mode).catch((error: Error): void => {
+                DiagnosticLogger.exception('settings_page', 'save_resume_mini_bar_failed', error)
+                this.showToast(s('settings_show_resume_mini_bar_save_failed'))
+              })
+            })
+        }, (mode: ResumeMiniBarMode): string => mode)
       } else if (row.key === 'auto-hide-bottom-bar') {
         ForEach(BOTTOM_BAR_DISPLAY_OPTIONS, (mode: BottomBarDisplayMode) => {
           this.SelectionMenuItem(select, s(BOTTOM_BAR_DISPLAY_LABELS[mode]), this.appearanceState.bottomBarDisplayMode === mode,
@@ -3339,7 +3342,7 @@ export struct SettingsPage {
         subtitle: row.key === 'download-notifications' && this.downloadNotificationsEnabled && this.downloadNotificationStatus === 'disabled'
           ? s('settings_download_notification_system_hint') :
           row.key === 'download-notifications' ? s('settings_row_download_notifications_detail') :
-          row.key === 'show-resume-mini-bar' || row.key === 'source-auto-health' ||
+          row.key === 'source-auto-health' ||
           row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
           row.key === 'library-continue-reading-card' || row.key === 'library-chapter-count' ||
           row.key === 'library-uncategorized' || row.key === 'library-independent-private-shelf' ? this.rowBaseDetail(row) :
