@@ -13,6 +13,7 @@ export const SYNC_SMART_CATEGORIES_DATASET = 'shelf-smart-categories'
 export const SYNC_READER_SETTINGS_DATASET = 'reader-settings-records'
 export const SYNC_SUBSCRIPTIONS_DATASET = 'source-subscriptions-records'
 export const SYNC_SEARCH_DATASET = 'search-history-records'
+export const SYNC_FOOTPRINT_DATASET = 'work-footprint-events'
 export const CATEGORY_SYNC_PREFIX = 'custom_sync_'
 const READING_CREDENTIAL_PARAMETER = /(?:^|[/?&#;])(?:[a-z0-9_.-]*(?:token|secret|password|signature|credential)[a-z0-9_.-]*|auth|authorization|cookie|key|api[_-]?key|access[_-]?key|sign|sig|ticket|session(?:[_-]?id)?|hdnts|hdnea|hmac|policy|key-pair-id|x-amz-[^=&#;]+|x-goog-[^=&#;]+)\s*=/i
 
@@ -100,6 +101,21 @@ export interface SyncReaderMode {
 export interface SyncSubscription {
   address: string
   label: string
+}
+
+// No device name, URL for a work, credential, private server or local file.
+export interface SyncFootprintValue {
+  visit: string
+  origin: string
+  form: string
+  source: string
+  work: string
+  title: string
+  sourceName: string
+  cover: string
+  chapter: string
+  start: number
+  end: number
 }
 
 export interface SyncSearchValue {
@@ -481,6 +497,7 @@ function validKey(group: SyncGroup, parts: string[], legacyShelf: boolean): bool
   if (group === 'source-subscriptions') {
     return kind === 'catalog' && parts.length === 2 && (isSyncDigest(parts[1]) || syncDigest(parts[1]) === LEGACY_CATALOG_ID_DIGEST)
   }
+  if (group === 'footprints') return kind === 'visit' && parts.length === 2 && isSyncReplica(parts[1])
   return kind === 'query' && (parts.length === 2 || parts.length === 3) && safeSyncSearch(parts[1]) &&
     (parts.length === 2 || parts[2].split(',').every((source: string): boolean => syncReadingIdentity(source, 'query')))
 }
@@ -505,6 +522,15 @@ export function checkSyncGroupFact(group: SyncGroup, fact: SyncFact, legacyShelf
       const subscription = value as SyncSubscription
       valid = onlyFields(value, 'address,label') && syncCatalogAddress(subscription.address) &&
         checkText(subscription.label, 120, true)
+    } else if (group === 'footprints') {
+      const row = value as SyncFootprintValue
+      valid = onlyFields(value, 'chapter,cover,end,form,origin,source,sourceName,start,title,visit,work') &&
+        isSyncReplica(row.origin) && isSyncReplica(row.visit) && ['phone', 'tablet', 'other'].includes(row.form) &&
+        syncReadingIdentity(row.source, row.work) && checkText(row.title, 240) && checkText(row.sourceName, 80) &&
+        checkText(row.chapter, 180, true) && (row.cover === '' ||
+          (typeof row.cover === 'string' && syncCoverAddress(row.cover) !== undefined)) &&
+        validateDate(row.start) && validateDate(row.end) && row.end >= row.start &&
+        (row.end > row.start || row.chapter === '')
     } else {
       const search = value as SyncSearchValue
       valid = onlyFields(value, 'date,text') && safeSyncSearch(search.text) && syncSearchIdentity(search.text) === parts[1] &&

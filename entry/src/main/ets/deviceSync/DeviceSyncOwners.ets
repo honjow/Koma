@@ -46,6 +46,7 @@ import { deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncCaptureId, SyncRe
 import { syncDigest } from './DeviceSyncWire'
 import { packInputRows } from './DeviceSyncPlanner'
 import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
+import { applyFootprintChanges, FootprintChanges, footprintSyncChanges, footprintSyncSnapshot } from './DeviceSyncFootprints'
 import { prepareDatabaseSearchEdit, projectDatabaseSearchSnapshot, verifyDatabaseSearchRevision } from './DeviceSyncSearchSnapshot'
 import {
   appendReadingChapter, appendReadingProgress, buildSyncReadingSnapshot, recentFromLocal, readingLibrarySnapshot,
@@ -89,6 +90,7 @@ interface LocalJournal {
   shelfEdits?: LibraryShelfSyncEdits
   previousPreferences?: ReaderJournalPreferences
   nextPreferences?: ReaderJournalPreferences
+  footprints?: FootprintChanges
   previousSearch?: SearchHistoryEntry[]
   nextSearch?: SearchHistoryEntry[]
   previousSubscriptions?: SourceIndexDeviceSyncSnapshot
@@ -123,6 +125,7 @@ function largeOwnerJournal(journal: LocalJournal): boolean {
     (reading.before.syncPositions?.length ?? 0) + (reading.before.syncActions?.length ?? 0) + reading.scope.length > 128)) {
     return true
   }
+  if ((journal.footprints?.ids.length ?? 0) > 64) return true
   if ((journal.previousSearch?.length ?? 0) + (journal.nextSearch?.length ?? 0) > 128) return true
   if (journal.previousPreferences !== undefined && journal.nextPreferences !== undefined &&
     Object.keys(journal.previousPreferences.books).length + Object.keys(journal.nextPreferences.books).length > 128) return true
@@ -738,6 +741,11 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     const labels: Record<string, string> = {}
     let skipped = 0
     if (group === 'reader-settings') return this.readerSettingsSnapshot(verify, false, guard)
+    if (group === 'footprints') {
+      const result = await footprintSyncSnapshot(this.context)
+      guard?.()
+      return result
+    }
     if (group === 'search-history') {
       const result = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(projectDatabaseSearchSnapshot)
       guard?.()
@@ -1579,6 +1587,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
             ? await taskpool.execute(hashDatabaseReadingSnapshot, this.context, admittedFiles[2] ?? '', archive) as string
             : await taskpool.execute(hashReadingSyncSnapshot, this.context.filesDir, legacyReadingLibrary ?? null,
               admittedFiles[1] ?? null, admittedFiles[2] ?? '', archive) as string
+        } else if (target.group === 'footprints') {
+          current = (await footprintSyncSnapshot(this.context, true)).revision
         } else if (target.group === 'search-history') {
           const hint = this.searchHistoryRevision?.revision === target.revision ? this.searchHistoryRevision : undefined
           current = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(verifyDatabaseSearchRevision, hint)
@@ -1610,6 +1620,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       let shelfEdits: LibraryShelfSyncEdits | undefined
       let previousPreferences: ReaderJournalPreferences | undefined
       let nextPreferences: ReaderJournalPreferences | undefined
+      let footprints: FootprintChanges | undefined
       let previousSearch: SearchHistoryEntry[] | undefined
       let nextSearch: SearchHistoryEntry[] | undefined
       let previousSubscriptions: SourceIndexDeviceSyncSnapshot | undefined
@@ -1658,6 +1669,8 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         } else if (group.group === 'reader-settings') {
           previousPreferences = await new ReaderPreferencesStore(this.context).captureLocalSyncPreferences()
           nextPreferences = await this.applyPreferences(group.changes, previousPreferences, checkReading)
+        } else if (group.group === 'footprints') {
+          footprints = await footprintSyncChanges(this.context, group.changes)
         } else if (group.group === 'search-history') {
           const edit = await new SearchHistoryStore(this.context).captureDeviceSyncSnapshot(prepareDatabaseSearchEdit,
             group.changes)
@@ -1694,7 +1707,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
           liveReadingMetadata(this.context.filesDir))) !== true) ||
         (preparedReading !== undefined && !preparedReading.current())
       if (files.length === 0 && readingEdits === undefined && shelfEdits === undefined && nextPreferences === undefined &&
-        nextSearch === undefined && nextSubscriptions === undefined) {
+        nextSearch === undefined && nextSubscriptions === undefined && footprints === undefined) {
         const receipt = await prepareCursor(id)
         try {
           if (localChanged()) throw new Error('sync_local_changed')
@@ -1705,7 +1718,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
         return
       }
       const journal: LocalJournal = { id, files, filesStarted: false, readingEdits, shelfEdits,
-        previousPreferences, nextPreferences, previousSearch, nextSearch,
+        previousPreferences, nextPreferences, previousSearch, nextSearch, footprints,
         previousSubscriptions, nextSubscriptions }
       const journalPath = this.path(this.journalName)
       const startedPath = journalPath + '.tmp'
@@ -1721,6 +1734,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       let committed = false
       try {
         if (nextPreferences !== undefined) await new ReaderPreferencesStore(this.context).applyDeviceSyncPreferences(nextPreferences)
+        if (footprints !== undefined) await applyFootprintChanges(this.context, footprints, true)
         if (nextSearch !== undefined) await new SearchHistoryStore(this.context).applyDeviceSyncEntries(nextSearch)
         if (nextSubscriptions !== undefined) await new SourceIndexService(this.context).applyDeviceSyncSnapshot(nextSubscriptions)
         receipt = await prepareCursor(id)
@@ -1835,6 +1849,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     }
     const prefs = committed ? journal.nextPreferences : journal.previousPreferences
     if (prefs !== undefined) await new ReaderPreferencesStore(this.context).applyDeviceSyncPreferences(prefs)
+    if (journal.footprints !== undefined) await applyFootprintChanges(this.context, journal.footprints, committed)
     const search = committed ? journal.nextSearch : journal.previousSearch
     if (search !== undefined) await new SearchHistoryStore(this.context).applyDeviceSyncEntries(search)
     const subscriptions = committed ? journal.nextSubscriptions : journal.previousSubscriptions

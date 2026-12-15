@@ -2712,6 +2712,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     for (const chapter of chapters) this.chapterStates.set(chapterStateKey(chapter.comicId, chapter.chapterId), chapter)
     if (mode === 'erase') {
       this.removeReadingSessions(affected)
+      signalDeviceSyncChange('footprints')
       this.recentChapterDisplayFlags = undefined
       for (const id of affected) this.shelfFacts.delete(id)
     }

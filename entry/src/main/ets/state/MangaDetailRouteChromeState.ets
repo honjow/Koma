@@ -50,6 +50,9 @@ export class MangaDetailRouteChromeState extends ReaderEntrySurface {
   readonly menuSurfaceId: string = `${this.menuAnchorId}-surface`
   readonly menuPositionId: string = `${this.menuAnchorId}-position`
   @Trace menuBounds: MangaDetailMenuBounds = { width: 0, height: 0, right: 0, top: 0 }
+  // One visible destination owns one visit even when the Reader, a sheet or
+  // a nested detail covers and reveals it several times.
+  footprintVisit?: string
   readonly detailScroller: ListScroller = new ListScroller()
   readonly chapterScroller: ListScroller = new ListScroller()
   // The page monitors nested selection state to keep chapter actions in sync.

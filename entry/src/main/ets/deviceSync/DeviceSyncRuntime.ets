@@ -58,6 +58,7 @@ export class DeviceSyncViewState {
   @Trace errorGroup?: SyncGroup
   @Trace revision: number = 0
   @Trace searchHistoryRevision: number = 0
+  @Trace footprintRevision: number = 0
   @Trace shelfRemovals: SyncShelfRemoval[] = []
   @Trace blockedReadings: SyncBlockedReading[] = []
 }
@@ -221,6 +222,7 @@ class DeviceSyncRuntime {
     const publishGroups = (groups: SyncGroup[], readingComicIds?: string[], shelfEdits?: LibraryShelfSyncEdits): void => {
       this.view.revision++
       if (groups.includes('search-history')) this.view.searchHistoryRevision++
+      if (groups.includes('footprints')) this.view.footprintRevision++
       publish(groups, readingComicIds, shelfEdits)
     }
     this.owners?.publishWith(publishGroups)
@@ -562,6 +564,8 @@ class DeviceSyncRuntime {
   }
 
   changed(group: SyncGroup, capturedPageTurns: boolean = false): void {
+    // Local browsing must not wake either sync service or invalidate unrelated page deltas.
+    if (group === 'footprints' && !this.view.selected.includes(group)) return
     appHuaweiCloudSync.changed(group)
     if (group !== 'reading' || !capturedPageTurns) this.ownerGeneration++
     if (this.view.selected.includes(group)) {

@@ -240,6 +240,8 @@ export struct ConciseListRow {
   @Param leadingImageSize: number = 0
   @Param leadingImageRadius: number = 0
   @Param leadingIcon: Resource | undefined = undefined
+  // Monochrome SVGs share the symbol slot, unlike the larger cover/image prefix.
+  @Param leadingIconIsSvg: boolean = false
   @Param leadingIconBackgroundColor: ResourceColor | undefined = undefined
   // Source rows use one host-owned identity slot. It is rendered inside this
   // component because HDS invokes PrefixCustomBuilder through NAPI; callers
@@ -945,7 +947,11 @@ export struct ConciseListRow {
   private IconPrefix() {
     Row() {
       if (this.leadingIcon !== undefined) {
-        if (this.leadingIconBackgroundColor !== undefined) {
+        if (this.leadingIconIsSvg) {
+          Image(this.leadingIcon)
+            .width(22).height(22)
+            .fillColor(this.destructive ? Color.Red : (this.secondaryColor ?? $r('sys.color.font_secondary')))
+        } else if (this.leadingIconBackgroundColor !== undefined) {
           ConciseColoredIcon(this.leadingIcon, this.leadingIconBackgroundColor)
         } else {
           SymbolGlyph(this.leadingIcon)

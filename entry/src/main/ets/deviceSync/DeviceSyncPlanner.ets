@@ -7,7 +7,7 @@ import {
   SyncRecentValue, syncBucketKey, syncGroupVisibleValue, syncKey, syncKeyParts, syncNumberedCategoryName,
   syncReadingProgressFromValues, syncSharedCategoryId,
   SYNC_READING_DATASET, SYNC_SHELF_CATALOG_DATASET, SYNC_SMART_CATEGORIES_DATASET, SYNC_READER_SETTINGS_DATASET, SYNC_SUBSCRIPTIONS_DATASET,
-  SYNC_SEARCH_DATASET, syncShelfMove, syncShelfMoveDestination,
+  SYNC_SEARCH_DATASET, SYNC_FOOTPRINT_DATASET, syncShelfMove, syncShelfMoveDestination,
 } from './DeviceSyncData'
 import {
   buildSyncDataset, newSyncManifest, syncDatasetBytes, SyncDatasetRef, SyncManifest, SyncObject, SYNC_MAX_ROUND_BYTES,
@@ -346,6 +346,7 @@ export function writeDatasetId(group: SyncGroup): string {
   if (group === 'reading') return SYNC_READING_DATASET
   if (group === 'shelf') return SYNC_SHELF_CATALOG_DATASET
   if (group === 'reader-settings') return SYNC_READER_SETTINGS_DATASET
+  if (group === 'footprints') return SYNC_FOOTPRINT_DATASET
   return group === 'source-subscriptions' ? SYNC_SUBSCRIPTIONS_DATASET : SYNC_SEARCH_DATASET
 }
 

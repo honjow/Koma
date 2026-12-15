@@ -7,7 +7,7 @@ import { addShelfCoverEnhancement, movePublicReadingAddresses, splitShelfScope }
 
 const DATABASE_NAME = 'Koma.db'
 const PREVIOUS_DATABASE_NAME = 'koma-user-data.db'
-const DATABASE_VERSION = 19
+const DATABASE_VERSION = 20
 const PREVIOUS_DATABASE_VERSION = 5
 const RENAMED_DATABASE = 'business-database-renamed-v1'
 const SHARED_DATA_SPLIT = 'shared-business-columns-v1'
@@ -53,6 +53,17 @@ const READER_TABLES: string[] = [
     'session_occurrence INTEGER NOT NULL, session_order INTEGER NOT NULL, pages_read INTEGER NOT NULL, ' +
     'PRIMARY KEY (comic_id, chapter_id, started_at, ended_at, session_occurrence))',
   'CREATE INDEX IF NOT EXISTS reader_sessions_time ON reader_sessions (started_at)',
+  // An immutable row per actual visit or foreground reading interval. Keep
+  // these independent of reader_sessions and the mutable resume pointers.
+  'CREATE TABLE IF NOT EXISTS work_footprints (' +
+    'event_id TEXT PRIMARY KEY NOT NULL, visit_id TEXT NOT NULL, origin TEXT NOT NULL, form TEXT NOT NULL, ' +
+    'comic_id TEXT NOT NULL, source_id TEXT NOT NULL, manga_id TEXT NOT NULL, title TEXT NOT NULL, ' +
+    'source_name TEXT NOT NULL, cover_uri TEXT NOT NULL, chapter TEXT NOT NULL, ' +
+    'started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS footprint_time ON work_footprints (started_at DESC, event_id)',
+  'CREATE INDEX IF NOT EXISTS footprint_source ON work_footprints (source_id, started_at DESC, event_id)',
+  'CREATE INDEX IF NOT EXISTS footprint_work ON work_footprints (comic_id)',
+  'CREATE TABLE IF NOT EXISTS footprint_device (id INTEGER PRIMARY KEY, origin TEXT NOT NULL, paused INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS reader_outbox_positions (' +
     'space TEXT NOT NULL, capture_id TEXT NOT NULL, list_order INTEGER NOT NULL, source_id TEXT NOT NULL, ' +
     'source_work_id TEXT NOT NULL, comic_id TEXT NOT NULL, chapter_id TEXT NOT NULL, page_index INTEGER NOT NULL, ' +

@@ -107,7 +107,12 @@ import { LibraryPage, LibraryTitleBarPresentation } from './LibraryPage'
 import { LibraryModernHeader, LibraryModernHeaderState, PRIVATE_SHELF_MORE_BUTTON } from '../components/LibraryModernHeader'
 import { BrowsePage, PrivateBrowseSourceKey } from './BrowsePage'
 import { HistoryPage } from './HistoryPage'
+import { FootprintsPage, FootprintChrome } from './FootprintsPage'
 import { ReadingStatisticsPage } from './ReadingStatisticsPage'
+import { util } from '@kit.ArkTS'
+import { FootprintStore } from '../model/FootprintStore'
+import type { FootprintWork } from '../model/FootprintTimeline'
+import type { MangaDetail } from '../model/MangaDetailModels'
 import { ReadingSessionRecorder, ReadingSessionRecord } from '../model/ReadingStatistics'
 import { TrackerPreferencesStore } from '../model/TrackerModels'
 import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from '../model/RemoteReaderSession'
@@ -356,6 +361,13 @@ const SETTINGS_MODAL_ROUTE = 'SettingsModal'
 const ROOT_BACK_CONFIRMATION_MS: number = 1000
 const SETTINGS_MODAL_HOME = 'SettingsModalHome'
 const CONTINUATION_RESUME_LOADING_SIZE: number = 20
+interface FootprintReading {
+  id: string
+  work: FootprintWork
+  chapterId: string
+  chapter: string
+}
+
 interface ContinuationTargetPage {
   comicId: string
   chapterId: string
@@ -614,6 +626,7 @@ struct Index {
   private mihonSourceVersionsLoaded: boolean = false
   private detailMenu: KomaMenuController = new KomaMenuController()
   private downloadsMenu: KomaMenuController = new KomaMenuController()
+  private footprintMenu: KomaMenuController = new KomaMenuController()
   private sourceBrowseMenu: KomaMenuController = new KomaMenuController()
   @Local private browseCatalogChrome: SourceCatalogPageChrome = new SourceCatalogPageChrome()
   @Local private sourceHealthBatch: SourceHealthBatch = appSourceHealthBatch
@@ -783,6 +796,33 @@ struct Index {
     return options
   }
 
+  private footprintTitle(chrome: FootprintChrome): Record<string, Object> {
+    const options = this.navDestTitleBarOpts(AppStrings.get('footprint_title'))
+    const content = options['content'] as Record<string, Object>
+    const more: Record<string, Object> = { 'label': AppStrings.get('common_more_actions'),
+      'icon': komaTitleMoreIcon(), 'componentId': chrome.anchor, 'action': (): void => {
+        this.footprintMenu.open(this.getUIContext(), chrome.anchor,
+          (): KomaMenuGroup[] => chrome.menu(),
+          (): void => { DiagnosticLogger.warn('footprints', 'menu_open_failed', 'result=failed') })
+      } }
+    const items: Record<string, Object>[] = [{ 'content': more }]
+    content['menu'] = { 'value': items, 'maxCount': 1 } as Record<string, Object>
+    return options
+  }
+
+  private openFootprint(work: FootprintWork): void {
+    if (!this.canOpenLibraryComic(work.comicId) ||
+      isPrivateLibraryComic(this.libraryStore.getComicSummary(work.comicId), this.privateCategoryIds)) return
+    if (work.sourceId && work.mangaId) {
+      RouterHelper.pushMangaDetail({ sourceId: work.sourceId, mangaId: work.mangaId, sourceName: work.sourceName,
+        initialManga: { id: work.mangaId, sourceId: work.sourceId, title: work.title, coverUrl: work.coverUri || undefined } })
+    } else if (this.libraryStore.getComicSummary(work.comicId) || work.comicId.startsWith('mihon:')) {
+      this.openHistoryDetail(work.comicId)
+    } else {
+      komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('footprint_unavailable') }))
+    }
+  }
+
   private downloadsTitleBarOptions(chrome: DownloadsChrome): Record<string, Object> {
     // HDS keeps the modifier used by the play icon; refresh the title options
     // when the system changes colour mode, without changing queue state.
@@ -918,9 +958,78 @@ struct Index {
       this.displayPreview.settings ?? this.readerWorkDisplay)
   }
 
+  private readingFootprint?: FootprintReading
+
   private readingStatisticsRecorder: ReadingSessionRecorder = new ReadingSessionRecorder((record: ReadingSessionRecord): void => {
-    if (this.readerSessionPersistenceReady) this.readerSessionStore.addReadingSession(record)
+    if (!this.readerSessionPersistenceReady) return
+    this.readerSessionStore.addReadingSession(record)
+    const visit = this.readingFootprint
+    if (visit !== undefined && visit.work.comicId === record.comicId && visit.chapterId === record.chapterId) {
+      this.saveFootprint(visit.work, visit.id, record.startedAt, record.endedAt, visit.chapter)
+    }
   })
+
+  private saveFootprint(work: FootprintWork, visit: string, start: number, end: number, chapter: string): void {
+    if (this.incognito.isEnabledForSource(work.sourceId) || this.privateContinuationSession(work.comicId)) return
+    try {
+      const summary = this.libraryStore.getComicSummary(work.comicId)
+      if (isPrivateLibraryComic(summary, this.privateCategoryIds) || summary?.remoteServerId) return
+      const store = new FootprintStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
+      void store.record(work, visit, start, end, chapter).catch((): void => {
+        DiagnosticLogger.warn('footprints', 'record_failed', 'phase=write')
+      })
+    } catch (_error) {
+      DiagnosticLogger.warn('footprints', 'record_failed', 'phase=scope')
+    }
+  }
+
+  private visitDetail(route: MangaDetailRouteParam, comicId: string, detail: MangaDetail): void {
+    const source = route.sourceId ?? detail.sourceId ?? ''
+    if (!comicId || !this.appForegroundState.active || this.incognito.isEnabledForSource(source)) return
+    const key = util.generateRandomUUID(true)
+    RouterHelper.ensureMangaDetailRouteChrome(route).footprintVisit = key
+    const at = Date.now()
+    const name = source ? sourceDisplayName(source, this.sourceRegistry.lookup(source).entry?.manifestName ||
+      route.sourceName || detail.sourceName || source) : ''
+    this.saveFootprint({ comicId, title: detail.title, sourceId: source, mangaId: source ? detail.id : '',
+      sourceName: name, coverUri: detail.coverUrl ?? '' }, key, at, at, '')
+  }
+
+  // Observe only after the statistics recorder has committed the preceding
+  // chapter. The live Reader config can already contain the next work then.
+  private beginReadingFootprint(comicId: string, chapterId: string): void {
+    const previous = this.readingFootprint
+    if (previous?.work.comicId === comicId && previous.chapterId === chapterId) return
+    this.readingFootprint = undefined
+    const config = this.readerSessionConfig
+    if (this.incognito.enabled || this.privateContinuationSession(comicId)) return
+    try {
+      const comic = this.activeReaderComicSnapshot?.id === comicId ? this.activeReaderComicSnapshot :
+        this.libraryStore.getComicSummary(comicId)
+      if (comic?.remoteServerId) return
+      const request = this.activeSourceReaderRequest
+      const source = request?.comicId === comicId ? request : this.readerSessionStore.getSourceHistory(comicId)
+      const sourceId = source?.sourceId ?? comic?.sourceRuntimeId ?? config.sourceRuntimeId ?? ''
+      if (this.incognito.isSourceEnabled(sourceId)) return
+      const path = this.appPathStack.getAllPathName()
+      const index = path.length - 2
+      const detail = path[index] === RouteName.MANGA_DETAIL ?
+        this.appPathStack.getParamByIndex(index) as MangaDetailRouteParam | undefined : undefined
+      const mangaId = source?.mangaId ?? comic?.remoteResourceId ?? ''
+      const same = detail !== undefined && (detail.sourceId ? detail.sourceId === sourceId &&
+        detail.mangaId === mangaId : detail.mangaId === comicId)
+      const fromDetail = same ? detail?.chrome?.footprintVisit : undefined
+      const id = previous?.work.comicId === comicId ? previous.id : fromDetail || util.generateRandomUUID(true)
+      const title = source?.title || comic?.title || config.title
+      if (!title || (!comic && !source)) return
+      const work: FootprintWork = { comicId, title, sourceId, mangaId,
+        sourceName: sourceId ? sourceDisplayName(sourceId, source?.sourceName || comic?.sourceMetadata?.sourceName || sourceId) : '',
+        coverUri: source?.coverUri || comic?.coverUri || '' }
+      this.readingFootprint = { id, work, chapterId, chapter: config.chapterTitle ?? '' }
+    } catch (_error) {
+      DiagnosticLogger.warn('footprints', 'record_failed', 'phase=reader')
+    }
+  }
 
   @Monitor('readerRouteVisible', 'readerOpen', 'readerSessionLoading', 'appForegroundState.active', 'continuationRuntime.continuedAway')
   private syncReadingSessionActivity(): void {
@@ -3014,6 +3123,7 @@ struct Index {
   // Flush its observed page before publishing progress to the shelf.
   private commitReaderWork(): boolean {
     this.readingStatisticsRecorder.close()
+    this.readingFootprint = undefined
     const committed = this.readerSessionPersistenceReady && this.readerSessionStore.flush()
     const sourceIncognito = this.incognito.isSourceEnabled(this.readerSessionConfig.sourceRuntimeId) ||
       this.privateContinuationSession(this.readerSessionConfig.comicId)
@@ -3536,6 +3646,7 @@ struct Index {
       this.incognito.isSourceEnabled(this.readerSessionConfig.sourceRuntimeId)) return
     this.syncReadingSessionActivity()
     this.readingStatisticsRecorder.observePages(comicId, chapterId, pages)
+    if (pages.length > 0) this.beginReadingFootprint(comicId, chapterId)
   }
 
   private persistReaderLabObserved(position: ReaderObservedPosition,
@@ -3581,6 +3692,7 @@ struct Index {
 
   private onBackupRestored(): void {
     this.readingStatisticsRecorder.reset()
+    this.readingFootprint = undefined
     setCachedLibraryChapterUpdates(undefined)
     appSourcePackageManagerCache.invalidate()
     this.catalogFilters.invalidate()
@@ -5470,6 +5582,9 @@ struct Index {
             readerSessionStore: this.readerSessionStore,
             readerProgressRevision: this.readerProgressRevision,
             onReadingStateChanged: (comicId: string) => { this.queueReadingPresentation([comicId]) },
+            onDetailVisited: (id: string, detail: MangaDetail): void => {
+              this.visitDetail(param as MangaDetailRouteParam, id, detail)
+            },
             sourceRegistry: this.sourceRegistry,
             chrome: RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam),
             onBack: () => {
@@ -5730,6 +5845,18 @@ struct Index {
         if (!chrome.selecting) return false
         chrome.request('exitSelection')
         return true
+      })
+    } else if (name === RouteName.FOOTPRINTS) {
+      HdsNavDestination() {
+        FootprintsPage({ chrome: param as FootprintChrome, libraryRevision: this.libraryRevision,
+          categoryRevision: this.shelfCategoryRevision,
+          onOpen: (work: FootprintWork): void => { this.openFootprint(work) } })
+      }
+      .titleBar(this.footprintTitle(param as FootprintChrome))
+      .onShown((): void => { (param as FootprintChrome).visible = true })
+      .onHidden((): void => {
+        (param as FootprintChrome).visible = false
+        this.footprintMenu.close()
       })
     } else if (name === RouteName.READING_STATISTICS) {
       HdsNavDestination() {
@@ -7210,8 +7337,11 @@ struct Index {
         'icon': $r('app.media.ic_reading_statistics'),
         'action': (): void => { this.appPathStack.pushPath({ name: RouteName.READING_STATISTICS }) } }
       const statisticsItem: Record<string, Object> = { 'content': statisticsContent }
-      menu['value'] = [statisticsItem]
-      menu['maxCount'] = 1
+      const footprints: Record<string, Object> = { 'label': AppStrings.get('footprint_title'),
+        'icon': $r('app.media.ic_footprints'), 'componentId': 'history-footprints',
+        'action': (): void => { this.appPathStack.pushPath({ name: RouteName.FOOTPRINTS, param: new FootprintChrome() }) } }
+      menu['value'] = [{ 'content': footprints } as Record<string, Object>, statisticsItem]
+      menu['maxCount'] = 2
     } else if (this.selectedTab === TabIndex.BROWSE) {
       // The switcher and search fade through the same responsive HDS slot.
       content['stackBuilderComponent'] = this.browseCatalogTitleBottomContent()

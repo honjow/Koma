@@ -72,6 +72,7 @@ function cloudTablesForGroup(group: SyncGroup): string[] {
     case 'reader-settings': return ['reader_shared_preferences', 'book_reader_modes']
     case 'source-subscriptions': return ['source_subscriptions']
     case 'search-history': return ['search_history']
+    case 'footprints': return [] // Separate opt-in WebDAV data. No cloud table registration.
   }
 }
 

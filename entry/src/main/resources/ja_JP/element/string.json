@@ -2867,7 +2867,7 @@
     },
     {
       "name": "history_remove_message",
-      "value": "履歴と「続きを読む」から外し、読書の進捗と統計は残します。同期済みの履歴はほかの端末からも外れます。"
+      "value": "履歴と「続きを読む」から外し、読書の進捗、統計、足あとは残します。同期済みの履歴はほかの端末からも外れます。"
     },
     {
       "name": "history_clear_title",
@@ -2882,8 +2882,88 @@
       "value": "読書記録を消去しますか？"
     },
     {
+      "name": "footprint_title",
+      "value": "足あと"
+    },
+    {
+      "name": "footprint_all_sources",
+      "value": "すべてのソース"
+    },
+    {
+      "name": "footprint_empty",
+      "value": "足あとがありません"
+    },
+    {
+      "name": "footprint_pause",
+      "value": "記録を一時停止"
+    },
+    {
+      "name": "footprint_resume",
+      "value": "記録を再開"
+    },
+    {
+      "name": "footprint_paused",
+      "value": "記録を一時停止中"
+    },
+    {
+      "name": "footprint_browsed",
+      "value": "閲覧のみ"
+    },
+    {
+      "name": "footprint_minute",
+      "value": "%s 分"
+    },
+    {
+      "name": "footprint_overlap",
+      "value": "同時に読書"
+    },
+    {
+      "name": "footprint_tablet",
+      "value": "タブレット"
+    },
+    {
+      "name": "footprint_phone",
+      "value": "スマートフォン"
+    },
+    {
+      "name": "footprint_remove",
+      "value": "この足あとを削除しますか？"
+    },
+    {
+      "name": "footprint_clear",
+      "value": "足あとを消去"
+    },
+    {
+      "name": "footprint_clear_source",
+      "value": "「%s」の足あとを消去しますか？"
+    },
+    {
+      "name": "footprint_clear_title",
+      "value": "すべての足あとを消去しますか？"
+    },
+    {
+      "name": "footprint_clear_sync",
+      "value": "同期済みの足あとはほかの端末からも削除されます。読書位置と統計は残ります。"
+    },
+    {
+      "name": "footprint_error",
+      "value": "足あとを更新できませんでした"
+    },
+    {
+      "name": "footprint_unavailable",
+      "value": "作品が見つかりません"
+    },
+    {
+      "name": "device_sync_group_footprints",
+      "value": "作品の足あと"
+    },
+    {
+      "name": "device_sync_group_footprints_detail",
+      "value": "ソース作品の閲覧と読書時間を WebDAV で同期"
+    },
+    {
       "name": "history_erase_message",
-      "value": "履歴、各話の読書位置、既読マークとこの端末の読書統計を消去します。同期した履歴、読書位置、既読マークはほかの端末からも消えます。しおり、お気に入り、ダウンロードは残ります。"
+      "value": "履歴、足あと、各話の読書位置、既読マークを消去します。同期した記録はほかの端末からも消えます。読書統計はこの端末のみ消去します。しおり、お気に入り、ダウンロードは残ります。"
     },
     {
       "name": "library_update_results_unavailable_comic",

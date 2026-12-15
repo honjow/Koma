@@ -758,6 +758,14 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText
     new Function('require', 'exports', js)(key => {
       if (key === '@kit.ArkData') return { relationalStore: rdb.relationalStore }
+      if (key === '@kit.ArkTS') return { util: { generateRandomUUID: () => randomUUID() },
+        taskpool: { execute: async (fn, ...args) => fn(...structuredClone(args)) } }
+      if (key === '@kit.BasicServicesKit') return { deviceInfo: { deviceType: id === A ? 'phone' : 'tablet' } }
+      if (key === './DeviceSyncWire') return wire
+      if (key === './DeviceSyncData') return data
+      if (key === '../model/SourceLibraryComic') return sourceComic
+      if (key === '../deviceSync/DeviceSyncSignals' && name === 'model/FootprintStore') return signals
+      if (key === './BackupRestoreActivity' && name === 'model/FootprintStore') return backup
       if (key === '@kit.PerformanceAnalysisKit') return { hiTraceMeter: { startTrace: noop, finishTrace: noop } }
       if (key.startsWith('@kit.')) return {}
       if (key === '../deviceSync/DeviceSyncData') return data
@@ -913,6 +921,9 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     '../model/ReaderPreferencesStore': {}, '../model/ComicModels': comics,
     '../model/SearchHistoryStore': {}, '../model/SourceLibraryComic': sourceComic,
     './DeviceSyncSearchSnapshot': {},
+    './DeviceSyncFootprints': { footprintSyncSnapshot: (...args) => dbLoad('deviceSync/DeviceSyncFootprints').footprintSyncSnapshot(...args),
+      footprintSyncChanges: (...args) => dbLoad('deviceSync/DeviceSyncFootprints').footprintSyncChanges(...args),
+      applyFootprintChanges: (...args) => dbLoad('deviceSync/DeviceSyncFootprints').applyFootprintChanges(...args) },
     '../sourceRuntime/SourceIndexService': {}, '../sourceRuntime/SourceIndexMetadata': {},
     './DeviceSyncFacts': facts, './DeviceSyncData': data, './DeviceSyncSignals': signals, './DeviceSyncWire': wire,
     './DeviceSyncShelfApply': shelfApply, './DeviceSyncReadingSnapshot': readingSnapshot, './DeviceSyncPlanner': planner,
@@ -944,8 +955,103 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
       () => replica.engine.groupScope('shelf') ? replica.engine.active()?.space : undefined)
   }
   return { ...replica, runtime, reader, coldReader, coldShelf, persistence, backupExport, backupExportReader: () => sessions.readReaderBackupDocument(filesDir), owner, files, filesDir, rdb,
+    footprints: () => new (dbLoad('model/FootprintStore').FootprintStore)(context),
     onWrite: handler => { beforeWrite = handler } }
 }
+
+test('footprints keep real device visits, count overlapping time once and sync only confirmed removals', async () => {
+  const transport = transportFixture()
+  const fixture = engineFixture(transport.SharedWebDav)
+  const a = await readingDevice(fixture, A, new Map())
+  const b = await readingDevice(fixture, B, new Map())
+  const phone = a.footprints(), tablet = b.footprints()
+  const work = { comicId: 'demo:12', sourceId: 'demo', mangaId: '12', title: 'Series', sourceName: 'Demo',
+    coverUri: 'https://example.test/cover?token=secret' }
+  const local = { ...work, comicId: 'local-book', sourceId: '', mangaId: '', title: 'Offline', coverUri: 'file://cover' }
+  const start = new Date(2026, 11, 5, 13).getTime()
+  const visit = randomUUID()
+  await phone.record(work, visit, start, start, '')
+  assert.equal((await phone.load()).page.days[0].duration, 0)
+  assert.equal(a.coldReader().getProgress(work.comicId), undefined)
+  await phone.record(work, visit, start + 1000, start + 5000, '1')
+  await phone.record(work, visit, start + 6000, start + 8000, '2')
+  await phone.record(local, randomUUID(), start + 9000, start + 9000, '')
+  await tablet.record(work, randomUUID(), start + 3000, start + 7000, '4')
+  for (const device of [a, b]) {
+    await device.engine.testConnection(transport.draft)
+    await device.engine.confirm((await device.engine.prepare(transport.draft, ['footprints'])).token, [])
+  }
+  await a.engine.syncNow()
+  await b.engine.syncNow()
+  for (const db of [phone, tablet]) {
+    const day = (await db.load('demo')).page.days[0]
+    assert.deepEqual(day.visits.map(row => row.duration), [6000, 4000])
+    assert.equal(day.duration, 7000)
+    assert.equal(day.books, 1)
+    assert.ok(day.visits.every(row => row.concurrent))
+  }
+  assert.equal((await tablet.load('')).page.days.length, 0)
+  assert.equal((await tablet.load('demo')).page.days[0].visits[0].event.coverUri, '')
+  await phone.setPaused(true)
+  await a.footprints().record(work, randomUUID(), start, start, '')
+  assert.equal((await phone.keys('demo')).length, 4)
+  await phone.setPaused(false)
+  const ids = await phone.keys('demo')
+  await tablet.record(work, randomUUID(), start + 11000, start + 11000, '')
+  await b.engine.syncNow()
+  await phone.remove(ids)
+  await a.engine.syncNow()
+  await b.engine.syncNow()
+  assert.deepEqual(await tablet.keys(), await phone.keys('demo'))
+  assert.equal((await tablet.keys()).length, 1)
+  assert.equal((await phone.keys('')).length, 1)
+  assert.equal(b.coldReader().listReadingSessions().length, 0)
+})
+
+test('footprints respect current privacy, keep progress independent and erase only with explicit trace removal', async () => {
+  const d = await readingDevice(engineFixture(), A, new Map(), true)
+  const log = d.footprints()
+  const { shelf, service } = d.coldShelf()
+  const source = 'org.example.books', title = 'testing'
+  const category = d.persistence.createCustomCategoryAndPersistLibraryStore(shelf, service, 'Restricted')
+  const comic = shelfComic(source, title, [category.id])
+  d.persistence.upsertComicAndPersistLibraryStore(shelf, service, comic)
+  const work = { comicId: comic.id, sourceId: source, mangaId: title, title, sourceName: 'Example', coverUri: '' }
+  const at = new Date(2026, 10, 16, 20).getTime()
+  await log.record(work, randomUUID(), at, at, '')
+  const first = await log.keys()
+  assert.equal(first.length, 1)
+  d.persistence.setCustomCategoryPrivacyAndPersistLibraryStore(shelf, service, category.id, true)
+  await log.record(work, randomUUID(), at, at + 3000, 'secret')
+  assert.deepEqual(await log.keys(), [])
+  assert.deepEqual((await log.load()).sources, [])
+  await log.remove(first)
+  d.persistence.setCustomCategoryPrivacyAndPersistLibraryStore(shelf, service, category.id, false)
+  assert.deepEqual(await log.keys(), first, 'private visits were skipped, private work was excluded from pending clear')
+  const progress = { comicId: comic.id, chapterId: '1', pageIndex: 3, totalPages: 12, updatedAt: at,
+    progressRatio: 1 / 3, completed: false }
+  const save = () => {
+    d.reader.saveProgress(progress)
+    d.reader.saveSourceHistory({ ...work, chapterId: '1' })
+    assert.ok(d.reader.flush())
+  }
+  save()
+  await log.remove(first)
+  assert.equal(d.coldReader().getChapterProgress(comic.id, '1').pageIndex, 3)
+  assert.equal(d.coldReader().getProgress(comic.id).pageIndex, 3)
+  await log.record(work, randomUUID(), at, at, '')
+  await log.record(work, randomUUID(), at, at + 15000, '1')
+  assert.equal((await log.load()).page.days[0].visits.length, 2)
+  assert.ok(d.reader.removeHistoryEntries([comic.id]))
+  assert.equal((await log.keys()).length, 2)
+  save()
+  assert.ok(d.reader.removeHistoryEntries([comic.id], false, 'erase'))
+  assert.equal(d.coldReader().getChapterProgress(comic.id, '1'), undefined)
+  assert.deepEqual(await log.keys(), [])
+  const midnight = new Date(2026, 10, 1).getTime()
+  await log.record(work, randomUUID(), midnight - 4000, midnight + 7000, '1')
+  assert.deepEqual((await log.load()).page.days.map(day => day.duration), [7000, 4000])
+})
 
 test('automatic RDB reading projects and receives exact pages without a full shelf or reader snapshot', async () => {
   const source = 'com.example.reader'

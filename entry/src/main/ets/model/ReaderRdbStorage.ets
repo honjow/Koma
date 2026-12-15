@@ -979,7 +979,10 @@ export class ReaderRdbStorage {
           'reader_remote_history_paths']) {
           this.store.executeSync('DELETE FROM ' + table + filter, ids)
         }
-        if (eraseSessions) this.store.executeSync('DELETE FROM reader_sessions' + filter, ids)
+        if (eraseSessions) {
+          this.store.executeSync('DELETE FROM reader_sessions' + filter, ids)
+          this.store.executeSync('DELETE FROM work_footprints' + filter, ids)
+        }
       }
       new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? [], keepActions).replace(this.store)
     })

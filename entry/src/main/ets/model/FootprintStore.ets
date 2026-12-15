@@ -1,0 +1,122 @@
+import { common } from '@kit.AbilityKit'
+import { relationalStore } from '@kit.ArkData'
+import { taskpool, util } from '@kit.ArkTS'
+import { deviceInfo } from '@kit.BasicServicesKit'
+import { signalDeviceSyncChange } from '../deviceSync/DeviceSyncSignals'
+import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
+import { writeUserRecords } from './UserKeyedRecords'
+import { deleteFootprints, FootprintDevice, readFootprintDevice, footprintKeys, footprintSources, publicFootprintWork, putFootprint,
+  readFootprintPage } from './FootprintRows'
+import { FootprintEvent, FootprintPage, FootprintSource, FootprintWork } from './FootprintTimeline'
+
+export interface FootprintSnapshot {
+  device: FootprintDevice
+  sources: FootprintSource[]
+  page: FootprintPage
+}
+
+/** @throws 建立的随机标识只属于本机足迹，与硬件、账号和 WebDAV 登录信息无关。 */
+function ensureDevice(store: relationalStore.RdbStore): FootprintDevice {
+  const device = readFootprintDevice(store)
+  if (device.origin === '') {
+    device.origin = util.generateRandomUUID(true)
+    store.executeSync('INSERT INTO footprint_device (id, origin, paused) VALUES (1, ?, 0)', [device.origin])
+  }
+  return device
+}
+
+/** @throws 只读快照失败时不能以空列表替换上一批。 */
+@Concurrent
+async function loadTimeline(context: common.UIAbilityContext, before: number, first: boolean,
+  source?: string): Promise<FootprintSnapshot> {
+  const store = await openUserDataSnapshotDatabase(context)
+  try {
+    return { device: readFootprintDevice(store), sources: first ? footprintSources(store) : [],
+      page: readFootprintPage(store, before, source, first) }
+  } finally {
+    await store.close()
+  }
+}
+
+/** @throws 确认前取完整可见事件键，排除刚好在确认期间到达的新事件。 */
+@Concurrent
+async function keysForRemoval(context: common.UIAbilityContext, source?: string): Promise<string[]> {
+  const store = await openUserDataSnapshotDatabase(context)
+  try {
+    return footprintKeys(store, source)
+  } finally {
+    await store.close()
+  }
+}
+
+export const FOOTPRINT_LATEST: number = 8640000000000000
+
+export class FootprintStore {
+  private readonly context: common.UIAbilityContext
+
+  constructor(context: common.UIAbilityContext) {
+    this.context = context
+  }
+
+  /** @throws 首屏和下一页均显示真实的读取失败，保留重试。 */
+  async load(source?: string, before: number = FOOTPRINT_LATEST): Promise<FootprintSnapshot> {
+    await openUserDataDatabase(this.context)
+    return taskpool.execute(loadTimeline, this.context, before, before === FOOTPRINT_LATEST, source) as Promise<FootprintSnapshot>
+  }
+
+  async setPaused(paused: boolean): Promise<void> {
+    await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+      const store = await openUserDataDatabase(this.context)
+      writeUserRecords(store, (): void => {
+        ensureDevice(store)
+        store.executeSync('UPDATE footprint_device SET paused = ? WHERE id = 1', [paused ? 1 : 0])
+      })
+    })
+  }
+
+  // Keep visit ids independent of chapter changes. A detail can become a
+  // reading visit, but a second open always starts a distinct visit.
+  async record(work: FootprintWork, visitId: string, start: number, end: number, chapter: string): Promise<void> {
+    if (!work.comicId || !work.title.trim() || start <= 0 || end < start) return
+    await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+      const store = await openUserDataDatabase(this.context)
+      let published = false
+      writeUserRecords(store, (): void => {
+        const device = ensureDevice(store)
+        if (device.paused || !publicFootprintWork(store, work.comicId)) return
+        const type = deviceInfo.deviceType
+        // Store the two sides of midnight separately. Each day can then be
+        // loaded, merged or removed without borrowing minutes from its neighbour.
+        let from = start
+        do {
+          const midnight = new Date(from)
+          midnight.setHours(24, 0, 0, 0)
+          const until = Math.min(end, midnight.getTime())
+          const event: FootprintEvent = { id: util.generateRandomUUID(true), visitId, origin: device.origin,
+            form: type === 'phone' || type === 'tablet' ? type : 'other', comicId: work.comicId,
+            sourceId: work.sourceId, mangaId: work.mangaId, title: work.title, sourceName: work.sourceName,
+            coverUri: work.coverUri, chapter: end > start ? chapter : '', startedAt: from, endedAt: until }
+          putFootprint(store, event)
+          from = until
+        } while (from < end)
+        published = work.sourceId.length > 0 && work.mangaId.length > 0
+      })
+      if (published) signalDeviceSyncChange('footprints')
+    })
+  }
+
+  /** @throws 不完整的删除范围不进入确认。 */
+  async keys(source?: string): Promise<string[]> {
+    return taskpool.execute(keysForRemoval, this.context, source) as Promise<string[]>
+  }
+
+  async remove(ids: string[]): Promise<void> {
+    if (ids.length === 0) return
+    await BackupRestoreActivity.runWrite(async (): Promise<void> => {
+      const store = await openUserDataDatabase(this.context)
+      writeUserRecords(store, (): void => { deleteFootprints(store, ids, true) })
+      signalDeviceSyncChange('footprints')
+    })
+  }
+}

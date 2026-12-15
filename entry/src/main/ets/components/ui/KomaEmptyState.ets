@@ -3,6 +3,7 @@ import { ThemeConstants } from '../../theme/ThemeConstants'
 @ComponentV2
 export struct KomaEmptyState {
   @Param icon: Resource | undefined = undefined
+  @Param image: Resource | undefined = undefined
   @Param title: string = ''
   @Param message: string = ''
   @Param actionLabel: string = ''
@@ -12,7 +13,12 @@ export struct KomaEmptyState {
 
   build() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      if (this.icon !== undefined) {
+      if (this.image !== undefined) {
+        Image(this.image)
+          .width(56).height(56)
+          .fillColor($r('sys.color.font_tertiary'))
+          .margin({ bottom: ThemeConstants.SPACE_XS })
+      } else if (this.icon !== undefined) {
         SymbolGlyph(this.icon)
           .fontSize(56)
           .fontColor([$r('sys.color.font_tertiary')])

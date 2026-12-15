@@ -520,6 +520,7 @@ export struct MangaDetailPage {
   @Param readerSessionStore: ReaderSessionStore = new InMemoryReaderSessionStore()
   @Param readerProgressRevision: number = 0
   @Event onReadingStateChanged: (comicId: string) => void = () => {}
+  @Event onDetailVisited: (comicId: string, detail: MangaDetail) => void = () => {}
   @Event onRelinkLocalArchive: (comic: Comic) => Promise<boolean> = async (_comic: Comic): Promise<boolean> => false
   @Local private commentsShown: boolean = false
   @Local private commentsTarget?: SourceCommentsTarget = undefined
@@ -821,6 +822,17 @@ export struct MangaDetailPage {
   }
 
   private preparedDetailComic: string = ''
+
+  @Monitor('manga', 'chrome.visible', 'activeLibraryComicId')
+  private recordVisibleDetail(): void {
+    const detail = this.manga
+    if (!this.chrome.visible || detail === undefined || !detail.title.trim() ||
+      this.chrome.footprintVisit !== undefined || (!this.params.sourceId && !this.activeLibraryComicId)) return
+    // Consume the open even when recording is disabled. A later refresh or a
+    // return after turning off incognito must not replay the original action.
+    this.chrome.footprintVisit = ''
+    this.onDetailVisited(this.currentComicId(), detail)
+  }
 
   @Monitor('detailTransition.phase', 'chrome.visible', 'manga', 'detailChaptersReady')
   private warmDetailReaderModel(): void {

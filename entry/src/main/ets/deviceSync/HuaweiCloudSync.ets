@@ -78,7 +78,9 @@ class HuaweiCloudSync {
     this.verificationRun = komaCloudVerificationRun()
     this.readingVerificationWork = komaCloudReadingVerificationWork()
     this.view.verificationOnly = this.verificationRun !== '' || this.readingVerificationWork !== ''
-    this.selection = this.readingVerificationWork === '' ? selection : (): SyncGroup[] => ['reading']
+    this.selection = this.readingVerificationWork === '' ?
+      (): SyncGroup[] => selection().filter((group: SyncGroup): boolean => group !== 'footprints') :
+      (): SyncGroup[] => ['reading']
     const active = storage.load().active
     this.view.enabled = active?.enabled === true && !this.view.verificationOnly
     this.view.lastSuccess = !this.view.verificationOnly && active?.endpointIdentity === 'huawei-cloud-rdb' ?

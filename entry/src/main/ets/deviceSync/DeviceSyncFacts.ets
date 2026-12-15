@@ -1,6 +1,6 @@
 /** The wire-level facts are independent of WebDAV, clocks and local persistence. */
-export type SyncGroup = 'shelf' | 'reading' | 'reader-settings' | 'source-subscriptions' | 'search-history'
-export const SYNC_GROUPS: SyncGroup[] = ['shelf', 'reading', 'reader-settings', 'source-subscriptions', 'search-history']
+export type SyncGroup = 'shelf' | 'reading' | 'reader-settings' | 'source-subscriptions' | 'search-history' | 'footprints'
+export const SYNC_GROUPS: SyncGroup[] = ['shelf', 'reading', 'reader-settings', 'source-subscriptions', 'search-history', 'footprints']
 
 export interface SyncVersion {
   replica: string

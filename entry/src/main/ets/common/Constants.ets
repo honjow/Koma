@@ -11,6 +11,7 @@ export class TabIndex {
 export class RouteName {
   static readonly MEMBERSHIP_ACCOUNT: string = 'MembershipAccountPage'
   static readonly READER: string = 'ReaderPage'
+  static readonly FOOTPRINTS: string = 'FootprintsPage'
   static readonly READING_STATISTICS: string = 'ReadingStatisticsPage'
   static readonly IMPORT: string = 'ImportPage'
   static readonly SEARCH: string = 'SearchPage'

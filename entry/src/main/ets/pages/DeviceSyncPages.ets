@@ -17,7 +17,7 @@ import { SyncMergeChoice, SyncMergeConflict, SyncPreview, SyncPreviewGroup, Sync
 import { SyncConnectionDraft } from '../deviceSync/DeviceSyncWebDav'
 import { SyncBlockedReading, SyncLocalValue } from '../deviceSync/DeviceSyncStorage'
 import { SyncShelfRemoval } from '../deviceSync/DeviceSyncOwners'
-import { syncKeyParts, SyncPositionValue, SyncReaderMode, SyncRecentValue, SyncSubscription, SyncWorkLabel } from '../deviceSync/DeviceSyncData'
+import { syncKeyParts, SyncFootprintValue, SyncPositionValue, SyncReaderMode, SyncRecentValue, SyncSubscription, SyncWorkLabel } from '../deviceSync/DeviceSyncData'
 
 function t(key: string): string {
   return AppStrings.get(key)
@@ -29,6 +29,7 @@ const SYNC_GROUP_ICONS: Record<SyncGroup, Resource> = {
   'reader-settings': $r('sys.symbol.gearshape'),
   'source-subscriptions': $r('sys.symbol.link'),
   'search-history': $r('sys.symbol.magnifyingglass'),
+  'footprints': $r('app.media.ic_footprints'),
 }
 
 function groupKey(group: SyncGroup): string {
@@ -151,6 +152,10 @@ function conflictValue(key: string, value: string): string {
   if (value === '') return t('device_sync_deleted')
   const parts = syncKeyParts(key)
   const kind = parts[0]
+  if (kind === 'visit') {
+    const visit = JSON.parse(value) as SyncFootprintValue
+    return visit.title + ' · ' + new Date(visit.start).toLocaleString()
+  }
   if (kind === 'recent') {
     const recent = JSON.parse(value) as SyncRecentValue
     return [recent.title, recent.chapterTitle || recent.chapter].join(' · ')
@@ -189,7 +194,7 @@ function conflictTitle(conflict: SyncMergeConflict): string {
   }
   if (parts[0] === 'book-mode') return conflict.label === undefined ? t('device_sync_book_reader_mode') :
     conflict.label + ' · ' + t('reader_settings_tab_mode')
-  if (parts[0] === 'book' || parts[0] === 'recent') return conflictValue(conflict.key, conflict.local)
+  if (parts[0] === 'book' || parts[0] === 'recent' || parts[0] === 'visit') return conflictValue(conflict.key, conflict.local)
   if (parts[0] === 'bookmark') return t('chapter_bookmarks')
   if (parts[0] === 'category') return t('library_category_name_label')
   return t(groupKey(conflict.group))
@@ -246,7 +251,7 @@ export struct DeviceSyncOverviewPage {
           if (this.cloud.available) {
             ListDivider()
             ConciseListRow({ title: t('device_sync_cloud_title'), leadingIcon: $r('sys.symbol.cloud'),
-              subtitle: cloudOverviewStatus(this.cloud, this.state.selected.length > 0),
+              subtitle: cloudOverviewStatus(this.cloud, this.state.selected.some((group: SyncGroup): boolean => group !== 'footprints')),
               action: (): void => { this.onOpenHuaweiCloud() } })
           }
         }
@@ -255,7 +260,8 @@ export struct DeviceSyncOverviewPage {
         GroupedListSection({ inModal: this.inModal, title: t('device_sync_contents') }) {
           ForEach(SYNC_GROUPS, (group: SyncGroup, index: number) => {
             if (index > 0) ListDivider()
-            ConciseListRow({ title: t(groupKey(group)), leadingIcon: SYNC_GROUP_ICONS[group], subtitle: t(groupKey(group) + '_detail'),
+            ConciseListRow({ title: t(groupKey(group)), subtitle: t(groupKey(group) + '_detail'),
+              leadingIcon: SYNC_GROUP_ICONS[group], leadingIconIsSvg: group === 'footprints',
               hasSwitch: true, showChevron: false, checked: this.state.selected.includes(group),
               isEnabled: this.state.ready,
               switchAction: (value: boolean): void => { this.toggle(group, value) } })

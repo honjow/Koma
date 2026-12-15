@@ -1,0 +1,172 @@
+import { readingDayKey } from './ReadingStatistics'
+
+/** Only a visible detail or an actual foreground reading interval can create a
+ * footprint. The work identity never includes a page, a path, or a title. */
+export interface FootprintWork {
+  comicId: string
+  sourceId: string
+  mangaId: string
+  title: string
+  sourceName: string
+  coverUri: string
+}
+
+export interface FootprintEvent extends FootprintWork {
+  id: string
+  visitId: string
+  origin: string
+  form: string
+  startedAt: number
+  endedAt: number
+  chapter: string
+}
+
+export interface FootprintSource {
+  id: string
+  name: string
+}
+
+export interface FootprintVisit {
+  key: string
+  event: FootprintEvent
+  ids: string[]
+  first: number
+  last: number
+  duration: number
+  concurrent: boolean
+}
+
+export interface FootprintDay {
+  key: string
+  date: number
+  books: number
+  duration: number
+  visits: FootprintVisit[]
+}
+
+export interface FootprintPage {
+  days: FootprintDay[]
+  before: number
+  more: boolean
+}
+
+export function footprintDayStart(time: number): number {
+  const date = new Date(time)
+  date.setHours(0, 0, 0, 0)
+  return date.getTime()
+}
+
+export interface FootprintColumn {
+  date: number
+  books: number
+}
+
+export interface FootprintWeek {
+  dates: FootprintColumn[]
+  books: number
+  duration: number
+  peak: number
+}
+
+// A calendar week here means today plus six local dates. Subtracting
+// 24-hour spans would repeat or skip dates at a daylight-saving boundary.
+export function footprintWeekStart(today: number): number {
+  const start = new Date(footprintDayStart(today))
+  start.setDate(start.getDate() - 6)
+  return start.getTime()
+}
+
+export function footprintWeek(days: FootprintDay[], now: number): FootprintWeek {
+  const cursor = new Date(footprintWeekStart(now))
+  const dates: FootprintColumn[] = []
+  const books = new Set<string>()
+  let duration = 0
+  let peak = 0
+  for (let index = 0; index < 7; index++) {
+    const date = cursor.getTime()
+    const day = days.find((item: FootprintDay): boolean => item.date === date)
+    dates.push({ date, books: day?.books ?? 0 })
+    if (day) {
+      peak = Math.max(peak, day.books)
+      duration += day.duration
+      for (const visit of day.visits) books.add(visit.event.comicId)
+    }
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return { dates, books: books.size, duration, peak }
+}
+
+// Rows arrive ordered by start time. A browse is a point, not idle reading
+// time. Sum the union of intervals, keeping each device visible on its line.
+class ReadingTime {
+  private until: number = 0
+  duration: number = 0
+
+  add(row: FootprintEvent): void {
+    this.duration += Math.max(0, row.endedAt - Math.max(this.until, row.startedAt))
+    this.until = Math.max(this.until, row.endedAt)
+  }
+}
+
+interface ActiveVisit {
+  until: number
+  visit: FootprintVisit
+}
+
+function dayTimeline(key: string, events: FootprintEvent[]): FootprintDay {
+  const books = new Set<string>()
+  const time = new ReadingTime()
+  const visits = new Map<string, FootprintVisit>()
+  const times = new Map<string, ReadingTime>()
+  const active = new Map<string, ActiveVisit>()
+  for (const row of events) {
+    const visitKey = JSON.stringify([key, row.origin, row.comicId, row.visitId])
+    const reading = row.endedAt > row.startedAt
+    const visit: FootprintVisit = visits.get(visitKey) ?? {
+      key: visitKey, event: row, ids: [], first: row.startedAt, last: row.endedAt, duration: 0, concurrent: false
+    }
+    books.add(row.comicId)
+    visit.ids.push(row.id)
+    visit.last = Math.max(visit.last, row.endedAt)
+    if (reading) {
+      time.add(row)
+      const length = times.get(visitKey) ?? new ReadingTime()
+      length.add(row)
+      times.set(visitKey, length)
+      visit.duration = length.duration
+      if (row.endedAt >= visit.event.endedAt) visit.event = row
+      active.forEach((other: ActiveVisit, origin: string): void => {
+        if (other.until <= row.startedAt) active.delete(origin)
+        else if (origin !== row.origin) {
+          visit.concurrent = true
+          other.visit.concurrent = true
+        }
+      })
+      if ((active.get(row.origin)?.until ?? 0) <= row.endedAt) {
+        active.set(row.origin, { until: row.endedAt, visit })
+      }
+    }
+    visits.set(visitKey, visit)
+  }
+  return { key, date: footprintDayStart(events[0].startedAt), books: books.size, duration: time.duration,
+    visits: Array.from(visits.values()).sort((a: FootprintVisit, b: FootprintVisit): number =>
+      b.last - a.last || b.first - a.first || a.key.localeCompare(b.key)) }
+}
+
+/** Whole calendar days are paged together. Group only the same actual visit,
+ * never two visits to the same title, even if their wall clocks coincide. */
+export function footprintTimeline(rows: FootprintEvent[]): FootprintDay[] {
+  const grouped = new Map<string, FootprintEvent[]>()
+  for (const row of rows) {
+    const key = readingDayKey(row.startedAt)
+    const day = grouped.get(key)
+    if (day === undefined) grouped.set(key, [row])
+    else day.push(row)
+  }
+  const days: FootprintDay[] = []
+  grouped.forEach((items: FootprintEvent[], key: string): void => {
+    items.sort((a: FootprintEvent, b: FootprintEvent): number => a.startedAt - b.startedAt || a.endedAt - b.endedAt)
+    days.push(dayTimeline(key, items))
+  })
+  return days.sort((a: FootprintDay, b: FootprintDay): number => b.date - a.date)
+}

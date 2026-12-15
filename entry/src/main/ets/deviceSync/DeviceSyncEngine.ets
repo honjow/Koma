@@ -1878,7 +1878,7 @@ export class DeviceSyncEngine {
           continue
         }
         let removed = local.removedShelfKeys ?? []
-        if (!requiresPreview && previous !== undefined && id === 'source-subscriptions') {
+        if (!requiresPreview && previous !== undefined && (id === 'source-subscriptions' || id === 'footprints')) {
           const current = new Set<string>(local.values.map((value: SyncLocalValue): string => value.key))
           removed = previous.baseline.filter((item: SyncLocalValue): boolean => !current.has(item.key))
             .map((item: SyncLocalValue): string => item.key)
