@@ -514,6 +514,26 @@ test('detail entry respects the saved override and rolls back a failed write', a
   assert.equal(f.state.detailEntryMode, 'smooth')
 })
 
+test('only a successful local save changes the material level, independently of motion speed', async () => {
+  const f = fixture(), store = new f.Store(f.context)
+  await store.load()
+  assert.equal(f.state.materialLevel, 'adaptive')
+  await store.saveAnimationSpeed('fast')
+  await store.saveMaterialLevel('light')
+  f.failNextFlush()
+  await assert.rejects(store.saveMaterialLevel('off'), /disk full/)
+  assert.equal(f.state.materialLevel, 'light')
+  await store.load()
+  assert.equal(f.state.materialLevel, 'light')
+  await store.saveMaterialLevel('off')
+  await new f.Store(f.context).load()
+  assert.equal(f.state.materialLevel, 'off')
+  assert.equal(f.state.animationSpeed, 'fast')
+  f.values.set('appearance.materialLevel', 'unrecognized')
+  await store.load()
+  assert.equal(f.state.materialLevel, 'adaptive')
+})
+
 test('one saved speed controls duration and stagger without changing an active transition', async () => {
   const f = fixture(), store = new f.Store(f.context)
   await store.load()

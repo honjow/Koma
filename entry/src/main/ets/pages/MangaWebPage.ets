@@ -1,10 +1,11 @@
+import { komaTitleBarStyle } from '../theme/KomaMaterial'
 import { komaToastOptions, komaShowToast } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger, DiagnosticOperation } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
 import { webview } from '@kit.ArkWeb'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 import { systemShare } from '@kit.ShareKit'
-import { BlurStrategy, hdsMaterial, HdsNavDestination, ScrollEffectType } from '@kit.UIDesignKit'
+import { HdsNavDestination } from '@kit.UIDesignKit'
 import { MangaWebView } from '../components/MangaWebView'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { MangaWebRouteParam } from '../common/RouterHelper'
@@ -215,16 +216,7 @@ export struct MangaWebPage {
     const title = this.pageTitle.length > 0 ? this.pageTitle : (this.params.title || this.params.url)
     const heading: Record<string, Object> = { 'mainTitle': title }
     const content: Record<string, Object> = { 'title': heading, 'menu': this.webMenu() }
-    const material: Record<string, Object> = {
-      'materialType': hdsMaterial.MaterialType.ADAPTIVE,
-      'materialLevel': hdsMaterial.MaterialLevel.ADAPTIVE,
-    }
-    const scroll: Record<string, Object> = {
-      'enableScrollEffect': true, 'scrollEffectType': ScrollEffectType.GRADIENT_BLUR,
-    }
-    const style: Record<string, Object> = {
-      'blurStrategy': BlurStrategy.ENABLE, 'systemMaterialEffect': material, 'scrollEffectOpts': scroll,
-    }
+    const style = komaTitleBarStyle()
     return { 'avoidLayoutSafeArea': true, 'enableComponentSafeArea': false, 'content': content, 'style': style }
   }
 

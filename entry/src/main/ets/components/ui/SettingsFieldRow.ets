@@ -1,3 +1,4 @@
+import { komaControlMaterial } from '../../theme/KomaMaterial'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { AppStrings } from '../../i18n/AppStrings'
 import { ThemeConstants } from '../../theme/ThemeConstants'
@@ -174,6 +175,7 @@ export struct SettingsFieldRow {
         max: this.rangeMax(descriptor),
         step: this.rangeStep(descriptor),
       })
+        .attributeModifier(komaControlMaterial())
         .width('100%')
         .selectedColor(ThemeConstants.BRAND_PRIMARY)
         .onChange((value: number) => {

@@ -1,3 +1,4 @@
+import { komaEmptyMaterial, komaGlass, komaBlurDisabled } from '../../theme/KomaMaterial'
 import { ColorMetrics, LengthMetrics, SegmentButtonV2ItemOptions, SegmentButtonV2Items, TabSegmentButtonV2,
   uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
@@ -26,10 +27,11 @@ export struct KomaSegmentedControl {
 
   @Computed
   private get titleMaterial(): uiMaterial.Material | undefined {
+    if (komaBlurDisabled()) return komaEmptyMaterial()
     if (!this.immersiveTitle) return undefined
     if (deviceInfo.apiAvailable('26.0.0')) {
       if (uiMaterial.isImmersiveMaterialSupported()) {
-        return new uiMaterial.ImmersiveMaterial({
+        return komaGlass({
           style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
           colorInvert: true,
           interactive: true,
@@ -55,7 +57,7 @@ export struct KomaSegmentedControl {
       items: this.items(),
       selectedIndex: this.selectedIndex,
       // The material already settles the drag. Use the system's default selection animation there.
-      enableStateAnimation: this.titleMaterial === undefined,
+      enableStateAnimation: komaBlurDisabled() || this.titleMaterial === undefined,
       itemFontSize: LengthMetrics.vp(ThemeConstants.FONT_SIZE_BODY),
       itemSelectedFontSize: LengthMetrics.vp(ThemeConstants.FONT_SIZE_BODY),
       itemFontWeight: FontWeight.Medium,

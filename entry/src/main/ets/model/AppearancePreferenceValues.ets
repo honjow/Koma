@@ -1,5 +1,7 @@
 export const APPEARANCE_PREFERENCES_STORE_NAME: string = 'koma_appearance_preferences_v1'
 export const ANIMATION_SPEED_KEY: string = 'appearance.animationSpeed'
+// A rendering budget belongs to this device. Keep it out of portable appearance settings.
+export const MATERIAL_LEVEL_KEY: string = 'appearance.materialLevel'
 export const DETAIL_TRANSITION_MODE_KEY: string = 'appearance.detailTransitionMode'
 export const DETAIL_ENTRY_MODE_KEY: string = 'appearance.detailEntryMode'
 export const DETAIL_READ_STYLE_KEY: string = 'appearance.detailReadStyle'
@@ -15,6 +17,24 @@ export const AUTO_HIDE_BOTTOM_BAR_KEY: string = 'appearance.autoHideBottomBar'
 export const BOTTOM_BAR_DISPLAY_MODE_KEY: string = 'appearance.bottomBarDisplayMode'
 export const SHOW_RESUME_MINI_BAR_KEY: string = 'appearance.showResumeMiniBar'
 export const DOUBLE_BACK_TO_EXIT_KEY: string = 'navigation.backGuardEnabled'
+
+export enum MaterialLevel {
+  ADAPTIVE = 'adaptive',
+  LIGHT = 'light',
+  OFF = 'off',
+}
+
+export const MATERIAL_LEVEL_LABELS: Record<MaterialLevel, string> = {
+  [MaterialLevel.ADAPTIVE]: 'appearance_material_adaptive',
+  [MaterialLevel.LIGHT]: 'appearance_material_light',
+  [MaterialLevel.OFF]: 'appearance_material_off',
+}
+
+export function normalizeMaterialLevel(value: Object): MaterialLevel {
+  if (value === MaterialLevel.LIGHT) return MaterialLevel.LIGHT
+  if (value === MaterialLevel.OFF) return MaterialLevel.OFF
+  return MaterialLevel.ADAPTIVE
+}
 
 export enum AnimationSpeed {
   ELEGANT = 'elegant',

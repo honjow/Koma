@@ -1,5 +1,5 @@
 import { AppStorageV2 } from '@kit.ArkUI'
-import { AnimationSpeed, DETAIL_READ_OPACITY_DEFAULT, MangaDetailEntryMode, MangaDetailTransitionMode,
+import { AnimationSpeed, MaterialLevel, DETAIL_READ_OPACITY_DEFAULT, MangaDetailEntryMode, MangaDetailTransitionMode,
   MangaDetailReadStyle, MangaDetailReadPosition } from '../model/AppearancePreferenceValues'
 import { BottomBarDisplayMode, DEFAULT_BOTTOM_BAR_DISPLAY_MODE } from '../model/BottomBarDisplayMode'
 
@@ -39,6 +39,7 @@ export function normalizeAppearanceDetailTransitionMode(mode: string): string {
 export class AppearanceState {
   @Trace detailTransitionMode: string = DEFAULT_DETAIL_TRANSITION_MODE
   @Trace animationSpeed: AnimationSpeed = AnimationSpeed.BALANCED
+  @Trace materialLevel: MaterialLevel = MaterialLevel.ADAPTIVE
   @Trace detailEntryMode: MangaDetailEntryMode = MangaDetailEntryMode.AUTO
   @Trace detailReadStyle: MangaDetailReadStyle = MangaDetailReadStyle.TINTED
   @Trace detailReadOpacity: number = DETAIL_READ_OPACITY_DEFAULT

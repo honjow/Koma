@@ -1,0 +1,92 @@
+import { uiMaterial } from '@kit.ArkUI'
+import { deviceInfo } from '@kit.BasicServicesKit'
+import { BlurStrategy, hdsMaterial, HdsNavigationTitleBarStyle, ScrollEffectType,
+  SystemMaterialParams, TitleBarStyleOptions } from '@kit.UIDesignKit'
+import { MaterialLevel } from '../model/AppearancePreferenceValues'
+import { connectAppearanceState } from '../state/AppearanceState'
+
+// This choice belongs to the device. Read it at the surface that paints the effect,
+// so a retained tab can update without replacing its content or losing scroll state.
+export function komaBlurDisabled(): boolean {
+  return connectAppearanceState().materialLevel === MaterialLevel.OFF
+}
+
+export function komaHdsMaterial(): SystemMaterialParams {
+  const level = connectAppearanceState().materialLevel
+  return {
+    materialType: level === MaterialLevel.OFF ? hdsMaterial.MaterialType.NONE : hdsMaterial.MaterialType.ADAPTIVE,
+    materialLevel: level === MaterialLevel.LIGHT ? hdsMaterial.MaterialLevel.SMOOTH : hdsMaterial.MaterialLevel.ADAPTIVE,
+  }
+}
+
+// Blur is independent of alpha. Keep the native button fills and title fade:
+// a solid scrolling background cuts off covers before they reach the top edge.
+export function komaTitleBarStyle(titleColor?: ResourceColor, scroll: boolean = true): TitleBarStyleOptions {
+  const disableBlur = komaBlurDisabled()
+  const style: HdsNavigationTitleBarStyle = {}
+  if (titleColor !== undefined) style.contentStyle = { titleStyle: { mainTitleColor: titleColor } }
+  if (disableBlur) style.backgroundStyle = { blurRadius: 0 }
+  return {
+    systemMaterialEffect: komaHdsMaterial(),
+    blurStrategy: disableBlur ? BlurStrategy.DISABLE : BlurStrategy.ENABLE,
+    scrollEffectOpts: { enableScrollEffect: scroll, scrollEffectType: ScrollEffectType.GRADIENT_BLUR },
+    originalStyle: disableBlur || titleColor !== undefined ? style : undefined,
+    scrollEffectStyle: disableBlur || titleColor !== undefined ? style : undefined,
+  }
+}
+
+export function komaTitleActionsStyle(): TitleBarStyleOptions {
+  const style: HdsNavigationTitleBarStyle = { backgroundStyle: { backgroundColor: Color.Transparent } }
+  return { blurStrategy: BlurStrategy.DISABLE, systemMaterialEffect: komaHdsMaterial(), originalStyle: style }
+}
+
+// The application enables immersive controls in module.json5. An omitted
+// material inherits that choice. Only Material.empty opts out on API 26.
+export function komaEmptyMaterial(): uiMaterial.Material | undefined {
+  if (deviceInfo.apiAvailable('26.0.0')) return uiMaterial.Material.empty
+  return undefined
+}
+
+// ArkUI has no per-component compute level. Light retains the native glass,
+// tint and contrast, dropping its extra shadow, touch lighting and deformation.
+export function komaGlass(options: uiMaterial.ImmersiveOptions): uiMaterial.Material | undefined {
+  if (deviceInfo.apiAvailable('26.0.0')) {
+    const level = connectAppearanceState().materialLevel
+    if (level === MaterialLevel.OFF) return uiMaterial.Material.empty
+    if (level === MaterialLevel.LIGHT) {
+      return new uiMaterial.ImmersiveMaterial({ style: options.style, materialColor: options.materialColor,
+        colorInvert: options.colorInvert, applyShadow: false, interactive: false, lightEffect: null })
+    }
+    return new uiMaterial.ImmersiveMaterial(options)
+  }
+  return undefined
+}
+
+export function komaShelfChipMaterial(accent?: ResourceColor): uiMaterial.Material | undefined {
+  if (deviceInfo.apiAvailable('26.0.0')) {
+    if (!komaBlurDisabled() && uiMaterial.isImmersiveMaterialSupported()) {
+      return komaGlass({ style: uiMaterial.ImmersiveStyle.THIN, materialColor: accent,
+        colorInvert: accent === undefined, applyShadow: accent === undefined, interactive: true })
+    }
+  }
+  return undefined
+}
+
+export class KomaControlMaterial implements AttributeModifier<CommonAttribute> {
+  private readonly material?: uiMaterial.Material
+
+  constructor(material?: uiMaterial.Material) {
+    this.material = material
+  }
+
+  applyNormalAttribute(control: CommonAttribute): void {
+    if (deviceInfo.apiAvailable('26.0.0')) control.systemMaterial(this.material)
+  }
+}
+
+const inheritedControl = new KomaControlMaterial()
+const plainControl = new KomaControlMaterial(komaEmptyMaterial())
+
+export function komaControlMaterial(): KomaControlMaterial {
+  return komaBlurDisabled() ? plainControl : inheritedControl
+}

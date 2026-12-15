@@ -1,3 +1,4 @@
+import { komaGlass, komaBlurDisabled } from '../theme/KomaMaterial'
 import { AnimatorResult, ColorMetrics, RectShape, UIContext, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { DETAIL_READ_OPACITY_DEFAULT, MangaDetailReadStyle } from '../model/AppearancePreferenceValues'
@@ -278,8 +279,13 @@ export struct MangaDetailReadButton {
   @Param rightInset: number = 0
   @Param bottomInset: number = 0
   @Event onRead: () => void = () => {}
-  private readonly immersive = supportsReadButtonGlass()
-  private readonly tintUnderlay = this.immersive && readButtonNeedsTintUnderlay()
+  private readonly supportsGlass = supportsReadButtonGlass()
+  private readonly tintUnderlay = this.supportsGlass && readButtonNeedsTintUnderlay()
+
+  @Computed
+  private get immersive(): boolean {
+    return this.supportsGlass && !komaBlurDisabled()
+  }
   @Local private readPlacement: MangaDetailReadPlacement = mangaDetailReadPlacement
   private observedGripEdge?: number
 
@@ -406,14 +412,16 @@ export struct MangaDetailReadButton {
     const accent = ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY)
     // Only the themed surface uses the stored percentage. Tinted keeps its original 5%.
     const opacity = this.themed ? this.themeOpacity / 100 : READ_BUTTON_TINT_OPACITY
-    return ColorMetrics.rgba(accent.red, accent.green, accent.blue, opacity).color
+    const tint = ColorMetrics.rgba(accent.red, accent.green, accent.blue, opacity)
+    // Replace just the missing glass under the tint, never precompose against an opaque card.
+    return komaBlurDisabled() ? ColorMetrics.resourceColor(ThemeConstants.FLOATING_FILL).blendColor(tint).color : tint.color
   }
 
   @Computed
-  private get material(): uiMaterial.ImmersiveMaterial | undefined {
+  private get material(): uiMaterial.Material | undefined {
     if (deviceInfo.apiAvailable('26.0.0')) {
       if (this.immersive) {
-        return new uiMaterial.ImmersiveMaterial({
+        return komaGlass({
           style: uiMaterial.ImmersiveStyle.THIN, interactive: true, colorInvert: !this.themed,
           // Smooth needs an underlay for the light tint. Keep the stronger
           // color on the material itself; never fade the label or play icon.
@@ -558,8 +566,8 @@ export struct MangaDetailReadButton {
         .width(this.frame.width)
         .height(READ_BUTTON_HEIGHT)
         .borderRadius(READ_BUTTON_HEIGHT / 2)
-        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-        .backgroundColor(this.themed ? this.glassTint : ThemeConstants.MODAL_CARD)
+        .backgroundBlurStyle(komaBlurDisabled() ? BlurStyle.NONE : BlurStyle.COMPONENT_THICK)
+        .backgroundColor(komaBlurDisabled() || this.themed ? this.glassTint : ThemeConstants.MODAL_CARD)
         .shadow(ShadowStyle.OUTER_DEFAULT_MD)
         .position({ left: this.frame.left, bottom: this.bottomInset + ThemeConstants.SPACE_SM })
         .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)

@@ -6,7 +6,7 @@ import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance
 import { selectAutomaticBackupDirectory, AutomaticBackupDirectorySelection } from '../model/BackupAutomaticDirectory'
 import { BackupCloudRecord, listCloudBackups } from '../model/BackupCloudStorage'
 import { appMembership, MembershipService } from '../membership/MembershipService'
-import { komaMenuOptions, komaToastOptions, komaDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
+import { komaMenuOptions, komaToastOptions, komaDialogMaterial, komaLoadingDialogMaterial, komaModalCardSurface } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { CustomContentDialogV2, LengthMetrics, LoadingDialogV2 } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
@@ -802,6 +802,7 @@ export struct BackupManagementPage {
     let closed = false
     try {
       const id = await prompt.openCustomDialog({
+        systemMaterial: komaLoadingDialogMaterial(),
         alignment: DialogAlignment.Center,
         autoCancel: false,
         onWillDismiss: (_action: DismissDialogAction): void => {},

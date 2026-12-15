@@ -57,7 +57,7 @@ const { BackupManagementPage } = evaluate(pageLogic, {
   appMembership: { hasProAccess: () => true },
   BACKUP_PASSPHRASE_MIN_LENGTH: 8, BACKUP_DECRYPT_FAILURE_CODE: 'backup_decrypt_failed',
   BACKUP_ENVELOPE_FAILURE_CODE: 'backup_invalid_encrypted_envelope',
-  komaDialogMaterial: () => undefined, DialogAlignment: { Center: 0 },
+  komaDialogMaterial: () => undefined, komaLoadingDialogMaterial: () => undefined, DialogAlignment: { Center: 0 },
   backupUnencryptedExportWarning: () => "Unencrypted export",
   $r: key => key,
   console: { info() {} },

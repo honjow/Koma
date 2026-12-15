@@ -1,3 +1,4 @@
+import { komaControlMaterial } from '../theme/KomaMaterial'
 import { ReaderSettingOption } from './ReaderSettingOption'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { readerHdrBrightnessAvailable } from '@reader-kit/ui'
@@ -279,6 +280,7 @@ struct ReaderDisplayValueSlider {
         Text(`${this.value}`).fontColor(ThemeConstants.TEXT_SECONDARY)
       }.width('100%')
       Slider({ value: this.value, min: this.min, max: this.max, step: 1, style: SliderStyle.InSet }).width('100%')
+        .attributeModifier(komaControlMaterial())
         .trackColor($r('app.color.koma_reader_filter_slider_track'))
         .selectedColor(ThemeConstants.BRAND_PRIMARY)
         .onChange((value: number, mode: SliderChangeMode): void => { this.onChange(value, mode) })

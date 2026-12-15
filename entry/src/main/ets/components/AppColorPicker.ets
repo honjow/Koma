@@ -1,3 +1,4 @@
+import { komaControlMaterial } from '../theme/KomaMaterial'
 import { LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { AppearanceState, connectAppearanceState, MAX_APPEARANCE_COLOR_FAVORITES } from '../state/AppearanceState'
@@ -326,6 +327,7 @@ export struct AppColorPicker {
       }
       .width('100%')
       Slider({ value: this.draftHue, min: 0, max: 360, step: 1, style: SliderStyle.InSet })
+        .attributeModifier(komaControlMaterial())
         .width('100%')
         .enabled(!this.disabled)
         .trackColor(this.hueGradient())
@@ -355,6 +357,7 @@ export struct AppColorPicker {
       }
       .width('100%')
       Slider({ value: this.draftSaturation, min: 0, max: 100, step: 1, style: SliderStyle.InSet })
+        .attributeModifier(komaControlMaterial())
         .width('100%')
         .enabled(!this.disabled)
         .trackColor(this.saturationGradient())
@@ -384,6 +387,7 @@ export struct AppColorPicker {
       }
       .width('100%')
       Slider({ value: this.draftBrightness, min: 0, max: COLOR_PICKER_FULL_BRIGHTNESS, step: 1, style: SliderStyle.InSet })
+        .attributeModifier(komaControlMaterial())
         .width('100%')
         .enabled(!this.disabled)
         .trackColor(this.brightnessGradient())

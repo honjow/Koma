@@ -1,9 +1,10 @@
+import { KomaControlMaterial, komaEmptyMaterial, komaTitleActionsStyle, komaShelfChipMaterial, komaBlurDisabled,
+  komaTitleBarStyle } from '../theme/KomaMaterial'
 import { resumeLabel } from './ResumeCardContent'
 import { Chip, ChipSize, ColorMetrics, LengthMetrics, SymbolGlyphModifier, UIContext, uiMaterial } from '@kit.ArkUI'
-import { deviceInfo } from '@kit.BasicServicesKit'
 import { i18n } from '@kit.LocalizationKit'
-import { BlurStrategy, HdsNavigation, HdsNavigationMenuItemOptions, HdsNavigationTitleBarOptions, HdsNavigationTitleBarStyle,
-  HdsNavigationTitleMode, ScrollEffectType, hdsMaterial } from '@kit.UIDesignKit'
+import { HdsNavigation, HdsNavigationMenuItemOptions, HdsNavigationTitleBarOptions,
+  HdsNavigationTitleMode } from '@kit.UIDesignKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { ContinueReadingCardViewModel } from '../model/MockLibraryData'
 import type { LibraryViewMode } from '../model/LibraryFilterStore'
@@ -172,20 +173,6 @@ class LibraryCategoryChipAppearance {
   }
 }
 
-// Chip's prefixSymbol ignores SymbolEffect. Use the same native capsule
-// material on a Button whose glyphs can blend without remounting its label.
-class ShelfCountMaterial implements AttributeModifier<ButtonAttribute> {
-  private readonly material?: uiMaterial.Material
-
-  constructor(material?: uiMaterial.Material) {
-    this.material = material
-  }
-
-  applyNormalAttribute(button: ButtonAttribute): void {
-    if (deviceInfo.apiAvailable('26.0.0')) button.systemMaterial(this.material)
-  }
-}
-
 @ComponentV2
 export struct LibraryModernHeader {
   @Param shelfScroller: Scroller = new Scroller()
@@ -350,35 +337,35 @@ export struct LibraryModernHeader {
     }
   }
 
-  private chipMaterial(selected: boolean): uiMaterial.ImmersiveMaterial | undefined {
-    if (deviceInfo.apiAvailable('26.0.0')) {
-      if (uiMaterial.isImmersiveMaterialSupported()) {
-        return new uiMaterial.ImmersiveMaterial({
-          style: uiMaterial.ImmersiveStyle.THIN,
-          materialColor: selected ? ThemeConstants.BRAND_PRIMARY : undefined,
-          colorInvert: !selected,
-          applyShadow: !selected,
-          interactive: true,
-        })
-      }
-    }
-    return undefined
-  }
-
-  private emptyChipMaterial(): uiMaterial.Material | undefined {
-    if (deviceInfo.apiAvailable('26.0.0')) return uiMaterial.Material.empty
-    return undefined
-  }
-
-  private readonly glassChip = this.chipMaterial(false)
-  private readonly emptyMaterial = this.emptyChipMaterial()
-  private readonly countGlass = new ShelfCountMaterial(this.glassChip)
-  private readonly countPlain = new ShelfCountMaterial(this.emptyMaterial)
+  private readonly emptyMaterial = komaEmptyMaterial()
+  private readonly countPlain = new KomaControlMaterial(this.emptyMaterial)
 
   @Computed
-  private get selectedChip(): uiMaterial.ImmersiveMaterial | undefined {
-    // The retained shelf must pick up the saved accent without rebuilding the chip rail.
-    return this.chipMaterial(true)
+  private get blurDisabled(): boolean {
+    return komaBlurDisabled()
+  }
+
+  @Computed
+  private get glassChip(): uiMaterial.Material | undefined {
+    return komaShelfChipMaterial()
+  }
+
+  // Chip's prefixSymbol ignores SymbolEffect. Keep the count's animated Button
+  // on exactly the same surface, including a level change while already docked.
+  @Computed
+  private get countGlass(): KomaControlMaterial {
+    return new KomaControlMaterial(this.glassChip ?? this.emptyMaterial)
+  }
+
+  @Computed
+  private get selectedChip(): uiMaterial.Material | undefined {
+    return komaShelfChipMaterial(ThemeConstants.BRAND_PRIMARY)
+  }
+
+  private chipFill(docked: boolean): ResourceColor | undefined {
+    if (!docked) return $r('app.color.koma_library_category_chip_fill')
+    if (this.blurDisabled) return ThemeConstants.FLOATING_FILL
+    return this.glassChip === undefined ? undefined : Color.Transparent
   }
 
   private updateBackReserve(): void {
@@ -419,19 +406,17 @@ export struct LibraryModernHeader {
               size: ChipSize.NORMAL,
               label: {
                 text: category.item.name,
-                // The solid chip follows app colors. Only docked glass uses the system inversion resource.
-                fontColor: this.chipAppearance(category.item.id).docked ?
+                // Only docked glass uses the system inversion resource.
+                fontColor: !this.blurDisabled && this.chipAppearance(category.item.id).docked ?
                   (this.glassChip === undefined ? undefined : $r('sys.color.font_primary')) : ThemeConstants.TEXT_PRIMARY,
               },
               prefixSymbol: category.item.locked ? { normal: new SymbolGlyphModifier($r('sys.symbol.lock')) } : undefined,
               allowClose: false,
               activated: this.chipAppearance(category.item.id).activated,
-              backgroundColor: this.chipAppearance(category.item.id).docked ?
-                (this.glassChip === undefined ? undefined : Color.Transparent) :
-                $r('app.color.koma_library_category_chip_fill'),
+              backgroundColor: this.chipFill(this.chipAppearance(category.item.id).docked),
               activatedBackgroundColor: this.selectedChip === undefined ? ThemeConstants.BRAND_PRIMARY : Color.Transparent,
-              backgroundSystemMaterial: this.chipAppearance(category.item.id).docked ? this.glassChip : this.emptyMaterial,
-              activatedBackgroundSystemMaterial: this.selectedChip,
+              backgroundSystemMaterial: !this.blurDisabled && this.chipAppearance(category.item.id).docked ? this.glassChip : this.emptyMaterial,
+              activatedBackgroundSystemMaterial: this.selectedChip ?? this.emptyMaterial,
               onClicked: (): void => {
                 if (!this.selecting && (!this.showBackButton || this.state.categories.length > 1)) {
                   this.state.chooseCategory(category.item.id)
@@ -613,8 +598,7 @@ export struct LibraryModernHeader {
     .onAreaChange((_old: Area, area: Area): void => { this.toolAreas.set('layout', area) })
     .height(28).padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
     .buttonStyle(ButtonStyleMode.NORMAL)
-    .backgroundColor(this.state.docked && this.glassChip !== undefined ? Color.Transparent :
-      $r('app.color.koma_library_category_chip_fill'))
+    .backgroundColor(this.chipFill(this.state.docked) ?? $r('app.color.koma_library_category_chip_fill'))
     .attributeModifier(this.state.docked ? this.countGlass : this.countPlain)
     .accessibilityText(this.state.matchCount ? AppStrings.format('library_count_works', this.countLabel) : '—')
     .accessibilityDescription(this.state.viewDescription)
@@ -640,11 +624,10 @@ export struct LibraryModernHeader {
             .fontColor([$r('sys.color.ohos_id_color_text_primary_contrary')]),
         },
         activated: tool === 'filters' && this.state.filterCount > 0,
-        backgroundColor: this.state.docked ?
-          (this.glassChip === undefined ? undefined : Color.Transparent) : $r('app.color.koma_library_category_chip_fill'),
+        backgroundColor: this.chipFill(this.state.docked),
         activatedBackgroundColor: this.selectedChip === undefined ? ThemeConstants.BRAND_PRIMARY : Color.Transparent,
-        backgroundSystemMaterial: this.state.docked ? this.glassChip : this.emptyMaterial,
-        activatedBackgroundSystemMaterial: this.selectedChip,
+        backgroundSystemMaterial: !this.blurDisabled && this.state.docked ? this.glassChip : this.emptyMaterial,
+        activatedBackgroundSystemMaterial: this.selectedChip ?? this.emptyMaterial,
         onClicked: (): void => {
           if (!this.selecting) this.state.activateTool(tool, this.toolId(tool))
         },
@@ -760,7 +743,6 @@ export struct LibraryModernHeader {
   private shelfTitleOptions(): HdsNavigationTitleBarOptions {
     const text = componentColor(ThemeConstants.TEXT_PRIMARY, this.getUIContext())
     const color = ColorMetrics.rgba(text.red, text.green, text.blue, this.state.titleOpacity).color
-    const style: HdsNavigationTitleBarStyle = { contentStyle: { titleStyle: { mainTitleColor: color } } }
     return {
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: false,
@@ -771,14 +753,7 @@ export struct LibraryModernHeader {
           label: AppStrings.get('common_back'), action: (): void => { this.onClose() },
         } : undefined,
       },
-      style: {
-        blurStrategy: BlurStrategy.ENABLE,
-        systemMaterialEffect: { materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE },
-        scrollEffectOpts: { enableScrollEffect: true, scrollEffectType: ScrollEffectType.GRADIENT_BLUR },
-        originalStyle: style,
-        scrollEffectStyle: style,
-      },
+      style: komaTitleBarStyle(color),
     }
   }
 
@@ -793,12 +768,7 @@ export struct LibraryModernHeader {
           content: { title: { mainTitle: '' }, menu: {
             value: expanded ? this.expandedMenu() : [this.dockedSearchAction],
             maxCount: expanded ? (this.showBackButton ? 2 : 3) : 1 } },
-          style: {
-            blurStrategy: BlurStrategy.DISABLE,
-            systemMaterialEffect: { materialType: hdsMaterial.MaterialType.ADAPTIVE,
-              materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE },
-            originalStyle: { backgroundStyle: { backgroundColor: Color.Transparent } },
-          },
+          style: komaTitleActionsStyle(),
         })
         .backgroundColor(Color.Transparent)
         .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])

@@ -20,7 +20,7 @@ import { canMigrateLibraryComic } from '../model/SourceMangaMigration'
 import { mihonPlaceholder } from '../model/MihonImportPlanning'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { chapterReadingSortFor } from '../model/ChapterListPreferencesStore'
-import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial, komaShowToast } from '../theme/KomaPopupOptions'
+import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaDialogMaterial, komaLoadingDialogMaterial, komaShowToast } from '../theme/KomaPopupOptions'
 import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
 import { SEARCH_TITLE_BOTTOM_HEIGHT, TrackerSearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
@@ -991,6 +991,7 @@ export struct MangaDetailPage {
     const timer = setTimeout((): void => {
       if (!local || !preparing || !active()) return
       void prompt.openCustomDialog({
+        systemMaterial: komaLoadingDialogMaterial(),
         builder: (): void => { this.ArchiveLoading() },
         alignment: DialogAlignment.Center, autoCancel: false,
         onWillDismiss: (action: DismissDialogAction): void => {

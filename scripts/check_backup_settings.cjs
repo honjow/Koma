@@ -337,6 +337,7 @@ async function verifyRoundTrip() {
     'backup.automatic.lastRunAt': 123,
   })
   stores.get('koma_source_browse_preferences_v1')['sourceBrowse.rootSection'] = 'sources'
+  stores.get('koma_appearance_preferences_v1')['appearance.materialLevel'] = 'off'
   const exported = JSON.parse(JSON.stringify(await backup.exportApplicationSettings({ filesDir: "/source" })))
   const destination = { filesDir: "/destination" }
   assert.deepEqual(Object.fromEntries(exported.preferences.map(group => [group.name, group.values])), valuesForStore)
@@ -344,6 +345,7 @@ async function verifyRoundTrip() {
   assert.equal(mutations, 0, 'Export must not change local settings')
   for (const store of Object.keys(valuesForStore)) stores.set(store, { 'test.deviceOnly': 'destination' })
   stores.get('koma_source_browse_preferences_v1')['sourceBrowse.rootSection'] = 'libraries'
+  stores.get('koma_appearance_preferences_v1')['appearance.materialLevel'] = 'light'
   download = { foregroundConcurrencyLimit: 9, wifiOnly: true, pause: false }
   await assert.rejects(backup.importApplicationSettings(destination, exported), /backup_restore_not_active/)
   assert.equal(mutations, 0)
@@ -352,6 +354,7 @@ async function verifyRoundTrip() {
     { ...exported, schemaVersion: 999 },
     { ...exported, preferences: [...exported.preferences, exported.preferences[0]] },
     { ...exported, preferences: [{ name: 'koma_backup_automatic_v1', values: { 'backup.automatic.directoryUri': 'file://test' } }] },
+    { ...exported, preferences: [{ name: 'koma_appearance_preferences_v1', values: { 'appearance.materialLevel': 'off' } }] },
     { ...exported, preferences: [{ name: 'koma_app_preferences_v1', values: { 'app.language': [] } }] },
     { ...exported, preferences: [{ name: 'koma_source_browse_preferences_v1',
       values: { 'sourceBrowse.autoHealthEnabled': 'false' } }] },
@@ -368,6 +371,7 @@ async function verifyRoundTrip() {
     const preferenceFields = policy.rdbApplicationSettings[store] === undefined ? values : {}
     const expected = { ...preferenceFields, 'test.deviceOnly': 'destination' }
     if (store === 'koma_source_browse_preferences_v1') expected['sourceBrowse.rootSection'] = 'libraries'
+    if (store === 'koma_appearance_preferences_v1') expected['appearance.materialLevel'] = 'light'
     assert.deepEqual(stores.get(store), expected)
   }
   assert.deepEqual(download, { foregroundConcurrencyLimit: 10, wifiOnly: false, pause: false })

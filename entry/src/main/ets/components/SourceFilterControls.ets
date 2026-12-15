@@ -1,3 +1,4 @@
+import { komaControlMaterial } from '../theme/KomaMaterial'
 import { komaMenuOptions } from '../theme/KomaPopupOptions'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { KomaActionButton } from './ui/KomaActionButton'
@@ -317,6 +318,7 @@ export struct SourceFilterControls {
           max: this.rangeMax(filter),
           step: this.rangeStep(filter),
         })
+          .attributeModifier(komaControlMaterial())
           .width('100%')
           .selectedColor(ThemeConstants.BRAND_PRIMARY)
           .onChange((value: number) => {
@@ -381,6 +383,7 @@ export struct SourceFilterControls {
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                 Toggle({ type: ToggleType.Switch, isOn: this.currentFilterValue(filter) === true })
+                  .attributeModifier(komaControlMaterial())
                   .selectedColor(ThemeConstants.BRAND_PRIMARY)
                   .onChange((isOn: boolean) => {
                     this.onFilterChange(filter, isOn ? true : undefined)
@@ -428,6 +431,7 @@ export struct SourceFilterControls {
                   max: this.rangeMax(filter),
                   step: this.rangeStep(filter),
                 })
+                  .attributeModifier(komaControlMaterial())
                   .width('100%')
                   .selectedColor(ThemeConstants.BRAND_PRIMARY)
                   .onChange((value: number) => {

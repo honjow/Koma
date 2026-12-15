@@ -1,3 +1,4 @@
+import { komaControlMaterial } from '../../theme/KomaMaterial'
 import { komaMenuOptions } from '../../theme/KomaPopupOptions'
 import { fileUri } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
@@ -822,6 +823,7 @@ export struct ConciseListRow {
   private ReadOnlySwitch() {
     // The custom suffix sits 4 vp lower and farther right than the HDS switch slot.
     Toggle({ type: ToggleType.Switch, isOn: this.checked })
+      .attributeModifier(komaControlMaterial())
       .width(36)
       .height(20)
       .selectedColor(ThemeConstants.BRAND_PRIMARY)

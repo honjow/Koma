@@ -1,3 +1,4 @@
+import { komaGlass, komaBlurDisabled } from '../theme/KomaMaterial'
 import { uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { AppStrings } from '../i18n/AppStrings'
@@ -48,8 +49,8 @@ export struct SourceCatalogHeaderActions {
       Button(AppStrings.get('route_source_package_manager_title'))
         .id(this.managerButtonComponentId).height(ThemeConstants.INPUT_HEIGHT)
         .buttonStyle(ButtonStyleMode.NORMAL).fontColor($r('sys.color.font_primary')).borderRadius($r('sys.float.corner_radius_level10'))
-        .backgroundColor(Color.Transparent)
-        .systemMaterial(new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
+        .backgroundColor(komaBlurDisabled() ? ThemeConstants.FLOATING_FILL : Color.Transparent)
+        .systemMaterial(komaGlass({ style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
           colorInvert: true, applyShadow: true, interactive: true }))
         .onClick(this.params.openManager)
     } else {

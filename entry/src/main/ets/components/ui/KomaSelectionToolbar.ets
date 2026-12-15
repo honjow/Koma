@@ -1,3 +1,4 @@
+import { komaGlass, komaBlurDisabled } from '../../theme/KomaMaterial'
 import { uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { ThemeConstants } from '../../theme/ThemeConstants'
@@ -25,8 +26,7 @@ export struct KomaSelectionToolbar {
   @Param bottomInset: number = 0
   @Param contentColor: ResourceColor = ThemeConstants.TEXT_PRIMARY
   @Param disabledContentColor: ResourceColor = ThemeConstants.TEXT_TERTIARY
-  @Param fallbackSurfaceColor: ResourceColor = ThemeConstants.MODAL_CARD
-  private material?: uiMaterial.ImmersiveMaterial
+  @Param fallbackSurfaceColor?: ResourceColor = undefined
 
   @Computed
   private get barWidth(): number {
@@ -38,16 +38,15 @@ export struct KomaSelectionToolbar {
     return this.bottomInset + ThemeConstants.SPACE_SM
   }
 
-  private floatingStyle(): FloatingTabBarStyle {
-    if (this.material === undefined) {
-      if (deviceInfo.apiAvailable('26.0.0')) {
-        this.material = new uiMaterial.ImmersiveMaterial({
-          style: uiMaterial.ImmersiveStyle.THIN,
-          interactive: true,
-          lightEffect: { color: Color.White },
-        })
-      }
+  @Computed
+  private get material(): uiMaterial.Material | undefined {
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      return komaGlass({ style: uiMaterial.ImmersiveStyle.THIN, interactive: true, lightEffect: { color: Color.White } })
     }
+    return undefined
+  }
+
+  private floatingStyle(): FloatingTabBarStyle {
     const width = this.barWidth
     return {
       barWidth: { smallBarWidth: width, mediumBarWidth: width, largeBarWidth: width },
@@ -145,8 +144,8 @@ export struct KomaSelectionToolbar {
         Row() {
           Row() { this.Controls() }
           .borderRadius(ThemeConstants.RADIUS_ROUND)
-          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-          .backgroundColor(this.fallbackSurfaceColor)
+          .backgroundBlurStyle(komaBlurDisabled() ? BlurStyle.NONE : BlurStyle.COMPONENT_THICK)
+          .backgroundColor(this.fallbackSurfaceColor ?? (komaBlurDisabled() ? ThemeConstants.FLOATING_FILL : undefined))
           .shadow(ShadowStyle.OUTER_DEFAULT_MD)
         }
         .width(this.barWidth)
@@ -169,6 +168,6 @@ export struct KomaSelectionToolbar {
   }
 
   build() {
-    this.Toolbar(this.canUseImmersiveMaterial())
+    this.Toolbar(!komaBlurDisabled() && this.canUseImmersiveMaterial())
   }
 }

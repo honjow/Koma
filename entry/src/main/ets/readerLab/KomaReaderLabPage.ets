@@ -1,3 +1,4 @@
+import { komaBlurDisabled } from '../theme/KomaMaterial'
 import { KOMA_READER_STATUS_FONT_SIZE, KOMA_READER_STATUS_HEIGHT_VP, ReaderCornerIndicators } from './ReaderCornerIndicators'
 import { SourceCommentsSheet } from '../components/SourceCommentsSheet'
 import { SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
@@ -17,7 +18,7 @@ import { util } from '@kit.ArkTS'
 import { sha256Hex } from '../Sha256'
 import { KomaReaderTranslationConfiguration, KomaReaderTranslationProvider } from './KomaReaderTranslationProvider'
 import { KomaTranslationSettings, KomaTranslationSettingsSnapshot, KomaTranslationSettingsState, connectKomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
-import { komaSheetOptions, komaToastOptions, komaDialogMaterial, komaReaderMenuTextColor, komaShowToast } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions, komaMenuOptions, komaDialogMaterial, komaReaderMenuTextColor, komaShowToast } from '../theme/KomaPopupOptions'
 import { Binding, FrameCallback, LengthMetrics, window } from '@kit.ArkUI'
 import { ReaderTitleContent } from '../components/ReaderTitleContent'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -201,13 +202,18 @@ export struct KomaReaderLabPage {
   // Original Koma ReaderChrome geometry and action placement. The counter
   // sides follow RTL together with the reversed slider; leaving them fixed
   // made the neighbouring page numbers disagree with the track direction.
-  private chromeAppearance: ReaderChromeAppearance = {
-    bottomHeight: 104, sliderHeight: 32, controlsHeight: 52,
-    controlsPadding: ThemeConstants.SPACE_LG, columnSpacing: 0,
-    topActionSpacing: ThemeConstants.SPACE_XS, fixedCounterSides: false, mediaActionsInMenu: true,
-    groupMoreActions: true,
-    resolveMoreMenuTextColor: komaReaderMenuTextColor,
-    spreadControlsLeading: true,
+  @Computed
+  private get chromeAppearance(): ReaderChromeAppearance {
+    return {
+      bottomHeight: 104, sliderHeight: 32, controlsHeight: 52,
+      controlsPadding: ThemeConstants.SPACE_LG, columnSpacing: 0,
+      topActionSpacing: ThemeConstants.SPACE_XS, fixedCounterSides: false, mediaActionsInMenu: true,
+      groupMoreActions: true,
+      disableControlBlur: komaBlurDisabled(),
+      resolveMenuOptions: komaMenuOptions,
+      resolveMoreMenuTextColor: komaReaderMenuTextColor,
+      spreadControlsLeading: true,
+    }
   }
   @Local private translationSettings: KomaTranslationSettingsSnapshot = new KomaTranslationSettingsSnapshot()
   @Local private translationState: KomaTranslationSettingsState = connectKomaTranslationSettings()
@@ -2398,7 +2404,7 @@ export struct KomaReaderLabPage {
               }
             }
             .width('100%').height('100%')
-            .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+            .backgroundBlurStyle(komaBlurDisabled() ? BlurStyle.NONE : BlurStyle.COMPONENT_THICK)
             .hitTestBehavior(HitTestMode.None)
           }
           Stack() {

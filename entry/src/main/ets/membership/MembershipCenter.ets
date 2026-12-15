@@ -1,3 +1,4 @@
+import { komaBlurDisabled } from '../theme/KomaMaterial'
 import { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
 import { iap } from '@kit.IAPKit'
@@ -547,7 +548,8 @@ export struct MembershipCenter {
     .width('100%')
     .padding(this.checkoutPadding())
     // Apply the theme tint across the sheet and inset only the controls. A thick blur on the inset content leaves dark edges in the footer.
-    .backgroundEffect({ radius: 22, color: $r('app.color.koma_modal_card') })
+    .backgroundEffect(komaBlurDisabled() ? undefined : { radius: 22, color: ThemeConstants.MODAL_CARD })
+    .backgroundColor(komaBlurDisabled() ? ThemeConstants.MODAL_CARD : Color.Transparent)
     .transition(TransitionEffect.OPACITY)
     .onAreaChange((_old: Area, area: Area): void => { this.checkoutViewport = viewportFromArea(area) })
     .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {

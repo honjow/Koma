@@ -1,8 +1,7 @@
+import { komaEmptyMaterial, komaTitleActionsStyle, komaShelfChipMaterial, komaBlurDisabled, komaTitleBarStyle } from '../theme/KomaMaterial'
 import { Chip, ChipSize, ColorMetrics, curves, LengthMetrics, uiMaterial } from '@kit.ArkUI'
-import { deviceInfo } from '@kit.BasicServicesKit'
-import { BlurStrategy, HdsNavigation, HdsNavigationBackButtonItemOptions, HdsNavigationMenuItemOptions,
-  HdsNavigationTitleBarOptions, HdsNavigationTitleBarStyle, HdsNavigationTitleMode, hdsMaterial,
-  ScrollEffectType } from '@kit.UIDesignKit'
+import { HdsNavigation, HdsNavigationBackButtonItemOptions, HdsNavigationMenuItemOptions,
+  HdsNavigationTitleBarOptions, HdsNavigationTitleMode } from '@kit.UIDesignKit'
 import { categoryRailInset, INITIAL_CATEGORY_RAIL_INSET } from '../components/ui/CategoryRailInset'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
 import { KomaMenuController, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
@@ -109,9 +108,7 @@ export struct CollapsingCategoriesLabPage {
     { content: { label: '搜索样本', icon: $r('sys.symbol.magnifyingglass'), componentId: 'collapse-lab-search',
       action: (): void => { this.openSearch(false) } } },
   ]
-  private readonly normalChipMaterial = this.chipMaterial(false)
-  private readonly selectedChipMaterial = this.chipMaterial(true)
-  private readonly emptyChipMaterial = this.resolveEmptyChipMaterial()
+  private readonly emptyChipMaterial = komaEmptyMaterial()
   private readonly pillWidths: Map<number, number> = new Map<number, number>()
   private pillViewportWidth: number = 0
   private centerAfterDock: boolean = false
@@ -228,34 +225,18 @@ export struct CollapsingCategoriesLabPage {
     }
   }
 
-  private chipMaterial(selected: boolean): uiMaterial.ImmersiveMaterial | undefined {
-    if (deviceInfo.apiAvailable('26.0.0')) {
-      if (uiMaterial.isImmersiveMaterialSupported()) {
-        return new uiMaterial.ImmersiveMaterial({
-          style: uiMaterial.ImmersiveStyle.THIN,
-          materialColor: selected ? this.themedColor(ThemeConstants.BRAND_PRIMARY, 1) : undefined,
-          colorInvert: !selected,
-          applyShadow: !selected,
-          interactive: true,
-        })
-      }
-    }
-    return undefined
+  @Computed
+  private get normalChipMaterial(): uiMaterial.Material | undefined {
+    return komaShelfChipMaterial()
   }
 
-  private resolveEmptyChipMaterial(): uiMaterial.Material | undefined {
-    if (deviceInfo.apiAvailable('26.0.0')) return uiMaterial.Material.empty
-    return undefined
+  @Computed
+  private get selectedChipMaterial(): uiMaterial.Material | undefined {
+    return komaShelfChipMaterial(this.themedColor(ThemeConstants.BRAND_PRIMARY, 1))
   }
 
   private chipTitleOptions(): NavigationTitleOptions {
-    if (deviceInfo.apiAvailable('26.0.0')) {
-      return { backgroundColor: Color.Transparent, systemMaterial: uiMaterial.Material.empty }
-    }
-    return {
-      backgroundColor: Color.Transparent,
-      systemMaterial: undefined,
-    }
+    return { backgroundColor: Color.Transparent, systemMaterial: this.emptyChipMaterial }
   }
 
   private pillLeftRoom(): number {
@@ -289,11 +270,6 @@ export struct CollapsingCategoriesLabPage {
   }
 
   private titleBarOptions(): HdsNavigationTitleBarOptions {
-    const style: HdsNavigationTitleBarStyle = {
-      contentStyle: {
-        titleStyle: { mainTitleColor: this.themedColor(ThemeConstants.TEXT_PRIMARY, this.titleOpacity) },
-      },
-    }
     return {
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: false,
@@ -302,16 +278,7 @@ export struct CollapsingCategoriesLabPage {
         backIcon: this.backButtonOptions(),
         menu: { value: [], maxCount: 0 },
       },
-      style: {
-        blurStrategy: BlurStrategy.ENABLE,
-        systemMaterialEffect: {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE,
-        },
-        scrollEffectOpts: { enableScrollEffect: true, scrollEffectType: ScrollEffectType.GRADIENT_BLUR },
-        originalStyle: style,
-        scrollEffectStyle: style,
-      },
+      style: komaTitleBarStyle(this.themedColor(ThemeConstants.TEXT_PRIMARY, this.titleOpacity)),
     }
   }
 
@@ -339,14 +306,7 @@ export struct CollapsingCategoriesLabPage {
           enableComponentSafeArea: false,
           content: { title: { mainTitle: '' }, menu: { value: expanded ? this.expandedActions : this.dockedActions,
             maxCount: expanded ? this.expandedActions.length : this.dockedActions.length } },
-          style: {
-            blurStrategy: BlurStrategy.DISABLE,
-            systemMaterialEffect: {
-              materialType: hdsMaterial.MaterialType.ADAPTIVE,
-              materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE,
-            },
-            originalStyle: { backgroundStyle: { backgroundColor: Color.Transparent } },
-          },
+          style: komaTitleActionsStyle(),
         })
         .backgroundColor(Color.Transparent)
         .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
@@ -484,15 +444,15 @@ export struct CollapsingCategoriesLabPage {
     Row() {
       Chip({
         size: ChipSize.NORMAL,
-        label: { text: CATEGORIES[index], fontColor: this.categoriesDocked ? undefined : WHITE_PILL_TEXT },
+        label: { text: CATEGORIES[index], fontColor: !komaBlurDisabled() && this.categoriesDocked ? undefined : WHITE_PILL_TEXT },
         allowClose: false,
         activated: this.category === index,
-        backgroundColor: this.categoriesDocked ?
-          (this.normalChipMaterial === undefined ? undefined : Color.Transparent) : Color.White,
+        backgroundColor: !this.categoriesDocked ? Color.White : (komaBlurDisabled() ? ThemeConstants.FLOATING_FILL :
+          (this.normalChipMaterial === undefined ? undefined : Color.Transparent)),
         activatedBackgroundColor: this.selectedChipMaterial === undefined ? ThemeConstants.BRAND_PRIMARY :
           Color.Transparent,
-        backgroundSystemMaterial: this.categoriesDocked ? this.normalChipMaterial : this.emptyChipMaterial,
-        activatedBackgroundSystemMaterial: this.selectedChipMaterial,
+        backgroundSystemMaterial: !komaBlurDisabled() && this.categoriesDocked ? this.normalChipMaterial : this.emptyChipMaterial,
+        activatedBackgroundSystemMaterial: this.selectedChipMaterial ?? this.emptyChipMaterial,
         onClicked: (): void => { this.chooseCategory(index) },
       })
     }

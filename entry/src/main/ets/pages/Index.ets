@@ -1,3 +1,4 @@
+import { komaHdsMaterial, komaBlurDisabled, komaTitleBarStyle } from '../theme/KomaMaterial'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ReadButtonBounds, ReaderCardBounds, ReaderCardEntry, ReaderEntrySurface, readerCardBounds } from '../state/ReaderEntrySurface'
 import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
@@ -44,7 +45,7 @@ import { applyBackgroundLibraryResults, synchronizeBackgroundMaintenance } from 
 import { bindRemoteProgressLibrary } from '../model/RemoteProgressBootstrapSync'
 import { SourcePackageManagerCache, appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
-import { komaDialogMaterial, komaMenuOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
+import { komaDialogMaterial, komaLoadingDialogMaterial, komaMenuOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { OfflineDownloadService } from '../model/OfflineDownloadService'
 import { connectDownloadCbzConversionQueue } from '../state/DownloadCbzConversionQueue'
@@ -85,7 +86,6 @@ import { ReaderLabLaunchState, ReaderLabRequest, connectReaderLabLaunch, ReaderR
 import { ReaderCancellation, ReaderObservedPosition, ReaderUnitKey } from '@reader-kit/core'
 import {
   BlurStrategy,
-  hdsMaterial,
   HdsNavDestination,
   HdsNavigation,
   HdsAnimationMode,
@@ -98,7 +98,6 @@ import {
   HdsTabsFloatingStyle,
   HideMode,
   BottomBuilderShowType,
-  ScrollEffectType,
 } from '@kit.UIDesignKit'
 import { AdvancedDialogV2Button, ComponentContent, CustomContentDialogV2, LoadingDialogV2, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
 import { ReaderSourceSurface, sourceBackdropColor } from '../components/ReaderSourceSurface'
@@ -1270,10 +1269,7 @@ struct Index {
           this.resumeMiniBarExpanded = style === HdsBarStyle.EXPAND
         },
       },
-      systemMaterialEffect: {
-        materialType: hdsMaterial.MaterialType.ADAPTIVE,
-        materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE,
-      },
+      systemMaterialEffect: komaHdsMaterial(),
     }
   }
 
@@ -2642,6 +2638,7 @@ struct Index {
     const timer = setTimeout((): void => {
       if (!isCurrent()) return
       void prompt.openCustomDialog({
+        systemMaterial: komaLoadingDialogMaterial(),
         builder: () => { this.OperationLoading(content) },
         alignment: DialogAlignment.Center,
         autoCancel: false,
@@ -3711,6 +3708,7 @@ struct Index {
       }
       this.closeLocalImportDialog = close
       void prompt.openCustomDialog({
+        systemMaterial: komaLoadingDialogMaterial(),
         builder: () => { this.OperationLoading($r('app.string.import_feedback_busy')) },
         alignment: DialogAlignment.Center,
         autoCancel: false,
@@ -6811,6 +6809,9 @@ struct Index {
           .scrollable(false)
           .animationDuration(0)
           .barFloatingStyle(this.rootTabsFloatingStyle)
+          // barOverlap independently enables COMPONENT_THICK even without a material.
+          .blurStrategy(komaBlurDisabled() ? BlurStrategy.DISABLE : BlurStrategy.ADAPTIVE)
+          .barBackgroundBlurStyle(komaBlurDisabled() ? BlurStyle.NONE : BlurStyle.COMPONENT_THICK)
           .onAppear(() => {
             this.rootTabsMounted = true
             this.applyBottomBarDisplayMode()
@@ -7081,12 +7082,6 @@ struct Index {
     })
   }
 
-  private rootMainTitleColorStyle(color: ResourceColor): Record<string, Object> {
-    const titleStyle: Record<string, Object> = { 'mainTitleColor': color }
-    const contentStyle: Record<string, Object> = { 'titleStyle': titleStyle }
-    return { 'contentStyle': contentStyle }
-  }
-
   private titleBarOptions(): Record<string, Object> {
     let titleInfo: Record<string, Object> = { 'mainTitle': tabLabel(this.selectedTab) }
     let content: Record<string, Object> = { 'title': titleInfo }
@@ -7138,24 +7133,7 @@ struct Index {
       menu['maxCount'] = 0
     }
     content['menu'] = menu
-    let mat: Record<string, Object> = {
-      'materialType': hdsMaterial.MaterialType.ADAPTIVE,
-      'materialLevel': hdsMaterial.MaterialLevel.ADAPTIVE,
-    }
-    let scrollOpts: Record<string, Object> = {
-      'enableScrollEffect': true,
-      'scrollEffectType': ScrollEffectType.GRADIENT_BLUR,
-    }
-    let style: Record<string, Object> = {
-      'blurStrategy': BlurStrategy.ENABLE,
-      'systemMaterialEffect': mat,
-      'scrollEffectOpts': scrollOpts,
-    }
-    if (this.selectedTab === TabIndex.LIBRARY) {
-      // Shelf content scrolls under its title. Keep the readable foreground in both states.
-      style['originalStyle'] = this.rootMainTitleColorStyle($r('sys.color.font_primary'))
-      style['scrollEffectStyle'] = this.rootMainTitleColorStyle($r('sys.color.font_primary'))
-    }
+    const style = komaTitleBarStyle(this.selectedTab === TabIndex.LIBRARY ? $r('sys.color.font_primary') : undefined)
     return {
       'avoidLayoutSafeArea': true,
       'enableComponentSafeArea': false,
@@ -7165,19 +7143,7 @@ struct Index {
   }
 
   private sourceRouteTitleBarOpts(content: Record<string, Object>): Record<string, Object> {
-    let mat: Record<string, Object> = {
-      'materialType': hdsMaterial.MaterialType.ADAPTIVE,
-      'materialLevel': hdsMaterial.MaterialLevel.ADAPTIVE,
-    }
-    let scrollOpts: Record<string, Object> = {
-      'enableScrollEffect': true,
-      'scrollEffectType': ScrollEffectType.GRADIENT_BLUR,
-    }
-    let style: Record<string, Object> = {
-      'blurStrategy': BlurStrategy.ENABLE,
-      'systemMaterialEffect': mat,
-      'scrollEffectOpts': scrollOpts,
-    }
+    const style = komaTitleBarStyle()
     return {
       'avoidLayoutSafeArea': true,
       'enableComponentSafeArea': false,
@@ -7567,19 +7533,7 @@ struct Index {
   }
 
   private navDestTitleBarOpts(title?: string): Record<string, Object> {
-    let mat: Record<string, Object> = {
-      'materialType': hdsMaterial.MaterialType.ADAPTIVE,
-      'materialLevel': hdsMaterial.MaterialLevel.ADAPTIVE,
-    }
-    let scrollOpts: Record<string, Object> = {
-      'enableScrollEffect': true,
-      'scrollEffectType': ScrollEffectType.GRADIENT_BLUR,
-    }
-    let style: Record<string, Object> = {
-      'blurStrategy': BlurStrategy.ENABLE,
-      'systemMaterialEffect': mat,
-      'scrollEffectOpts': scrollOpts,
-    }
+    const style = komaTitleBarStyle()
     let content: Record<string, Object> = {}
     if (title) {
       content['title'] = { 'mainTitle': title } as Record<string, Object>

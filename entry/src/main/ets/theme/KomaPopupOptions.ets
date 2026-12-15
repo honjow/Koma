@@ -1,3 +1,4 @@
+import { komaEmptyMaterial, komaGlass, komaBlurDisabled } from './KomaMaterial'
 import { promptAction, UIContext, uiAppearance, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { ThemeConstants } from './ThemeConstants'
@@ -12,27 +13,35 @@ function popupMaterial(isSheet: boolean = false): SystemUiMaterial | undefined {
   // to the API-26 namespace inside the direct guard so API-23 startup retains its original surface.
   if (deviceInfo.apiAvailable('26.0.0')) {
     const style = isSheet ? uiMaterial.ImmersiveStyle.ULTRA_THICK : uiMaterial.ImmersiveStyle.THICK
-    return new uiMaterial.ImmersiveMaterial({ style: style })
+    return komaGlass({ style: style })
   }
   return undefined
 }
 
-function komaUsesImmersivePopupMaterial(): boolean {
-  return deviceInfo.apiAvailable('26.0.0')
+function komaSheetOwnsBackground(): boolean {
+  return deviceInfo.apiAvailable('26.0.0') || komaBlurDisabled()
 }
 
 // Tint only the card fill, so text and icons keep their normal contrast.
 export function komaModalCardSurface(): ResourceColor {
-  return komaUsesImmersivePopupMaterial() ? ThemeConstants.MODAL_CARD : ThemeConstants.CARD
+  return komaSheetOwnsBackground() ? ThemeConstants.MODAL_CARD : ThemeConstants.CARD
+}
+
+function applyMenuMaterial(options: ContextMenuOptions): void {
+  if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial()
+  if (komaBlurDisabled()) {
+    options.backgroundBlurStyle = BlurStyle.NONE
+    options.backgroundColor = options.backgroundColor ?? ThemeConstants.POPUP_FILL
+  }
 }
 
 export function komaMenuOptions(options: MenuOptions = {}): MenuOptions {
-  if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial()
+  applyMenuMaterial(options)
   return options
 }
 
 export function komaContextMenuOptions(options: ContextMenuOptions = {}): ContextMenuOptions {
-  if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial()
+  applyMenuMaterial(options)
   return options
 }
 
@@ -48,6 +57,10 @@ export function komaSheetOptions(options: KomaSheetOptions): SheetOptions {
   // native close button overlaps it on wide windows and uses a different surface.
   options.showClose = false
   if (deviceInfo.apiAvailable('26.0.0')) options.systemMaterial = popupMaterial(true)
+  if (komaBlurDisabled()) {
+    options.blurStyle = BlurStyle.NONE
+    options.backgroundColor = options.backgroundColor ?? ThemeConstants.POPUP_FILL
+  }
   return options
 }
 
@@ -75,15 +88,20 @@ export function komaDialogMaterial(): SystemUiMaterial | undefined {
   return popupMaterial()
 }
 
-// bindSheet owns the material. A solid content root would paint over it.
-// Keep the existing solid surface on systems predating the material API.
-export function komaModalContentBackground(fallback: ResourceColor): ResourceColor {
-  return komaUsesImmersivePopupMaterial() ? Color.Transparent : fallback
+// Busy dialogs rely on the platform's own default thickness when enabled.
+export function komaLoadingDialogMaterial(): SystemUiMaterial | undefined {
+  return komaBlurDisabled() ? komaEmptyMaterial() : undefined
 }
 
-// Reader toolbar menus use system glass, which follows the system appearance
-// even when Koma's content uses a fixed theme. Resolve before opening the menu.
+// bindSheet owns both the glass and the unblurred tint. A second fill would hide them.
+export function komaModalContentBackground(fallback: ResourceColor): ResourceColor {
+  return komaSheetOwnsBackground() ? Color.Transparent : fallback
+}
+
+// Native glass follows the system even with a fixed app theme. The unblurred
+// menu uses the app's own translucent fill, so the foreground must follow it.
 export function komaReaderMenuTextColor(): ResourceColor {
+  if (komaBlurDisabled()) return ThemeConstants.TEXT_PRIMARY
   try {
     return uiAppearance.getDarkMode() === uiAppearance.DarkMode.ALWAYS_DARK ? '#F1F3F1' : '#181A18'
   } catch (_error) {

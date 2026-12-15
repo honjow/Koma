@@ -139,7 +139,8 @@ import {
   getAppearanceAccentColorValue,
 } from '../model/AppearancePreferencesStore'
 import { DETAIL_READ_STYLE_LABELS, DETAIL_READ_OPACITY_MIN, DETAIL_READ_OPACITY_MAX,
-  DETAIL_READ_OPACITY_STEP, MangaDetailReadStyle, AnimationSpeed, ANIMATION_SPEED_LABELS } from '../model/AppearancePreferenceValues'
+  DETAIL_READ_OPACITY_STEP, MangaDetailReadStyle, AnimationSpeed, ANIMATION_SPEED_LABELS,
+  MaterialLevel, MATERIAL_LEVEL_LABELS } from '../model/AppearancePreferenceValues'
 import { MangaDetailReadPosition, MANGA_DETAIL_READ_POSITION_LABELS, effectiveMangaDetailReadPosition,
   supportsMangaDetailReadGrip } from '../model/MangaDetailReadPosition'
 import {
@@ -319,6 +320,8 @@ function createSettingsSections(): SettingsSection[] {
       leadingIcon: $r('sys.symbol.translate') },
     { key: 'animation-speed', titleKey: 'appearance_animation_speed', detailKey: 'appearance_animation_hint',
       leadingIcon: $r('sys.symbol.timer') },
+    { key: 'material-level', titleKey: 'appearance_material_level', detailKey: '',
+      leadingIcon: $r('sys.symbol.sun_max') },
     { key: 'detail-read-style', titleKey: 'appearance_read_style', detailKey: '',
       leadingIcon: $r('sys.symbol.play') },
     { key: 'detail-read-opacity', titleKey: 'appearance_read_opacity', detailKey: '',
@@ -933,7 +936,7 @@ export struct SettingsPage {
   }
 
   private rowBaseDetail(row: SettingsRow): string {
-    return this.t(row.detailKey)
+    return row.detailKey.length > 0 ? this.t(row.detailKey) : ''
   }
 
   private libraryViewModeLabel(viewMode: LibraryViewMode): string {
@@ -986,6 +989,7 @@ export struct SettingsPage {
     }
     if (row.key === 'detail-transition') return this.detailTransitionModeLabel(this.appearanceState.detailTransitionMode)
     if (row.key === 'animation-speed') return s(ANIMATION_SPEED_LABELS[this.appearanceState.animationSpeed])
+    if (row.key === 'material-level') return s(MATERIAL_LEVEL_LABELS[this.appearanceState.materialLevel])
     if (row.key === 'detail-entry-mode') return this.detailEntryModeLabel(this.appearanceState.detailEntryMode)
     if (row.key === 'detail-read-style') return s(DETAIL_READ_STYLE_LABELS[this.appearanceState.detailReadStyle])
     if (row.key === 'detail-read-position') return s(MANGA_DETAIL_READ_POSITION_LABELS[this.effectiveDetailReadPosition()])
@@ -1134,7 +1138,7 @@ export struct SettingsPage {
     if (pane === 'appearance') {
       return [
         { key: 'appearance-theme-language', titleKey: 'appearance_group_theme_language',
-          rows: this.rowsByKeys(['theme', 'theme-color', 'app-icon', 'language', 'animation-speed']) },
+          rows: this.rowsByKeys(['theme', 'theme-color', 'app-icon', 'language', 'animation-speed', 'material-level']) },
         { key: 'appearance-detail', titleKey: 'appearance_group_detail',
           rows: this.rowsByKeys(['detail-read-style', 'detail-read-opacity', 'detail-read-position', 'detail-transition', 'detail-entry-mode']) },
         { key: 'appearance-bottom-bar', titleKey: 'appearance_group_bottom_bar',
@@ -2674,7 +2678,8 @@ export struct SettingsPage {
     return row.key === 'page-mode' ||
       row.key === 'reading-direction' ||
       row.key === 'theme' ||
-      row.key === 'theme-color' || row.key === 'animation-speed' || row.key === 'detail-transition' || row.key === 'detail-entry-mode' ||
+      row.key === 'theme-color' || row.key === 'animation-speed' || row.key === 'material-level' ||
+      row.key === 'detail-transition' || row.key === 'detail-entry-mode' ||
       row.key === 'detail-read-style' || row.key === 'detail-read-position' ||
       row.key === 'auto-hide-bottom-bar' ||
       row.key === 'language' ||
@@ -3008,6 +3013,16 @@ export struct SettingsPage {
               })
             })
         }, (speed: AnimationSpeed): string => speed)
+      } else if (row.key === 'material-level') {
+        ForEach([MaterialLevel.ADAPTIVE, MaterialLevel.LIGHT, MaterialLevel.OFF], (level: MaterialLevel) => {
+          this.SelectionMenuItem(select, s(MATERIAL_LEVEL_LABELS[level]), this.appearanceState.materialLevel === level,
+            (): void => {
+              void this.appearancePreferencesStore().saveMaterialLevel(level).catch((error: Error): void => {
+                DiagnosticLogger.exception('settings_page', 'save_material_level_failed', error)
+                this.showToast(s('appearance_material_save_failed'))
+              })
+            })
+        }, (level: MaterialLevel): string => level)
       } else if (row.key === 'detail-entry-mode') {
         ForEach([MangaDetailEntryMode.AUTO, MangaDetailEntryMode.STANDARD, MangaDetailEntryMode.SMOOTH], (mode: string) => {
           this.SelectionMenuItem(select, this.detailEntryModeLabel(mode), this.appearanceState.detailEntryMode === mode,

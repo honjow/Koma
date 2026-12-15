@@ -1,3 +1,4 @@
+import { KomaControlMaterial, komaControlMaterial, komaGlass, komaBlurDisabled } from '../theme/KomaMaterial'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
@@ -39,61 +40,50 @@ export struct KomaSearchField {
     }
   }
 
-  build() {
-    if (this.useSystemMaterial && deviceInfo.apiAvailable('26.0.0')) {
-      if (deviceInfo.apiAvailable('26.0.0')) {
-        Search({ value: this.fieldText, placeholder: this.placeholder })
-          .id(this.fieldId)
-          .onFocus((): void => { this.focusChange(this.fieldId, true) })
-          .onBlur((): void => { this.focusChange(this.fieldId, false) })
-          .width('100%')
-          .height(ThemeConstants.INPUT_HEIGHT)
-          .placeholderColor(ThemeConstants.TEXT_SECONDARY)
-          .textFont({ size: ThemeConstants.FONT_SIZE_BODY, weight: FontWeight.Regular })
-          .backgroundColor(Color.Transparent)
-          .systemMaterial(this.searchSystemMaterial())
-          .searchButton(this.showSearchButton ? this.searchButtonText : '', { fontColor: ThemeConstants.BRAND_PRIMARY })
-          .onChange((value: string) => {
-            this.fieldText = value
-            this.change(value)
-          })
-          .onSubmit((value: string) => {
-            this.fieldText = value
-            this.submit(value)
-          })
-      }
-    } else {
-      Search({ value: this.fieldText, placeholder: this.placeholder })
-        .id(this.fieldId)
-        .onFocus((): void => { this.focusChange(this.fieldId, true) })
-        .onBlur((): void => { this.focusChange(this.fieldId, false) })
-        .width('100%')
-        .height(ThemeConstants.INPUT_HEIGHT)
-        .placeholderColor(ThemeConstants.TEXT_SECONDARY)
-        .textFont({ size: ThemeConstants.FONT_SIZE_BODY, weight: FontWeight.Regular })
-        .backgroundColor(ThemeConstants.CARD)
-        .searchButton(this.showSearchButton ? this.searchButtonText : '', { fontColor: ThemeConstants.BRAND_PRIMARY })
-        .onChange((value: string) => {
-          this.fieldText = value
-          this.change(value)
-        })
-        .onSubmit((value: string) => {
-          this.fieldText = value
-          this.submit(value)
-        })
-    }
+  @Computed
+  private get useGlass(): boolean {
+    return this.useSystemMaterial && deviceInfo.apiAvailable('26.0.0') && !komaBlurDisabled()
   }
 
-  private searchSystemMaterial() {
+  @Computed
+  private get fieldMaterial(): KomaControlMaterial {
+    if (!this.useGlass) return komaControlMaterial()
     if (deviceInfo.apiAvailable('26.0.0')) {
-      return new uiMaterial.ImmersiveMaterial({
+      return new KomaControlMaterial(komaGlass({
         style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
         colorInvert: true,
         applyShadow: true,
         interactive: true,
-      })
+      }))
     }
-    return undefined
+    return komaControlMaterial()
+  }
+
+  private fieldColor(): ResourceColor {
+    if (this.useGlass) return Color.Transparent
+    return this.useSystemMaterial && komaBlurDisabled() ? ThemeConstants.FLOATING_FILL : ThemeConstants.CARD
+  }
+
+  build() {
+    Search({ value: this.fieldText, placeholder: this.placeholder })
+      .id(this.fieldId)
+      .onFocus((): void => { this.focusChange(this.fieldId, true) })
+      .onBlur((): void => { this.focusChange(this.fieldId, false) })
+      .width('100%')
+      .height(ThemeConstants.INPUT_HEIGHT)
+      .placeholderColor(ThemeConstants.TEXT_SECONDARY)
+      .textFont({ size: ThemeConstants.FONT_SIZE_BODY, weight: FontWeight.Regular })
+      .backgroundColor(this.fieldColor())
+      .attributeModifier(this.fieldMaterial)
+      .searchButton(this.showSearchButton ? this.searchButtonText : '', { fontColor: ThemeConstants.BRAND_PRIMARY })
+      .onChange((value: string) => {
+        this.fieldText = value
+        this.change(value)
+      })
+      .onSubmit((value: string) => {
+        this.fieldText = value
+        this.submit(value)
+      })
   }
 
   private requestSearchFocus(): void {

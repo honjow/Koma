@@ -15,6 +15,10 @@ export class ThemeConstants {
   static readonly BG_SUB: ResourceColor = $r('sys.color.ohos_id_color_sub_background')
   static readonly CARD: ResourceColor = $r('app.color.koma_card')
   static readonly MODAL_CARD: ResourceColor = $r('app.color.koma_modal_card')
+  // Only controls whose translucency used to come from native glass need these
+  // fills. Keep existing alpha values wherever the component owns its own tint.
+  static readonly FLOATING_FILL: ResourceColor = $r('app.color.koma_floating_fill')
+  static readonly POPUP_FILL: ResourceColor = $r('app.color.koma_popup_fill')
   static readonly DIVIDER: ResourceColor = $r('sys.color.ohos_id_color_list_separator')
   static readonly DANGER: ResourceColor = $r('app.color.koma_danger')
   static readonly COVER_PLACEHOLDER: ResourceColor = $r('app.color.koma_cover_placeholder')

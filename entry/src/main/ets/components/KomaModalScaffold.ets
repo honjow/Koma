@@ -1,7 +1,7 @@
+import { komaTitleBarStyle } from '../theme/KomaMaterial'
 import { CutoutRect, viewportFromArea } from '../utils/ContentCutout'
 import { KomaSheetOptions, komaModalContentBackground, komaSheetOptions } from '../theme/KomaPopupOptions'
-import { HdsNavigation, HdsNavigationTitleMode, HdsNavigationMenuItemOptions, HdsNavigationTitleBarOptions, hdsMaterial, ScrollEffectType, BlurStrategy, DividerShowType, BottomBuilderParams } from '@kit.UIDesignKit'
-import { deviceInfo } from '@kit.BasicServicesKit'
+import { HdsNavigation, HdsNavigationTitleMode, HdsNavigationMenuItemOptions, HdsNavigationTitleBarOptions, DividerShowType, BottomBuilderParams } from '@kit.UIDesignKit'
 import { ColorMetrics } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
@@ -30,14 +30,7 @@ export function komaModalTitleBarOptions(title: ResourceStr, actions: HdsNavigat
   subtitle?: ResourceStr, titleBottom?: BottomBuilderParams): HdsNavigationTitleBarOptions {
   return {
     enableComponentSafeArea: true,
-    style: {
-      systemMaterialEffect: deviceInfo.apiAvailable('6.1.0') ? {
-        materialType: hdsMaterial.MaterialType.ADAPTIVE,
-        materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE,
-      } : undefined,
-      scrollEffectOpts: { enableScrollEffect: true, scrollEffectType: ScrollEffectType.GRADIENT_BLUR },
-      blurStrategy: BlurStrategy.ENABLE,
-    },
+    style: komaTitleBarStyle(),
     content: {
       bottomBuilder: titleBottom,
       title: { mainTitle: title, subTitle: subtitle },
@@ -156,14 +149,7 @@ export struct KomaModalScaffold {
       content: { title: { mainTitle: '' },
         stackBuilder: (): void => { this.TabHeader() },
         divider: { showType: DividerShowType.OFF } },
-      style: {
-        systemMaterialEffect: deviceInfo.apiAvailable('6.1.0') ? {
-          materialType: hdsMaterial.MaterialType.ADAPTIVE,
-          materialLevel: hdsMaterial.MaterialLevel.ADAPTIVE,
-        } : undefined,
-        blurStrategy: BlurStrategy.ENABLE,
-        scrollEffectOpts: { enableScrollEffect: !this.tabScrolled, scrollEffectType: ScrollEffectType.GRADIENT_BLUR },
-      },
+      style: komaTitleBarStyle(undefined, !this.tabScrolled),
     })
     .titleMode(HdsNavigationTitleMode.MODAL)
     .width('100%').height('100%')

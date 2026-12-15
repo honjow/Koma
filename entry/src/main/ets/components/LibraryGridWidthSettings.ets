@@ -1,3 +1,4 @@
+import { komaControlMaterial } from '../theme/KomaMaterial'
 import { AppStrings } from '../i18n/AppStrings'
 import { LibraryCoverGridAdjustment } from '../state/LibraryCoverGridAdjustment'
 import { LibraryGridMotion } from '../state/LibraryGridMotion'
@@ -89,6 +90,7 @@ export struct LibraryGridWidthSettings {
           step: 1,
           style: SliderStyle.InSet,
         })
+          .attributeModifier(komaControlMaterial())
           .width('100%')
           .selectedColor(ThemeConstants.BRAND_PRIMARY)
           .onChange((value: number, mode: SliderChangeMode): void => {

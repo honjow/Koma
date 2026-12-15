@@ -79,6 +79,7 @@
       "v2.coverExpand"
     ],
     "model/AppearancePreferencesStore.ets": [
+      "appearance.materialLevel",
       "appearance.showResumeMiniBar"
     ],
     "membership/MembershipService.ets": [

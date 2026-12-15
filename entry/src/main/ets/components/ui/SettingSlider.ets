@@ -1,3 +1,4 @@
+import { komaControlMaterial } from '../../theme/KomaMaterial'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 import { ConciseListRow } from './ConciseListRow'
 
@@ -65,6 +66,7 @@ export struct SettingSlider {
 
       // The native thumb handles movement. Only completed gestures update the stored preference.
       Slider({ value: this.value, min: this.min, max: this.max, step: this.step, style: SliderStyle.InSet })
+        .attributeModifier(komaControlMaterial())
         .width('100%')
         .id(this.sliderId)
         .enabled(this.isEnabled)

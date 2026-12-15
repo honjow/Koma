@@ -1,4 +1,5 @@
 import { ANIMATION_SPEED_KEY, AnimationSpeed, isAnimationSpeed,
+  MATERIAL_LEVEL_KEY, MaterialLevel, normalizeMaterialLevel,
   APPEARANCE_PREFERENCES_STORE_NAME, DETAIL_TRANSITION_MODE_KEY, DETAIL_ENTRY_MODE_KEY,
   DETAIL_READ_POSITION_KEY, DETAIL_READ_STYLE_KEY, MangaDetailReadStyle,
   DETAIL_READ_OPACITY_KEY, DETAIL_READ_OPACITY_DEFAULT, isDetailReadOpacity, ACCENT_COLOR_KEY, ACCENT_FAVORITES_KEY,
@@ -87,6 +88,7 @@ export class AppearancePreferencesStore {
       state.accentColor = accentColor
       const speed = await store.get(ANIMATION_SPEED_KEY, AnimationSpeed.BALANCED)
       state.animationSpeed = isAnimationSpeed(speed) ? speed as AnimationSpeed : AnimationSpeed.BALANCED
+      state.materialLevel = normalizeMaterialLevel(await store.get(MATERIAL_LEVEL_KEY, MaterialLevel.ADAPTIVE))
       state.detailTransitionMode = normalizeAppearanceDetailTransitionMode(
         await store.get(DETAIL_TRANSITION_MODE_KEY, DEFAULT_DETAIL_TRANSITION_MODE) as string)
       state.detailEntryMode = normalizeAppearanceDetailEntryMode(
@@ -156,6 +158,13 @@ export class AppearancePreferencesStore {
       // Use the initial palette for malformed stored values.
     }
     return DEFAULT_APPEARANCE_COLOR_FAVORITES.slice()
+  }
+
+  saveMaterialLevel(level: MaterialLevel): Promise<void> {
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<void> => {
+      await this.writePreference(await this.preferences(), MATERIAL_LEVEL_KEY, level)
+      connectAppearanceState().materialLevel = level
+    }))
   }
 
   saveAnimationSpeed(speed: AnimationSpeed): Promise<void> {

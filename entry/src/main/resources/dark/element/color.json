@@ -5,6 +5,8 @@
     { "name": "koma_card", "value": "#1B1D1C" },
     { "name": "koma_library_category_chip_fill", "value": "#383838" },
     { "name": "koma_modal_card", "value": "#801B1D1C" },
+    { "name": "koma_floating_fill", "value": "#CC383838" },
+    { "name": "koma_popup_fill", "value": "#F21B1D1C" },
     { "name": "koma_reader_filter_slider_track", "value": "#454545" },
     { "name": "koma_text_primary", "value": "#F1F3F1" },
     { "name": "koma_text_secondary", "value": "#A8AEA9" },
