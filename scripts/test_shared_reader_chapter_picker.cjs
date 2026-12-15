@@ -332,7 +332,7 @@ function loadHostModel(name, dependencies = {}) {
 }
 test('book continuation follows natural titles, stays in scope and never wraps', () => {
   const { nextReaderBook } = loadHostModel('ReaderNextBook', {
-    '../import/ImageSortUtils': loadHostModel('../import/ImageSortUtils'),
+    './LibraryTitleSort': loadHostModel('LibraryTitleSort'),
     './LibraryPrivacyVisibility': loadHostModel('LibraryPrivacyVisibility'),
   })
   const book = (id, volume, categoryIds = []) => ({

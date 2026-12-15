@@ -826,6 +826,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   const sourceComic = compile('../model/SourceLibraryComic', { './ComicModels': comics, '../i18n/AppStrings': strings })
   const smart = compile('../model/LibrarySmartCategory', { './ComicModels': comics, '../i18n/AppStrings': strings })
   const stores = compile('../model/LibraryStore', { './ComicModels': comics, './ReaderSessionStore': sessions,
+    './LibraryTitleSort': compile('../model/LibraryTitleSort', {}),
     './LibrarySmartCategory': smart, '../i18n/AppStrings': strings, '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } } })
   const persistence = compile('../model/LibraryPersistence', {
     './ComicModels': comics, './LibraryStore': stores, './LibrarySmartCategory': smart, '@kit.CoreFileKit': nativeFs,

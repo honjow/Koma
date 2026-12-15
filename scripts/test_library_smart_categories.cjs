@@ -93,6 +93,23 @@ function book(id,source=id){return {id,title:id,sortTitle:id,sourceKind:models.C
  chapters:[0,1].map(index=>({id:id+index,comicId:id,title:''+index,index,pageCount:1,pages:[],createdAt:1,updatedAt:1,sortKey:''+index,sourcePath:''+index}))}}
 const rule=(method,value,exclude=false)=>({method,value,exclude})
 const group=filters=>({id:'smart:1',name:'Smart',sortOrder:0,createdAt:1,updatedAt:1,filters})
+test('title sorting and next book agree on each number in a series title', () => {
+ const store = new InMemoryLibraryStore()
+ const { nextReaderBook } = load('model/ReaderNextBook')
+ const titles = ['1', '2', '9', '10', '11'].map(n => '[同人社(作者)] Series 2 第' + n + '话（修订版）')
+ titles.push('[同人社(作者)] Series ２ 第１２话（修订版）', '[同人社(作者)] Series 10 第1话（修订版）')
+ const works = [3, 0, 6, 2, 4, 5, 1].map(i => ({ ...book(String(i)), title: titles[i],
+  sortTitle: titles[i].toLowerCase(), sourceKind: models.ComicSourceKind.LOCAL_ARCHIVE }))
+ for (const work of works) store.addComic(work)
+ const ordered = direction => Array.from(store.listOrderedShelfSummaries(new Map(),
+  { sortBy: 'title', sortDirection: direction }), item => item.title)
+ assert.deepEqual(ordered('asc'), titles)
+ assert.deepEqual(ordered('desc'), titles.slice().reverse())
+ assert.deepEqual(Array.from(store.listLibraryItems(undefined, { sortBy: 'title' }), item => item.title), titles)
+ for (let i = 0; i < titles.length; i++) {
+  assert.equal(nextReaderBook(works, String(i), new Set(), '', () => false)?.title, titles[i + 1])
+ }
+})
 test('smart category save failure keeps its draft even if the error toast fails', () => {
  const file=path.join(root,'components/LibrarySmartCategorySection.ets')
  const source=fs.readFileSync(file,'utf8').replace('export struct LibrarySmartCategorySection','export class LibrarySmartCategorySection')

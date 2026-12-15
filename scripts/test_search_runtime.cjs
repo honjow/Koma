@@ -325,6 +325,8 @@ async function historyScope() {
   const tree = ts.createSourceFile('CrossSearchService', serviceSource, ts.ScriptTarget.Latest, true)
   const owner = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'CrossSearchService')
   const dispatchMethods = new Set(['search', 'searchPrivateSection', 'searchWebDav', 'webDavSearchSection', 'collectWebDavSearchResources',
+    'sortSearchResultItems', 'searchResultWithMatchQuality', 'searchResultMatchQuality', 'searchResultScoreForQuality',
+    'compactSearchText', 'normalizeSearchText',
     'ensureWebDavSearchActive', 'shortHash', 'section', 'stateSection', 'errorSection',
     'selectedSourceSummaries', 'sourceMatchesFilter', 'pendingSections'])
   const methods = owner.members.filter(n => dispatchMethods.has(n.name?.getText(tree))).map(n => n.getText(tree))
@@ -338,6 +340,8 @@ async function historyScope() {
   const { matchWebDavTitles } = load('WebDavSearchTask')
   let executeSearchTask = async (worker, ...args) => worker(...args)
   vm.runInNewContext(code, { exports: subjectExports, parseLibrarySearchQuery, DEFAULT_SEARCH_MATCH_MODE,
+    searchTitleMatcher, normalizeCrossSearchText: load('CrossSearchText').normalizeSearchText,
+    normalizedTitleMatchQuality: load('CrossSearchText').normalizedTitleMatchQuality,
     matchWebDavTitles, taskpool: { execute: (...args) => executeSearchTask(...args) },
     appSourceCatalogFilters: catalogFilters, sourceCatalogRating: load('SourceCatalogPresentation').sourceCatalogRating,
     appSourceRuntimeRegistry: { listInstalledSearchSources: () => [
@@ -350,6 +354,12 @@ async function historyScope() {
     AppStrings: { get: key => key }, Promise,
   })
   const subject = new subjectExports.Subject(), calls = []
+  const volumes = ['Alpha 10', 'A Alpha 1', 'Alpha 2', 'Alpha'].map(title =>
+    ({ ...docs[0], id: title, title, sortTitle: title }))
+  const local = searchLocalLibraryTask(volumes, 'Alpha', '').map(match =>
+    ({ title: match.comicId, subtitle: match.subtitle, sourceKind: 'local' }))
+  assert.deepEqual(plain(subject.sortSearchResultItems('Alpha', local).map(item => item.title)),
+    ['Alpha', 'Alpha 2', 'Alpha 10', 'A Alpha 1'])
   subject.cancelPendingSearch = () => {}
   subject.searchLocal = async (query, source) => { calls.push(['library', query, source?.key]); return { section: { id: 'local', resultCount: 0 } } }
   subject.sourceMatchesFilter = kind => kind === 'wasm'

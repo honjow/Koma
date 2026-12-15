@@ -887,11 +887,15 @@ export class CrossSearchService {
     const matchesTitle = searchTitleMatcher(mode, query)
     const candidates = mode === 'loose' ? items :
       items.filter((item: CrossSearchResultItem): boolean => matchesTitle(item.title))
+    // Each batch belongs to a single source. Keep the shelf worker's natural
+    // title order within each score, including duplicate titles.
+    const keepTitleOrder = items[0]?.sourceKind === 'local'
     return candidates.map((item: CrossSearchResultItem): CrossSearchResultItem => {
       return this.searchResultWithMatchQuality(item, normalizedQuery, compactQuery)
     }).sort((left: CrossSearchResultItem, right: CrossSearchResultItem): number => {
       const scoreDiff = (left.matchScore ?? 9) - (right.matchScore ?? 9)
-      return scoreDiff !== 0 ? scoreDiff : left.title.localeCompare(right.title)
+      if (scoreDiff !== 0 || keepTitleOrder) return scoreDiff
+      return left.title.localeCompare(right.title)
     })
   }
 

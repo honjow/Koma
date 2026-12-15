@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-15T19:58:56+08:00",
+  "updatedAt": "2026-12-15T22:15:33+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -81,6 +81,46 @@
   "numberFloor": 486,
   "items": [
     {
+      "id": "LIBRARY_NATURAL_TITLE_ORDER",
+      "number": 500,
+      "title": "书架按标题排序时，第 10 册紧跟第 1 册",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "owner": "Koma 书架",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-15",
+      "reportedAtSource": "用户转述数字错排，随后追问书架和含多段数字的复杂标题。原反馈时间未核实。",
+      "relatedItems": [
+        "LOCAL_MANGA_FEEDBACK_20261207",
+        "READER_NEXT_BOOK_TITLE_ORDER"
+      ],
+      "updatedAt": "2026-12-15T22:15:33+08:00",
+      "status": "197 已验证同一批旧书的排序、书架搜索和末页续读",
+      "result": "书名里的数字逐段按数值比较，半角和全角都支持。第 2 卷先排第 1、2、9、10、11 册，再到第 10 卷。已有作品无需重新导入。书架搜索仍优先看匹配度，同分时沿用这个顺序。末页按标题升序继续下一本。",
+      "remaining": "",
+      "evidence": [
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/before-after.png",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/search-pair.png",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/next-book.gif",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/order-check.json",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/oldAll/books.json",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/candidate/books.json",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/findNew/found.json",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/next/clip.mp4",
+        ".hvigor/outputs/natural-title-1215/baseline.log",
+        ".hvigor/outputs/natural-title-1215/host-final.log",
+        ".hvigor/outputs/natural-title-1215/mixed.log",
+        ".hvigor/outputs/natural-title-1215/local-backup.log",
+        ".hvigor/outputs/natural-title-1215/preflight.log",
+        ".hvigor/outputs/natural-title-1215/order02.verify",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/cleanupBooks/run-metadata.json",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/queryCleanup/clean.json",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/endState/restored.json",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/power197/run-metadata.json",
+        ".hvigor/outputs/natural-title-1215/cleanup-check.log"
+      ]
+    },
+    {
       "id": "APPEARANCE_LIBRARY_SETTINGS_GROUPS",
       "number": 499,
       "title": "整理外观和书架设置，让两个续读入口放在一起",
@@ -136,7 +176,8 @@
       "reportedDate": "2026-12-15",
       "reportedAtSource": "用户转达阅读连贯性反馈，随后确认下一本先按标题顺序。",
       "relatedItems": [
-        "READER_EXPLICIT_END_OF_WORK_TOAST"
+        "READER_EXPLICIT_END_OF_WORK_TOAST",
+        "LIBRARY_NATURAL_TITLE_ORDER"
       ],
       "updatedAt": "2026-12-15T19:17:42+08:00",
       "status": "已支持末页再次前翻续读下一本，197 已验证本地归档",
@@ -1484,19 +1525,24 @@
       "owner": "Koma 本地书架",
       "reportedDate": "2026-12-07",
       "reportedAtSource": "本会话用户转述本地漫画反馈并提供测试 ZIP，原反馈时间未核实。",
-      "updatedAt": "2026-12-08T03:02:21+08:00",
-      "status": "作者与失效恢复已实机核对，ZIP 旧页表已有候选",
-      "result": "原 ZIP 详情从「作者未知」恢复为文件名中的作者，另用社团加作者格式验证只显示作者。197 在已授权目录删除测试 ZIP、加入第 12 本编号样本并执行「检查本地库」，显示新增 1 本、保留 1 本缺失记录；书架搜索隐藏该作品。原名放回后复扫显示变更 1 本、缺失归零，冷启显示同一作品第 11 页。真机书架分类按标题及书架搜索同相关性结果均显示 1、2、9、10、11、12，书架反向复核可见的数字顺序。本机核对扫描失败、事务失败及重启读回。197 已移除本轮 7 本测试漫画、文件、分类和本轮历史，保留同签候选，恢复原书架分类、10 秒超时和休眠并释租。标题翻译按用户决定另行定方案。 更正第 5 条验收：已有编号样本只核对了书架标题，反馈指 ZIP 内图片的实际页序。 已撤回误加的书架及书架搜索数字排序。收到的三个原 ZIP 共 208 张图，图片编号均补零，这组样本未出现字符序错乱。现对已经保存了字符序的本地 ZIP／CBZ 页表，在阅读入口复用导入排序，先把续读进度锚定到原图再写页表。 用未补零的同一 ZIP 样本核过第 9、10、11 张分别取到 9.jpg、10.jpg、11.jpg。模拟旧书已保存字符序时，恢复到原来看过的 10.jpg，页码由 2 更正为 10。签名构建通过。",
-      "remaining": "用户原错序归档尚未取得。旧书纠正路径本机回归已通过，签名构建包含当前工作区其他在途改动，未覆盖安装 197。",
+      "updatedAt": "2026-12-15T22:15:33+08:00",
+      "status": "197 实测未补零的图片按 1 到 12 顺序阅读，旧页表纠正已做本机回归",
+      "result": "原 ZIP 详情从「作者未知」恢复为文件名中的作者，另用社团加作者格式验证只显示作者。197 在已授权目录删除测试 ZIP、加入第 12 本编号样本并执行「检查本地库」，显示新增 1 本、保留 1 本缺失记录；书架搜索隐藏该作品。原名放回后复扫显示变更 1 本、缺失归零，冷启显示同一作品第 11 页。真机书架分类按标题及书架搜索同相关性结果均显示 1、2、9、10、11、12，书架反向复核可见的数字顺序。本机核对扫描失败、事务失败及重启读回。197 已移除本轮 7 本测试漫画、文件、分类和本轮历史，保留同签候选，恢复原书架分类、10 秒超时和休眠并释租。标题翻译按用户决定另行定方案。 更正第 5 条验收：已有编号样本只核对了书架标题，反馈指 ZIP 内图片的实际页序。 已撤回误加的书架及书架搜索数字排序。收到的三个原 ZIP 共 208 张图，图片编号均补零，这组样本未出现字符序错乱。现对已经保存了字符序的本地 ZIP／CBZ 页表，在阅读入口复用导入排序，先把续读进度锚定到原图再写页表。 用未补零的同一 ZIP 样本核过第 9、10、11 张分别取到 9.jpg、10.jpg、11.jpg。模拟旧书已保存字符序时，恢复到原来看过的 10.jpg，页码由 2 更正为 10。签名构建通过。 12 月 15 日用 197 已导入的测试书复核。归档内存放顺序为 1、10、11、12、2 等，录屏核对图上的编号依次为 1 至 12。另用原三本书的 208 个图片路径核对导入顺序。书架标题排序的独立反馈见 #500。",
+      "remaining": "未取得能复现错序的原归档。197 实测使用「读取原文件」，没有在真机上改写旧书保存的页表。",
       "relatedItems": [
         "LOCAL_READING_REAL_CBZ_20261112",
-        "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207"
+        "LOCAL_MANGA_CONTINUOUS_SCROLL_20261207",
+        "LIBRARY_NATURAL_TITLE_ORDER"
       ],
       "progressPhase": "verification",
       "evidence": [
         ".hvigor/outputs/local-manga-feedback/zip-page-order-20261208/native-archive-page-order.txt",
         ".hvigor/outputs/local-manga-feedback/zip-page-order-20261208/page-order-and-resume.txt",
-        ".hvigor/outputs/local-manga-feedback/zip-page-order-20261208/signed-build.log"
+        ".hvigor/outputs/local-manga-feedback/zip-page-order-20261208/signed-build.log",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/page-proof.png",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/turnsB/clip.mp4",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/next/clip.mp4",
+        ".hvigor/outputs/natural-title-1215/archives.log"
       ]
     },
     {
@@ -14960,6 +15006,34 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "shelf-natural-title-1215-500",
+      "at": "2026-12-15T22:15:33+08:00",
+      "itemId": "LIBRARY_NATURAL_TITLE_ORDER",
+      "kind": "verification",
+      "title": "在 197 用原先导入的六本书对照标题排序",
+      "detail": "原版书架和书架搜索都把第 10 卷排在第 2 卷之前，同一卷的第 1 册后紧跟第 10 册。更新后六本书的编号和标题不变，顺序正确。第 1 册末页提示全角编号的第 ２ 册，再次上滑打开该册第 1 页。压缩包内部的图片顺序另记在 #462。",
+      "evidence": [
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/before-after.png",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/search-pair.png",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/next-book.gif",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/order-check.json"
+      ]
+    },
+    {
+      "id": "archive-numbered-pages-1215",
+      "at": "2026-12-15T22:15:33+08:00",
+      "itemId": "LOCAL_MANGA_FEEDBACK_20261207",
+      "kind": "verification",
+      "title": "197 核对未补零 CBZ 的实际图片编号",
+      "detail": "第 1 张后显示第 2 张，第 9 张后显示第 10、11、12 张。新旧页表另以按页读取和解压读取两条路径做本机测试。",
+      "evidence": [
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/page-proof.png",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/turnsB/clip.mp4",
+        ".hvigor/outputs/natural-title-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/natural-title/next/clip.mp4",
+        ".hvigor/outputs/natural-title-1215/archives.log"
+      ]
+    },
     {
       "id": "appearance-library-settings-1215-499",
       "at": "2026-12-15T19:58:56+08:00",

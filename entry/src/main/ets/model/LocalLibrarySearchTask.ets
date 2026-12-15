@@ -1,13 +1,11 @@
 import { normalizeSearchText, searchTextMatchesQuery } from './CrossSearchText'
 import { LibrarySearchFields, LibrarySearchSource, librarySearchMatcher, parseLibrarySearchQuery } from './LibrarySearchQuery'
 import { DEFAULT_SEARCH_MATCH_MODE, SearchMatchMode } from './SearchMatchMode'
+import { LibraryTitleOrder } from './LibraryTitleSort'
+import type { LibraryTitle } from './ComicModels'
 
 /** Only searchable public text crosses the worker boundary, not Comic/page trees. */
-export interface LocalLibrarySearchDocument extends LibrarySearchFields {
-  id: string
-  title: string
-  sortTitle: string
-  createdAt: number
+export interface LocalLibrarySearchDocument extends LibrarySearchFields, LibraryTitle {
   subtitle?: string
   author?: string
   chapterCount: number
@@ -22,8 +20,7 @@ export interface LocalLibrarySearchMatch {
   countSubtitle?: boolean
 }
 
-// Keep chapter-title matching and the original base order. Moving this loop,
-// rather than removing searchable fields, fixes the UI-thread pause.
+// Keep chapter-title matching and title ordering in the worker.
 @Concurrent
 export function searchLocalLibraryTask(documents: LocalLibrarySearchDocument[], value: string,
   fallbackSubtitle: string, source: LibrarySearchSource | undefined = undefined,
@@ -33,8 +30,8 @@ export function searchLocalLibraryTask(documents: LocalLibrarySearchDocument[], 
   const query = normalizeSearchText(plan.rankingText)
   const compact = query.replace(/ /g, '')
   const result: LocalLibrarySearchMatch[] = []
-  documents.sort((a: LocalLibrarySearchDocument, b: LocalLibrarySearchDocument): number =>
-    a.sortTitle.localeCompare(b.sortTitle) || a.createdAt - b.createdAt)
+  const titles = new LibraryTitleOrder()
+  documents.sort((a: LocalLibrarySearchDocument, b: LocalLibrarySearchDocument): number => titles.compare(a, b))
   for (const document of documents) {
     if (source !== undefined && document.sourceKey !== source.key) continue
     if (!matches(document)) continue

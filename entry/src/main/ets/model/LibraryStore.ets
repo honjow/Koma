@@ -26,6 +26,7 @@ import { ReaderSessionStore, ResumeShelfScope } from './ReaderSessionStore'
 import type { LibraryChapterUpdate, LibraryChapterUpdateRow } from './LibraryChapterUpdates'
 import type { HistoryLocalPositions } from './HistoryLocalPositions'
 import { LibrarySmartCategory, copyLibrarySmartCategory, validateLibrarySmartCategories } from './LibrarySmartCategory'
+import { LibraryTitleOrder } from './LibraryTitleSort'
 import { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
 import { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
 
@@ -863,8 +864,8 @@ export class InMemoryLibraryStore implements LibraryStore {
   listComicSummaries(sortByTitle: boolean = true): Comic[] {
     this.loadShelfWorks('all')
     const comics = this.listKnownComicSummaries()
-    // Search takes a shallow snapshot and performs the same ordering in its
-    // worker. Ordinary consumers retain the established sorted list.
+    // Search takes a shallow snapshot and orders matches in its worker.
+    // Backup and maintenance keep their established traversal order.
     if (!sortByTitle) return comics
     return comics.sort((a: Comic, b: Comic): number => this.compareTitles(a, b))
   }
@@ -948,11 +949,14 @@ export class InMemoryLibraryStore implements LibraryStore {
         }
       }
     }
-    if (sortBy === 'title' || sortBy === 'source') {
+    if (sortBy === 'title') {
+      const titles = new LibraryTitleOrder()
+      return rows.sort((a: Comic, b: Comic): number => titles.compare(a, b, direction === 'desc'))
+    }
+    if (sortBy === 'source') {
       const multiplier = direction === 'asc' ? 1 : -1
       return rows.sort((a: Comic, b: Comic): number => {
-        const comparison = sortBy === 'source' ? (sourceNames.get(a.id) ?? a.sourceKind)
-          .localeCompare(sourceNames.get(b.id) ?? b.sourceKind) : a.sortTitle.localeCompare(b.sortTitle)
+        const comparison = (sourceNames.get(a.id) ?? a.sourceKind).localeCompare(sourceNames.get(b.id) ?? b.sourceKind)
         return multiplier * comparison || this.compareTitles(a, b)
       })
     }

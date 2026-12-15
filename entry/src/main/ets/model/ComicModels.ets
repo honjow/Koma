@@ -197,9 +197,14 @@ export function setCompleteSourceChapterCatalog(comic: Comic, ids: string[], obs
   return true
 }
 
-export interface Comic {
+export interface LibraryTitle {
   id: ComicId
   title: string
+  sortTitle: string
+  createdAt: number
+}
+
+export interface Comic extends LibraryTitle {
   subtitle?: string
   author?: string
   categoryIds?: string[]
@@ -218,14 +223,12 @@ export interface Comic {
   localMetadata?: LocalLibraryStoredMetadata
   localImportOrigin?: LocalImportOrigin
   sourceMetadata?: SourceMangaMetadata
-  sortTitle: string
   preferredDirection: ReadingDirection
   /** Runtime shelf summary. The catalog is fetched by work or chapter ID. */
   chapterCatalogDeferred?: boolean
   chapters: Chapter[]
   chapterCount: number
   pageCount: number
-  createdAt: number
   updatedAt: number
   lastImportedAt: number
 }
