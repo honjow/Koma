@@ -41,3 +41,7 @@ Rule: Before tapping a floating or auto-hidden control, verify that its entire h
 ## 2026-12-16 - System authentication stayed open after Back
 
 The system authentication sheet kept focus after Back during a private shelf check. When testing cancellation, confirm the foreground authentication window, use its visible close control and verify the return to the public page before further input.
+
+## 2026-12-16 - A pinned title bar covered the settings row label
+
+After restoring a scrolled settings list, the first label still reported `visible` behind `HdsTitleBar`. Check the row against the pinned bar. Use the exposed part of the same verified `HdsListItem` or scroll it into view, then confirm the destination before acting.
