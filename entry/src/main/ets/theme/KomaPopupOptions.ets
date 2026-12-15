@@ -68,7 +68,15 @@ export function komaSheetOptions(options: KomaSheetOptions): SheetOptions {
   // App sheets have a close action in the shared modal title bar. A second
   // native close button overlaps it on wide windows and uses a different surface.
   options.showClose = false
+  // bindSheet supplies an opaque default backplate on some phones. Let the
+  // regular blur sample the page, and release that override on a reused binding.
+  if (options.blurStyle === BlurStyle.COMPONENT_REGULAR && options.backgroundColor === Color.Transparent) {
+    options.backgroundColor = undefined
+  }
   options.blurStyle = applyPopupSurface(options, 'sheet')
+  if (options.blurStyle === BlurStyle.COMPONENT_REGULAR) {
+    options.backgroundColor = options.backgroundColor ?? Color.Transparent
+  }
   return options
 }
 

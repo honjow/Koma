@@ -122,7 +122,9 @@ test('light uses ordinary system blur for popups, off keeps only the translucent
   }
   assert.equal(api.komaSheetOptions(sheet).blurStyle, 'frost')
   assert.equal(sheet.systemMaterial, empty)
-  assert.equal(sheet.backgroundColor, undefined)
+  // On the Mate 60 Pro an unspecified sheet fill was opaque (#FFF1F3F5).
+  // Even with regular blur, the colored covers disappeared behind a white panel.
+  assert.equal(sheet.backgroundColor, 'transparent')
   assert.equal(api.komaModalContentBackground('card'), 'transparent')
   state.materialLevel = 'off'
   for (const surface of surfaces()) {
@@ -139,11 +141,12 @@ test('light uses ordinary system blur for popups, off keeps only the translucent
   assert.equal(api.komaModalContentBackground('card'), 'transparent')
   assert.equal(api.komaMenuOptions({ backgroundColor: '#B3000000' }).backgroundColor, '#B3000000')
   state.materialLevel = 'light'
-  assert.equal(api.komaSheetOptions(sheet).backgroundColor, undefined)
+  assert.equal(api.komaSheetOptions(sheet).backgroundColor, 'transparent')
   assert.equal(api.komaMenuOptions(menu).backgroundColor, undefined)
   state.materialLevel = 'adaptive'
   assert.equal(api.komaSheetOptions(sheet).systemMaterial.style, 4)
   assert.equal(sheet.blurStyle, undefined)
+  assert.equal(sheet.backgroundColor, undefined)
   assert.equal(api.komaMenuOptions(menu).systemMaterial.style, 3)
   assert.equal(menu.backgroundBlurStyle, undefined)
   assert.equal(api.komaAlertOptions({}).systemMaterial.style, 3)
