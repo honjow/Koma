@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-15T18:07:18+08:00",
+  "updatedAt": "2026-12-15T19:17:42+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,40 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "READER_NEXT_BOOK_TITLE_ORDER",
+      "number": 498,
+      "title": "读到末页后按标题顺序继续下一本",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "owner": "Koma 阅读器",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-15",
+      "reportedAtSource": "用户转达阅读连贯性反馈，随后确认下一本先按标题顺序。",
+      "relatedItems": [
+        "READER_EXPLICIT_END_OF_WORK_TOAST"
+      ],
+      "updatedAt": "2026-12-15T19:17:42+08:00",
+      "status": "已支持末页再次前翻续读下一本，197 已验证本地归档",
+      "result": "正常翻页仍先读下一章。全书末页再向前翻一次提示书名，提示期间再翻才切换。下一本按标题自然升序查找，保留已有进度，未读作品从开头开始，排到末尾不循环。书架保持最近阅读排序时，197 从第 2 卷续到第 10 卷、第 11 卷，一次返回原详情，常亮恢复原值。",
+      "remaining": "真机覆盖本地 CBZ 的上滑确认和分页末页单次提示。点按连续切书、在线作品和隐私分类未做实机验收。",
+      "evidence": [
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/title-order-1.5x.gif",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/first-end/first-boundary.gif",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/switch10/vol-2-to-10.gif",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/final-eleven/screenstate.txt",
+        ".hvigor/outputs/next-book-1215/verification.md",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/switch11/clip.mp4",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/last-paged/unread.png",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/final-eleven/origin.json",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/restoreBooks/run-metadata.json",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/restorePower/run-metadata.json",
+        ".hvigor/outputs/next-book-1215/logic02.log",
+        ".hvigor/outputs/next-book-1215/related03.log",
+        ".hvigor/outputs/next-book-1215/surface.log",
+        ".hvigor/outputs/next-book-1215/preflight02.log"
+      ]
+    },
     {
       "id": "MODERN_LIBRARY_HEADER_REFLOW",
       "number": 497,
@@ -14881,6 +14915,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reader-next-book-1215-498",
+      "at": "2026-12-15T19:17:42+08:00",
+      "itemId": "READER_NEXT_BOOK_TITLE_ORDER",
+      "kind": "verification",
+      "title": "197 核对连续换书、原进度和常亮恢复",
+      "detail": "原书架按最近阅读显示。第 2 卷只滑到底不切书，额外上滑后提示第 10 卷。过期后再上滑仍只提示，确认后回到第 10 卷第 2 页，再切未读的第 11 卷从第 1 页开始。修正版连换两次后返回最初详情，常亮读回关。最终包两次切换仍有约 0.27 秒和 0.33 秒的图片加载画面。三本测试书及测试关键词已清理。",
+      "evidence": [
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/title-order-1.5x.gif",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/first-end/first-boundary.gif",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/switch10/vol-2-to-10.gif",
+        ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/final-eleven/screenstate.txt"
+      ]
+    },
     {
       "id": "minibar-circle-1215",
       "at": "2026-12-15T18:07:18+08:00",
