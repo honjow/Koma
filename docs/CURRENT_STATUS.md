@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T02:08:37+08:00",
+  "updatedAt": "2026-12-16T03:11:24+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,38 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "HISTORY_REMOVE_ROW_CONSISTENCY",
+      "number": 502,
+      "title": "移出一条历史后相邻作品消失，再次移出时原位换书或上方记录回挤",
+      "kind": "verified",
+      "progressPhase": "completed",
+      "owner": "Koma 历史",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-16",
+      "reportedAtSource": "用户反馈连续移出历史时有其他作品突然出现，怀疑同步已到但未显示",
+      "relatedItems": [
+        "APP_MOTION_AND_RESUME",
+        "HISTORY_UNDISCLOSED_LIMITS_AUDIT"
+      ],
+      "updatedAt": "2026-12-16T03:11:24+08:00",
+      "status": "已修复单次移出触发两次行删除，197 用原有公开历史副本复核",
+      "result": "197 原有公开历史共 1,887 本。旧版移出第 2 本后，数据库与数据列表都有 1,886 本，屏幕列表只有 1,885 本。原第 3 本被漏掉，再移出原第 4 本时它恰好出现在该位置。一次移出改为只经阅读状态通知刷新。同步和本地操作交叠时只有最新顺序可以写入，切出页面撤销待写入的旧顺序。修复后连续移出四本的顺序和数量均与库一致。独立双库核对了删除前、删除中和删除后的同步更新。",
+      "remaining": "197 的原库只读，删除发生在进程内数据库副本。未使用个人账号做在线同步。另有连续操作后跨日期补位偶发直接跳到终点，随移出与清理操作的改版复核。",
+      "evidence": [
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/media/history-reorder.gif",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/oldActualSameResult/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/singleLastResult/hist.txt",
+        ".hvigor/outputs/download-group-1216/receive.log",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/actualHistoryOld/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/singleCatalog/run-metadata.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/histFixedMidResult/review.json",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/histTailResult/review.json",
+        ".hvigor/outputs/download-group-1216/old-double.log",
+        ".hvigor/outputs/download-group-1216/history-confirm.log",
+        ".hvigor/outputs/download-group-1216/downloadCopyBox2.log"
+      ]
+    },
     {
       "id": "PRIVATE_SHELF_EMPTY_ENTRY",
       "number": 501,
@@ -15057,6 +15089,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "download-history-remove-1216-502",
+      "at": "2026-12-16T03:11:24+08:00",
+      "itemId": "HISTORY_REMOVE_ROW_CONSISTENCY",
+      "kind": "verification",
+      "title": "移出历史时不再误删下一张卡片",
+      "detail": "197 用真实记录副本连删同一位置复现，后续按作品逐一核对冷读库、数据和列表。同步关闭也能复现。两端同步另用项目的 WebDAV 测试环境核对。",
+      "evidence": [
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/media/history-reorder.gif",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/oldActualSameResult/hist.txt",
+        ".hvigor/outputs/download-group-1216/device197__ALN-AL80/not-applicable/portrait-1260x2720/download/singleLastResult/hist.txt",
+        ".hvigor/outputs/download-group-1216/receive.log"
+      ]
+    },
     {
       "id": "shelf-privacy-entry-1216-501",
       "at": "2026-12-16T02:08:37+08:00",

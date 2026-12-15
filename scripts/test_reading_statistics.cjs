@@ -200,20 +200,48 @@ test('sessions persist with the reader document, survive backup normalization an
   assert.deepEqual(memory.listReadingSessions(),[])
 })
 
-test('history clear stops before deletion when reading or filtering history fails', () => {
+function historyPageMethod(name) {
   const source = fs.readFileSync(path.join(root, 'pages/HistoryPage.ets'), 'utf8')
     .replace(/\bstruct\s+(\w+)\s*\{/g, 'class $1 {')
   const tree = ts.createSourceFile('HistoryPage.ets', source, ts.ScriptTarget.Latest, true)
   const component = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'HistoryPage')
   assert.ok(component)
-  const method = component.members.find(node => ts.isMethodDeclaration(node) && node.name?.getText(tree) === 'clearHistory')
+  const method = component.members.find(node => ts.isMethodDeclaration(node) && node.name?.getText(tree) === name)
   assert.ok(method)
   const code = ts.transpileModule(`class HistoryPage { ${method.getText(tree)} } exports.HistoryPage = HistoryPage`, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
   }).outputText
   const module = { exports: {} }
-  new Function('exports', 'console', code)(module.exports, { info() {} })
-  const page = new module.exports.HistoryPage()
+  new Function('exports', 'console', 'UIUtils', 'HISTORY_FIRST_ROW', 'HISTORY_MAX_SPLICE_ITEMS', code)(
+    module.exports, { info() {} }, { getTarget: rows => rows }, 2, 256)
+  return new module.exports.HistoryPage()
+}
+
+test('history deletion and the reading revision cannot splice the same displayed slot twice', () => {
+  const page = historyPageMethod('updateHistoryRows')
+  const items = ['01', '02', '03', '04', '05'].map(id => ({ id }))
+  const header = { key: 'group:today' }
+  const pending = []
+  Object.assign(page, {
+    historyItems: items, historyReady: true, active: true, rootNavigation: { visible: true },
+    displayedPrivacyScope: '', privacy: { visibleCategoryId: '' }, languageState: { effectiveLocale: 'zh' },
+    historyRows: [header, ...items.map(item => ({ key: 'item:' + item.id, update() {} }))],
+    historySections: rows => [{ key: 'today', items: rows }], historyGroupTitle: () => '今天',
+    coverLayout: { layoutMotion: 'staggered' }, firstVisible: 0, getUIContext: () => ({}),
+    rowMotion: { reorder(_ui, _view, _first, publish) { pending.push(publish) }, cancelReorder() {} },
+  })
+  // The first frame has started, but the reading revision arrives before
+  // its native layout callback has published the changed slots.
+  page.historyItems = items.filter(item => item.id !== '03')
+  page.updateHistoryRows(page.historyItems, 1)
+  page.updateHistoryRows(page.historyItems, 1)
+  for (const publish of pending) publish()
+  assert.deepEqual(page.historyRows.map(row => row.key), ['group:today', 'item:01', 'item:02', 'item:04', 'item:05'])
+  assert.equal(header.section.count, 4)
+})
+
+test('history clear stops before deletion when reading or filtering history fails', () => {
+  const page = historyPageMethod('clearHistory')
   let removed = false, failed = false
   page.createReaderSessionStore = () => ({
     listAllHistoryComicIds() { throw new Error('database unavailable') },

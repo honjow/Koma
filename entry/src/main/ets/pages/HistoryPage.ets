@@ -200,6 +200,7 @@ export struct HistoryPage {
   private publishedLocale: string = ''
   private historyItems: HistoryItem[] = []
   @Local private historyRows: HistoryListRow[] = []
+  private pendingRows?: HistoryListRow[]
   @Local private historyReady: boolean = false
   private historyPreparation?: Promise<void>
   private presentedReadingRevision: number = -1
@@ -226,6 +227,7 @@ export struct HistoryPage {
         if (this.historyItems === previous) this.publishHistoryRows()
       } else this.reloadHistory('tab_active')
     } else {
+      this.pendingRows = undefined
       this.rowMotion.cancelReorder()
     }
   }
@@ -659,9 +661,8 @@ export struct HistoryPage {
       this.showHistorySaveFailed()
       return
     }
-    this.publishHistoryItems(this.historyItems.filter((historyItem: HistoryItem): boolean => {
-      return historyItem.comicId !== item.comicId
-    }))
+    // Index publishes this committed work to history and the shelf together.
+    // Locally filtering as well would schedule two removals of the same slot.
     this.onReadingStateChanged([item.comicId])
     console.info('[History] step=remove_item')
   }
@@ -866,11 +867,17 @@ export struct HistoryPage {
       newEnd--
     }
     if (oldEnd === start && newEnd === start) {
+      this.pendingRows = undefined
       this.rowMotion.cancelReorder()
       committed()
       return
     }
+    // A sync receipt and a local edit can both diff the same displayed slots
+    // before ArkUI publishes either layout. Only the latest order may splice.
+    this.pendingRows = rows
     const publish = (): number => {
+      if (this.pendingRows !== rows) return HISTORY_FIRST_ROW + this.historyRows.length
+      this.pendingRows = undefined
       if (newEnd - start > HISTORY_MAX_SPLICE_ITEMS ||
         (start === 0 && oldEnd === this.historyRows.length && newEnd === rows.length)) {
         this.historyRows = rows
@@ -1114,6 +1121,7 @@ export struct HistoryPage {
   }
 
   aboutToDisappear(): void {
+    this.pendingRows = undefined
     this.rowMotion.reset()
     this.historyPreparation = undefined
   }
