@@ -7,7 +7,7 @@ const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
   '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const read = file => readFileSync(resolve(__dirname, '../entry/src/main/ets', file), 'utf8')
 
-const ScrollState = { Scroll: 1, Fling: 2 }
+const ScrollState = { Idle: 0, Scroll: 1, Fling: 2 }
 
 // Execute the production Scroll callback, pane handler and header state without rendering ArkUI.
 function shelfLogic() {
@@ -95,7 +95,15 @@ for (const [density, missingPx] of [[3.25, 1], [2.375, 1], [3, 0]]) {
     assert.equal(header.docked, true)
     assert.equal(header.railDrop, LIBRARY_CHIP_ROW_HEIGHT)
     assert.equal(header.expandedActions, 1)
-    shelf.paneScrolled(pane, 360, ScrollState.Scroll)
+    // On 197 pinch and card switches recenter and correct the list while
+    // idle. Neither offset is a drag, even when it spans several screens.
+    shelf.paneScrolled(pane, 888.898137, ScrollState.Idle)
+    shelf.paneScrolled(pane, 437.412, ScrollState.Idle)
+    assert.equal(header.railDrop, LIBRARY_CHIP_ROW_HEIGHT)
+    assert.equal(header.expandedActions, 1, 'the revealed buttons must still accept a tap')
+    shelf.paneScrolled(pane, 442.412, ScrollState.Scroll)
+    assert.equal(header.railDrop, LIBRARY_CHIP_ROW_HEIGHT - 5)
+    shelf.paneScrolled(pane, 826, ScrollState.Scroll)
     assert.equal(header.expandedActions, 0)
     shelf.paneScrolled(pane, 0, ScrollState.Fling)
     outer(target - 1 / density, false)

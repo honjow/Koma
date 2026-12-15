@@ -53,6 +53,7 @@ import type { LibraryUpdateCategoryTarget } from '../model/LibraryUpdateCoordina
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
 import { gridFallbackContainerWidth } from '../utils/GridColumns'
+import type { ContentSidePadding } from '../utils/ContentCutout'
 import { libraryCoverGridColumnCount, libraryCoverGridGap } from '../utils/LibraryCoverLayout'
 import { LibraryCoverGridAdjustment } from '../state/LibraryCoverGridAdjustment'
 import { LibraryGridFrame, LibraryGridMotion, removeRetainedKeys, ShelfCaption } from '../state/LibraryGridMotion'
@@ -2741,14 +2742,13 @@ export struct LibraryPage {
     return this.libraryGridColumnGap()
   }
 
-  private modernCarouselStartInset(): number {
-    const inset = this.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset()
-    return this.layoutSafeArea.sidePadding(inset, undefined, true, ThemeConstants.FLOATING_TAB_BAR_CLEARANCE).left
-  }
-
-  private modernCarouselEndInset(): number {
-    const inset = this.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset()
-    return this.layoutSafeArea.sidePadding(inset, undefined, true, ThemeConstants.FLOATING_TAB_BAR_CLEARANCE).right
+  // The body commits its target layout immediately to measure the covers.
+  // Follow the header's own transition so the Swiper can interpolate both
+  // gutters, including the neighbour preview in a compact grid.
+  @Computed
+  private get modernCarouselInsets(): ContentSidePadding {
+    const inset = this.modernHeader.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset()
+    return this.layoutSafeArea.sidePadding(inset, undefined, true, ThemeConstants.FLOATING_TAB_BAR_CLEARANCE)
   }
 
   private libraryGridRowGap(): number {
@@ -4072,8 +4072,8 @@ export struct LibraryPage {
         cards: this.resumeCards,
         exitOffset: this.modernHeader.heroExitOffset,
         viewportWidth: this.containerWidth,
-        startInset: this.modernCarouselStartInset(),
-        endInset: this.modernCarouselEndInset(),
+        startInset: this.modernCarouselInsets.left,
+        endInset: this.modernCarouselInsets.right,
         resume: (comicId: string): void => { this.resumeShelfCard(comicId) },
       })
         .zIndex(1)
@@ -4196,7 +4196,11 @@ export struct LibraryPage {
   private paneScrolled(pane: LibraryCategoryPane, offset: number, state: ScrollState): void {
     if (!pane.attached || pane.restoring) return
     pane.offset = offset + this.gridMotion.leading(pane.scroller)
-    if (pane === this.activeModernPane) this.onModernScroll(state)
+    if (pane !== this.activeModernPane) return
+    // Reflow can recenter the same book several times without a vertical
+    // drag. Rebase each idle offset so the next gesture starts there.
+    if (state === ScrollState.Idle) this.modernHeader.setBodyOffset(pane.offset)
+    this.onModernScroll(state)
   }
 
   @Builder
@@ -4798,7 +4802,11 @@ export struct LibraryPage {
       onVisibleContentChange: (start: VisibleListContentInfo): void => { pane.firstVisible = start.itemIndexInGroup ?? 0 },
       onListAttach: (): void => { this.attachModernPaneList(pane, true) },
       onListDetach: (): void => { this.detachModernPaneList(pane, true) },
-      onDidScroll: (offset: number, state: ScrollState): void => { this.paneScrolled(pane, offset, state) },
+      // This list is replaced on a grid swap. Its first visible index can
+      // change before the scroll position is ready and is not a user drag.
+      onScrollMovement: (_delta: number, offset: number, state: ScrollState): void => {
+        this.paneScrolled(pane, offset, state)
+      },
       onScrollStop: (): void => {
         if (pane === this.activeModernPane && !pane.restoring) {
           this.modernHeader.settle(this.getUIContext(), this.shelfStatusInset())

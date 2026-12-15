@@ -117,7 +117,9 @@ export class LibraryModernHeaderState {
   setBodyOffset(offset: number): void { this.bodyOffset = offset }
 
   scroll(offset: number, body: number, drag: boolean, statusInset: number): void {
-    const delta = offset + body - this.feedOffset - this.bodyOffset
+    // A rebased fractional offset must give exactly zero. Rounding a sum
+    // before subtracting can leave the visible actions just short of 1.
+    const delta = (offset - this.feedOffset) + (body - this.bodyOffset)
     const wasDocked = this.feedOffset >= this.dockOffset
     this.feedOffset = offset
     this.bodyOffset = body
@@ -676,16 +678,16 @@ export struct LibraryModernHeader {
     .width('100%').height(LIBRARY_RAIL_HEIGHT + PAINT_ROOM)
   }
 
-  // The title surface includes space for glass shadows. Only intercept the
-  // actual controls so books under the empty part of row two are reachable.
+  // None skips only this Stack. Its native Navigation would still claim
+  // touches meant for search, back or a book through the second-row gaps.
   private railHitTest(event: TouchEvent): HitTestMode {
     const point = event.touches[0]
-    if (point === undefined || point.y < 0 || point.y >= LIBRARY_RAIL_HEIGHT) return HitTestMode.None
+    if (point === undefined || point.y < 0 || point.y >= LIBRARY_RAIL_HEIGHT) return HitTestMode.BLOCK_DESCENDANTS
     if (point.y < LIBRARY_CHIP_ROW_HEIGHT) {
-      if (!this.categoryArea) return HitTestMode.None
+      if (!this.categoryArea) return HitTestMode.BLOCK_DESCENDANTS
       const left = Number(this.categoryArea.position.x)
       return point.x >= left + this.railLeftPaintRoom() && point.x < left + Number(this.categoryArea.width) ?
-        HitTestMode.Default : HitTestMode.None
+        HitTestMode.Default : HitTestMode.BLOCK_DESCENDANTS
     }
     if (!this.selecting) {
       for (const area of this.toolAreas.values()) {
@@ -693,7 +695,7 @@ export struct LibraryModernHeader {
         if (point.windowX >= left && point.windowX < left + Number(area.width)) return HitTestMode.Default
       }
     }
-    return HitTestMode.None
+    return HitTestMode.BLOCK_DESCENDANTS
   }
 
   private centeredInitially: boolean = false
@@ -779,12 +781,12 @@ export struct LibraryModernHeader {
     .position({ right: 0, top: 0 })
     .responseRegion({ x: expanded ? 0 : ACTION_PAINT_WIDTH - SEARCH_WIDTH, y: this.topInset,
       width: expanded ? ACTION_PAINT_WIDTH : SEARCH_WIDTH, height: LIBRARY_CHIP_ROW_HEIGHT })
-    .hitTestBehavior(this.actionProgress(expanded) === 1 ? HitTestMode.Default : HitTestMode.None)
+    .hitTestBehavior(this.actionProgress(expanded) === 1 ? HitTestMode.Default : HitTestMode.BLOCK_DESCENDANTS)
     .onTouchIntercept((event: TouchEvent): HitTestMode => {
       const point = event.touches[0]
       if (this.actionProgress(expanded) !== 1 ||
         (!expanded && point !== undefined && point.x < ACTION_PAINT_WIDTH - SEARCH_WIDTH)) {
-        return HitTestMode.None
+        return HitTestMode.BLOCK_DESCENDANTS
       }
       return HitTestMode.Default
     })
