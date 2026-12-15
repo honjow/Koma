@@ -65,6 +65,7 @@ require('node:test')('declared image HTTP errors reach the reader; raw 402, tick
   const names = new Set(['SourceImageResponseErrors', 'parseSourceImageResponseErrors', 'sourceImageResponseError',
     'SourceImageRequestDescriptor', 'parseSourceImageRequestHeaders', 'parseSourceImageRequestDescriptor',
     'downloadReaderRemoteBytes', 'READER_IMAGE_READ_TIMEOUT_MS', 'LARGE_READER_IMAGE_READ_TIMEOUT_MS',
+    'READER_IMAGE_CONNECT_TIMEOUT_MS', 'COVER_IMAGE_CONNECT_TIMEOUT_MS', 'COVER_IMAGE_READ_TIMEOUT_MS',
     'NETWORKKIT_DEFAULT_BUFFER_BYTES', 'READER_PAGE_IMAGE_BUFFER_BYTES', 'readerImageDiagnosticTarget',
     'readerImageHeaderNames', 'readerImageTicketBytes'])
   const selected = ast.statements.filter(node => names.has(node.name?.getText(ast)) ||
@@ -80,10 +81,13 @@ require('node:test')('declared image HTTP errors reach the reader; raw 402, tick
       return { responseCode: status, result: new ArrayBuffer(0) }
     },
   }) }
-  const { parse, download } = new Function('SourceRuntimeError', 'http', 'waitForSourceRequestSlot',
+  const policy = {}
+  new Function('exports', 'require', compile(fs.readFileSync(path.join(root, 'sourceRuntime/SourceWebsitePolicy.ets'), 'utf8')))
+    (policy, () => ({ url: { URL } }))
+  const { parse, download } = new Function('sourceImageFallbackUrl', 'SourceRuntimeError', 'http', 'waitForSourceRequestSlot',
     'httpHeadersForReaderRequest', 'DiagnosticLogger', 'appSourceRuntimeRegistry', 'url', compile(selected.map(s => s.getText(ast)).join('\n')) +
     '\nreturn { parse: parseSourceImageRequestDescriptor, download: downloadReaderRemoteBytes };')(
-    errorExports.SourceRuntimeError, http, async () => {}, headers => headers,
+    policy.sourceImageFallbackUrl, errorExports.SourceRuntimeError, http, async () => {}, headers => headers,
     { begin: () => ({ info() {}, warn() {}, finish() {} }), warn() {} },
     { lookup: () => ({entry:{packageManifestUnavailable}}) }, {URL})
   const data = { url: 'https://images.example/1.jpg', responseErrors: {
@@ -116,9 +120,13 @@ require('node:test')('declared image HTTP errors reach the reader; raw 402, tick
 
 // Execute the actual adapter handoff; source-shape/constructor-arity checks do
 // not establish this contract and became stale with the adopted provider chain.
+const imageCache = {}
+new Function('exports', 'require', compile(fs.readFileSync(path.join(root, 'model/RemoteImageCacheStore.ets'), 'utf8')))
+  (imageCache, () => ({}))
 const adapterExports = {}
 new Function('exports','require',compile(fs.readFileSync(path.join(root,'readerLab/KomaReaderLabAdapter.ets'),'utf8')))
-  (adapterExports,name=>name==='./KomaReaderFailure'?{KomaReaderFailure}:{})
+  (adapterExports, name => name === '../model/RemoteImageCacheStore' ? imageCache :
+    name === './KomaReaderFailure' ? { KomaReaderFailure } : {})
 const routed = adapterExports.KomaReaderLabAdapter.prototype.classify.call({},new Error('missing_chapter_page'))
 assert.equal(routed.code,'pageUnavailable')
 assert.equal(routed.title,'Koma page failed')
@@ -256,6 +264,7 @@ async function sourceLoginHandoff() {
   const exports = {}
   new Function('exports', 'require', compile(fs.readFileSync(path.join(root, 'readerLab/KomaReaderLabAdapter.ets'), 'utf8')))(exports, name => {
     if (name === '@reader-kit/core') return core
+    if (name === '../model/RemoteImageCacheStore') return imageCache
     if (name === '../model/SourceRuntimeError') return errorExports
     if (name === '../sourceRuntime/SourceRuntimeAppRegistry') return { appSourceRuntimeRegistry: { lookup: () => ({ entry }) } }
     if (name === '../i18n/AppStrings') return { AppStrings: strings }
