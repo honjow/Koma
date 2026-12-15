@@ -40,6 +40,7 @@ import { ReaderActivitySink, ReaderAutoReadControlParams, ReaderAutoReadPolicy, 
   ReaderLabVisibilityState, ReaderSystemImageSaveHost, ReaderVolumeKeys, connectReaderLabVisibility, ReaderTapAction,
   ReaderTapZonePreviewRegion, ReaderModeControlParams, ReaderTitleParams, ReaderChromeAppearance, ReaderRouteTransition, ReaderVariantPolicy, ReaderTemporaryVariantControl, ReaderHostStatus } from '@reader-kit/ui'
 import { KomaReaderLabAdapter, KomaReaderLabChapterChoice } from './KomaReaderLabAdapter'
+import type { ReaderNextBook } from '../model/ReaderNextBook'
 import { KomaReaderStatusBarContrast, sampleReaderStatusBarLightIcons } from './KomaReaderStatusBarContrast'
 import { KomaReaderTurnVSync } from './KomaReaderTurnVSync'
 import { KomaReaderLabImageShareHost } from './KomaReaderLabImageShareHost'
@@ -247,6 +248,9 @@ export struct KomaReaderLabPage {
   @Event observeReadingPages: (work: string, chapter: string, pages: number[]) => void = () => {}
   @Event flushObserved: () => void = () => {}
   @Event onOpenMangaDetail: (work: string) => void = () => {}
+  @Event findNextBook: (work: string, current: () => boolean) => Promise<ReaderNextBook | undefined> =
+    async (): Promise<ReaderNextBook | undefined> => undefined
+  @Event onNextBook: (work: string, next: ReaderNextBook) => Promise<void> = async (): Promise<void> => {}
   @Event onClose: () => void = () => {}
   @Param catalogHost: KomaReaderCatalogHost | null = null
   @Param webChallenge: ReaderSourceWebChallenge | null = null
@@ -265,6 +269,9 @@ export struct KomaReaderLabPage {
   @Local private error: string = ''
   @Local private chapterBusy: boolean = false
   private lastEndToastAt: number = 0
+  private endRequest: number = 0
+  private endUnit?: ReaderUnitKey
+  private endBook?: ReaderNextBook
   @Local private readerMode: ReaderModeState = connectReaderModeState()
   @Local private membership: MembershipService = appMembership
   @Local private readerSettingsSheetShown: boolean = false
@@ -646,7 +653,9 @@ export struct KomaReaderLabPage {
       }
       if (this.request.readingChrome) {
         this.trialWindow.open(context)
-        this.keepScreenOn = new ReaderKeepScreenOn(context)
+        // Keep one owner for this route. Recapturing after a book switch
+        // would save the previous book's forced-on value as the app default.
+        if (this.keepScreenOn === null) this.keepScreenOn = new ReaderKeepScreenOn(context)
         void this.initializeSession(context, session)
       } else {
         this.session = session
@@ -793,6 +802,7 @@ export struct KomaReaderLabPage {
     this.cancelChapterRequest()
     this.adapter?.close()
     void this.keepScreenOn?.close()
+    this.keepScreenOn = null
     if (this.request.readingChrome) {
       void this.restoreScreenOrientation()
       this.trialWindow.close()
@@ -1011,6 +1021,7 @@ export struct KomaReaderLabPage {
   }
 
   private cancelChapterRequest(): void {
+    this.clearBookEnd()
     this.chapterRequest?.cancel()
     this.chapterRequest = null
     this.chapterBusy = false
@@ -1102,16 +1113,64 @@ export struct KomaReaderLabPage {
     if (target !== null) await this.openChapterTarget(target, sourceUnit, direction)
   }
 
-  private showLastPageToast(unit: ReaderUnitKey): void {
+  private clearBookEnd(): void {
+    this.endRequest += 1
+    this.lastEndToastAt = 0
+    this.endUnit = undefined
+    this.endBook = undefined
+  }
+
+  private atBookEnd(unit: ReaderUnitKey): boolean {
     // A missing neighbor can mean the source catalog is still resolving.
     // Only the same verified chapter order used for continuation can confirm the end.
     const position = this.adapter?.chapterReadingPosition(unit)
-    if (position === undefined || position.index + 1 !== position.total) return
-    const now = Date.now()
-    if (now - this.lastEndToastAt < READER_END_TOAST_DURATION_MS) return
-    this.lastEndToastAt = now
+    return position !== undefined && position.index + 1 === position.total
+  }
+
+  private async onBookEnd(unit: ReaderUnitKey): Promise<void> {
+    if (this.chapterBusy) return
+    if (!this.atBookEnd(unit)) {
+      this.clearBookEnd()
+      return
+    }
+    const request = ++this.endRequest
+    const current = (): boolean => request === this.endRequest && !this.readerClosed && this.routeActive &&
+      this.labVisibility.foreground && !this.inputLocked && !this.chapterBusy
+    if (!current()) return
+    const elapsed = Date.now() - this.lastEndToastAt
+    const repeat = this.endUnit?.equals(unit) === true && elapsed >= 0 && elapsed < READER_END_TOAST_DURATION_MS
+    if (repeat && this.endBook === undefined) return
+    // Recheck the shelf and access on the confirming gesture. A newly inserted
+    // or renamed successor must be announced before it can be opened.
+    let next: ReaderNextBook | undefined
+    try {
+      next = await this.findNextBook(unit.work, current)
+    } catch (_error) {
+      DiagnosticLogger.warn('reader', 'next_book_lookup_failed', 'reason=unavailable')
+    }
+    if (!current() || !this.atBookEnd(unit)) return
+    if (repeat && next !== undefined && this.endBook?.id === next.id && this.endBook.title === next.title) {
+      this.clearBookEnd()
+      const session = this.session
+      this.chapterBusy = true
+      try {
+        await this.onNextBook(unit.work, next)
+      } catch (error) {
+        DiagnosticLogger.exception('reader', 'next_book_failed', error as Error)
+        if (this.routeActive && !this.readerClosed && session === this.session) {
+          komaShowToast(this.getUIContext(), komaToastOptions({ message: $r('app.string.common_unavailable') }))
+        }
+      } finally {
+        if (session === this.session && this.chapterRequest === null) this.chapterBusy = false
+      }
+      return
+    }
+    this.endUnit = unit
+    this.endBook = next
+    this.lastEndToastAt = Date.now()
     komaShowToast(this.getUIContext(), komaToastOptions({
-      message: $r('app.string.reader_last_page_reached'),
+      message: next === undefined ? $r('app.string.reader_last_page_reached') :
+        $r('app.string.reader_last_page_next_book', next.title),
       duration: READER_END_TOAST_DURATION_MS,
     }))
   }
@@ -1266,6 +1325,7 @@ export struct KomaReaderLabPage {
       }
     }
     this.observeTranslationPosition(position)
+    this.clearBookEnd()
     this.observedSourceSignature = signature
     if (!this.request.progressReadWrite) return
     // Publish after the host commits the actual chapter. Statistics count every
@@ -2298,7 +2358,7 @@ export struct KomaReaderLabPage {
                 (direction: 'previous' | 'next', sourceUnit: ReaderUnitKey): void => {
                   void this.switchChapter(direction, sourceUnit)
                 }),
-              onForwardBoundary: (unit: ReaderUnitKey): void => { this.showLastPageToast(unit) },
+              onForwardBoundary: (unit: ReaderUnitKey): void => { void this.onBookEnd(unit) },
               windowPresentation: this.trialWindow.presentation,
               windowFullscreen: this.hostPreferences?.fullscreen ?? this.readerMode.fullscreen,
               windowCanvasDark: true,

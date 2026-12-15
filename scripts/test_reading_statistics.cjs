@@ -97,9 +97,10 @@ test('Shared Reader reports all visible pages after committing the new chapter, 
     .replace('export struct KomaReaderLabPage','export class KomaReaderLabPage')
   const tree = ts.createSourceFile('page.ts',source,ts.ScriptTarget.Latest,true)
   const declaration = tree.statements.find(node=>ts.isClassDeclaration(node)&&node.name?.text==='KomaReaderLabPage')
-  const method = declaration.members.find(node=>ts.isMethodDeclaration(node)&&node.name?.getText(tree)==='onObservedPosition')
+  const methods = ['onObservedPosition', 'clearBookEnd'].map(name =>
+    declaration.members.find(node=>ts.isMethodDeclaration(node)&&node.name?.getText(tree)===name).getText(tree))
   const module = { exports: {} }
-  const js = ts.transpileModule('class Reader {'+method.getText(tree)+'} exports.Reader=Reader',{
+  const js = ts.transpileModule('class Reader {'+methods.join('\n')+'} exports.Reader=Reader',{
     compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS},
   }).outputText
   new Function('exports','komaToastOptions','DiagnosticLogger',js)(module.exports, value => value, { warn() {} })
@@ -120,8 +121,12 @@ test('Shared Reader reports all visible pages after committing the new chapter, 
     observeReadingPages(work,chapter,pages){assert.equal(committed,chapter);recorder.observePages(work,chapter,pages)},
   })
   const position={anchor:{unit:key,pageKey:'0',sourceIndexHint:0},displayedSourceIndexes:[0,1],pageCount:4,terminalSourceDisplayed:false}
+  reader.endBook = { id: 'old' }
   reader.onObservedPosition(position);now+=1000
+  assert.equal(reader.endBook, undefined)
+  reader.endBook = { id: 'new' }
   reader.onObservedPosition({...position,displayedSourceIndexes:[0,1,2]});now+=1000;recorder.close()
+  assert.equal(reader.endBook.id, 'new')
   assert.equal(writes,1);assert.equal(records[0].pagesRead,3)
 })
 

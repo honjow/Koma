@@ -4126,6 +4126,10 @@
       "value": "공유 패널을 열 수 없음"
     },
     {
+      "name": "reader_last_page_next_book",
+      "value": "마지막 페이지입니다. 한 번 더 넘기면 《%s》을 엽니다"
+    },
+    {
       "name": "reader_last_page_reached",
       "value": "마지막 페이지입니다"
     },

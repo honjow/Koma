@@ -330,6 +330,72 @@ function loadHostModel(name, dependencies = {}) {
   }).outputText, { exports, require: id => dependencies[id] ?? {} })
   return exports
 }
+test('book continuation follows natural titles, stays in scope and never wraps', () => {
+  const { nextReaderBook } = loadHostModel('ReaderNextBook', {
+    '../import/ImageSortUtils': loadHostModel('../import/ImageSortUtils'),
+    './LibraryPrivacyVisibility': loadHostModel('LibraryPrivacyVisibility'),
+  })
+  const book = (id, volume, categoryIds = []) => ({
+    id, title: 'Vol ' + volume, categoryIds, createdAt: 0, chapters: [], chapterCount: 1,
+  })
+  const books = [book('z', 11), book('b', 10), book('a', 10), book('2', 2),
+    book('p', 3, ['locked']), book('q', 4, ['other']), book('r', 12, ['locked']),
+    book('mihon:5', 5), { ...book('i', 6), sourceRuntimeId: 'incognito' },
+    { ...book('empty', 7), chapterCount: 0 }]
+  const next = (id, unlocked = '') => nextReaderBook(books, id, new Set(['locked', 'other']), unlocked,
+    source => source === 'incognito')?.id
+  assert.equal(next('2', 'locked'), 'a')
+  books.reverse()
+  assert.equal(next('a'), 'b')
+  assert.equal(next('b'), 'z')
+  assert.equal(next('z', 'locked'), undefined)
+  assert.equal(next('absent'), undefined)
+  assert.equal(next('p'), undefined)
+  assert.equal(next('p', 'locked'), 'r')
+})
+
+test('only a second manual action at the same verified book end can open the announced successor', async () => {
+  let now = 10000, position, next = { id: 'b', title: 'Vol 10' }
+  const messages = [], opened = []
+  const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
+    ['atBookEnd', 'onBookEnd', 'clearBookEnd', 'cancelChapterRequest', 'onChapterActivityChanged'], {
+      Date: { now: () => now }, $r: (name, title) => title ?? name, komaToastOptions: value => value,
+      komaShowToast: (_, options) => messages.push(options.message),
+    }, ['READER_END_TOAST_DURATION_MS'])
+  const page = Object.assign(new Page(), {
+    routeActive: true, labVisibility: { foreground: true }, endRequest: 0, getUIContext: () => ({}),
+    adapter: { chapterReadingPosition: () => position }, findNextBook: async () => next,
+    onNextBook: async (_, target) => { opened.push(target.id) },
+  })
+  const forward = () => page.onBookEnd(key('last'))
+  await forward()
+  position = { index: 0, total: 2 }
+  await forward()
+  assert.deepEqual(messages, [])
+  position = { index: 1, total: 2 }
+  await forward()
+  now += 5000
+  await forward()
+  next = { id: 'c', title: 'Vol 11' }
+  await forward()
+  page.labVisibility.foreground = false
+  page.onChapterActivityChanged()
+  page.labVisibility.foreground = true
+  await forward()
+  assert.deepEqual(messages, ['Vol 10', 'Vol 10', 'Vol 11', 'Vol 11'])
+  assert.deepEqual(opened, [])
+  await forward()
+  assert.deepEqual(opened, ['c'])
+  const pending = forward()
+  page.clearBookEnd()
+  await pending
+  next = undefined
+  await forward()
+  await forward()
+  assert.deepEqual(opened, ['c'])
+  assert.deepEqual(messages.slice(4), ['app.string.reader_last_page_reached'])
+})
+
 const { RemoteImageFileRequest } = loadHostModel('RemoteImageCacheStore')
 function preparationFixture(hostPrepare, fetchSource = async source => '/cache/' + source.imageUri,
   readSize = async () => '0,0') {

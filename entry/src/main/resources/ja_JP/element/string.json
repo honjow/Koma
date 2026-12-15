@@ -4126,6 +4126,10 @@
       "value": "共有パネルを開くことができません"
     },
     {
+      "name": "reader_last_page_next_book",
+      "value": "最後のページです。もう一度めくると「%s」を開きます"
+    },
+    {
       "name": "reader_last_page_reached",
       "value": "最後のページです"
     },

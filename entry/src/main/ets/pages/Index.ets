@@ -247,6 +247,7 @@ import { LibraryStore } from '../model/LibraryStore'
 import { shelfCategorySnapshotReader, StartupShelf, STARTUP_SHELF_KEY } from '../model/UserDataSnapshot'
 import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
 import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic, visibleLibraryMembership } from '../model/LibraryPrivacyVisibility'
+import { nextReaderBook, ReaderNextBook } from '../model/ReaderNextBook'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockButton'
@@ -1228,6 +1229,44 @@ struct Index {
     }
     const chapterId = this.readerChapterIdForComic(comic)
     void this.openReader(comicId, chapterId, 'resume', undefined, undefined, undefined, entry)
+  }
+
+  private canContinueBook(work: string): boolean {
+    return this.readerOpen && !this.readerClosing && this.readerRouteVisible && this.isReaderRouteVisible() &&
+      this.readerSessionConfig.comicId === work && !this.readerSessionLoading && this.appForegroundState.active &&
+      !this.continuationRuntime.continuedAway && !this.privateContinuationSession(work)
+  }
+
+  private async findNextBook(work: string, current: () => boolean): Promise<ReaderNextBook | undefined> {
+    const epoch = this.readerOpenEpoch
+    const active = (): boolean => current() && epoch === this.readerOpenEpoch && this.canContinueBook(work)
+    if (!active() || !this.libraryStore.getComicSummary(work)) return undefined
+    await this.libraryStore.prepareShelfSummaries('all', active)
+    if (!active()) return undefined
+    return nextReaderBook(this.libraryStore.listShelfSummaries('all'), work, this.privateCategoryIds,
+      this.libraryPrivacy.visibleCategoryId, (source?: string): boolean => this.incognito.isSourceEnabled(source))
+  }
+
+  private async continueNextBook(work: string, next: ReaderNextBook): Promise<void> {
+    if (!this.canContinueBook(work) || !this.canOpenLibraryComic(work) || !this.canOpenLibraryComic(next.id)) return
+    const comic = this.libraryStore.getComic(next.id)
+    const chapter = comic === undefined ? undefined : this.readerChapterIdForComic(comic)
+    if (!comic || comic.title !== next.title || !chapter || this.libraryStore.isLocalFolderWorkMissing(next.id)) {
+      this.showToast(AppStrings.get('common_unavailable'))
+      return
+    }
+    // Commit the old work before the new session takes ownership of progress.
+    // Keep the current Reader destination and its original Back destination.
+    this.commitReaderWork()
+    this.refreshReadingPresentation([work])
+    try {
+      await this.openReader(next.id, chapter, 'resume')
+    } finally {
+      if (this.readerOpen && !this.readerClosing) {
+        this.syncReadingSessionActivity()
+        this.beginReaderTracking(this.readerSessionConfig.comicId, this.readerSessionConfig.sourceRuntimeId)
+      }
+    }
   }
 
   private resumeMiniBarCard(): ContinueReadingCardViewModel {
@@ -2368,6 +2407,11 @@ struct Index {
     return this.readerSessionStore.openPageIndex(config, intent)
   }
 
+  private beginReaderTracking(comicId: string, sourceId?: string): void {
+    if (this.readerSessionPersistenceReady && !this.privateContinuationSession(comicId) &&
+      !this.incognito.isSourceEnabled(sourceId)) this.readerTrackerCoordinator().beginReading()
+  }
+
   private async openReader(
     comicId: ComicId,
     chapterId?: string,
@@ -2490,10 +2534,7 @@ struct Index {
       this.appPathStack.pop(true)
     }
     if (shouldPresentReader) {
-      if (this.readerSessionPersistenceReady && !this.privateContinuationSession(comicId) &&
-        !this.incognito.isSourceEnabled(comic?.sourceRuntimeId)) {
-        this.readerTrackerCoordinator().beginReading()
-      }
+      this.beginReaderTracking(comicId, comic?.sourceRuntimeId)
       this.readerClosing = false
       this.readerRouteVisible = false
       this.readerOpen = true
@@ -2961,9 +3002,16 @@ struct Index {
     if (!this.lastReaderPage && observed) {
       this.rememberReaderResume(observed.comicId, observed.chapterId, observed.pageIndex, '')
     }
-    // The reader calls this callback after it persists its current page. Keep
-    // the explicit flush here as the boundary before publishing the snapshot
-    // to the shelf, including future Reader close implementations.
+    this.cleanupProgressCommitted = this.commitReaderWork()
+    this.refreshReadingPresentation([this.readerSessionConfig.comicId], true)
+    this.readerClosing = true
+    this.readerRouteVisible = false
+    this.appPathStack.pop(true)
+  }
+
+  // Both exiting and continuing to another book end the current work.
+  // Flush its observed page before publishing progress to the shelf.
+  private commitReaderWork(): boolean {
     this.readingStatisticsRecorder.close()
     const committed = this.readerSessionPersistenceReady && this.readerSessionStore.flush()
     const sourceIncognito = this.incognito.isSourceEnabled(this.readerSessionConfig.sourceRuntimeId) ||
@@ -2972,12 +3020,8 @@ struct Index {
       appDeviceSync.retainBlockedReading()
       if (committed) appDeviceSync.readerClosed()
     }
-    this.cleanupProgressCommitted = committed && !sourceIncognito
     this.readerTrackerProgress?.close(committed)
-    this.refreshReadingPresentation([this.readerSessionConfig.comicId], true)
-    this.readerClosing = true
-    this.readerRouteVisible = false
-    this.appPathStack.pop(true)
+    return committed && !sourceIncognito
   }
 
   private finishReaderRouteClose(): void {
@@ -5119,6 +5163,9 @@ struct Index {
           this.observeReadingPages(work, chapter, pages)
         },
         onOpenMangaDetail: (_work: string): void => { this.openReaderMangaDetail() },
+        findNextBook: (work: string, current: () => boolean): Promise<ReaderNextBook | undefined> =>
+          this.findNextBook(work, current),
+        onNextBook: (work: string, next: ReaderNextBook): Promise<void> => this.continueNextBook(work, next),
         onWorkDisplayChange: (settings: ReaderDisplaySettings | null): void => {
           this.readerWorkDisplay = settings
         },
