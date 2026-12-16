@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T11:38:41+08:00",
+  "updatedAt": "2026-12-16T12:06:03+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -152,10 +152,10 @@
         "KOMGA_BROWSE_COMPATIBILITY",
         "KOMA_BACKUP_LOCAL_EXPORT_PERMISSION"
       ],
-      "updatedAt": "2026-12-16T11:38:41+08:00",
+      "updatedAt": "2026-12-16T12:06:03+08:00",
       "status": "两期功能已接入，已删除沙箱下载搬运、回退、根路径缓存和旧队列合并。197 的系统默认下载目录仍拒绝写入。",
-      "result": "使用本机独立 Suwayomi-Server 2.4.2373、自制样书和扩展。237 首包验证 Basic、账号登录、无认证和在线阅读。197 验证简单登录及留空沿用已存凭据。五个私库入口采用用户选的第二版图标，书库按服务器记住列表或网格。详情复用 Koma 原生作品页，手机与服务端的书架、下载操作分开。197 续读第 2/4 页、翻至第 3 页、返回详情、取消书签和标为已读，服务端一致。服务端改回第 2 页、未读和有书签，刷新后正确。普通包确认加入手机书架并入队。第一轮临时包将第 2 话四页写进独立测试目录，断开测试服务并冷启动后从书架读完，复连重开作品后服务端为 4/4 已读。该试验未经用户确认，不能用来证明系统下载目录可写，相关下载和临时目录已清除。普通包断线冷启动仍显示缓存封面。197 安装本机样本扩展，热门两页、最新和关键字检索通过。组合条件能选中，偶数卷筛选生效，恢复默认后角标消失并显示全部卷。将《Atlas 2》加入服务端书库，创建、重命名、多选和删除临时分类后既有归属不变。取消再勾回同一分类时退回列表曾漏书，改为返回时核最后一次服务端归属，原词和结果均已复测。四章批量入队、暂停、移到顶部和底部、单项取消、清空均已和真服务对照。另两章由暂停恢复到下载完成，逐章删除后服务端均显示未下载。验证扩展从 1.4.1 更新至 1.4.3 后卸载，按分类和整库更新，手动停止后再启动，服务端最终完成 1/1、跳过 10 本。第二轮在 197 使用系统 DOWNLOAD。普通包入队，验机隔离会暂停自动队列，诊断包只放行测试章并记录实际目录操作，普通包展开失败任务显示“无法写入下载目录”。列表和网格复测了无筛选、单项和组合筛选，筛选与左侧选中项同为 32 vp 高、16 vp 圆角，40 vp 点击区上下边缘均能打开。已移除测试连接、样书和对应任务，原有 9 项保留。已核对当时保留的 device30 和对应的 103 个输入文件。备份导出与恢复、迁移检查和发布前检查通过。Suwayomi 地址从普通备份恢复后能读回，口令不进普通备份。合成 v4 数据库升级重开只启用现用队列，坏的沙箱队列不干扰启动，现用队列同样损坏时会报错。本地 master 已提交下载清理 82a835e72、两期 Suwayomi 32b35efdd。扩大回归中发现的两项详情刷新失败已在 89a7cbaf3 修复，保留原测试期望。合并回归 364 项和发布前 118 项均通过。含详情修正的普通开发包 device31 构建通过，尚未安装。",
-      "remaining": "197 写入前重新取系统 DOWNLOAD，返回路径与预定义路径相同。持久读检查通过，写检查未通过。应用根、downloads 和 backups 的写检查均报 13900012。创建《雾岛来信》目录时，递归和单层创建均报 13900001。原因未明，没有证据表明授权过期或使用了错误路径。未改权限或改用其他目录。默认目录落盘和离线重开未验过，未在 237 补测本轮包或连接用户 NAS。197 留存记录显示 12 月 1 日加密备份成功，12 月 11 日同目录已出现写入失败，早于 Suwayomi 接入。11:31 回查设备日志未找到首次异常时的系统授权记录。手动刷新网络错误与章节冲突已在本地复测，未在真机重放这两种异常。未推送或发布。",
+      "result": "使用本机独立 Suwayomi-Server 2.4.2373、自制样书和扩展。237 首包验证 Basic、账号登录、无认证和在线阅读。197 验证简单登录及留空沿用已存凭据。五个私库入口采用用户选的第二版图标，书库按服务器记住列表或网格。详情复用 Koma 原生作品页，手机与服务端的书架、下载操作分开。197 续读第 2/4 页、翻至第 3 页、返回详情、取消书签和标为已读，服务端一致。服务端改回第 2 页、未读和有书签，刷新后正确。普通包确认加入手机书架并入队。第一轮临时包将第 2 话四页写进独立测试目录，断开测试服务并冷启动后从书架读完，复连重开作品后服务端为 4/4 已读。该试验未经用户确认，不能用来证明系统下载目录可写，相关下载和临时目录已清除。普通包断线冷启动仍显示缓存封面。197 安装本机样本扩展，热门两页、最新和关键字检索通过。组合条件能选中，偶数卷筛选生效，恢复默认后角标消失并显示全部卷。将《Atlas 2》加入服务端书库，创建、重命名、多选和删除临时分类后既有归属不变。取消再勾回同一分类时退回列表曾漏书，改为返回时核最后一次服务端归属，原词和结果均已复测。四章批量入队、暂停、移到顶部和底部、单项取消、清空均已和真服务对照。另两章由暂停恢复到下载完成，逐章删除后服务端均显示未下载。验证扩展从 1.4.1 更新至 1.4.3 后卸载，按分类和整库更新，手动停止后再启动，服务端最终完成 1/1、跳过 10 本。第二轮在 197 使用系统 DOWNLOAD。普通包入队，验机隔离会暂停自动队列，诊断包只放行测试章并记录实际目录操作，普通包展开失败任务显示“无法写入下载目录”。列表和网格复测了无筛选、单项和组合筛选，筛选与左侧选中项同为 32 vp 高、16 vp 圆角，40 vp 点击区上下边缘均能打开。已移除测试连接、样书和对应任务，原有 9 项保留。已核对当时保留的 device30 和对应的 103 个输入文件。备份导出与恢复、迁移检查和发布前检查通过。Suwayomi 地址从普通备份恢复后能读回，口令不进普通备份。合成 v4 数据库升级重开只启用现用队列，坏的沙箱队列不干扰启动，现用队列同样损坏时会报错。本地 master 已提交下载清理 82a835e72、两期 Suwayomi 32b35efdd。扩大回归中发现的两项详情刷新失败已在 89a7cbaf3 修复，保留原测试期望。补查并修正下载错误处理 f9f2c6b5c。创建 downloads 失败会保留进度并允许重试，首章目录失败后复用已创建的作品目录，写章节清单被拒时不会再报取图失败。三处均在本地用修正前代码复现，真实设备未注入故障。普通开发包 device33 构建通过，合并回归 365 项及发布前检查 118 项通过。",
+      "remaining": "197 写入前重新取系统 DOWNLOAD，返回路径与预定义路径相同。持久读检查通过，写检查未通过。应用根、downloads 和 backups 的写检查均报 13900012。创建《雾岛来信》目录时，递归和单层创建均报 13900001。原因未明，没有证据表明授权过期或使用了错误路径。未改权限或改用其他目录。默认目录落盘和离线重开未验过，未在 237 补测本轮包或连接用户 NAS。197 留存记录显示 12 月 1 日加密备份成功，12 月 11 日同目录已出现写入失败，早于 Suwayomi 接入。留存日志没有给出首次写入失败的起因。11:44 尝试采集系统选择器日志，冷启动操作被自动审批拦下，未重启应用。已恢复桌面、原 10 秒超时和休眠并释租。197 仍保留 device30，本地 device33 未安装。手动刷新网络错误与章节冲突已在本地复测，未在真机重放这两种异常。未推送或发布。",
       "evidence": [
         ".hvigor/outputs/suwayomi-11/integration/sync.log",
         ".hvigor/outputs/suwayomi-11/integration/queue.log",
@@ -302,7 +302,27 @@
         ".hvigor/outputs/suwayomi-11/download-default/final31Preflight.log",
         ".hvigor/outputs/suwayomi-11/download-default/permission-events-197.json",
         ".hvigor/outputs/suwayomi-11/device197__ALN-AL80/not-applicable/portrait-1260x2720/suwayomi/dKomaStorageLog31/run-metadata.json",
-        ".hvigor/outputs/suwayomi-11/device197__ALN-AL80/not-applicable/portrait-1260x2720/suwayomi/dKomaLogFinal31/run-metadata.json"
+        ".hvigor/outputs/suwayomi-11/device197__ALN-AL80/not-applicable/portrait-1260x2720/suwayomi/dKomaLogFinal31/run-metadata.json",
+        ".hvigor/outputs/suwayomi-11/device33.json",
+        ".hvigor/outputs/suwayomi-11/device33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/repro-rdb32.cjs",
+        ".hvigor/outputs/suwayomi-11/download-default/repro-meta33.cjs",
+        ".hvigor/outputs/suwayomi-11/download-default/real-before32.log",
+        ".hvigor/outputs/suwayomi-11/download-default/real-after33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/meta-before32.log",
+        ".hvigor/outputs/suwayomi-11/download-default/meta-after33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/read-base33.cjs",
+        ".hvigor/outputs/suwayomi-11/download-default/download_image_suffix_migration-before33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/offline_download_batch_notifications-before33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/source_required_offline-before33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/final33Full.log",
+        ".hvigor/outputs/suwayomi-11/download-default/final33Preflight.log",
+        ".hvigor/outputs/suwayomi-11/download-default/koma-grant-review32.json",
+        ".hvigor/outputs/suwayomi-11/download-default/picker-events32.json",
+        ".hvigor/outputs/suwayomi-11/device197__ALN-AL80/not-applicable/portrait-1260x2720/suwayomi/dKomaHistory32/run-metadata.json",
+        ".hvigor/outputs/suwayomi-11/device197__ALN-AL80/not-applicable/portrait-1260x2720/suwayomi/dKomaGrantHistory32/run-metadata.json",
+        ".hvigor/outputs/suwayomi-11/device197__ALN-AL80/not-applicable/portrait-1260x2720/suwayomi/dAwake32/run-metadata.json",
+        ".hvigor/outputs/suwayomi-11/device197__ALN-AL80/not-applicable/portrait-1260x2720/suwayomi/dSleep32/run-metadata.json"
       ]
     },
     {
@@ -15454,6 +15474,24 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "suwayomi-download-failure-retry-20261216",
+      "at": "2026-12-16T12:06:03+08:00",
+      "itemId": "SUWAYOMI_NATIVE_LIBRARY",
+      "kind": "verification",
+      "title": "修正创建下载目录失败后无法重试、重试重名和清单写入误报",
+      "detail": "在 680797664 上跑相同用例。下载根创建被拒时，任务仍排队且不能重试。作品目录已创建但首章目录被拒时，重试另建目录。四页已取得但清单替换被拒时，错误记成取图失败。f9f2c6b5c 后三个用例均通过。另用本地临时目录及队列数据库注入创建、打开和重命名失败，核对重试、断点、单章暂停、取消中、手动任务、完成记录，以及已有同名目录内的文件。普通包编译通过，未在 197 上重放这些分支。不能用模拟拒写或临时目录验证替代 197 默认目录成功下载。",
+      "evidence": [
+        ".hvigor/outputs/suwayomi-11/device33.json",
+        ".hvigor/outputs/suwayomi-11/download-default/real-after33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/meta-after33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/download_image_suffix_migration-before33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/offline_download_batch_notifications-before33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/source_required_offline-before33.log",
+        ".hvigor/outputs/suwayomi-11/download-default/final33Full.log",
+        ".hvigor/outputs/suwayomi-11/download-default/final33Preflight.log"
+      ]
+    },
     {
       "id": "manga-detail-explicit-refresh-20261216",
       "at": "2026-12-16T11:38:41+08:00",
