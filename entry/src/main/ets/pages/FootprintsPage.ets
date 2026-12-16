@@ -80,6 +80,7 @@ const FIRST_ROW: number = 2
 const COVER_INSET: number = 6
 const VISIT_RADIUS: number = ThemeConstants.RADIUS_COVER + COVER_INSET
 const COVER_HEIGHT: number = 78
+const NAME_DWELL_MS: number = 1000
 
 function duration(ms: number): string {
   const minutes = Math.floor(ms / 60000)
@@ -185,6 +186,9 @@ export struct FootprintsPage {
   @Param categoryRevision: number = 0
   @Event onOpen: (work: FootprintWork) => void = () => {}
   @Local private rows: TimelineRow[] = []
+  @Local private namesRunning: boolean = false
+  private nameTimer: number = -1
+  private scrolling: boolean = false
   @Local private week: FootprintWeek = footprintWeek([], Date.now())
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   private models: Map<string, FootprintModel> = new Map()
@@ -225,6 +229,8 @@ export struct FootprintsPage {
   private invalidate(): void {
     this.epoch++
     this.motion.cancelReorder()
+    this.scrolling = false
+    this.pauseNames()
     this.loading = false
   }
 
@@ -318,6 +324,8 @@ export struct FootprintsPage {
         this.rows = rows
         this.loading = false
         if (switching && this.scroller.currentOffset().yOffset > 0) this.scroller.scrollToIndex(0)
+        if (rows.length === 0) this.pauseNames()
+        else this.scheduleNames()
         return FIRST_ROW + rows.length
       }
       if (append || !this.rows.length || !rows.length) {
@@ -335,6 +343,7 @@ export struct FootprintsPage {
       this.loading = false
       if (switching) {
         this.requestedSource = this.sourceId
+        this.scheduleNames()
         this.error()
       } else this.failed = true
     }
@@ -410,15 +419,35 @@ export struct FootprintsPage {
     }
   }
 
+  // Text.delay separates loops, not the initial start. Share one dwell across
+  // the list and leave overflow detection to each Text after layout.
+  private pauseNames(): void {
+    if (this.nameTimer !== -1) clearTimeout(this.nameTimer)
+    this.nameTimer = -1
+    this.namesRunning = false
+  }
+
+  private scheduleNames(): void {
+    if (this.scrolling || this.namesRunning || this.nameTimer !== -1 || !this.rows.length || !this.visible()) return
+    this.nameTimer = setTimeout((): void => {
+      this.nameTimer = -1
+      this.namesRunning = true
+    }, NAME_DWELL_MS)
+  }
+
+  private nameMarquee(): TextMarqueeOptions {
+    return { start: this.namesRunning, step: 2, delay: NAME_DWELL_MS, spacing: LengthMetrics.vp(18) }
+  }
+
   @Builder
   private SourceLine(row: RepeatItem<TimelineRow>) {
-    // A short source should never lose its last character just to fit the
-    // manufacturer. Let the actual row drop the optional prefix first.
+    // Drop the optional manufacturer before scrolling a long model. Source
+    // and model scroll independently, never moving the icon or the number.
     Row() {
       Text(this.sourceName(row.item.visit!.event.sourceId, row.item.visit!.event.sourceName))
         .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
         .constraintSize({ maxWidth: row.item.device ? '35%' : '100%' })
-        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .maxLines(1).textOverflow({ overflow: TextOverflow.MARQUEE }).marqueeOptions(this.nameMarquee())
       if (row.item.device) {
         SymbolGlyph(deviceIcon(row.item.device!.form))
           .fontSize(13).fontColor([ThemeConstants.TEXT_SECONDARY])
@@ -434,7 +463,8 @@ export struct FootprintsPage {
           Flex({ alignItems: ItemAlign.Center }) {
             Text(row.item.device!.marketName?.replace(/^HUAWEI /, '') ?? deviceKind(row.item.device!.form))
               .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
-              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+              .maxLines(1).textOverflow({ overflow: TextOverflow.MARQUEE }).marqueeOptions(this.nameMarquee())
+              .flexShrink(1)
               .accessibilityText(row.item.device!.marketName ?? deviceKind(row.item.device!.form))
             if (row.item.device!.number !== undefined) {
               Text(' #' + row.item.device!.number)
@@ -616,6 +646,8 @@ export struct FootprintsPage {
     SecondaryListScaffold({
       // Keep the gutter inside the content so the swiping ListItem reaches both edges.
       scroller: this.scroller, horizontalPadding: 0, listSpace: 0,
+      onScrollStart: (): void => { this.scrolling = true; this.pauseNames() },
+      onScrollStop: (): void => { this.scrolling = false; this.scheduleNames() },
       onVisibleContentChange: (start: VisibleListContentInfo): void => { this.firstVisible = start.index },
       onReachEnd: (): void => { if (!this.failed) void this.load(true) },
     }) {

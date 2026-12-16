@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T17:22:12+08:00",
+  "updatedAt": "2026-12-16T17:34:02+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -94,11 +94,13 @@
         "HISTORY_DISMISS_AND_ERASE",
         "HISTORY_REMOVE_ROW_CONSISTENCY"
       ],
-      "updatedAt": "2026-12-16T17:13:25+08:00",
-      "status": "201 和 237 已用现有 WebDAV 验证，201 和 103 已用华为开发云双向验证。两种同步都带商品名，保留原有隐私范围。",
-      "result": "历史顶栏的足迹可按书源筛选、按日跳转，最近七天按作品去重，多设备重叠阅读只累计一次。同设备同作品同一自然分钟合并重复浏览，跨分钟重访、实际阅读和不同设备的访问独立保留。筛选时列表和统计连续变化。左滑单删不确认，不影响阅读进度。按源或全部清空仍需确认。移出历史保留足迹，清除阅读痕迹同时清理该作品足迹。无痕、隐私与私有书库不记录，本地文件不外传。两项同步服务独立启用，共用默认勾选的作品足迹。旧选择仅首次补选，用户关闭后保留。其他设备显示类型图标和商品名。窄屏先省略品牌，长名称保留机型开头，同名设备显示编号。旧足迹可借用同一来源的新名称，仍无名称时显示类别。",
+      "updatedAt": "2026-12-16T17:34:02+08:00",
+      "status": "201 窄屏实测，能放下的名称静止，设备名先让出品牌，仍放不下的文字停留后单行滚动。201 与 237 已通过 WebDAV 验证商品名，201 与 103 已通过华为开发云双向验证。",
+      "result": "历史顶栏的足迹可按书源筛选、按日跳转，最近七天按作品去重，多设备重叠阅读只累计一次。同设备同作品同一自然分钟合并重复浏览，跨分钟重访、实际阅读和不同设备的访问独立保留。筛选时列表和统计连续变化。左滑单删不确认，不影响阅读进度。按源或全部清空仍需确认。移出历史保留足迹，清除阅读痕迹同时清理该作品足迹。无痕、隐私与私有书库不记录，本地文件不外传。两项同步服务独立启用，共用默认勾选的作品足迹。旧选择仅首次补选，用户关闭后保留。其他设备显示类型图标和商品名。空间不足时先隐藏「HUAWEI」前缀。列表停稳后，仍放不下的书源名和型号各自单行滚动，图标和同名设备编号固定。旧足迹可借用同一来源的新名称，仍无名称时显示类别。",
       "remaining": "按用户决定，WorkFootprints 及商品名字段仅在开发云，生产部署需另行确认。旧历史不补录。",
       "evidence": [
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/media/footprints-names-201.gif",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/media/footprints-detail-201.gif",
         ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/modelNarrow04/rows.png",
         ".hvigor/outputs/footprints-1216/filter-motion/device103__MLR-AL00/not-applicable/portrait-1600x2560/footprints/modelWide04/rows.png",
         ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/modelBottom04/bottom.png",
@@ -15568,6 +15570,27 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "footprints-1216-507-marquee",
+      "at": "2026-12-16T17:34:02+08:00",
+      "itemId": "WORK_FOOTPRINT_TIMELINE",
+      "kind": "verification",
+      "title": "足迹优先隐藏设备品牌，超长书源和型号停留后单行滚动",
+      "detail": "单行省略会挡住书源与机型末尾。按用户选择保留卡片高度与品牌让位，书源、机型各自判断溢出。201 本机隔离样例经历史进入足迹，下滑浏览后回顶。第一张保留 HUAWEI，第二张去掉品牌后完整显示 MatePad Mini 悦读版并静止，第三张的书源和电脑型号在列表停稳约 1.17 秒后滚到「连载作品精选」和「2026 典藏版」。图标及编号保持原位。仅用系统循环间隔时约 0.17 秒就开始，保留全页共用的首轮停留。电脑为样例，未连接实体电脑。已清理隔离库并换回普通签名包。",
+      "evidence": [
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/media/footprints-names-201.gif",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/media/footprints-detail-201.gif",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/rollVideo07/KomaFoot16rollVideo07.mp4",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/rollVideo07/measures.json",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/rollVideo07Post/post.json",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/modelNarrow07/rows.png",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/rollVideo05/measures.json",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/rollVideo06/measures.json",
+        ".hvigor/outputs/footprints-1216/filter-motion/rollNamesFinal.log",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/marketRollClose201/qa.txt",
+        ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/marketRollRestore201/run-metadata.json"
+      ]
+    },
     {
       "id": "subscription-proxy-197-20261216",
       "at": "2026-12-16T17:22:12+08:00",
