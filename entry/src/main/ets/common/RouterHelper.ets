@@ -17,11 +17,13 @@ import { CrossSearchSection, CrossSearchSourceFilter } from '../model/CrossSearc
 import { appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
 import { connectIncognitoState } from '../state/IncognitoState'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import type { SuwayomiRoute } from '../state/SuwayomiNavigation'
 import { UIContext } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { komaAlertOptions } from '../theme/KomaPopupOptions'
 
 export interface MangaDetailRouteParam {
+  suwayomi?: SuwayomiRoute
   /** 本次卡片导航的运行时身份；不属于作品信息或持久化数据。 */
   transitionToken?: number
   returnSearchFocus?: MangaDetailSearchReturn

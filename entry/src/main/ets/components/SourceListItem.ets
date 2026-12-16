@@ -26,6 +26,8 @@ export struct SourceListItem {
   @Param description: string = ''
   @Param detailed: boolean = false
   @Param badge: ResourceStr = ''
+  @Param identityIcon?: Resource = undefined
+  @Param identityInset: number = 0
   @Param accentColor: ResourceColor = ThemeConstants.BRAND_PRIMARY
   @Param showSearchButton: boolean = true
   @Param showPinButton: boolean = false
@@ -91,6 +93,8 @@ export struct SourceListItem {
     this.onActivate()
   }
 
+  // Bundled private-library marks never participate in the package icon
+  // loader. Only the two protocol glyphs use their existing colored tile.
   @Builder
   private SourceRow() {
     ConciseListRow({
@@ -102,6 +106,8 @@ export struct SourceListItem {
       subtitleMaxLines: 1,
       subtitleContentRating: this.source.nsfw,
       hasSourceIdentityPrefix: true,
+      sourceIdentityResource: this.identityIcon,
+      sourceIdentityInset: this.identityInset,
       sourceIdentityIconUri: this.presentationIconUri(),
       allowSynchronousSourceIconReload: this.allowSynchronousIconReload,
       sourceIdentityFallbackColor: this.accentColor,

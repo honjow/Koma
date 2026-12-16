@@ -112,6 +112,9 @@ export struct ChapterListSection {
   @Local private readStateMenuChapterId: string = ''
   @Local private downloadMenuChapterId: string = ''
   @Param downloadActionsAvailable: boolean = true
+  // Local badges and download filters always describe files on this device.
+  @Param serverDownloads?: Map<string, boolean> = undefined
+  @Event onServerDownload: (id: string, remove: boolean) => void = () => {}
   @Event onDisplayOrderChange: (chapters: MangaChapterItem[]) => void = (_chapters: MangaChapterItem[]) => {}
   @Param chapterCommentsAvailable: boolean = false
   @Event onChapterComments: (chapterId: string, title: string) => void = (_id: string, _title: string) => {}
@@ -625,6 +628,10 @@ export struct ChapterListSection {
           const ids = previousUnreadChapterIds(this.chapters, ri.item.id)
           this.onMarkFilteredChaptersReadState(ids, true, ChapterBatchScope.PREVIOUS)
         })
+      if (this.serverDownloads?.has(ri.item.id)) {
+        MenuItem({ content: s(this.serverDownloads?.get(ri.item.id) ? 'suwayomi_delete_download' : 'suwayomi_server_download') })
+          .onClick(() => { this.onServerDownload(ri.item.id, this.serverDownloads?.get(ri.item.id) === true) })
+      }
       if (ri.item.localReadingIndex !== undefined ||
         (ri.item.isDownloaded && (ri.item.downloadStatus === undefined || ri.item.downloadStatus === 'downloaded'))) {
         MenuItem({ content: s('chapter_export_cbz') }).enabled(!this.archiveBusy)
@@ -807,7 +814,8 @@ export struct ChapterListSection {
       .height(ThemeConstants.TOUCH_TARGET_SM)
       .backgroundColor(Color.Transparent)
       .enabled(!this.presentation.selectionMode)
-      .accessibilityText(s(ri.item.isDownloaded ? 'downloads_status_downloaded' : 'manga_detail_action_download_chapter'))
+      .accessibilityText(s(ri.item.isDownloaded ? 'downloads_status_downloaded' :
+        this.serverDownloads ? 'suwayomi_phone_download' : 'manga_detail_action_download_chapter'))
       .onClick(() => {
         if (!this.presentation.selectionMode && !ri.item.isDownloaded) {
           this.onDownloadChapter(ri.item.id)

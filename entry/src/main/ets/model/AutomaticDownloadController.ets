@@ -16,14 +16,17 @@ export class AutomaticDownloadController {
   private dirty: boolean = false
   private disposed: boolean = false
 
-  constructor(request: OfflineDownloadBatchRequest) {
+  constructor(request: OfflineDownloadBatchRequest, onNetworkAvailable?: () => void) {
     this.request = request
     this.unsubscribe = OfflineDownloadRuntime.subscribe(request.context.filesDir, (signal) => {
       if (signal === 'change') this.wake()
     })
     const network = connection.createNetConnection()
     this.network = network
-    network.on('netAvailable', () => { OfflineDownloadRuntime.publish(request.context.filesDir) })
+    network.on('netAvailable', () => {
+      OfflineDownloadRuntime.publish(request.context.filesDir)
+      if (!this.disposed) onNetworkAvailable?.()
+    })
     network.on('netCapabilitiesChange', () => { OfflineDownloadRuntime.publish(request.context.filesDir) })
     network.on('netLost', () => { OfflineDownloadRuntime.publish(request.context.filesDir) })
     network.register((error: BusinessError): void => {

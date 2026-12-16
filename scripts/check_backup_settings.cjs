@@ -652,6 +652,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const sourceIndexUrl = 'https://sources.example.test/index.json'
   const serverConfig = {
     endpointIdentities: 'endpoint-ids', komgaServer: 'komga', kavitaServer: 'kavita',
+    suwayomiServer: JSON.stringify({ id: 'suwayomi-example', baseUrl: 'https://books.example.test', authKind: 'basic' }),
+    suwayomiCredential: 'fixture-suwayomi-password',
     webDavServer: 'webdav', opdsServer: 'opds',
     komgaCredential: 'fixture-token', webDavCredential: 'fixture-password',
   }
@@ -699,6 +701,9 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   })
   let proActive = true
   const backupCopies = []
+  const remotes = evaluate(read('model/RemoteServerStore.ets'), {
+    ...ports, './BackupRestoreActivity': evaluate(read('model/BackupRestoreActivity.ets'), {}),
+  })
   const { BackupService } = evaluate(read('model/BackupService.ets'), {
     './BackupSelection': evaluate(read('model/BackupSelection.ets'), {}),
     ...ports,
@@ -764,9 +769,9 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
       async saveForBackupRestore(value) { restoredReader = value }
       async restoreBannerOverrides(value) { restoredBanners = value }
     } },
-    './RemoteServerStore': { ...evaluate(read('model/RemoteServerStore.ets'), {}),
+    './RemoteServerStore': { ...remotes,
       parseRemoteServerEndpointIdentities: () => [], rememberRemoteServerEndpointIdentity() {},
-      RemoteServerStore: class { async exportConfiguration() { return serverConfig } } },
+      RemoteServerStore: class extends remotes.RemoteServerStore { async exportConfiguration() { return serverConfig } } },
     './TrackerModels': {
       TRACKER_PREFERENCES_STORE_NAME: 'koma_tracker_preferences_v1',
       TRACKER_AUTO_SYNC_ENABLED_KEY: 'tracker.autoSyncEnabled', TRACKER_UPDATE_STRATEGY_KEY: 'tracker.updateStrategy',
@@ -827,6 +832,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     assert.equal(document.remoteServers[field], '')
   }
   assert(!raw.includes('fixture-token') && !raw.includes('fixture-password'))
+  assert.equal(document.remoteServers.suwayomiServer, serverConfig.suwayomiServer)
+  assert(!raw.includes(serverConfig.suwayomiCredential))
   // Restore into different local values so a missing import call cannot pass.
   stores.get('koma_app_preferences_v1')['app.language'] = 'destination'
   await service.import(raw)
@@ -843,8 +850,10 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   })
   assert.deepEqual(stores.get('koma_remote_servers_v1'), {
     'server.endpoint-identities': 'endpoint-ids', 'komga.server': 'komga', 'kavita.server': 'kavita',
+    'suwayomi.server': serverConfig.suwayomiServer,
     'webdav.server': 'webdav', 'opds.server': 'opds',
   })
+  assert.equal((await new remotes.RemoteServerStore(context).exportConfiguration()).suwayomiServer, serverConfig.suwayomiServer)
   const legacySettings = { ...document.settings }
   delete legacySettings.imageScaleType
   delete legacySettings.zoomStart

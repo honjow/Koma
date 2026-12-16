@@ -258,6 +258,43 @@ test('foreground progress keeps the selected chapter occurrence and respects a p
   }
 })
 
+test('Suwayomi edits survive offline use and late acknowledgements without re-uploading a pulled page', async () => {
+  const env = fixture()
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/remote-journal' })
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { suwayomiPatch, mergeSuwayomiChapter } = env.load('SuwayomiProgress')
+    const storage = new ReaderRdbStorage(db)
+    const server = 'suwayomi-test'
+    const comicId = 'suwayomi:suwayomi-test:manga:5'
+    const chapterId = 'suwayomi:suwayomi-test:chapter:70'
+    const incoming = { lastPageRead: 2, pageCount: 10, lastReadAt: '123', isBookmarked: true, isRead: false }
+    const row = mergeSuwayomiChapter(comicId, chapterId, incoming)
+    const snapshot = state => ({ chapters: [state], sourceHistory: [], progress: [state.position] })
+    storage.applySuwayomi(snapshot(row))
+    assert.deepEqual(storage.pendingSuwayomi(server), [])
+    assert.equal(row.position.pageIndex, 2)
+    const moved = { ...row, position: { ...row.position, pageIndex: 3, updatedAt: 124000 }, updatedAt: 124000 }
+    storage.saveActivityEdits(snapshot(moved))
+    const first = storage.pendingSuwayomi(server, comicId)[0]
+    assert.deepEqual(suwayomiPatch(first, incoming), { lastPageRead: 3 })
+    storage.saveActivityEdits(snapshot({ ...moved, bookmarked: false, updatedAt: 125000 }))
+    storage.acknowledgeSuwayomi(first)
+    const reopened = new ReaderRdbStorage(db)
+    assert.deepEqual(reopened.pendingSuwayomi('suwayomi-other'), [])
+    const latest = reopened.pendingSuwayomi(server, comicId)[0]
+    assert.notEqual(first.revision, latest.revision)
+    assert.deepEqual(suwayomiPatch(latest, incoming), { lastPageRead: 3, isBookmarked: false })
+    const newer = { ...incoming, lastPageRead: 8, lastReadAt: '126', isRead: true }
+    assert.deepEqual(suwayomiPatch(latest, newer), { isBookmarked: false })
+    reopened.acknowledgeSuwayomi(latest)
+    assert.equal(reopened.pendingSuwayomi(server).length, 0)
+    assert.equal(mergeSuwayomiChapter(comicId, chapterId, newer, moved).position.pageIndex, 8)
+  } finally {
+    env.close()
+  }
+})
+
 test('deleting from a prepared resume page cannot skip the first eligible book of the next page', async () => {
   const env = fixture()
   try {

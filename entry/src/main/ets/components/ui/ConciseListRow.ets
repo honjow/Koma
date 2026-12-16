@@ -247,6 +247,8 @@ export struct ConciseListRow {
   // component because HDS invokes PrefixCustomBuilder through NAPI; callers
   // must not construct another component or global builder across that edge.
   @Param hasSourceIdentityPrefix: boolean = false
+  @Param sourceIdentityResource?: Resource = undefined
+  @Param sourceIdentityInset: number = 0
   @Param sourceIdentityIconUri: string = ''
   @Param decodeSourceIdentityLocally: boolean = false
   @Param sourceIdentityIconDecodeScope: number = 0
@@ -1096,7 +1098,16 @@ export struct ConciseListRow {
   @Builder
   private SourceIdentityPrefix() {
     Stack({ alignContent: Alignment.Center }) {
-      if (this.sourceIdentityNeedsPlaceholder(this.sourceIdentityUri())) {
+      // Bundled private-library logos occupy the same native slot as package
+      // artwork, including its padding and corner radius.
+      if (this.sourceIdentityResource) {
+        Image(this.sourceIdentityResource)
+          .width('100%').height('100%')
+          .objectFit(ImageFit.Contain)
+          .padding(this.sourceIdentityInset)
+          .backgroundColor(this.sourceIdentityInset ? this.sourceIdentityFallbackColor : Color.Transparent)
+          .syncLoad(true)
+      } else if (this.sourceIdentityNeedsPlaceholder(this.sourceIdentityUri())) {
         Stack() {
           SymbolGlyph(this.sourceIdentityFallbackIcon)
             .fontSize(18)

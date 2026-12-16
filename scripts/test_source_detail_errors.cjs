@@ -436,6 +436,7 @@ test('reload command remains callable when no manga has loaded', async () => {
     ${['canReloadSourceDetail', 'refreshMangaDetail', 'performDetailRefresh', 'runTitleAction', 'shouldRenderDetailActions', 'isDetailPending'].map(method).join('\n')}
   }`))(exports, actions)
   const page = new exports.Page()
+  page.chrome = new routes.MangaDetailRouteChromeState()
   page.params = { sourceId: ' source.test ', mangaId: ' work ' }
   page.loadSourceMangaDetail = (...args) => { calls.push(args) }
   assert.equal(page.shouldRenderDetailActions(), false)

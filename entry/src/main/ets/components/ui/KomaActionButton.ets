@@ -102,6 +102,7 @@ export struct KomaActionButton {
   @Param fullWidth: boolean = false
   @Param busy: boolean = false
   @Param controlHeight: number = ThemeConstants.BUTTON_HEIGHT
+  @Param hitRegion: Rectangle | undefined = undefined
   @Param icon: Resource | undefined = undefined
   @Param trailingContent: Resource | string | undefined = undefined
   @Param horizontalPadding: number | undefined = undefined
@@ -236,6 +237,7 @@ export struct KomaActionButton {
       }
         .width(this.fullWidth ? '100%' : undefined)
         .height(this.controlHeight)
+        .responseRegion(this.hitRegion)
         .id(this.componentId)
         .layoutWeight(this.fill ? 1 : 0)
         .backgroundColor(this.isEnabled && !this.busy ? this.buttonBackgroundColor() : undefined)
@@ -255,6 +257,7 @@ export struct KomaActionButton {
       }
         .width(this.fullWidth ? '100%' : undefined)
         .height(this.controlHeight)
+        .responseRegion(this.hitRegion)
         .id(this.componentId)
         .layoutWeight(this.fill ? 1 : 0)
         .backgroundColor(this.isEnabled && !this.busy ? this.buttonBackgroundColor() : undefined)

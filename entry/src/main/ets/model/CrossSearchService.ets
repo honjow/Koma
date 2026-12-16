@@ -33,6 +33,7 @@ import { RemoteServerStore } from './RemoteServerStore'
 import { SourceCoverHeaders, SourceManga } from './SourceModels'
 import { BrowseViewModel } from '../viewmodel/BrowseViewModel'
 import { KomgaSeriesDto } from '../remote/KomgaModels'
+import { suwayomiComicId, suwayomiCover } from '../remote/SuwayomiModels'
 import {
   KavitaSearchResultDto,
   KavitaSeriesDto,
@@ -59,7 +60,7 @@ import {
 } from './SearchStateMapper'
 import { AppStrings } from '../i18n/AppStrings'
 
-export type CrossSearchSourceKind = 'local' | 'komga' | 'kavita' | 'opds' | 'webdav' | 'wasm'
+export type CrossSearchSourceKind = 'local' | 'komga' | 'kavita' | 'suwayomi' | 'opds' | 'webdav' | 'wasm'
 export type CrossSearchSourceFilter = 'all' | 'local' | 'private' | 'source' | 'pinned'
 export type CrossSearchMatchQuality = 'title_exact' | 'title_prefix' | 'title_contains' | 'metadata_prefix' | 'metadata_contains' | 'weak'
 
@@ -80,6 +81,7 @@ export interface CrossSearchResultItem {
   komgaSeriesId?: string
   kavitaLibraryId?: number
   kavitaSeriesId?: string
+  suwayomiMangaId?: number
   opdsFeedUrl?: string
   opdsSearchQuery?: string
   opdsPublicationId?: string
@@ -192,7 +194,7 @@ export class CrossSearchService {
         return { section: this.errorSection('local', AppStrings.get('tab_library'), 'local', safeSearchDiagnostic(error)) }
       }))
     }
-    const privateKinds: CrossSearchSourceKind[] = ['komga', 'kavita', 'opds', 'webdav']
+    const privateKinds: CrossSearchSourceKind[] = ['komga', 'kavita', 'suwayomi', 'opds', 'webdav']
     for (const kind of privateKinds) {
       if (this.sourceMatchesFilter(kind, sourceFilter)) {
         tasks.push(this.searchPrivateSection(kind, normalizedQuery, matchMode, onSectionResolved))
@@ -245,6 +247,7 @@ export class CrossSearchService {
     this.pagedSearchRuns.push(run)
     try {
       if (kind === 'komga') return await this.searchKomga(query, run, onConfigured)
+      if (kind === 'suwayomi') return await this.searchSuwayomi(query, run, onConfigured)
       if (kind === 'kavita') return await this.searchKavita(query, run, onConfigured)
       if (kind === 'opds') return await this.searchOpds(query, run, onConfigured)
       throw new Error('invalid_private_provider')
@@ -356,6 +359,9 @@ export class CrossSearchService {
     if (this.sourceMatchesFilter('kavita', sourceFilter)) {
       sections.push(this.stateSection('kavita', AppStrings.get('route_kavita_title'), 'kavita', 'running', 'configuration_loading'))
     }
+    if (this.sourceMatchesFilter('suwayomi', sourceFilter)) {
+      sections.push(this.stateSection('suwayomi', AppStrings.get('route_suwayomi_title'), 'suwayomi', 'running', 'configuration_loading'))
+    }
     if (this.sourceMatchesFilter('opds', sourceFilter)) {
       sections.push(this.stateSection('opds', AppStrings.get('route_opds_title'), 'opds', 'running', 'configuration_loading'))
     }
@@ -383,7 +389,7 @@ export class CrossSearchService {
     if (sourceFilter === 'source' || sourceFilter === 'pinned') {
       return sourceKind === 'wasm'
     }
-    return sourceKind === 'komga' || sourceKind === 'kavita' || sourceKind === 'opds' || sourceKind === 'webdav'
+    return sourceKind === 'komga' || sourceKind === 'kavita' || sourceKind === 'suwayomi' || sourceKind === 'opds' || sourceKind === 'webdav'
   }
 
   /** @throws 单图请求失败由搜索页展示并重试当前图片。失效的点击不会打开阅读器。 */
@@ -533,6 +539,39 @@ export class CrossSearchService {
       const diagnostic = safeSearchDiagnostic(e, 'Komga')
       DiagnosticLogger.error('cross_search_service', 'komga_failed', '[Search] step=komga_failed code=' + diagnostic.code)
       return { section: this.errorSection('komga', AppStrings.get('route_komga_title'), 'komga', diagnostic) }
+    }
+  }
+
+  // A global search only queries the user's library. Sending the term to
+  // installed extensions is an explicit action in that source's own screen.
+  private async searchSuwayomi(query: string, run: PagedSearchRun,
+    onConfigured?: (section: CrossSearchSection) => void): Promise<SourceSearchOutcome> {
+    const label = AppStrings.get('route_suwayomi_title')
+    try {
+      const record = await this.remoteStore.loadSuwayomi()
+      if (run.cancelled) throw new Error('search_cancelled')
+      if (!record) return { section: this.stateSection('suwayomi', label, 'suwayomi', 'unsupported', 'not_configured') }
+      onConfigured?.(this.stateSection('suwayomi', label, 'suwayomi', 'running'))
+      const client = this.remoteStore.createSuwayomiClient(record)
+      const matches: CrossSearchResultItem[] = []
+      const seen = new Set<number>()
+      for (let page = 1; ; page++) {
+        const result = await client.library(page, undefined, query)
+        if (run.cancelled) throw new Error('search_cancelled')
+        const size = seen.size
+        for (const row of result.mangas) {
+          if (seen.has(row.id)) continue
+          seen.add(row.id)
+          matches.push({ id: suwayomiComicId(client.serverId, row.id), title: row.title,
+            subtitle: row.author || row.artist || label, sourceKind: 'suwayomi', sourceLabel: label,
+            remoteServerId: client.serverId, coverUri: suwayomiCover(row.id), suwayomiMangaId: row.id })
+        }
+        if (!result.hasNextPage) break
+        if (seen.size === size) throw new Error('pagination')
+      }
+      return { section: this.section('suwayomi', label, 'suwayomi', this.sortSearchResultItems(query, matches, run.matchMode)) }
+    } catch (error) {
+      return { section: this.errorSection('suwayomi', label, 'suwayomi', safeSearchDiagnostic(error as Error, 'Suwayomi')) }
     }
   }
 
@@ -922,6 +961,7 @@ export class CrossSearchService {
       komgaSeriesId: item.komgaSeriesId,
       kavitaLibraryId: item.kavitaLibraryId,
       kavitaSeriesId: item.kavitaSeriesId,
+      suwayomiMangaId: item.suwayomiMangaId,
       opdsFeedUrl: item.opdsFeedUrl,
       opdsSearchQuery: item.opdsSearchQuery,
       opdsPublicationId: item.opdsPublicationId,

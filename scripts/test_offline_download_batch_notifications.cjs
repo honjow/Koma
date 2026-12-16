@@ -34,7 +34,7 @@ class Service {
   for (const row of rows) if (row.status === 'downloading') row.status = 'queued'
  }
  async downloadChapter(comic, chapter, _labels, _isPending, _pages, pagesStarted) {
-  downloaded.push({ comic, chapter })
+  downloaded.push({ comic, chapter, pages: _pages })
   const row = rows.find(e => e.chapterId === chapter)
   const run = chapterRuns.get(chapter)
   if (run !== undefined) {
@@ -48,7 +48,7 @@ class Service {
  }
 }
 const deps = {
- './ComicModels': { ComicSourceKind: { PRIVATE_LIBRARY: 'private_library' }, sameComicIdentity: () => true },
+ './ComicModels': { ComicSourceKind: { PRIVATE_LIBRARY: 'private_library', SUWAYOMI_REMOTE: 'suwayomi_remote' }, sameComicIdentity: () => true },
  './OfflineDownloadQueueStore': { OfflineDownloadQueueStore: Queue, isOfflineDownloadTaskPending: pending,
    offlineDownloadTaskKey: task => JSON.stringify([task.comicId, task.chapterId]),
    hasOfflineDownloadSourceIdentity: entry => Boolean(entry.sourceId && entry.sourceMangaId) },
@@ -82,6 +82,20 @@ const deps = {
  '../sourceRuntime/SourceSettingsStore': { appSourceSettingsStore: { loadForSource: () => ({}) } },
  '../sourceRuntime/SourceSettingsIdentity': { sourceSettingsFingerprint: () => '' },
 }
+deps['./SuwayomiReading'] = load('SuwayomiReading', {
+ '../remote/SuwayomiModels': load('../remote/SuwayomiModels', {
+  '../model/ComicModels': deps['./ComicModels'],
+  './PrivateLibraryRequest': load('../remote/PrivateLibraryRequest', {}),
+ }),
+ './RemoteServerStore': { RemoteServerStore: class {
+  async suwayomiClient(server) {
+   assert.equal(server, 'nas')
+   return { baseUrl: 'https://example.test/reader', pages: async (id, mangaId) => ({
+    chapter: { id, mangaId, pageCount: 1 }, pages: ['/api/v1/manga/5/chapter/9/page/0'],
+   }) }
+  }
+ } },
+})
 deps['./OfflineDownloadQueueExecution'] = load('OfflineDownloadQueueExecution', deps)
 const mod = load('OfflineDownloadBatch', deps)
 const make = chapterId => ({ comicId: 'book', chapterId, requestId: chapterId, automatic: true, status: 'queued' })
@@ -104,6 +118,20 @@ test('automatic startup recovers a queue containing only an interrupted download
  await mod.resumeAutomaticDownloads(request)
  assert.equal(rows[0].status, 'downloaded')
  assert.deepEqual(published, [[1, 0]])
+})
+
+test('Suwayomi resolves the current chapter URL for a pending phone download without storing it in the shelf', async () => {
+ const comicId = 'suwayomi:nas:manga:5'
+ const chapterId = 'suwayomi:nas:chapter:70'
+ const comic = { id: comicId, title: 'Book', remoteServerId: 'nas', sourceKind: 'suwayomi_remote',
+  chapters: [{ id: chapterId, pages: [], pageCount: 0 }] }
+ rows = [{ ...make(chapterId), comicId }]
+ published = []; downloaded = []; runnable = true; pauseAfter = false
+ await mod.resumeAutomaticDownloads({ ...request, library: { getComic: () => comic, getComicSummary: () => comic } })
+ assert.equal(rows[0].status, 'downloaded')
+ assert.equal(downloaded[0].pages[0].uri, 'https://example.test/reader/api/v1/manga/5/chapter/9/page/0')
+ assert.equal(downloaded[0].pages[0].id, chapterId + ':page:0')
+ assert.deepEqual(comic.chapters[0].pages, [])
 })
 
 test('a cold download queue resolves the work and chapter without a shelf record', async () => {

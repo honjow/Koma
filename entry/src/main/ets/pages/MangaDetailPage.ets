@@ -49,6 +49,10 @@ import { ensureKomaContentStorageBase, komaContentStorageBase, komaRuntimeStorag
 import { appSourceRuntimeRegistry, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { trackerChapterProgress } from '../model/TrackerReadingProgress'
 import { mangaHttpUrl } from '../model/MangaWebLink'
+import { suwayomiShelfForDownload } from '../remote/SuwayomiModels'
+import { SuwayomiWork } from '../model/SuwayomiWork'
+import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
+import { SuwayomiRoute } from '../state/SuwayomiNavigation'
 import { MangaDetailHeader, MangaDetailSectionTitle } from '../components/MangaDetailHeader'
 import { DETAIL_READ_BUTTON_CLEARANCE, MangaDetailReadButton, MangaDetailReadMotion } from '../components/MangaDetailReadButton'
 import { MangaDetailReadPosition } from '../model/MangaDetailReadPosition'
@@ -203,6 +207,7 @@ type TrackingNumberField = 'chapters' | 'volumes' | 'score'
 export const MANGA_DETAIL_ROUTE_NAME: string = 'MangaDetailPage'
 
 interface MangaDetailRouteParams {
+  suwayomi?: SuwayomiRoute
   transitionToken?: number
   mangaId?: string
   sourceId?: string
@@ -527,6 +532,7 @@ export struct MangaDetailPage {
   @Param sourceRegistry: SourceRuntimeRegistry = new SourceRuntimeRegistry()
   @Param chrome: MangaDetailRouteChromeState = new MangaDetailRouteChromeState()
   @Event onBack: () => void = () => {}
+  @Event onOpenSuwayomi: (target: SuwayomiRoute) => void = () => {}
   @Event onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => void =
     (_mangaId: string, _chapterId: string, _intent: ReaderChapterOpenIntent) => {}
   @Event onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean) => void =
@@ -676,6 +682,7 @@ export struct MangaDetailPage {
   private sourceDetailSettingsRevision: string = ''
   private sourceDetailSettingsFingerprint: string = ''
   private initialDetailLoadStarted: boolean = false
+  private triedServerResume: boolean = false
   private initialSourceComic?: Comic
   private sourceDetailRegistryEntry?: SourceRuntimeRegistryEntry
   private handledTitleActionRequestSeq: number = 0
@@ -1080,6 +1087,9 @@ export struct MangaDetailPage {
     if (!this.initialDetailLoadStarted) {
       this.initialDetailLoadStarted = true
       void this.loadMangaDetail()
+    } else if (this.chrome.suwayomi) {
+      this.applyChapterStatesToCurrent()
+      void this.loadServerWork(this.chrome.suwayomi, false)
     } else if (this.missingSourceName.length > 0) {
       // Returning from the source manager may have installed or enabled the
       // package. Retry only the missing-source state; normal revisits stay cached.
@@ -1092,6 +1102,8 @@ export struct MangaDetailPage {
 
   aboutToDisappear(): void {
     this.closeLocalMetadataDialog?.()
+    this.chrome.suwayomi?.dispose()
+    this.chrome.suwayomi = undefined
     this.stopDetailSkeletonSweep()
     this.detailSkeletonSweep.blocks.clear()
     this.preparedDetailComic = ''
@@ -1206,6 +1218,7 @@ export struct MangaDetailPage {
   }
 
   private canReloadSourceDetail(): boolean {
+    if (this.chrome.suwayomi) return true
     return (this.params.sourceId?.trim().length ?? 0) > 0 &&
       (this.params.mangaId?.trim().length ?? 0) > 0
   }
@@ -1250,6 +1263,10 @@ export struct MangaDetailPage {
   }
 
   private async performDetailRefresh(): Promise<void> {
+    if (this.chrome.suwayomi) {
+      await this.loadServerWork(this.chrome.suwayomi, true)
+      return
+    }
     if (this.canReloadSourceDetail()) {
       await this.loadSourceMangaDetail(this.params.sourceId!.trim(), this.params.mangaId!.trim(), true)
     } else if (this.canCheckLocalLibraryRefresh()) {
@@ -1310,6 +1327,7 @@ export struct MangaDetailPage {
   }
 
   private runTitleAction(action: MangaDetailTitleAction): void {
+    if (this.chrome.suwayomi && this.serverAction(action, this.chrome.suwayomi)) return
     if (action === MangaDetailTitleAction.SELECT_CHAPTERS && this.chrome.hasDisplayedChapters) {
       this.chapterPresentation.setSelectionMode(true, this.getUIContext())
       return
@@ -1554,6 +1572,124 @@ export struct MangaDetailPage {
     if (chapters !== previous) this.chapters = chapters
   }
 
+  private async loadServerWork(work: SuwayomiWork, refresh: boolean): Promise<void> {
+    if (!this.manga) this.sourceDetailContentState = SourceDetailContentState.LOADING
+    try {
+      const comic = await work.load(refresh, () => this.libraryStore?.getComic(work.comicId), (): Set<string> | undefined => {
+        try {
+          const entries = this.downloadQueue().loadComicSnapshot(work.comicId).entries
+          return new Set<string>(entries.map((item: OfflineDownloadQueueEntry): string => item.chapterId))
+        } catch (_error) {
+          return undefined
+        }
+      })
+      if (!comic || this.chrome.suwayomi !== work) return
+      if (work.manga) this.params.suwayomi?.onMangaChanged?.(work.manga)
+      const saved = this.libraryStore?.getComicSummary(work.comicId)
+      this.activeLibraryComicId = comic.id
+      this.isInLibrary = saved !== undefined
+      const manga = mangaDetailFromComic(comic, this.sourceRegistry)
+      manga.isInLibrary = this.isInLibrary
+      this.manga = manga
+      this.chapters = this.decorateChapterStates(comic.chapters.map((chapter: Chapter): MangaChapterItem =>
+        mangaChapterItemFromComicChapter(chapter, comic.sourceKind)))
+      this.sourceDetailDataResolved = true
+      this.sourceDetailContentState = SourceDetailContentState.LOCAL
+      this.feedbackText = work.pending ? s('suwayomi_sync_pending') : ''
+      this.syncTitleActions()
+      // History targets may have been dismissed while the NAS was loading.
+      const resume = this.params.suwayomi?.resumeChapterId
+      if (resume && !this.triedServerResume && this.chrome.visible) {
+        this.triedServerResume = true
+        const id = this.progressChapterId() ?? resume
+        if (this.chapters.some((row: MangaChapterItem): boolean => row.id === id)) {
+          this.onOpenReader(work.comicId, id, 'resume', false)
+        } else this.showToast(s('suwayomi_missing_chapter'))
+      }
+    } catch (error) {
+      if (this.chrome.suwayomi !== work) return
+      this.feedbackText = privateLibraryFailureMessage(error as Error, 'Suwayomi')
+      // A saved phone catalogue (especially a downloaded chapter) is still
+      // useful when the server is offline or a login needs repair.
+      if (!this.manga) this.sourceDetailContentState = SourceDetailContentState.ERROR
+      this.syncTitleActions()
+    }
+  }
+
+  private confirmServerChange(title: string, message: string, action: () => void, destructive: boolean = true): void {
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title, message, autoCancel: true,
+      primaryButton: { value: s('common_cancel'), action: () => {} },
+      secondaryButton: { value: s('common_confirm'), fontColor: destructive ? ThemeConstants.DANGER : ThemeConstants.BRAND_PRIMARY,
+        action: (): void => { if (this.chrome.visible) action() } } }))
+  }
+
+  private async changeServerLibrary(work: SuwayomiWork, add: boolean): Promise<void> {
+    try {
+      const result = await work.setLibrary(add)
+      if (!result) return
+      this.params.suwayomi?.onMangaChanged?.(result)
+      if (this.chrome.visible) this.showToast(s(add ? 'suwayomi_added' : 'suwayomi_detached'))
+    } catch (_error) {
+      if (this.chrome.visible) this.showToast(s('suwayomi_change_failed'))
+      // Read the actual state before offering another write.
+      await this.loadServerWork(work, false)
+    }
+  }
+
+  private async changeServerDownloads(work: SuwayomiWork, keys: string[], remove: boolean): Promise<void> {
+    try {
+      const changed = await work.download(keys, remove)
+      if (!this.chrome.visible) return
+      if (!changed) {
+        this.showToast(s('manga_detail_no_matching_chapters'))
+        return
+      }
+      if (remove) this.showToast(s('suwayomi_download_deleted'))
+      else {
+        if (this.chapterPresentation.selectionMode) this.chapterPresentation.setSelectionMode(false, this.getUIContext())
+        this.onOpenSuwayomi({ screen: 'downloads', title: s('suwayomi_downloads'), expectedServerId: work.server })
+      }
+    } catch (_error) {
+      if (this.chrome.visible) this.showToast(s('suwayomi_change_failed'))
+      await this.loadServerWork(work, false)
+    }
+  }
+
+  private requestServerDownload(key: string, remove: boolean): void {
+    const work = this.chrome.suwayomi
+    if (!work || work.busy) return
+    if (remove) {
+      const chapter = this.chapters.find((item: MangaChapterItem): boolean => item.id === key)
+      if (chapter) this.confirmServerChange(s('suwayomi_delete_download'), chapter.title, (): void => {
+        void this.changeServerDownloads(work, [key], true)
+      })
+    } else void this.changeServerDownloads(work, [key], false)
+  }
+
+  private serverAction(action: MangaDetailTitleAction, work: SuwayomiWork): boolean {
+    if (action === MangaDetailTitleAction.SERVER_LIBRARY) {
+      if (!work.manga || work.busy) return true
+      if (work.manga.inLibrary) {
+        this.confirmServerChange(s('suwayomi_remove_library'), work.manga.title, (): void => {
+          void this.changeServerLibrary(work, false)
+        })
+      } else void this.changeServerLibrary(work, true)
+    } else if (action === MangaDetailTitleAction.SERVER_CATEGORIES) {
+      this.onOpenSuwayomi({ screen: 'membership', title: s('suwayomi_membership'), mangaId: work.id,
+        expectedServerId: work.server, onMangaChanged: this.params.suwayomi?.onMangaChanged })
+    } else if (action === MangaDetailTitleAction.SERVER_QUEUE) {
+      this.onOpenSuwayomi({ screen: 'downloads', title: s('suwayomi_downloads'), expectedServerId: work.server })
+    } else if (action === MangaDetailTitleAction.SERVER_DOWNLOAD_SELECTED) {
+      const keys = this.selectedChapterIds().filter((id: string): boolean => work.downloaded?.get(id) === false)
+      if (!keys.length) this.showToast(s('manga_detail_no_matching_chapters'))
+      else this.confirmServerChange(s('suwayomi_server_download'),
+        (work.manga?.title ?? '') + ' · ' + this.formatString('manga_detail_chapter_count', [keys.length]), (): void => {
+          void this.changeServerDownloads(work, keys, false)
+        }, false)
+    } else return false
+    return true
+  }
+
   private async loadMangaDetail(): Promise<void> {
     const mangaId = this.params.mangaId
     const sourceId = this.params.sourceId
@@ -1570,6 +1706,21 @@ export struct MangaDetailPage {
       if (!this.sourceChaptersResolved) this.seedSourceDetailFromInitialRouteManga(true)
       this.initialSourceComic = undefined
       await this.loadSourceMangaDetail(sourceId, mangaId)
+      return
+    }
+    const route = this.params.suwayomi
+    const saved = mangaId ? this.libraryStore?.getComicSummary(mangaId) : undefined
+    if (mangaId && (route || saved?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE)) {
+      if (saved) this.loadLocalOrMissingManga(mangaId)
+      try {
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+        const work = new SuwayomiWork(context, route?.expectedServerId ?? saved?.remoteServerId ?? '', mangaId)
+        this.chrome.suwayomi = work
+        await this.loadServerWork(work, false)
+      } catch (_error) {
+        this.feedbackText = s('suwayomi_change_failed')
+        if (!saved) this.sourceDetailContentState = SourceDetailContentState.ERROR
+      }
       return
     }
     this.loadLocalOrMissingManga(mangaId)
@@ -2657,7 +2808,7 @@ export struct MangaDetailPage {
     // A removed local file can only come back through import. Its cached
     // metadata cannot create a readable source favorite.
     if (this.isInLibrary || (this.sourceDetailContentState === SourceDetailContentState.LOCAL &&
-      !this.activeLibraryComicId && !this.manga?.sourceId)) {
+      !this.activeLibraryComicId && !this.manga?.sourceId && !this.chrome.suwayomi?.comic)) {
       this.showToast(s('manga_detail_library_unavailable'))
       return
     }
@@ -2687,7 +2838,8 @@ export struct MangaDetailPage {
   }
 
   private favoriteMatchSubtitle(comic: Comic): string {
-    const source = comic.sourceRuntimeId === undefined ? s('tab_library') :
+    const source = comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ? s('route_suwayomi_title') :
+      comic.sourceRuntimeId === undefined ? s('tab_library') :
       sourceDisplayName(comic.sourceRuntimeId, comic.sourceMetadata?.sourceName ?? '')
     const progress = this.readerSessionStore.getProgress(comic.id)
     const chapterTitle = progress === undefined ? undefined : this.libraryStore?.readComicChapterTitle(comic.id, progress.chapterId)
@@ -2861,7 +3013,8 @@ export struct MangaDetailPage {
         editComicCategoriesAndPersistLibraryStore(this.libraryStore, this.libraryPersistenceService,
           [comicId], categoryIds, [])
       } else {
-        const comic = comicFromSourceManga(manga, this.chapters, comicId)
+        const comic = this.chrome.suwayomi?.comic ?? comicFromSourceManga(manga, this.chapters, comicId)
+        if (comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) comic.categoryIds = []
         if (categoryIds.length > 0) {
           const selected = this.libraryStore.listCustomCategories().filter((category: CustomLibraryCategory): boolean =>
             categoryIds.includes(category.id)).map((category: CustomLibraryCategory): string => category.id)
@@ -3040,6 +3193,10 @@ export struct MangaDetailPage {
     }).map((chapter: MangaChapterItem): string => chapter.id)
   }
 
+  private downloadActionTitle(): string {
+    return s(this.chrome.suwayomi ? 'suwayomi_phone_download' : 'manga_detail_action_download_chapter')
+  }
+
   private confirmDownloadFilteredChapters(chapterIds: string[], mode: ChapterBatchDownloadMode,
     scope: ChapterBatchScope = ChapterBatchScope.FILTERED): void {
     const targets = this.batchDownloadChapterIds(chapterIds, mode)
@@ -3047,7 +3204,7 @@ export struct MangaDetailPage {
       this.showToast(s('manga_detail_no_matching_chapters'))
       return
     }
-    const title = scope === ChapterBatchScope.SELECTED ? s('manga_detail_action_download_chapter') :
+    const title = scope === ChapterBatchScope.SELECTED ? this.downloadActionTitle() :
       mode === ChapterBatchDownloadMode.FAILED_ONLY ? s('chapter_list_menu_retry_failed') :
       s('chapter_list_menu_download_filtered')
     this.getUIContext().showAlertDialog(komaAlertOptions({
@@ -3055,13 +3212,21 @@ export struct MangaDetailPage {
       message: this.formatString('downloads_confirm_chapters', [targets.length]),
       autoCancel: true,
       primaryButton: { value: s('common_cancel'), action: () => {} },
-      secondaryButton: { value: s('manga_detail_action_download_chapter'),
+      secondaryButton: { value: this.downloadActionTitle(),
         action: () => { void this.requestDownloads(targets) } },
     }))
   }
 
   private async requestDownloads(chapterIds: string[]): Promise<void> {
     if (this.downloadBusy || !this.chrome.chapterDownloadAvailable || chapterIds.length === 0) return
+    const work = this.chrome.suwayomi
+    if (work && !this.libraryStore?.getComicSummary(work.comicId)) {
+      if (!work.comic) return
+      this.confirmServerChange(s('suwayomi_phone_download'), s('downloads_add_to_library_prompt'), (): void => {
+        if (this.handleAddToLibrary(false)) void this.requestDownloads(chapterIds)
+      }, false)
+      return
+    }
     const comicId = this.currentComicId()
     this.downloadBusy = true
     const requestedAt = Date.now()
@@ -3073,7 +3238,17 @@ export struct MangaDetailPage {
       const queueReadyAt = Date.now()
       if (!this.chrome.visible || comicId !== this.currentComicId()) return
       const manga = this.manga
-      const shelved = this.libraryStore?.getComic(comicId)
+      let shelved = this.libraryStore?.getComic(comicId)
+      if (work && work.comic && shelved && this.libraryStore) {
+        const next = suwayomiShelfForDownload(shelved, work.comic, chapterIds)
+        if (next !== shelved) {
+          if (this.libraryPersistenceService) {
+            upsertComicAndPersistLibraryStore(this.libraryStore, this.libraryPersistenceService, next)
+          } else this.libraryStore.upsertComic(next)
+          shelved = next
+          this.onLibraryChanged()
+        }
+      }
       const comic = shelved ?? (manga?.sourceId !== undefined
         ? comicFromSourceManga(manga, this.chapters.filter((chapter: MangaChapterItem): boolean =>
           chapterIds.includes(chapter.id)), comicId) : undefined)
@@ -3770,7 +3945,9 @@ export struct MangaDetailPage {
       tags: manga.tags,
       sourceId: manga.sourceId,
       sourceImageId: manga.sourceImageId,
-      sourceName: manga.sourceId === undefined ? s('tab_library') : sourceDisplayName(manga.sourceId, manga.sourceName ?? ''),
+      // A Suwayomi work can be in the NAS catalogue without being on the phone's shelf.
+      sourceName: this.chrome.suwayomi ? s('route_suwayomi_title') :
+        manga.sourceId === undefined ? s('tab_library') : sourceDisplayName(manga.sourceId, manga.sourceName ?? ''),
       chapterCount: this.chapters.length,
       isInLibrary: this.isInLibrary,
       url: manga.url,
@@ -3851,7 +4028,7 @@ export struct MangaDetailPage {
     Row({ space: ThemeConstants.SPACE_MD }) {
       KomaActionButton({
         componentId: this.downloadButtonId,
-        label: s('manga_detail_action_download_chapter'),
+        label: this.downloadActionTitle(),
         kind: 'secondary',
         icon: $r('sys.symbol.arrow_down_to_line'),
         fill: true,
@@ -4462,8 +4639,8 @@ export struct MangaDetailPage {
               objectFit: ImageFit.Cover,
               sourceRuntimeId: this.manga.sourceId ?? '',
               sourceImageId: this.manga.sourceImageId ?? this.manga.id,
-              sourceKind: this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
-              remoteServerId: this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
+              sourceKind: this.chrome.suwayomi ? ComicSourceKind.SUWAYOMI_REMOTE : this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
+              remoteServerId: this.chrome.suwayomi?.server ?? this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
               sourceMangaUrl: this.manga.url ?? '',
               coverOwnerId: this.currentComicId(),
               backdropBlurRadius: DETAIL_COVER_BACKDROP_BLUR_RADIUS_VP,
@@ -4730,8 +4907,8 @@ export struct MangaDetailPage {
         manga: this.displayedManga(this.manga),
         showChapterCount: this.shouldShowChapterCount(),
         reserveChapterCountSpace: this.isDetailPending(),
-        sourceKind: this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
-        remoteServerId: this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
+        sourceKind: this.chrome.suwayomi ? ComicSourceKind.SUWAYOMI_REMOTE : this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
+        remoteServerId: this.chrome.suwayomi?.server ?? this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
         sourceUnavailable: this.missingSourceName.length > 0,
         onTitleClick: (): void => {
           const title = this.manga?.title.trim() ?? ''
@@ -4832,6 +5009,8 @@ export struct MangaDetailPage {
         chapterCommentsAvailable: this.sourceCommentsAvailable('chapter'),
         onChapterComments: (chapterId: string, title: string) => { this.openSourceComments(chapterId, title) },
         downloadActionsAvailable: this.chrome.chapterDownloadAvailable,
+        serverDownloads: this.chrome.suwayomi?.downloaded,
+        onServerDownload: (id: string, remove: boolean): void => { this.requestServerDownload(id, remove) },
         comicId: this.currentComicId(),
         presentation: this.chapterPresentation,
         onDisplayOrderChange: (chapters: MangaChapterItem[]) => { this.chrome.displayedChapters = chapters },
@@ -5098,7 +5277,7 @@ export struct MangaDetailPage {
     const hasSelection = this.chapterPresentation.selectedChapterIds.size > 0
     return [
       { id: 'detail-selected-download', icon: $r('sys.symbol.arrow_down_to_line'),
-        label: s('chapter_list_selection_download'), accessibilityText: s('manga_detail_action_download_chapter'),
+        label: s('chapter_list_selection_download'), accessibilityText: this.downloadActionTitle(),
         enabled: hasSelection && this.chrome.chapterDownloadAvailable && !this.downloadBusy,
         onClick: (): void => { this.downloadSelectedChapters() } },
       { id: 'detail-selected-mark-read', icon: $r('sys.symbol.checkmark_circle'),

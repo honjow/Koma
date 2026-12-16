@@ -1,3 +1,5 @@
+import { SuwayomiClient } from '../remote/SuwayomiClient'
+import { normalizeSuwayomiUrl, validSuwayomiUrl, SuwayomiAuth, SuwayomiCredential, SuwayomiRecord, SuwayomiServer } from '../remote/SuwayomiModels'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { WebDavLibraryClient } from './WebDavLibraryClient'
@@ -69,6 +71,9 @@ export const REMOTE_SERVER_STORE_NAME: string = 'koma_remote_servers_v1'
 export const REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY: string = 'server.endpoint-identities'
 export const KOMGA_SERVER_KEY: string = 'komga.server'
 export const KOMGA_CREDENTIAL_KEY: string = 'komga.credential'
+export const SUWAYOMI_SERVER_KEY: string = 'suwayomi.server'
+const SUWAYOMI_CREDENTIAL_KEY: string = 'suwayomi.credential'
+const SUWAYOMI_REF: string = 'suwayomi-default-credential'
 export const KAVITA_SERVER_KEY: string = 'kavita.server'
 export const KAVITA_CREDENTIAL_KEY: string = 'kavita.credential'
 export const WEBDAV_SERVER_KEY: string = 'webdav.server'
@@ -175,11 +180,12 @@ interface StoredOpdsCredential {
 }
 
 export type RemoteServerAvailability = 'missing' | 'ready' | 'repair'
-export type RemoteServerCredentialKind = 'komga' | 'kavita' | 'webdav' | 'opds'
+export type RemoteServerCredentialKind = 'komga' | 'kavita' | 'webdav' | 'opds' | 'suwayomi'
 
 export interface RemoteServerBackupCredentials {
   komga?: KomgaServerRecord
   kavita?: KavitaServerRecord
+  suwayomi?: SuwayomiRecord
   webdav?: WebDavServerRecord
   opds?: OpdsServerRecord
 }
@@ -191,6 +197,7 @@ interface RemoteServerEndpointIdentity {
 }
 
 interface StoredRemoteServerIdentity {
+  accountKey?: string
   id: string
   baseUrl?: string
   rootUrl?: string
@@ -207,7 +214,7 @@ export function parseRemoteServerEndpointIdentities(json: string): RemoteServerE
   if (!Array.isArray(identities)) throw new Error('Invalid remote endpoint identities')
   identities.forEach((identity: RemoteServerEndpointIdentity, index: number): void => {
     if (identity === null || typeof identity !== 'object' ||
-      !['komga', 'kavita', 'webdav', 'opds'].includes(identity.kind) ||
+      !['komga', 'kavita', 'webdav', 'opds', 'suwayomi'].includes(identity.kind) ||
       typeof identity.endpointKey !== 'string' || !/^[0-9a-f]{64}$/.test(identity.endpointKey) ||
       typeof identity.id !== 'string' || identity.id.length === 0) {
       throw new Error('Invalid remote endpoint identity')
@@ -222,6 +229,7 @@ export function parseRemoteServerEndpointIdentities(json: string): RemoteServerE
 }
 
 function normalizeRemoteServerEndpoint(kind: RemoteServerCredentialKind, endpoint: string): string {
+  if (kind === 'suwayomi') return normalizeSuwayomiUrl(endpoint)
   if (kind === 'komga') return normalizeKomgaBaseUrl(endpoint)
   if (kind === 'kavita') return normalizeKavitaBaseUrl(endpoint)
   if (kind === 'webdav') return normalizeWebDavBaseUrl(endpoint)
@@ -229,8 +237,9 @@ function normalizeRemoteServerEndpoint(kind: RemoteServerCredentialKind, endpoin
 }
 
 /** @throws 服务地址身份摘要计算失败时向调用者传播。 */
-function remoteServerEndpointKey(kind: RemoteServerCredentialKind, endpoint: string): string {
-  return sha256Hex(remoteCredentialUtf8Encode(normalizeRemoteServerEndpoint(kind, endpoint)))
+function remoteServerEndpointKey(kind: RemoteServerCredentialKind, endpoint: string, accountKey: string = ''): string {
+  const normalized = normalizeRemoteServerEndpoint(kind, endpoint)
+  return sha256Hex(remoteCredentialUtf8Encode(kind === 'suwayomi' ? normalized + '\n' + accountKey : normalized))
 }
 
 /** @throws 地址校验或身份摘要失败时中止配置变更或备份恢复。 */
@@ -247,7 +256,7 @@ export function rememberRemoteServerEndpointIdentity(
   }
   const endpoint = normalizeRemoteServerEndpoint(kind, rawEndpoint)
   if (endpoint.length === 0) throw new Error('Invalid configured remote endpoint')
-  const endpointKey = remoteServerEndpointKey(kind, endpoint)
+  const endpointKey = remoteServerEndpointKey(kind, endpoint, current.accountKey)
   const remembered = identities.find((identity: RemoteServerEndpointIdentity): boolean => identity.kind === kind && identity.endpointKey === endpointKey)
   if (remembered !== undefined) {
     if (remembered.id !== current.id) throw new Error('Conflicting configured remote identity')
@@ -309,13 +318,49 @@ function remoteCredentialFailureCode(error: Object): string {
 const REMOTE_SERVER_CONNECT_TIMEOUT_MS: number = 30000
 const REMOTE_SERVER_READ_TIMEOUT_MS: number = 60000
 
+// The login POST needs Jetty's first 303, including its replacement cookie.
+// maxRedirects=0 loses that response (NetworkKit 2300047). As in the source
+// transport, stop the redirect before the next hop, including same-host hops.
+class SuwayomiLoginStop implements http.HttpInterceptor {
+  interceptorType: http.InterceptorType = http.InterceptorType.REDIRECTION
+
+  interceptorHandle(_request: http.HttpRequestContext, _response: http.HttpResponse): Promise<http.ChainContinue> {
+    return Promise.resolve(false)
+  }
+}
+
+// Jetty returns one session on the login form and rotates it on the 303.
+// NetworkKit can expose Set-Cookie in header as an array while cookies is
+// empty or contains a cookie jar. Prefer this exact response over the jar.
+function suwayomiResponseCookies(header: Object, cookies: string): string {
+  const fields = header as Record<string, Object>
+  const key = Object.keys(fields).find((name: string): boolean => name.toLowerCase() === 'set-cookie')
+  const raw = key === undefined ? undefined : fields[key]
+  if (typeof raw === 'string' && raw.length) return raw
+  if (Array.isArray(raw) && raw.length) return (raw as string[]).join('\n')
+  return cookies ?? ''
+}
+
 export class HarmonyHttpAdapter implements KomgaHttpAdapter {
+  private provider: string
+  constructor(provider: string = 'Komga') { this.provider = provider }
+
   async request(request: KomgaHttpRequest): Promise<KomgaHttpResponse> {
     const httpRequest = http.createHttp()
     const startedAt = Date.now()
     try {
+      const formPost = this.provider === 'Suwayomi' && request.method === 'POST' &&
+        request.url.endsWith('/login.html') && request.headers.contentType === 'application/x-www-form-urlencoded'
+      if (formPost) {
+        const chain = new http.HttpInterceptorChain()
+        if (!chain.addChain([new SuwayomiLoginStop()]) || !chain.apply(httpRequest)) {
+          throw new PrivateLibraryRequestError('network')
+        }
+      }
       const response = await httpRequest.request(request.url, {
         method: request.method === 'POST' ? http.RequestMethod.POST : http.RequestMethod.GET,
+        // A GraphQL login POST contains a password. Never replay it after a redirect.
+        maxRedirects: this.provider === 'Suwayomi' && !formPost ? 0 : undefined,
         customMethod: request.method === 'PATCH' ? 'PATCH' : undefined,
         extraData: request.body,
         expectDataType: http.HttpDataType.STRING,
@@ -325,14 +370,15 @@ export class HarmonyHttpAdapter implements KomgaHttpAdapter {
         connectTimeout: REMOTE_SERVER_CONNECT_TIMEOUT_MS,
       })
       const body = typeof response.result === 'string' ? response.result : JSON.stringify(response.result)
-      console.info(`[Komga] step=http status=${response.responseCode} elapsed=${Date.now() - startedAt}`)
+      console.info(`[${this.provider}] step=http status=${response.responseCode} elapsed=${Date.now() - startedAt}`)
       return {
         status: response.responseCode,
+        cookies: this.provider === 'Suwayomi' ? suwayomiResponseCookies(response.header, response.cookies) : undefined,
         body,
       }
     } catch (error) {
       const e = error as BusinessError
-      DiagnosticLogger.error('remote_server_store', 'http_error', `[Komga] step=http_error code=${e.code}`)
+      DiagnosticLogger.error('remote_server_store', 'http_error', `[${this.provider}] step=http_error code=${e.code}`)
       throw new PrivateLibraryRequestError('network', e.code)
     } finally {
       httpRequest.destroy()
@@ -439,6 +485,7 @@ export interface RemoteServerConfigurationSnapshot {
   endpointIdentities: string
   komgaServer: string
   kavitaServer: string
+  suwayomiServer: string
   webDavServer: string
   opdsServer: string
 }
@@ -469,6 +516,7 @@ export class RemoteServerStore {
     if (appMembership.hasProAccess() || (await store.get(key, '') as string).length > 0) return
     const hasConnection = (await store.get(KOMGA_SERVER_KEY, '') as string).length > 0 ||
       (await store.get(KAVITA_SERVER_KEY, '') as string).length > 0 ||
+      (await store.get(SUWAYOMI_SERVER_KEY, '') as string).length > 0 ||
       (await store.get(WEBDAV_SERVER_KEY, '') as string).length > 0 ||
       (await store.get(OPDS_SERVER_KEY, '') as string).length > 0
     if (hasConnection && !appMembership.hasProAccess()) {
@@ -482,6 +530,7 @@ export class RemoteServerStore {
       return {
         endpointIdentities: await store.get(REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, '') as string,
         komgaServer: await store.get(KOMGA_SERVER_KEY, '') as string,
+        suwayomiServer: await store.get(SUWAYOMI_SERVER_KEY, '') as string,
         kavitaServer: await store.get(KAVITA_SERVER_KEY, '') as string,
         webDavServer: await store.get(WEBDAV_SERVER_KEY, '') as string,
         opdsServer: await store.get(OPDS_SERVER_KEY, '') as string,
@@ -496,6 +545,7 @@ export class RemoteServerStore {
       return {
         komga: await this.readKomga(false),
         kavita: await this.readKavita(false),
+        suwayomi: await this.readSuwayomi(),
         webdav: await this.readWebDav(false),
         opds: await this.readOpds(false),
       }
@@ -512,6 +562,10 @@ export class RemoteServerStore {
         const record = await this.loadKomga()
         if (!record) return 'missing'
         buildKomgaAuthHeaders(record.server, record.credential)
+      } else if (kind === 'suwayomi') {
+        const record = await this.loadSuwayomi()
+        if (!record) return 'missing'
+        if (record.server.authKind !== 'none' && !record.credential) return 'repair'
       } else if (kind === 'webdav') {
         const record = await this.loadWebDav()
         if (!record) return 'missing'
@@ -538,6 +592,8 @@ export class RemoteServerStore {
       let key: string = KOMGA_SERVER_KEY
       if (kind === 'kavita') {
         key = KAVITA_SERVER_KEY
+      } else if (kind === 'suwayomi') {
+        key = SUWAYOMI_SERVER_KEY
       } else if (kind === 'webdav') {
         key = WEBDAV_SERVER_KEY
       } else if (kind === 'opds') {
@@ -629,6 +685,110 @@ export class RemoteServerStore {
         ])
       console.info('[Komga] step=clear_server')
     })
+  }
+
+  private static suwayomiSession?: SuwayomiClient
+  private static suwayomiSessionKey: string = ''
+
+  static closeSuwayomiSession(): void {
+    RemoteServerStore.suwayomiSession?.close()
+    RemoteServerStore.suwayomiSession = undefined
+    RemoteServerStore.suwayomiSessionKey = ''
+  }
+
+  async loadSuwayomi(): Promise<SuwayomiRecord | undefined> {
+    return this.ordered((): Promise<SuwayomiRecord | undefined> => this.readSuwayomi())
+  }
+
+  /** @throws 服务器配置或凭据读取失败时保留原配置。 */
+  private async readSuwayomi(): Promise<SuwayomiRecord | undefined> {
+    const store = await this.preferences()
+    const raw = await store.get(SUWAYOMI_SERVER_KEY, '') as string
+    if (!raw) return undefined
+    const server = JSON.parse(raw) as SuwayomiServer
+    if (!validSuwayomiUrl(server.baseUrl) || !server.id?.startsWith('suwayomi-') ||
+      !['none', 'basic', 'login', 'simple'].includes(server.authKind)) throw new PrivateLibraryRequestError('response')
+    if (server.authKind === 'none') return { server }
+    const payload = await this.readCredentialAssetPayload('suwayomi', SUWAYOMI_REF)
+    if (!payload) return { server }
+    const credential = JSON.parse(payload) as SuwayomiCredential
+    // A restored address must never inherit an unrelated device-local password.
+    if (credential.credentialRef !== SUWAYOMI_REF || credential.serverId !== server.id ||
+      credential.baseUrl !== server.baseUrl || credential.authKind !== server.authKind ||
+      !credential.username || !credential.password) return { server }
+    return { server, credential }
+  }
+
+  async saveSuwayomi(base: string, authKind: SuwayomiAuth, user: string, password: string): Promise<SuwayomiRecord> {
+    return this.ordered(async (): Promise<SuwayomiRecord> => {
+      const baseUrl = normalizeSuwayomiUrl(base)
+      if (!validSuwayomiUrl(baseUrl)) throw new RemoteServerDraftError('suwayomi_invalid_url')
+      let username = user.trim()
+      if (authKind !== 'none' && !username && !password) {
+        const saved = await this.readSuwayomi()
+        if (!saved?.credential || saved.server.baseUrl !== baseUrl || saved.server.authKind !== authKind) {
+          throw new RemoteServerDraftError('server_error_reenter_credentials')
+        }
+        username = saved.credential.username
+        password = saved.credential.password
+      }
+      if (authKind !== 'none' && (!username || !password || (authKind === 'basic' && username.includes(':')))) {
+        throw new RemoteServerDraftError('server_error_missing_username_password')
+      }
+      const store = await this.preferences()
+      await this.requireAvailableSlot(store, SUWAYOMI_SERVER_KEY)
+      const accountKey = authKind === 'none' ? '' : sha256Hex(remoteCredentialUtf8Encode(username))
+      const identity = await this.prepareServerIdentity(store, SUWAYOMI_SERVER_KEY, 'suwayomi', baseUrl, accountKey)
+      const server: SuwayomiServer = { id: identity.id, baseUrl, authKind, accountKey,
+        credentialRef: authKind === 'none' ? undefined : SUWAYOMI_REF }
+      const credential: SuwayomiCredential | undefined = authKind === 'none' ? undefined :
+        { credentialRef: SUWAYOMI_REF, serverId: server.id, baseUrl, authKind, username, password }
+      await this.commitStoredState(store, 'suwayomi', SUWAYOMI_CREDENTIAL_KEY, SUWAYOMI_REF,
+        credential === undefined ? undefined : JSON.stringify(credential), [
+          { key: REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, value: identity.payload },
+          { key: SUWAYOMI_SERVER_KEY, value: JSON.stringify(server) },
+        ])
+      RemoteServerStore.closeSuwayomiSession()
+      return { server, credential }
+    })
+  }
+
+  async clearSuwayomi(): Promise<void> {
+    return this.ordered(async (): Promise<void> => {
+      const store = await this.preferences()
+      const identities = await this.currentServerIdentities(store, SUWAYOMI_SERVER_KEY, 'suwayomi')
+      await this.commitStoredState(store, 'suwayomi', SUWAYOMI_CREDENTIAL_KEY, SUWAYOMI_REF, undefined, [
+        { key: REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, value: JSON.stringify(identities) },
+        { key: SUWAYOMI_SERVER_KEY },
+      ])
+      RemoteServerStore.closeSuwayomiSession()
+    })
+  }
+
+  /** @throws 缺少凭据时由调用方提示重新配置。 */
+  createSuwayomiClient(record: SuwayomiRecord): SuwayomiClient {
+    const credential = record.credential
+    if (record.server.authKind !== 'none' && !credential) throw new PrivateLibraryRequestError('credentials')
+    // Only the authenticated session is shared. A password or account change
+    // invalidates the in-flight login cache, including after a restore.
+    const key = sha256Hex(remoteCredentialUtf8Encode(JSON.stringify(record)))
+    if (RemoteServerStore.suwayomiSession && RemoteServerStore.suwayomiSessionKey === key) {
+      return RemoteServerStore.suwayomiSession
+    }
+    const basic = record.server.authKind === 'basic' && credential ?
+      buffer.from(credential.username + ':' + credential.password, 'utf8').toString('base64') : undefined
+    const client = new SuwayomiClient(record, new HarmonyHttpAdapter('Suwayomi'), basic)
+    RemoteServerStore.closeSuwayomiSession()
+    RemoteServerStore.suwayomiSessionKey = key
+    RemoteServerStore.suwayomiSession = client
+    return client
+  }
+
+  /** @throws 配置缺失或身份变更时中断原服务器请求。 */
+  async suwayomiClient(serverId: string): Promise<SuwayomiClient> {
+    const record = await this.loadSuwayomi()
+    if (!record || !serverId || record.server.id !== serverId) throw new PrivateLibraryRequestError('credentials')
+    return this.createSuwayomiClient(record)
   }
 
   async loadKavita(): Promise<KavitaServerRecord | undefined> {
@@ -1270,9 +1430,10 @@ export class RemoteServerStore {
     serverKey: string,
     kind: RemoteServerCredentialKind,
     endpoint: string,
+    accountKey?: string,
   ): Promise<PreparedRemoteServerIdentity> {
     const identities = await this.currentServerIdentities(store, serverKey, kind)
-    const endpointKey = remoteServerEndpointKey(kind, endpoint)
+    const endpointKey = remoteServerEndpointKey(kind, endpoint, accountKey)
     let selected = identities.find((identity: RemoteServerEndpointIdentity): boolean => identity.kind === kind && identity.endpointKey === endpointKey)
     if (selected === undefined) {
       selected = { kind, endpointKey, id: `${kind}-${util.generateRandomUUID()}` }

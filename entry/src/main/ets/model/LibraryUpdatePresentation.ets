@@ -24,6 +24,7 @@ function libraryUpdateComicSourceName(comic: Comic | undefined): string {
     case ComicSourceKind.LOCAL_FOLDER: return AppStrings.get('library_source_local')
     case ComicSourceKind.PRIVATE_LIBRARY: return AppStrings.get('library_source_private')
     case ComicSourceKind.KOMGA_REMOTE: return AppStrings.get('route_komga_title')
+    case ComicSourceKind.SUWAYOMI_REMOTE: return AppStrings.get('route_suwayomi_title')
     case ComicSourceKind.KAVITA_REMOTE: return AppStrings.get('route_kavita_title')
     case ComicSourceKind.OPDS_REMOTE: return AppStrings.get('route_opds_title')
     case ComicSourceKind.WEBDAV_REMOTE: return AppStrings.get('route_webdav_title')

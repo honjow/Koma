@@ -22,7 +22,7 @@ function compile(text, dependencies) {
 const serviceFile = ts.createSourceFile('LibraryUpdateService.ts', source('LibraryUpdateService'),
   ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
 const report = compile(source('LibraryUpdateReport'), {})
-const strings = { AppStrings: { get: key => key } }
+const strings = { AppStrings: { get: key => key, format: (key, value) => key + value } }
 const automationPolicy = compile(source('LibraryAutomationPolicy'), {
   './ReaderChapterSequence': compile(source('ReaderChapterSequence'), {
     './ChapterSortOrder': compile(source('ChapterSortOrder'), {}),
@@ -30,24 +30,34 @@ const automationPolicy = compile(source('LibraryAutomationPolicy'), {
   './ComicReleaseSchedule': compile(source('ComicReleaseSchedule'), {}),
 })
 
-test('library updates overlap sources, preserve writeback, and drain failures', async () => {
-  const models = compile(source('ComicModels'), {})
-  const backup = compile(source('BackupRestoreActivity'), {})
+const models = compile(source('ComicModels'), {})
+const server = compile(source('../remote/SuwayomiModels'), {
+  '../model/ComicModels': models, './PrivateLibraryRequest': compile(source('../remote/PrivateLibraryRequest'), {}),
+})
+const backup = compile(source('BackupRestoreActivity'), {})
+function makeCheck() {
   const serviceClass = serviceFile.statements.find(node => node.name?.text === 'LibraryUpdateService')
-  const methods = serviceClass.members.filter(node => ['checkLibraryUpdates', 'skippedResult'].includes(node.name?.text))
+  const methods = serviceClass.members.filter(node => [
+    'checkLibraryUpdates', 'checkComic', 'checkComicContent', 'checkSuwayomiComic', 'skippedResult',
+  ].includes(node.name?.text))
   const helpers = serviceFile.statements.filter(node => [
-    'providerKindForComic',
+    'providerKindForComic', 'createLibraryUpdateStableHash',
     'sourceKeyForComic', 'safeLibraryUpdateSourceKey', 'applyPreparedLibraryUpdate',
   ].includes(node.name?.text))
   const settings = serviceFile.statements.filter(node => ts.isVariableStatement(node))
   const { ParallelCheck } = compile(`
     const { AppStrings, BackupRestoreActivity, ComicSourceKind, sameComicIdentity, copyComicShell, assignComicSourceCover,
-      newlyAddedChapterIds, summarizeResults } = require('fixture')
+      newlyAddedChapterIds, summarizeResults, safeLibraryUpdateFailureCode, estimateComicUpdateSchedule,
+      suwayomiComic, suwayomiId, retainSuwayomiChapters } = require('fixture')
     ${helpers.map(node => node.getText(serviceFile)).join('\n')}
     ${settings.map(node => node.getText(serviceFile)).join('\n')}
     export class ParallelCheck { ${methods.map(node => node.getText(serviceFile)).join('\n')} }
-  `, { fixture: { ...strings, ...report, ...models, ...backup, ...automationPolicy } })
+  `, { fixture: { ...strings, ...report, ...models, ...backup, ...automationPolicy, ...server,
+    ...compile(source('ComicReleaseSchedule'), {}) } })
+  return new ParallelCheck()
+}
 
+test('library updates overlap sources, preserve writeback, and drain failures', async () => {
   const comics = ['b1', 'c1', 'd1', 'e1', 'f1', 'a1', 'a2', 'a3', 'b2'].map(id => ({
     id, sourceRuntimeId: id[0], chapterCount: 1, chapters: [{ id: 'existing' }],
   }))
@@ -55,7 +65,7 @@ test('library updates overlap sources, preserve writeback, and drain failures', 
   const pending = new Map()
   const started = []
   const persisted = []
-  const update = new ParallelCheck()
+  const update = makeCheck()
   update.libraryStore = { listComicSummaries: () => comics, getComic: id => live.get(id), getComicSummary: id => live.get(id),
     upsertComic: comic => live.set(comic.id, comic) }
   update.persistenceService = {
@@ -129,6 +139,32 @@ test('library updates overlap sources, preserve writeback, and drain failures', 
   await finish('c1')
   assert.deepEqual((await scoped).results.map(result => result.comicId), ['a2', 'c1'])
   assert.equal((await update.checkLibraryUpdates(new Set())).totalCount, 0)
+})
+
+test('downloading a new Suwayomi chapter before a shelf check preserves its update and the old phone copy', async () => {
+  const update = makeCheck()
+  const serverId = 'suwayomi-local'
+  const manga = { id: 7, title: 'Book' }
+  const chapter = id => ({ id, mangaId: 7, sourceOrder: id, pageCount: 4, name: 'Chapter ' + id })
+  const key = id => server.suwayomiChapterId(serverId, id)
+  let remote = { manga, chapters: [chapter(11)] }
+  let live = server.suwayomiComic(serverId, remote)
+  live.personalNotes = 'Keep this'
+  update.libraryStore = { listComicSummaries: () => [live], getComic: () => live, getComicSummary: () => live,
+    upsertComic: comic => { live = comic } }
+  update.remoteServerStore = { suwayomiClient: async () => ({ serverId, details: async () => remote }) }
+  remote = { manga, chapters: [chapter(11), chapter(12), chapter(13)] }
+  live = server.suwayomiShelfForDownload(live, server.suwayomiComic(serverId, remote, live), [key(12)])
+  assert.deepEqual(live.chapters.map(row => row.id), [key(11), key(12)])
+  const checked = (await update.checkLibraryUpdates()).results[0]
+  assert.deepEqual(checked.addedChapterIds, [key(12), key(13)])
+  assert.equal((await update.checkLibraryUpdates()).results[0].status, 'unchanged')
+  remote = { manga, chapters: [chapter(13), chapter(11)] }
+  assert.equal((await update.checkLibraryUpdates()).results[0].addedChapterIds, undefined)
+  const detail = server.suwayomiComic(serverId, remote, live)
+  server.retainSuwayomiChapters(detail, live, () => new Set([key(12)]))
+  assert.ok(detail.chapters.some(row => row.id === key(12)))
+  assert.equal(live.personalNotes, 'Keep this')
 })
 
 test('library checks reuse fresh chapter context and only skip a confirmed recent status', async () => {

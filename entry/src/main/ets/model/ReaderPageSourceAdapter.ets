@@ -67,6 +67,7 @@ import {
 import { privateServerHeadersForRequest } from './CoverImageCacheService'
 import { KomgaHeaders } from '../remote/KomgaClient'
 import { privateLibraryHttpUrl } from '../remote/PrivateLibraryRequest'
+import type { SuwayomiClient } from '../remote/SuwayomiClient'
 import { normalizeKavitaBaseUrl } from '../remote/KavitaClient'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { SOURCE_IMAGE_PROCESSOR_KIND } from '../sourceRuntime/SourceRequiredImageDecodeDeclaration'
@@ -312,6 +313,7 @@ class EmptyHttpHeader {
 export interface ReaderBannerPresentation { snapshot: ImageRuleSnapshot; policy: BannerFilterMode }
 
 interface ReaderRemoteIdentity {
+  pageId?: string
   sourceKind?: ComicSourceKind
   remoteServerId?: string
   sourceRuntimeId?: string
@@ -329,6 +331,7 @@ class ReaderRemoteRequest {
   }
 }
 
+/** @throws 地址或身份校验失败时由阅读器提供重试，下载任务不得写入错误页。 */
 async function resolveReaderRemoteRequest(
   uri: string,
   identity?: ReaderRemoteIdentity,
@@ -336,6 +339,7 @@ async function resolveReaderRemoteRequest(
 ): Promise<ReaderRemoteRequest> {
   const kind = identity?.sourceKind
   const privateSource = kind === ComicSourceKind.KOMGA_REMOTE || kind === ComicSourceKind.KAVITA_REMOTE ||
+    kind === ComicSourceKind.SUWAYOMI_REMOTE ||
     kind === ComicSourceKind.OPDS_REMOTE || kind === ComicSourceKind.WEBDAV_REMOTE
   if (!privateSource) return new ReaderRemoteRequest(uri, uri)
   if (context === undefined || identity === undefined || !identity.remoteServerId?.trim()) {
@@ -346,12 +350,21 @@ async function resolveReaderRemoteRequest(
   const prefix = resolved.urlPrefix.endsWith('/') ? resolved.urlPrefix : `${resolved.urlPrefix}/`
   const url = isRemoteHttpUrl(uri) ? uri : `${prefix}${uri.replace(/^\/+/, '')}`
   const headers = privateServerHeadersForRequest(uri, resolved.urlPrefix, resolved.headers)
+  if (kind === ComicSourceKind.SUWAYOMI_REMOTE) {
+    // A chapter's positional URL can be reused when the source adds a release.
+    // Include its immutable page key in the cache, never in the HTTP request.
+    if (!url.startsWith(prefix) || !/^api\/v1\/manga\/[1-9]\d*\/chapter\/\d+\/page\/\d+$/.test(url.slice(prefix.length))) {
+      throw new Error('reader_remote_server_unavailable')
+    }
+    return new ReaderRemoteRequest(url + '#' + (identity.pageId ?? identity.remoteServerId), url, headers)
+  }
   const imagePrefix = `${normalizeKavitaBaseUrl(resolved.urlPrefix)}/api/Reader/image?`
   const requestUrl = resolved.kavitaImageApiKey !== undefined && url.startsWith(imagePrefix)
     ? `${url}&apiKey=${encodeURIComponent(resolved.kavitaImageApiKey)}` : url
   return new ReaderRemoteRequest(url, requestUrl, headers)
 }
 
+/** @throws 服务器身份或凭据失效时阻止图片请求并交由阅读、下载入口处理。 */
 function resolveServerImageHeaders(
   context: common.UIAbilityContext,
   comic: ReaderRemoteIdentity,
@@ -363,6 +376,11 @@ function resolveServerImageHeaders(
         return new ResolvedReaderImageHeaders('', null)
       }
       return new ResolvedReaderImageHeaders(privateLibraryHttpUrl(record.server.baseUrl), store.getKomgaImageHeaders(record))
+    })
+  }
+  if (comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+    return store.suwayomiClient(comic.remoteServerId ?? '').then(async (client: SuwayomiClient): Promise<ResolvedReaderImageHeaders> => {
+      return new ResolvedReaderImageHeaders(client.baseUrl, await client.imageHeaders())
     })
   }
   if (comic.sourceKind === ComicSourceKind.KAVITA_REMOTE) {
@@ -671,12 +689,12 @@ async function waitForCancellableImageRead<T>(pending: Promise<T>, cancellation?
 
 async function downloadReaderRemoteBytesWithRetry(url: string, headers?: RemoteImageCacheHeaders, sourceId: string = '',
   dnsOverride?: SourceDnsOverride, responseErrors?: SourceImageResponseErrors,
-  cancellation?: ReaderCancellation): Promise<ArrayBuffer> {
+  cancellation?: ReaderCancellation, sameServerOnly: boolean = false): Promise<ArrayBuffer> {
   let attempt = 0
   while (true) {
     try {
       return await downloadReaderRemoteBytes(url, headers, sourceId, dnsOverride, true, responseErrors,
-        false, undefined, true, undefined, undefined, undefined, cancellation)
+        false, undefined, true, undefined, undefined, undefined, cancellation, sameServerOnly)
     } catch (error) {
       cancellation?.check()
       if (attempt >= DOWNLOAD_IMAGE_RETRY_DELAY_MS.length || !recoverableDownloadImageFailure(error as Error)) {
@@ -696,7 +714,8 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
   dnsOverride?: SourceDnsOverride, chapterImage: boolean = false, responseErrors?: SourceImageResponseErrors,
   coverImage: boolean = false, onSize?: (width: number, height: number) => void,
   allowHostFallback: boolean = true, onProgress?: RemoteImageDownloadProgress,
-  onHeaderMeasured?: () => void, isCurrent?: () => boolean, cancellation?: ReaderCancellation): Promise<ArrayBuffer> {
+  onHeaderMeasured?: () => void, isCurrent?: () => boolean, cancellation?: ReaderCancellation,
+  sameServerOnly: boolean = false): Promise<ArrayBuffer> {
   cancellation?.check()
   if (isCurrent?.() === false) throw new Error('source_request_cancelled')
   const installedSource = appSourceRuntimeRegistry.lookup(sourceId).entry
@@ -778,6 +797,9 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
       method: http.RequestMethod.GET,
       expectDataType: http.HttpDataType.ARRAY_BUFFER,
       usingCache: false,
+      // The API provides same-server paths. Do not forward a login cookie
+      // or bearer token if a proxy redirects one to a different host.
+      maxRedirects: sameServerOnly ? 0 : undefined,
       header: httpHeadersForReaderRequest(extraHeaders),
       readTimeout,
       connectTimeout,
@@ -823,7 +845,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
         progress?.reset()
         progress?.close()
         return await downloadReaderRemoteBytes(fallbackUrl, extraHeaders, sourceId, dnsOverride, chapterImage,
-          responseErrors, coverImage, onSize, false, onProgress, onHeaderMeasured, isCurrent, cancellation)
+          responseErrors, coverImage, onSize, false, onProgress, onHeaderMeasured, isCurrent, cancellation, sameServerOnly)
       }
       DiagnosticLogger.warn('reader_page_source_adapter', 'http_status_failed', `[ReaderImage] step=http_status_failed status=${response.status}`)
       trace.finish('failed', 'status=' + response.status + ' ' + diagnosticTarget + ' elapsedMs=' + (Date.now() - diagnosticStartedAt) +
@@ -904,7 +926,8 @@ export async function fetchAndCacheReaderRemoteImage(
   return fetchReaderRemoteFile(readerImageCacheStore, request.url, request.headers,
     (report, headerMeasured) => downloadReaderRemoteBytes(request.requestUrl, request.headers,
       identity?.sourceRuntimeId ?? '', undefined, chapterImage, undefined, coverImage, onSize, true,
-      onProgress === undefined ? undefined : report, headerMeasured),
+      onProgress === undefined ? undefined : report, headerMeasured, undefined, undefined,
+      identity?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE),
     undefined, forceReload, onSize, onProgress, undefined, onFetch)
 }
 
@@ -1696,7 +1719,7 @@ function createReaderPageRenderSourceWithOfflinePath(
   const storedUri = index >= 0 && index < config.pageUris.length ? config.pageUris[index] : ''
   // Older shelf entries may still contain an IPv4 address without http://.
   const pageUri = config.remoteServerId !== undefined && (config.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
-    config.sourceKind === ComicSourceKind.KAVITA_REMOTE || config.sourceKind === ComicSourceKind.WEBDAV_REMOTE ||
+    config.sourceKind === ComicSourceKind.KAVITA_REMOTE || config.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE || config.sourceKind === ComicSourceKind.WEBDAV_REMOTE ||
     config.sourceKind === ComicSourceKind.OPDS_REMOTE)
     ? privateLibraryHttpUrl(storedUri) : storedUri
   const pageId = readerPageIdAt(config, index)
@@ -2176,7 +2199,7 @@ async function readOfflineDownloadSourceBytes(source: ReaderPageRenderSource, co
     const cached = await readerImageCacheStore?.get(request.url, request.headers)
     const bytes = await readOfflineDownloadCache(cached)
     return bytes ?? downloadReaderRemoteBytesWithRetry(request.requestUrl, request.headers, sourceId,
-      undefined, undefined, cancellation)
+      undefined, undefined, cancellation, source.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE)
   }
   throw new Error('reader_page_source_unavailable')
 }

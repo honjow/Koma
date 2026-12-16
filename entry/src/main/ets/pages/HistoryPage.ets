@@ -477,15 +477,17 @@ export struct HistoryPage {
   }
 
   private remoteHistoryItem(entry: RemoteReadHistoryEntry, progress: ReadingProgress): HistoryItem {
-    // Komga's stable thumbnail shares the catalog cache key. The other
+    // Komga and Suwayomi reuse stable catalog thumbnails. The other
     // providers first look up artwork already seen for this work.
     const sourceKind = entry.kind === 'komga' ? ComicSourceKind.KOMGA_REMOTE :
+      entry.kind === 'suwayomi' ? ComicSourceKind.SUWAYOMI_REMOTE :
       entry.kind === 'kavita' ? ComicSourceKind.KAVITA_REMOTE :
       entry.kind === 'opds' ? ComicSourceKind.OPDS_REMOTE : ComicSourceKind.WEBDAV_REMOTE
-    const coverUri = entry.kind === 'komga' ? 'api/v1/series/' + encodeURIComponent(entry.resourceId) + '/thumbnail' :
+    const coverUri = entry.kind === 'suwayomi' ? 'api/v1/manga/' + entry.resourceId + '/thumbnail' :
+      entry.kind === 'komga' ? 'api/v1/series/' + encodeURIComponent(entry.resourceId) + '/thumbnail' :
       PRIVATE_HISTORY_COVER
     const sourceImageId = entry.kind === 'komga' ? 'series:' + entry.resourceId :
-      entry.kind === 'kavita' ? entry.resourceId : entry.comicId
+      entry.kind === 'kavita' || entry.kind === 'suwayomi' ? entry.resourceId : entry.comicId
     return { id: `remote-history:${entry.comicId}`, comicId: entry.comicId, sourceKind, coverUri, sourceImageId,
       title: entry.title, sourceName: '', remoteServerId: entry.serverId, chapterCount: 1,
       pageCount: progress.totalPages, lastReadAt: progress.updatedAt, progress, remoteHistory: entry }
@@ -957,6 +959,7 @@ export struct HistoryPage {
       if (!this.shouldShowCoverUri(row.item.item!)) {
         if (row.item.item!.remoteHistory || row.item.item!.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
           row.item.item!.sourceKind === ComicSourceKind.KAVITA_REMOTE ||
+          row.item.item!.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ||
           row.item.item!.sourceKind === ComicSourceKind.OPDS_REMOTE ||
           row.item.item!.sourceKind === ComicSourceKind.WEBDAV_REMOTE) {
           SymbolGlyph($r('sys.symbol.book'))

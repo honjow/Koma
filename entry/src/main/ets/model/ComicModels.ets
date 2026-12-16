@@ -37,6 +37,7 @@ export enum ComicSourceKind {
   PRIVATE_LIBRARY = 'private_library',
   KOMGA_REMOTE = 'komga_remote',
   KAVITA_REMOTE = 'kavita_remote',
+  SUWAYOMI_REMOTE = 'suwayomi_remote',
   OPDS_REMOTE = 'opds_remote',
   WEBDAV_REMOTE = 'webdav_remote',
 }

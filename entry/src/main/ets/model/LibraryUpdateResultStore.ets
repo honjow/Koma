@@ -283,6 +283,7 @@ function isValidProviderKind(value: string): boolean {
     value === 'local' ||
     value === 'komga' ||
     value === 'kavita' ||
+    value === 'suwayomi' ||
     value === 'opds' ||
     value === 'webdav' ||
     value === 'private_library' ||
@@ -304,7 +305,7 @@ function normalizeProviderKind(value: string | undefined): LibraryUpdateProvider
   return 'unsupported'
 }
 
-const validSourceKey = /^(source:[a-z0-9]+|local|komga|kavita|opds|webdav|private_library|unsupported)$/
+const validSourceKey = /^(source:[a-z0-9]+|local|komga|kavita|suwayomi|opds|webdav|private_library|unsupported)$/
 
 function normalizeSourceKey(value: string | undefined): string {
   if (value === undefined) {

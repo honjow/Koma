@@ -435,6 +435,8 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.books_vertical_fill') },
         { key: 'kavita', titleKey: 'settings_row_kavita_title', detailKey: 'settings_row_kavita_detail',
           leadingIcon: $r('sys.symbol.text_book_closed') },
+        { key: 'suwayomi', titleKey: 'route_suwayomi_title', detailKey: 'settings_row_suwayomi_detail',
+          leadingIcon: $r('sys.symbol.books_vertical_fill') },
         { key: 'opds', titleKey: 'settings_row_opds_title', detailKey: 'settings_row_opds_detail',
           leadingIcon: $r('sys.symbol.list_square') },
         { key: 'webdav', titleKey: 'settings_row_webdav_title', detailKey: 'settings_row_webdav_detail',
@@ -792,6 +794,7 @@ export struct SettingsPage {
   private searchGroupRequested: boolean = false
   private searchGroupFrame?: SettingsSectionFrameCallback = undefined
   @Event onOpenKomgaSettings: () => void = () => {}
+  @Event onOpenSuwayomiSettings: () => void = () => {}
   @Event onOpenKavitaSettings: () => void = () => {}
   @Event onOpenOpdsSettings: () => void = () => {}
   @Event onOpenWebDavSettings: () => void = () => {}
@@ -1229,7 +1232,7 @@ export struct SettingsPage {
         {
           key: 'private-libraries',
           titleKey: 'settings_section_private_libraries',
-          rows: this.rowsByKeys(['komga', 'kavita', 'opds', 'webdav']),
+          rows: this.rowsByKeys(['komga', 'kavita', 'suwayomi', 'opds', 'webdav']),
         },
         {
           key: 'sources',
@@ -3208,6 +3211,8 @@ export struct SettingsPage {
       this.openDownloadSystemNotificationSettings()
     } else if (row.key === 'komga') {
       this.onOpenKomgaSettings()
+    } else if (row.key === 'suwayomi') {
+      this.onOpenSuwayomiSettings()
     } else if (row.key === 'kavita') {
       this.onOpenKavitaSettings()
     } else if (row.key === 'opds') {
@@ -3460,7 +3465,7 @@ export struct SettingsPage {
       this.showToast(s('membership_pro_required'))
       return
     }
-    const navigationRows: string[] = ['komga', 'kavita', 'opds', 'webdav', 'sources',
+    const navigationRows: string[] = ['komga', 'kavita', 'suwayomi', 'opds', 'webdav', 'sources',
       'translation', 'enhancement-models', 'diagnostics',
       'image-plugins', 'grid-column-width', 'library-categories', 'app-icon']
     // When a full-screen pane covers search, don't flash the root menu and

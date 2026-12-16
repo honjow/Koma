@@ -50,8 +50,8 @@ function readRows<T>(rows: relationalStore.ResultSet, decode: (record: LocalReco
 /** @throws 查询失败时由前台同步保留当前阅读状态。 */
 export function queryRemoteWorks(tx: relationalStore.Transaction): LibraryWorkReference[] {
   return readRows<LibraryWorkReference>(tx.querySqlSync(
-      'SELECT comic_id, source_kind, remote_server_id FROM shelf_works_all WHERE source_kind IN (?, ?) ORDER BY list_order',
-      [ComicSourceKind.KOMGA_REMOTE, ComicSourceKind.KAVITA_REMOTE]),
+      'SELECT comic_id, source_kind, remote_server_id FROM shelf_works_all WHERE source_kind IN (?, ?, ?) ORDER BY list_order',
+      [ComicSourceKind.KOMGA_REMOTE, ComicSourceKind.KAVITA_REMOTE, ComicSourceKind.SUWAYOMI_REMOTE]),
     (row: LocalRecord): LibraryWorkReference => ({
       id: row.string(0), sourceKind: row.string(1) as ComicSourceKind, remoteServerId: row.text(2),
     }))

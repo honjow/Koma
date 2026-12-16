@@ -530,6 +530,214 @@
       "value": "Komga"
     },
     {
+      "name": "route_suwayomi_title",
+      "value": "Suwayomi"
+    },
+    {
+      "name": "settings_row_suwayomi_detail",
+      "value": "Suwayomi-Server に接続"
+    },
+    {
+      "name": "browse_suwayomi_detail",
+      "value": "ライブラリとソースの閲覧、拡張機能とダウンロードの管理"
+    },
+    {
+      "name": "suwayomi_login",
+      "value": "アカウント"
+    },
+    {
+      "name": "suwayomi_simple",
+      "value": "簡易ログイン"
+    },
+    {
+      "name": "suwayomi_invalid_url",
+      "value": "有効な Suwayomi サーバーのアドレスを入力してください"
+    },
+    {
+      "name": "suwayomi_connected",
+      "value": "接続しました。カテゴリー数 %s"
+    },
+    {
+      "name": "suwayomi_connection_failed",
+      "value": "接続できません。%s"
+    },
+    {
+      "name": "suwayomi_removed",
+      "value": "Suwayomi の設定を削除しました"
+    },
+    {
+      "name": "suwayomi_library",
+      "value": "サーバーのライブラリ"
+    },
+    {
+      "name": "suwayomi_sources",
+      "value": "サーバーのソース"
+    },
+    {
+      "name": "suwayomi_extensions",
+      "value": "拡張機能の管理"
+    },
+    {
+      "name": "suwayomi_downloads",
+      "value": "サーバーのダウンロード"
+    },
+    {
+      "name": "suwayomi_updates",
+      "value": "ライブラリの更新"
+    },
+    {
+      "name": "suwayomi_categories",
+      "value": "サーバーのカテゴリー管理"
+    },
+    {
+      "name": "suwayomi_no_matches",
+      "value": "該当する項目はありません"
+    },
+    {
+      "name": "suwayomi_sources_hint",
+      "value": "拡張機能の管理からソースをインストールできます"
+    },
+    {
+      "name": "suwayomi_include",
+      "value": "含める"
+    },
+    {
+      "name": "suwayomi_exclude",
+      "value": "除外"
+    },
+    {
+      "name": "suwayomi_ignore",
+      "value": "指定なし"
+    },
+    {
+      "name": "suwayomi_no_filters",
+      "value": "このソースにフィルターはありません"
+    },
+    {
+      "name": "suwayomi_missing_chapter",
+      "value": "サーバーにこの章がありません。別の章を選択してください"
+    },
+    {
+      "name": "suwayomi_change_failed",
+      "value": "操作を確認できません。再読み込みして結果を確認してください"
+    },
+    {
+      "name": "suwayomi_phone_download",
+      "value": "端末にダウンロード"
+    },
+    {
+      "name": "suwayomi_server_download",
+      "value": "サーバーにダウンロード"
+    },
+    {
+      "name": "suwayomi_delete_download",
+      "value": "サーバーのダウンロードを削除"
+    },
+    {
+      "name": "suwayomi_sync_pending",
+      "value": "変更は端末に保存され、同期待ちです"
+    },
+    {
+      "name": "suwayomi_add_library",
+      "value": "サーバーのライブラリに追加"
+    },
+    {
+      "name": "suwayomi_remove_library",
+      "value": "サーバーのライブラリから削除"
+    },
+    {
+      "name": "suwayomi_extensions_hint",
+      "value": "サーバーで拡張機能のリポジトリを設定し、更新してください"
+    },
+    {
+      "name": "suwayomi_obsolete",
+      "value": "配布終了"
+    },
+    {
+      "name": "suwayomi_uninstall",
+      "value": "アンインストール"
+    },
+    {
+      "name": "suwayomi_install_confirm",
+      "value": "この拡張機能はサーバー上で動作します。信頼できる配布元か確認してください。"
+    },
+    {
+      "name": "suwayomi_uninstall_confirm",
+      "value": "この拡張機能のソースは利用できなくなります。"
+    },
+    {
+      "name": "suwayomi_delete_category",
+      "value": "サーバーからカテゴリーを削除します。作品はライブラリに残ります。"
+    },
+    {
+      "name": "suwayomi_clear",
+      "value": "キューをクリア"
+    },
+    {
+      "name": "suwayomi_clear_confirm",
+      "value": "サーバーのダウンロードキューをすべてキャンセルしますか？"
+    },
+    {
+      "name": "suwayomi_no_tasks",
+      "value": "サーバーのキューは空です"
+    },
+    {
+      "name": "suwayomi_downloads_hint",
+      "value": "章のメニューから「サーバーにダウンロード」を選択してください"
+    },
+    {
+      "name": "suwayomi_status",
+      "value": "更新の進行状況"
+    },
+    {
+      "name": "suwayomi_stop",
+      "value": "更新を停止"
+    },
+    {
+      "name": "suwayomi_update_all",
+      "value": "ライブラリ全体を更新"
+    },
+    {
+      "name": "suwayomi_added",
+      "value": "サーバーのライブラリに追加しました"
+    },
+    {
+      "name": "suwayomi_detached",
+      "value": "サーバーのライブラリから削除しました"
+    },
+    {
+      "name": "suwayomi_download_deleted",
+      "value": "サーバーのダウンロードを削除しました"
+    },
+    {
+      "name": "suwayomi_membership",
+      "value": "サーバーのカテゴリ"
+    },
+    {
+      "name": "suwayomi_install_hint",
+      "value": "「%s」から拡張機能をインストールできます"
+    },
+    {
+      "name": "suwayomi_authentication",
+      "value": "認証方式"
+    },
+    {
+      "name": "suwayomi_clear_config",
+      "value": "この端末から接続情報を削除します。サーバーのライブラリとダウンロードは残ります。"
+    },
+    {
+      "name": "suwayomi_no_installed",
+      "value": "インストール済みの拡張機能はありません"
+    },
+    {
+      "name": "suwayomi_no_available",
+      "value": "インストールできる拡張機能はありません"
+    },
+    {
+      "name": "suwayomi_no_sources",
+      "value": "利用できるソースはありません"
+    },
+    {
       "name": "route_kavita_title",
       "value": "Kavita"
     },

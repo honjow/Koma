@@ -5,7 +5,8 @@ Koma is a private manga bookshelf and reader for local files, self-hosted librar
 ## Data Sources
 
 - Local archive and folder imports are user-driven. Koma only reads file or folder URIs returned by the system picker.
-- Komga, Kavita, OPDS, and WebDAV requests are sent only to servers configured by the user.
+- Komga, Kavita, Suwayomi, OPDS, and WebDAV requests go to servers you configure.
+- Suwayomi syncs page positions, read status, and chapter bookmarks with your server. A cross-source search checks the Suwayomi library. When you search a specific server source, the server runs its extension, which may send the search terms to a third party. Install extensions only from repositories you trust. Server downloads stay on the server.
 - Users choose the source packages they install. A package can make network requests only when its manifest declares network access and the runtime policy permits it.
 - Adding or refreshing a source or image plugin subscription fetches its catalog. Installing or updating a source or plugin fetches the selected package.
 - Tracker services such as AniList or MyAnimeList are optional. Koma must not upload reading progress until the user connects an account and chooses or confirms a mapping.
@@ -23,7 +24,7 @@ Koma is a private manga bookshelf and reader for local files, self-hosted librar
 
 ## Credentials And Secrets
 
-- Private library credentials, tracker tokens, cookies, API keys, and OAuth authorization data must not be stored in plain JSON preferences, RDB rows, backups, logs, screenshots, or `.hermes-artifacts`.
+- Private library credentials, tracker tokens, cookies, API keys, and OAuth authorization data must not be stored in plain JSON preferences, RDB rows, unencrypted backups, logs, screenshots, or `.hermes-artifacts`.
 - Secure storage is the default location for account tokens. Logout or account removal must clear the secure entry and local account metadata.
 - Build signing material and local build profiles are machine-local and must not be committed.
 
@@ -36,7 +37,7 @@ The AppGallery membership build uses HUAWEI ID and Huawei In-App Purchases. Koma
 - Plain backups may include library metadata, categories, reading progress, source package metadata, settings, and download queue state.
 - Plain backups must not include passwords, API keys, bearer tokens, cookies, OAuth codes, or decrypted secure-storage payloads.
 - Encrypted backups protect the exported payload with a user-provided passphrase. The passphrase must not be saved.
-- Credential export, if ever added, must be a separate explicit design with provider-specific consent and tests.
+- Selecting credentials in a passphrase-encrypted export includes saved private library credentials. Suwayomi session cookies and access tokens stay out of the export. See [Sensitive configuration in encrypted exports](backup-encryption-design.md#sensitive-configuration-in-encrypted-exports).
 
 ## Logs And Artifacts
 

@@ -43,7 +43,7 @@ import { beginAutomationRestore, finishAutomationRestore, resetGeneratedAutomati
 import { connectAppForegroundState } from '../state/AppForegroundState'
 import { SourceRuntimeStateBridge } from '../state/SourceRuntimeState'
 import { RemoteServerStore, REMOTE_SERVER_STORE_NAME, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY,
-  KOMGA_SERVER_KEY, KOMGA_CREDENTIAL_KEY, KAVITA_SERVER_KEY, KAVITA_CREDENTIAL_KEY,
+  KOMGA_SERVER_KEY, KOMGA_CREDENTIAL_KEY, KAVITA_SERVER_KEY, KAVITA_CREDENTIAL_KEY, SUWAYOMI_SERVER_KEY,
   WEBDAV_SERVER_KEY, WEBDAV_CREDENTIAL_KEY, OPDS_SERVER_KEY, OPDS_CREDENTIAL_KEY,
   parseRemoteServerEndpointIdentities, rememberRemoteServerEndpointIdentity } from './RemoteServerStore'
 import { BackupRestoreCheckpoint } from './BackupRestoreCheckpoint'
@@ -188,6 +188,7 @@ interface RemoteServerBackupDocument {
   endpointIdentities?: string
   komgaServer: string
   komgaCredential: string
+  suwayomiServer?: string
   kavitaServer: string
   kavitaCredential: string
   webDavServer: string
@@ -738,7 +739,7 @@ async function prepareBackupRestoreDocument(json: BackupRestoreJson, allowEncryp
   if (document.remoteServers !== undefined && document.remoteServers !== null) {
     const remote = asJsonObject(document.remoteServers as Object, 'remote servers')
     const keys: string[] = [
-      'komgaServer', 'komgaCredential', 'kavitaServer', 'kavitaCredential',
+      'komgaServer', 'komgaCredential', 'kavitaServer', 'kavitaCredential', 'suwayomiServer',
       'webDavServer', 'webDavCredential', 'opdsServer', 'opdsCredential', 'endpointIdentities',
     ]
     keys.forEach((key: string): void => {
@@ -747,6 +748,7 @@ async function prepareBackupRestoreDocument(json: BackupRestoreJson, allowEncryp
     if (typeof document.remoteServers.endpointIdentities === 'string' && document.remoteServers.endpointIdentities.length > 0) {
       const identities = parseRemoteServerEndpointIdentities(document.remoteServers.endpointIdentities)
       rememberRemoteServerEndpointIdentity(identities, 'komga', document.remoteServers.komgaServer ?? '')
+      rememberRemoteServerEndpointIdentity(identities, 'suwayomi', document.remoteServers.suwayomiServer ?? '')
       rememberRemoteServerEndpointIdentity(identities, 'kavita', document.remoteServers.kavitaServer ?? '')
       rememberRemoteServerEndpointIdentity(identities, 'webdav', document.remoteServers.webDavServer ?? '')
       rememberRemoteServerEndpointIdentity(identities, 'opds', document.remoteServers.opdsServer ?? '')
@@ -2014,6 +2016,7 @@ export class BackupService {
       endpointIdentities: snapshot.endpointIdentities,
       komgaServer: snapshot.komgaServer,
       komgaCredential: '',
+      suwayomiServer: snapshot.suwayomiServer,
       kavitaServer: snapshot.kavitaServer,
       kavitaCredential: '',
       webDavServer: snapshot.webDavServer,
@@ -2039,6 +2042,7 @@ export class BackupService {
     await this.putOrDelete(store, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, backup.endpointIdentities ?? '')
     await this.putOrDelete(store, KOMGA_SERVER_KEY, backup.komgaServer)
     await this.putOrDelete(store, KOMGA_CREDENTIAL_KEY, backup.komgaCredential)
+    await this.putOrDelete(store, SUWAYOMI_SERVER_KEY, backup.suwayomiServer ?? '')
     await this.putOrDelete(store, KAVITA_SERVER_KEY, backup.kavitaServer)
     await this.putOrDelete(store, KAVITA_CREDENTIAL_KEY, backup.kavitaCredential)
     await this.putOrDelete(store, WEBDAV_SERVER_KEY, backup.webDavServer)
@@ -2046,6 +2050,7 @@ export class BackupService {
     await this.putOrDelete(store, OPDS_SERVER_KEY, backup.opdsServer)
     await this.putOrDelete(store, OPDS_CREDENTIAL_KEY, backup.opdsCredential)
     await store.flush()
+    RemoteServerStore.closeSuwayomiSession()
   }
 
 

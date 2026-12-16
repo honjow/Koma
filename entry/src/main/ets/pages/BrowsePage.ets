@@ -46,7 +46,7 @@ function s(name: string): string {
   return AppStrings.get(name)
 }
 
-export type PrivateBrowseSourceKey = 'komga' | 'kavita' | 'webdav' | 'opds'
+export type PrivateBrowseSourceKey = 'komga' | 'kavita' | 'suwayomi' | 'webdav' | 'opds'
 
 // Each virtual row can contain two cards. Refill the wider buffer while
 // idle; during an active fling only prepare the next row on either side.
@@ -70,6 +70,7 @@ interface PrivateBrowseSourceEntry {
   title: string
   badge: ResourceStr
   detail: ResourceStr
+  identityIcon: Resource
   color: ResourceColor
   configured: boolean
   needsRepair: boolean
@@ -339,6 +340,7 @@ export struct BrowsePage {
   // Counts and rows observe one new array per revision, including uninstall.
   @Local private installedSources: SourceRuntimeCatalogItem[] = []
   @Local private komgaAvailability: RemoteServerAvailability = 'missing'
+  @Local private suwayomiAvailability: RemoteServerAvailability = 'missing'
   @Local private kavitaAvailability: RemoteServerAvailability = 'missing'
   @Local private opdsAvailability: RemoteServerAvailability = 'missing'
   @Local private webDavAvailability: RemoteServerAvailability = 'missing'
@@ -355,6 +357,7 @@ export struct BrowsePage {
   @Event onOpenReader: (comicId: string, chapterId?: string) => void = () => {}
   @Event onOpenSourcePackageManager: () => void = () => {}
   @Event onOpenKomgaBrowse: () => void = () => {}
+  @Event onOpenSuwayomiBrowse: () => void = () => {}
   @Event onOpenKavitaBrowse: () => void = () => {}
   @Event onOpenOpdsBrowse: () => void = () => {}
   @Event onOpenWebDavBrowse: () => void = () => {}
@@ -389,6 +392,7 @@ export struct BrowsePage {
     const entries: PrivateBrowseSourceEntry[] = [
       {
         key: 'komga',
+        identityIcon: $r('app.media.private_komga'),
         title: s('route_komga_title'),
         badge: s('browse_komga_tag'),
         detail: s(this.komgaAvailability === 'repair' ? 'server_needs_repair' : 'browse_komga_detail'),
@@ -398,6 +402,7 @@ export struct BrowsePage {
       },
       {
         key: 'kavita',
+        identityIcon: $r('app.media.private_kavita'),
         title: s('route_kavita_title'),
         badge: s('browse_kavita_tag'),
         detail: s(this.kavitaAvailability === 'repair' ? 'server_needs_repair' : 'browse_kavita_detail'),
@@ -406,7 +411,18 @@ export struct BrowsePage {
         needsRepair: this.kavitaAvailability === 'repair',
       },
       {
+        key: 'suwayomi',
+        identityIcon: $r('app.media.private_suwayomi'),
+        title: s('route_suwayomi_title'),
+        badge: s('browse_kavita_tag'),
+        detail: s(this.suwayomiAvailability === 'repair' ? 'server_needs_repair' : 'browse_suwayomi_detail'),
+        color: ThemeConstants.STATUS_INFO,
+        configured: this.suwayomiAvailability !== 'missing',
+        needsRepair: this.suwayomiAvailability === 'repair',
+      },
+      {
         key: 'webdav',
+        identityIcon: $r('app.media.private_webdav'),
         title: s('route_webdav_title'),
         badge: s('browse_webdav_tag'),
         detail: s(this.webDavAvailability === 'repair' ? 'server_needs_repair' : 'browse_webdav_detail'),
@@ -416,6 +432,7 @@ export struct BrowsePage {
       },
       {
         key: 'opds',
+        identityIcon: $r('app.media.private_opds'),
         title: s('route_opds_title'),
         badge: s('browse_opds_tag'),
         detail: s(this.opdsAvailability === 'repair' ? 'server_needs_repair' : 'browse_opds_detail'),
@@ -434,6 +451,10 @@ export struct BrowsePage {
     }
     if (key === 'kavita') {
       this.openKavita()
+      return
+    }
+    if (key === 'suwayomi') {
+      this.onOpenSuwayomiBrowse()
       return
     }
     if (key === 'webdav') {
@@ -498,6 +519,8 @@ export struct BrowsePage {
       subtitle: entry.detail,
       badge: entry.badge,
       accentColor: entry.color,
+      identityIcon: entry.identityIcon,
+      identityInset: entry.key === 'opds' || entry.key === 'webdav' ? 5 : 0,
       showSearchButton: false,
       onActivate: () => {
         if (entry.configured && !entry.needsRepair) this.openPrivateSource(entry.key)
@@ -801,12 +824,14 @@ export struct BrowsePage {
     const store = new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
     const states = await Promise.all([
       store.availability('komga'), store.availability('kavita'), store.availability('opds'), store.availability('webdav'),
+      store.availability('suwayomi'),
     ])
     if (epoch !== this.availabilityEpoch) return
     this.komgaAvailability = states[0]
     this.kavitaAvailability = states[1]
     this.opdsAvailability = states[2]
     this.webDavAvailability = states[3]
+    this.suwayomiAvailability = states[4]
     if (reportFailure && states.includes('repair')) throw new Error('availability_load_failed')
   }
 

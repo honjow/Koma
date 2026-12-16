@@ -51,6 +51,7 @@
       "server.endpoint-identities",
       "komga.server",
       "kavita.server",
+      "suwayomi.server",
       "webdav.server",
       "opds.server"
     ],
@@ -64,6 +65,7 @@
       "server.endpoint-identities",
       "komga.server",
       "kavita.server",
+      "suwayomi.server",
       "webdav.server",
       "opds.server",
       "tracker.autoSyncEnabled",
@@ -155,6 +157,7 @@
     "model/RemoteServerStore.ets": [
       "komga.credential",
       "kavita.credential",
+      "suwayomi.credential",
       "webdav.credential",
       "opds.credential"
     ]

@@ -1955,6 +1955,7 @@ export struct LibraryPage {
     return comic.sourceKind === ComicSourceKind.PRIVATE_LIBRARY ||
       comic.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
       comic.sourceKind === ComicSourceKind.KAVITA_REMOTE ||
+      comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ||
       comic.sourceKind === ComicSourceKind.OPDS_REMOTE ||
       comic.sourceKind === ComicSourceKind.WEBDAV_REMOTE
   }
@@ -2002,6 +2003,7 @@ export struct LibraryPage {
         ComicSourceKind.PRIVATE_LIBRARY,
         ComicSourceKind.KOMGA_REMOTE,
         ComicSourceKind.KAVITA_REMOTE,
+        ComicSourceKind.SUWAYOMI_REMOTE,
         ComicSourceKind.OPDS_REMOTE,
         ComicSourceKind.WEBDAV_REMOTE,
       ]
@@ -2017,6 +2019,7 @@ export struct LibraryPage {
         ComicSourceKind.PRIVATE_LIBRARY,
         ComicSourceKind.KOMGA_REMOTE,
         ComicSourceKind.KAVITA_REMOTE,
+        ComicSourceKind.SUWAYOMI_REMOTE,
         ComicSourceKind.OPDS_REMOTE,
         ComicSourceKind.WEBDAV_REMOTE,
       ]
@@ -2024,6 +2027,7 @@ export struct LibraryPage {
     if (this.filterSource === 'komga') {
       return [ComicSourceKind.KOMGA_REMOTE]
     }
+    if (this.filterSource === 'suwayomi') return [ComicSourceKind.SUWAYOMI_REMOTE]
     if (this.filterSource === 'kavita') {
       return [ComicSourceKind.KAVITA_REMOTE]
     }
@@ -2400,6 +2404,7 @@ export struct LibraryPage {
     if (this.filterSource === 'komga') {
       return s('route_komga_title')
     }
+    if (this.filterSource === 'suwayomi') return s('route_suwayomi_title')
     if (this.filterSource === 'kavita') {
       return s('route_kavita_title')
     }
@@ -2837,6 +2842,7 @@ export struct LibraryPage {
       const isPrivateServer = facet.sourceKind === ComicSourceKind.PRIVATE_LIBRARY ||
         facet.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
         facet.sourceKind === ComicSourceKind.KAVITA_REMOTE ||
+        facet.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ||
         facet.sourceKind === ComicSourceKind.OPDS_REMOTE ||
         facet.sourceKind === ComicSourceKind.WEBDAV_REMOTE
       if (!isPrivateServer) return
@@ -2889,6 +2895,9 @@ export struct LibraryPage {
   private privateServerFilterTitleForKind(sourceKind: ComicSourceKind): string {
     if (sourceKind === ComicSourceKind.KOMGA_REMOTE) {
       return s('library_source_server').replace('%s', s('route_komga_title'))
+    }
+    if (sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+      return s('library_source_server').replace('%s', s('route_suwayomi_title'))
     }
     if (sourceKind === ComicSourceKind.KAVITA_REMOTE) {
       return s('library_source_server').replace('%s', s('route_kavita_title'))
@@ -3412,6 +3421,8 @@ export struct LibraryPage {
         .onClick(() => {
           select(() => { this.setSourceFilter('kavita') })
         })
+      MenuItem({ content: s('route_suwayomi_title') })
+        .onClick(() => { select(() => { this.setSourceFilter('suwayomi') }) })
       MenuItem({ content: s('route_opds_title') })
         .onClick(() => {
           select(() => { this.setSourceFilter('opds') })

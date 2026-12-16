@@ -42,7 +42,7 @@ export class LibraryBatchDownloadQueue {
   }
 
   private isRemoteComic(comic: Comic): boolean {
-    return comic.sourceKind === ComicSourceKind.PRIVATE_LIBRARY ||
+    return comic.sourceKind === ComicSourceKind.PRIVATE_LIBRARY || comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ||
       comic.sourceKind === ComicSourceKind.KOMGA_REMOTE || comic.sourceKind === ComicSourceKind.KAVITA_REMOTE ||
       comic.sourceKind === ComicSourceKind.OPDS_REMOTE || comic.sourceKind === ComicSourceKind.WEBDAV_REMOTE
   }

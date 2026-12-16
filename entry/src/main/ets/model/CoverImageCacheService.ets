@@ -36,6 +36,7 @@ class ResolvedCoverImageRequest {
   url: string
   cacheNamespace: string
   headers: RemoteImageCacheHeaders | undefined
+  authorize?: () => Promise<RemoteImageCacheHeaders | undefined>
 
   constructor(url: string, cacheNamespace: string, headers?: RemoteImageCacheHeaders) {
     this.url = url
@@ -60,6 +61,7 @@ function isDirectLocalUri(uri: string): boolean {
 function isRemoteServerSourceKind(sourceKind: ComicSourceKind | undefined): boolean {
   return sourceKind === ComicSourceKind.KOMGA_REMOTE ||
     sourceKind === ComicSourceKind.KAVITA_REMOTE ||
+    sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ||
     sourceKind === ComicSourceKind.WEBDAV_REMOTE ||
     sourceKind === ComicSourceKind.OPDS_REMOTE
 }
@@ -104,6 +106,7 @@ function matchingServerId(configuredServerId: string, requestedServerId?: string
 
 function imageHeaders(headers: KomgaHeaders): RemoteImageCacheHeaders | undefined {
   const out: RemoteImageCacheHeaders = {}
+  if (headers.cookie) out['Cookie'] = headers.cookie
   if (headers.authorization !== undefined && headers.authorization.length > 0) {
     out['Authorization'] = headers.authorization
   }
@@ -250,6 +253,7 @@ async function resolveOpdsCoverRequest(
   )
 }
 
+/** @throws 无法取得对应服务器的封面时，由封面组件处理占位和重试。 */
 async function resolveCoverRequest(
   context: common.UIAbilityContext,
   request: CoverImageRequest,
@@ -271,6 +275,21 @@ async function resolveCoverRequest(
   if (request.sourceKind === ComicSourceKind.KOMGA_REMOTE) {
     return resolveKomgaCoverRequest(store, request)
   }
+  if (request.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+    if (!/^api\/v1\/manga\/[1-9]\d*\/thumbnail$/.test(request.uri) &&
+      !/^api\/v1\/extension\/icon\/[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/.test(request.uri)) {
+      throw new Error('cover_image_suwayomi_invalid')
+    }
+    const client = await store.suwayomiClient(request.remoteServerId ?? '')
+    const url = resolveServerUri(request.uri, client.baseUrl)
+    // The cache key includes the server/account, work identity and exact URL.
+    // Opening a downloaded book after a cold start must not need a new login
+    // to display a thumbnail already in this account's cache.
+    const target = configuredCoverRequest(request, url)
+    target.authorize = async (): Promise<RemoteImageCacheHeaders | undefined> =>
+      privateServerHeadersForRequest(url, client.baseUrl, await client.imageHeaders())
+    return target
+  }
   if (request.sourceKind === ComicSourceKind.KAVITA_REMOTE) {
     return resolveKavitaCoverRequest(store, request)
   }
@@ -290,13 +309,14 @@ function httpHeaders(headers?: RemoteImageCacheHeaders): Object {
   return headers as Object
 }
 
-async function downloadCoverBytes(url: string, headers?: RemoteImageCacheHeaders): Promise<ArrayBuffer> {
+async function downloadCoverBytes(url: string, headers?: RemoteImageCacheHeaders, sameServerOnly: boolean = false): Promise<ArrayBuffer> {
   const request = http.createHttp()
   try {
     const response = await request.request(url, {
       method: http.RequestMethod.GET,
       expectDataType: http.HttpDataType.ARRAY_BUFFER,
       usingCache: false,
+      maxRedirects: sameServerOnly ? 0 : undefined,
       header: httpHeaders(headers),
       readTimeout: 15000,
       connectTimeout: 10000,
@@ -342,6 +362,7 @@ export async function invalidateCachedCoverImagePath(context: common.UIAbilityCo
 /**
  * Resolves an image through an explicit cover request rather than Reader's mutable
  * session headers. Local and mock URIs remain direct image sources.
+ * @throws 缓存和原图均不可用时由封面、离线下载或增强入口处理。
  */
 export async function resolveCachedCoverImage(
   context: common.UIAbilityContext,
@@ -383,7 +404,10 @@ export async function resolveCachedCoverImage(
   if (existing !== undefined) {
     return existing
   }
-  const loading = downloadCoverBytes(resolved.url, resolved.headers)
+  const response = resolved.authorize ?
+    resolved.authorize().then((headers: RemoteImageCacheHeaders | undefined): Promise<ArrayBuffer> =>
+      downloadCoverBytes(resolved.url, headers, true)) : downloadCoverBytes(resolved.url, resolved.headers)
+  const loading = response
     .then((bytes: ArrayBuffer): Promise<string> => {
       return cache.put(resolved.url, resolved.headers, bytes, resolved.cacheNamespace)
     })

@@ -42,7 +42,7 @@ import { AppFilesChapterReadStatePersistenceAdapter, ChapterReadStateOverride } 
 import type { RecentPositionKey } from './ReaderDataRows'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { loadCloudReadingSnapshot, loadReaderHistorySnapshot, queryReaderOutbox, ReaderOutboxChunks, ReaderOutboxRequest,
-  ReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncImages, ReaderSyncInputChunks, ReaderSyncWorkScope, RECENT_SHELF_PAGE_SIZE,
+  notifySuwayomiChanges, SuwayomiPending, ReaderHistorySnapshot, ReaderRdbStorage, ReaderSyncImages, ReaderSyncInputChunks, ReaderSyncWorkScope, RECENT_SHELF_PAGE_SIZE,
   ShelfChapterFacts } from './ReaderRdbStorage'
 import type { ReaderTurnEdits } from './ReaderOutboxRows'
 import { DeviceSyncSliceBudget } from '../deviceSync/DeviceSyncMetrics'
@@ -2130,6 +2130,32 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.restoreSnapshot(true, snapshot)
   }
 
+  /** @throws 读取失败时让同步任务退出，待下次连接重试。 */
+  pendingSuwayomi(server: string, comicId?: string): SuwayomiPending[] {
+    const database = this.adapter.activityDatabase?.()
+    if (!database || BackupRestoreActivity.isRestoring() || !this.flush()) throw new Error('reader_database_unavailable')
+    return database.pendingSuwayomi(server, comicId)
+  }
+
+  /** @throws 回执失败时保留待发记录，下次同步先对照服务端。 */
+  acknowledgeSuwayomi(changes: SuwayomiPending[]): void {
+    if (BackupRestoreActivity.isRestoring()) throw new Error('sync_local_busy')
+    this.adapter.activityDatabase?.()?.acknowledgeSuwayomiBatch(changes)
+  }
+
+  // Incoming rows carry no local user action. Publish only after the same
+  // scoped RDB commit used to update the reader's chapter and resume records.
+  /** @throws 本机事务失败时保留原有章节状态并中止合并。 */
+  applySuwayomi(comicId: string, rows: ChapterReadingState[], recent?: ReadingProgress): void {
+    const database = this.adapter.activityDatabase?.()
+    if (!database || BackupRestoreActivity.isRestoring() || !this.flush()) throw new Error('reader_database_unavailable')
+    const changes: ReaderSessionDocumentSnapshot = { chapters: rows, progress: recent ? [recent] : [], sourceHistory: [] }
+    database.applySuwayomi(changes)
+    this.shelfFacts.delete(comicId)
+    this.applyCommittedReadingRows([comicId], changes)
+    this.deviceSyncRevision += 1
+  }
+
   /** A committed Mihon link only replaces the affected works' recent records
    * and upserts their chapter states. The restore transaction flushed writes. */
   applyCommittedMihonLinks(comicIds: string[], snapshot: ReaderSessionDocumentSnapshot): void {
@@ -2832,6 +2858,9 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
             syncActions: keepActions ? undefined : reading.syncActions }
           await write(payload, keepActions, draft.chunks)
           this.acceptSelectedRead(draft)
+          if (reading.chapters.some((row: ChapterReadingState): boolean => row.comicId.startsWith('suwayomi:'))) {
+            notifySuwayomiChanges()
+          }
         } finally {
           this.chapterWrite = undefined
           release()
@@ -3409,7 +3438,7 @@ export function createReaderSessionConfigFromComic(
     title: comic.title,
     chapterTitle: chapter === undefined ? undefined : readerChapterDisplayTitle(chapter),
     readingFormat: readerFormatFromTags(comic.sourceMetadata?.tags),
-    totalPages: preparedPages?.length ?? chapter?.pageCount ?? 0,
+    totalPages: comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ? pages.length : (preparedPages?.length ?? chapter?.pageCount ?? 0),
     deferredLocalArchive: isLinkedArchive(comic) || (comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && chapter !== undefined &&
       isDeferredFolderArchiveChapter(chapter)),
     pageUris: isLinkedArchive(comic) && preparedPages === undefined ? [] : pages.map((page) => page.uri),

@@ -9,6 +9,7 @@ import {
   appReaderSessionStore,
   PersistentReaderSessionStore,
 } from './ReaderSessionStore'
+import { SuwayomiSync } from './SuwayomiSync'
 import { RemoteProgressSyncService } from './RemoteProgressSyncService'
 
 export interface RemoteProgressBootstrapSyncResult {
@@ -36,6 +37,7 @@ export function bindRemoteProgressLibrary(provider: () => LibraryStore): void {
 
 /** Run against the live library after route content has published it. */
 export function requestRemoteProgressBootstrapSync(context: common.UIAbilityContext): void {
+  if (privateLibrary !== null) void new SuwayomiSync(context).sendPending()
   if (privateLibrary === null) {
     pendingBootstrapContext = context
     return
@@ -65,7 +67,7 @@ export class RemoteProgressBootstrapSync {
     RemoteProgressBootstrapSync.running = true
     try {
       const remoteComics = await provider().listWorkReferencesByKind(
-        [ComicSourceKind.KOMGA_REMOTE, ComicSourceKind.KAVITA_REMOTE], () => readRemoteWorks(this.context))
+        [ComicSourceKind.KOMGA_REMOTE, ComicSourceKind.KAVITA_REMOTE, ComicSourceKind.SUWAYOMI_REMOTE], () => readRemoteWorks(this.context))
       if (remoteComics.length === 0 || BackupRestoreActivity.isRestoring()) return empty
       return await BackupRestoreActivity.runWrite(async (): Promise<RemoteProgressBootstrapSyncResult> => {
         if (this.isCoolingDown() || provider !== privateLibrary) return empty
@@ -127,6 +129,13 @@ export class RemoteProgressBootstrapSync {
       for (let index = 0; index < comics.length; index += 1) {
         const comic = comics[index]
         try {
+          if (comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+            const result = await new SuwayomiSync(this.context).sync(serverId, comic.id)
+            synced += 1
+            if (result.changed) updated += 1
+            if (result.pending) failed += 1
+            continue
+          }
           const selected = comic.loaded === undefined ? await service.pullCatalog(comic.id, comic.sourceKind,
             await readRemoteChapters(this.context, comic)) : undefined
           const progress = comic.loaded === undefined ? selected?.progress : await service.pull(comic.loaded)

@@ -11,7 +11,7 @@ import type { ReadingSessionRecord } from './ReadingStatistics'
 import type { SyncCaptureId, SyncReadingActionCapture, SyncReadingCapture, SyncReadingPositionId,
   SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import { syncReadingChapterId, syncReadingIdentity } from '../deviceSync/DeviceSyncData'
-import { booleanColumn, collectLocalRows, LocalDataReader, usableLocalImage } from './LocalDataRows'
+import { booleanColumn, booleanValue, integerColumn, collectLocalRows, LocalDataReader, usableLocalImage } from './LocalDataRows'
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
   RecentPositionKey, readReaderPositions, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
@@ -312,6 +312,26 @@ function hasPendingCapture(rows: relationalStore.ResultSet, acknowledged: (row: 
   } finally {
     rows.close()
   }
+}
+
+export interface SuwayomiPending {
+  comicId: string
+  chapterId: string
+  revision: string
+  page?: number
+  pageTime?: number
+  read?: boolean
+  bookmarked?: boolean
+}
+
+let onSuwayomiChange: (() => void) | undefined
+
+export function bindSuwayomiChanges(callback?: () => void): void {
+  onSuwayomiChange = callback
+}
+
+export function notifySuwayomiChanges(): void {
+  onSuwayomiChange?.()
 }
 
 export class ReaderRdbStorage {
@@ -961,11 +981,97 @@ export class ReaderRdbStorage {
     writeUserRecords(this.store, (): void => { readerPositions.remove(this.store, [comicId]) })
   }
 
+  // Local delivery journal only. Like the category alias table it is created on
+  // first use, so an unused provider never migrates a library or joins cloud sync.
+  /** @throws 未能准备待发记录时中止本次读取或写入事务。 */
+  private ensureSuwayomiJournal(): void {
+    this.store.executeSync('CREATE TABLE IF NOT EXISTS suwayomi_pending (server_id TEXT NOT NULL, ' +
+      'comic_id TEXT NOT NULL, chapter_id TEXT NOT NULL, revision TEXT NOT NULL, page_index INTEGER, ' +
+      'page_time INTEGER, is_read INTEGER, bookmarked INTEGER, PRIMARY KEY (server_id, comic_id, chapter_id))')
+  }
+
+  // Save only changes made here. In particular a bookmark must not resend a
+  // stale position or read flag from another client. NULL means unchanged.
+  /** @throws 无法比较或暂存改动时与本机阅读事务一起回滚。 */
+  private stageSuwayomi(rows: ChapterReadingState[]): boolean {
+    const affected = rows.filter((row: ChapterReadingState): boolean => row.comicId.startsWith('suwayomi:'))
+    if (!affected.length) return false
+    const before = firstReadingRows<ChapterReadingState>(readerChapterStates.readSelected(this.store, affected), chapterIdentity)
+    let changed = false
+    for (const row of affected) {
+      const match = /^suwayomi:(suwayomi-[^:]+):manga:[1-9]\d*$/.exec(row.comicId)
+      if (!match || !row.chapterId.startsWith('suwayomi:' + match[1] + ':chapter:')) continue
+      const previous = before.get(chapterStateKey(row.comicId, row.chapterId))
+      const position = row.position
+      const moved = position !== undefined && previous?.position?.pageIndex !== position.pageIndex
+      const read = (previous?.isRead === true) === row.isRead ? undefined : row.isRead
+      const bookmark = (previous?.bookmarked === true) === (row.bookmarked === true) ? undefined : row.bookmarked === true
+      if (!moved && read === undefined && bookmark === undefined) continue
+      if (!changed) this.ensureSuwayomiJournal()
+      changed = true
+      this.store.executeSync('INSERT INTO suwayomi_pending (server_id, comic_id, chapter_id, revision, ' +
+        'page_index, page_time, is_read, bookmarked) VALUES (?, ?, ?, hex(randomblob(16)), ?, ?, ?, ?) ' +
+        'ON CONFLICT(server_id, comic_id, chapter_id) DO UPDATE SET revision = excluded.revision, ' +
+        'page_index = coalesce(excluded.page_index, page_index), page_time = coalesce(excluded.page_time, page_time), ' +
+        'is_read = coalesce(excluded.is_read, is_read), bookmarked = coalesce(excluded.bookmarked, bookmarked)',
+        [match[1], row.comicId, row.chapterId, moved ? position!.pageIndex : null,
+          moved ? (read === false ? row.updatedAt : position!.updatedAt) : null, booleanValue(read), booleanValue(bookmark)])
+    }
+    return changed
+  }
+
+  /** @throws 待发记录不可读时阻止服务端状态覆盖本机改动。 */
+  pendingSuwayomi(server: string, comicId?: string): SuwayomiPending[] {
+    this.ensureSuwayomiJournal()
+    return collectLocalRows(this.store.querySqlSync(
+      'SELECT comic_id, chapter_id, revision, page_index, page_time, is_read, bookmarked FROM suwayomi_pending ' +
+      'WHERE server_id = ?' + (comicId === undefined ? '' : ' AND comic_id = ?'),
+      comicId === undefined ? [server] : [server, comicId]),
+      (row: relationalStore.ResultSet): SuwayomiPending => ({
+        comicId: row.getString(0), chapterId: row.getString(1), revision: row.getString(2),
+        page: integerColumn(row, 3), pageTime: integerColumn(row, 4), read: booleanColumn(row, 5),
+        bookmarked: booleanColumn(row, 6),
+      }))
+  }
+
+  // A late response can only acknowledge the exact change sent in that request.
+  /** @throws 删除回执失败时保留记录，下一轮重新核对远端。 */
+  acknowledgeSuwayomi(row: SuwayomiPending): void {
+    this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ? AND chapter_id = ? AND revision = ?',
+      [row.comicId, row.chapterId, row.revision])
+  }
+
+  /** @throws 部分回执写入失败时整批回滚。 */
+  acknowledgeSuwayomiBatch(rows: SuwayomiPending[]): void {
+    if (rows.length === 1) return this.acknowledgeSuwayomi(rows[0])
+    writeUserRecords(this.store, (): void => {
+      for (const row of rows) this.acknowledgeSuwayomi(row)
+    })
+  }
+
+  /** @throws 章节状态或续读页位写入失败时回滚，不发布内存状态。 */
+  applySuwayomi(reading: ReaderSessionDocumentSnapshot): void {
+    writeUserRecords(this.store, (): void => {
+      const scope = new ReadingScope(reading)
+      for (const chapter of reading.chapters) this.putChapter(chapter, scope)
+      for (const position of reading.progress) this.putPosition(position, scope)
+    })
+  }
+
   /** @throws 阅读活动事务失败时向用户操作提交路径传播。 */
   saveActivityEdits(reading: ReaderSessionDocumentSnapshot, removedHistory: string[] = [], keepActions: boolean = false,
     eraseSessions: boolean = false): void {
+    let changed = false
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(reading)
+      if (!removedHistory.length) changed = this.stageSuwayomi(reading.chapters)
+      else if (eraseSessions) {
+        for (const comicId of removedHistory) {
+          if (!comicId.startsWith('suwayomi:')) continue
+          this.ensureSuwayomiJournal()
+          this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ?', [comicId])
+        }
+      }
       this.putSelectedChapters(reading.chapters, scope)
       for (const position of reading.progress) this.putPosition(position, scope)
       // Both actions remove the recent entry. Only an explicit erase can
@@ -986,6 +1092,7 @@ export class ReaderRdbStorage {
       }
       new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? [], keepActions).replace(this.store)
     })
+    if (changed) notifySuwayomiChanges()
   }
 
   /** No pending position references these actions. The decision depends
@@ -1069,6 +1176,7 @@ export class ReaderRdbStorage {
   /** @throws 阅读快照事务失败时向保存或恢复流程传播。 */
   save(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false,
     turn?: ReaderTurnEdits): void {
+    let changed = false
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(snapshot, pageTurns)
       if (pageTurns === undefined) {
@@ -1081,6 +1189,7 @@ export class ReaderRdbStorage {
         readerSessions.replace(this.store, orderedReaderSessions(snapshot.readingSessions ?? []))
       } else {
         // The chapter position, current position and outbox advance together.
+        changed = this.stageSuwayomi(pageTurns)
         for (const chapter of pageTurns) {
           this.putChapter(chapter, scope)
         }
@@ -1093,6 +1202,7 @@ export class ReaderRdbStorage {
       new ReaderOutboxRows(snapshot.syncPositions ?? [], snapshot.syncActions ?? [],
         pageTurns !== undefined && keepActions).replace(this.store, pageTurns === undefined ? undefined : turn)
     })
+    if (changed) notifySuwayomiChanges()
   }
 
   /** @throws 共享章节查询失败时向调用者传播。 */

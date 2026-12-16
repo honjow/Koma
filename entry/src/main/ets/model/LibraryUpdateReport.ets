@@ -1,7 +1,7 @@
 // Pure report values and calculations. Reading a saved report must not load
 // the source runtime, WebView, archive extraction or the foreground checker.
 export type LibraryUpdateResultStatus = 'unchanged' | 'updated' | 'skipped' | 'failed'
-export type LibraryUpdateProviderKind = 'source_runtime' | 'local' | 'komga' | 'kavita' | 'opds' | 'webdav' | 'private_library' | 'unsupported'
+export type LibraryUpdateProviderKind = 'source_runtime' | 'local' | 'komga' | 'kavita' | 'suwayomi' | 'opds' | 'webdav' | 'private_library' | 'unsupported'
 
 export interface LibraryUpdateComicResult {
   comicId: string

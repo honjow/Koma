@@ -32,6 +32,7 @@ import { CoverSearchPreview } from '../components/CoverSearchPreview'
 import { komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { Comic, ComicSourceKind, comicDisplayCover } from '../model/ComicModels'
 import { KomgaSeriesRouteParam } from './KomgaSeriesPage'
+import { SuwayomiRoute } from '../state/SuwayomiNavigation'
 import { KavitaBrowseRouteParam } from './KavitaBrowsePage'
 import { OpdsBrowseRouteParam } from './OpdsBrowsePage'
 import { WebDavBrowseRouteParam } from './WebDavBrowsePage'
@@ -176,6 +177,7 @@ export struct SearchPage {
   @Event onLibraryChanged: () => void = () => {}
   @Event onOpenLibraryResult: (comicId: string) => void = (_comicId: string) => {}
   @Event onOpenKomgaResult: (param: KomgaSeriesRouteParam) => void = (_param: KomgaSeriesRouteParam) => {}
+  @Event onOpenSuwayomiResult: (param: SuwayomiRoute) => void = (_param: SuwayomiRoute) => {}
   @Event onOpenKavitaResult: (param: KavitaBrowseRouteParam) => void = (_param: KavitaBrowseRouteParam) => {}
   @Event onOpenWebDavResult: (param: WebDavBrowseRouteParam) => void = () => {}
   @Event onOpenOpdsResult: (param: OpdsBrowseRouteParam) => void = (_param: OpdsBrowseRouteParam) => {}
@@ -951,6 +953,11 @@ export struct SearchPage {
       this.onOpenKomgaResult(param)
       return
     }
+    if (item.sourceKind === 'suwayomi' && item.suwayomiMangaId !== undefined) {
+      this.onOpenSuwayomiResult({ screen: 'manga', mangaId: item.suwayomiMangaId, title: item.title,
+        expectedServerId: item.remoteServerId })
+      return
+    }
     if (item.sourceKind === 'kavita') {
       const param: KavitaBrowseRouteParam = {
         expectedServerId: item.remoteServerId,
@@ -1256,7 +1263,7 @@ export struct SearchPage {
   private failedPrivateSection(section: CrossSearchSection): boolean {
     return this.privateShelfAccess === undefined && this.migrationSources === undefined &&
       this.coverTarget === undefined && (section.state === 'failed' || section.state === 'timeout') &&
-      (section.sourceKind === 'komga' || section.sourceKind === 'kavita' ||
+      (section.sourceKind === 'komga' || section.sourceKind === 'kavita' || section.sourceKind === 'suwayomi' ||
         section.sourceKind === 'webdav' || section.sourceKind === 'opds')
   }
 
@@ -1300,6 +1307,7 @@ export struct SearchPage {
 
   private resultCoverOptions(item: CrossSearchResultItem): MangaGridCoverOptions {
     const remoteKind = item.sourceKind === 'kavita' ? ComicSourceKind.KAVITA_REMOTE :
+      item.sourceKind === 'suwayomi' ? ComicSourceKind.SUWAYOMI_REMOTE :
       item.sourceKind === 'komga' ? ComicSourceKind.KOMGA_REMOTE :
       item.sourceKind === 'opds' ? ComicSourceKind.OPDS_REMOTE :
       item.sourceKind === 'webdav' ? ComicSourceKind.WEBDAV_REMOTE : undefined

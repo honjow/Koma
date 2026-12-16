@@ -2,7 +2,7 @@ import { privateLibraryHttpUrl } from '../remote/PrivateLibraryRequest'
 import { util, url } from '@kit.ArkTS'
 import { sha256Hex } from '../Sha256'
 
-export type RemoteHistoryKind = 'komga' | 'kavita' | 'webdav' | 'opds'
+export type RemoteHistoryKind = 'komga' | 'kavita' | 'suwayomi' | 'webdav' | 'opds'
 
 /** Catalog identity only; progress, images and credentials keep their own owners. */
 export interface RemoteReadHistoryEntry {
@@ -52,7 +52,7 @@ function text(value: string | undefined): string {
 
 export function copyRemoteReadHistoryEntry(entry: RemoteReadHistoryEntry): RemoteReadHistoryEntry | undefined {
   if (entry === undefined || entry === null) return undefined
-  if (entry.kind !== 'komga' && entry.kind !== 'kavita' && entry.kind !== 'webdav' && entry.kind !== 'opds') return undefined
+  if (entry.kind !== 'komga' && entry.kind !== 'kavita' && entry.kind !== 'suwayomi' && entry.kind !== 'webdav' && entry.kind !== 'opds') return undefined
   const comicId = text(entry.comicId)
   const chapterId = text(entry.chapterId)
   const serverId = text(entry.serverId)
@@ -63,6 +63,9 @@ export function copyRemoteReadHistoryEntry(entry: RemoteReadHistoryEntry): Remot
   const copied: RemoteReadHistoryEntry = { kind: entry.kind, comicId, chapterId, serverId, resourceId, title }
   const chapterTitle = text(entry.chapterTitle)
   if (chapterTitle.length > 0) copied.chapterTitle = chapterTitle
+  if (entry.kind === 'suwayomi' && (!/^[1-9][0-9]*$/.test(resourceId) ||
+    comicId !== `suwayomi:${serverId}:manga:${resourceId}` ||
+    !chapterId.startsWith(`suwayomi:${serverId}:chapter:`) || !/^[1-9][0-9]*$/.test(chapterId.split(':').pop() ?? ''))) return undefined
   if (entry.kind === 'kavita') {
     if (!Number.isInteger(entry.libraryId) || (entry.libraryId ?? 0) <= 0 || !/^[1-9][0-9]*$/.test(resourceId)) return undefined
     copied.libraryId = entry.libraryId

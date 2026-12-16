@@ -20,7 +20,7 @@ export { LibraryGridSpacing, LibraryLayoutMotion } from './LibraryGridPreference
 
 export type LibraryServerSourceFilter = string
 export type LibraryRuntimeSourceFilter = string
-export type LibrarySourceFilter = 'all' | 'local' | 'private' | 'komga' | 'kavita' | 'opds' | 'webdav' | 'source_package' | LibraryServerSourceFilter | LibraryRuntimeSourceFilter
+export type LibrarySourceFilter = 'all' | 'local' | 'private' | 'komga' | 'kavita' | 'suwayomi' | 'opds' | 'webdav' | 'source_package' | LibraryServerSourceFilter | LibraryRuntimeSourceFilter
 export type LibraryAvailabilityFilter = 'all' | 'downloaded' | 'fully_downloaded' | 'partially_downloaded' | 'not_downloaded'
 export type LibraryMetadataStatusFilter = 'all' | 'ongoing' | 'completed' | 'hiatus' | 'cancelled' | 'unknown'
 export type LibraryViewMode = 'grid' | 'cover_grid' | 'list'
@@ -217,6 +217,7 @@ function normalizeSource(value: string): LibrarySourceFilter {
     value === 'private' ||
     value === 'komga' ||
     value === 'kavita' ||
+    value === 'suwayomi' ||
     value === 'opds' ||
     value === 'webdav' ||
     value === 'source_package'

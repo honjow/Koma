@@ -8,7 +8,10 @@
 ## 开始阅读
 
 - 打开「书架」导入漫画文件或图片文件夹。支持 CBZ、ZIP、CBR、RAR、CB7、7z、CBT、TAR 和图片型 EPUB。CBZ 和 ZIP 可以直接打开，按页读取。
-- 在「浏览」连接自己的书库。支持 Komga、Kavita、OPDS 和 WebDAV。
+- 在「浏览 → 私有书库」连接 Komga、Kavita、OPDS 或 WebDAV。
+- 开发版还支持 [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server)。在「私有书库」选择 Suwayomi，填入服务器地址，选择认证方式并测试连接。阅读进度、已读状态和章节书签双向同步。
+  - 在「扩展管理」给服务器安装扩展，再从「服务端图源」找书。
+  - 选择「下载到手机」可离线阅读。选择「下载到服务器」后，在「服务端下载」管理队列。
 
 ## 书架与阅读器
 

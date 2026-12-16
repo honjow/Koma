@@ -1,3 +1,4 @@
+import type { SuwayomiWork } from '../model/SuwayomiWork'
 import { ReaderEntrySurface } from './ReaderEntrySurface'
 import { ChapterListPresentation } from '../components/ChapterListSection'
 import { MangaChapterItem } from '../model/MangaDetailModels'
@@ -18,6 +19,10 @@ export enum MangaDetailTitleAction {
   DOWNLOAD_INCOMPLETE = 'download_incomplete',
   RETRY_FAILED_DOWNLOADS = 'retry_failed_downloads',
   RELOAD_SOURCE = 'reload_source',
+  SERVER_LIBRARY = 'server_library',
+  SERVER_CATEGORIES = 'server_categories',
+  SERVER_QUEUE = 'server_queue',
+  SERVER_DOWNLOAD_SELECTED = 'server_download_selected',
   OPEN_RELATED = 'open_related',
   OPEN_WEBVIEW = 'open_webview',
   SHARE_LINK = 'share_link',
@@ -73,6 +78,7 @@ export class MangaDetailRouteChromeState extends ReaderEntrySurface {
   @Trace showTitle: boolean = false
   @Trace pageActionsAvailable: boolean = false
   @Trace sourceReloadAvailable: boolean = false
+  @Trace suwayomi?: SuwayomiWork
   @Trace relatedMangaAvailable: boolean = false
   @Trace webActionsAvailable: boolean = false
   @Trace linkShareBusy: boolean = false

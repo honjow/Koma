@@ -530,6 +530,214 @@
       "value": "Komga"
     },
     {
+      "name": "route_suwayomi_title",
+      "value": "Suwayomi"
+    },
+    {
+      "name": "settings_row_suwayomi_detail",
+      "value": "Suwayomi-Server에 연결"
+    },
+    {
+      "name": "browse_suwayomi_detail",
+      "value": "서재와 소스 탐색, 확장 기능 및 다운로드 관리"
+    },
+    {
+      "name": "suwayomi_login",
+      "value": "계정"
+    },
+    {
+      "name": "suwayomi_simple",
+      "value": "간편 로그인"
+    },
+    {
+      "name": "suwayomi_invalid_url",
+      "value": "올바른 Suwayomi 서버 주소를 입력하세요"
+    },
+    {
+      "name": "suwayomi_connected",
+      "value": "연결됨 · 카테고리 %s개"
+    },
+    {
+      "name": "suwayomi_connection_failed",
+      "value": "연결하지 못했습니다. %s"
+    },
+    {
+      "name": "suwayomi_removed",
+      "value": "Suwayomi 설정을 삭제했습니다"
+    },
+    {
+      "name": "suwayomi_library",
+      "value": "서버 서재"
+    },
+    {
+      "name": "suwayomi_sources",
+      "value": "서버 소스"
+    },
+    {
+      "name": "suwayomi_extensions",
+      "value": "확장 기능 관리"
+    },
+    {
+      "name": "suwayomi_downloads",
+      "value": "서버 다운로드"
+    },
+    {
+      "name": "suwayomi_updates",
+      "value": "서재 업데이트"
+    },
+    {
+      "name": "suwayomi_categories",
+      "value": "서버 카테고리 관리"
+    },
+    {
+      "name": "suwayomi_no_matches",
+      "value": "일치하는 결과가 없습니다"
+    },
+    {
+      "name": "suwayomi_sources_hint",
+      "value": "확장 기능 관리에서 소스를 설치하세요"
+    },
+    {
+      "name": "suwayomi_include",
+      "value": "포함"
+    },
+    {
+      "name": "suwayomi_exclude",
+      "value": "제외"
+    },
+    {
+      "name": "suwayomi_ignore",
+      "value": "무관"
+    },
+    {
+      "name": "suwayomi_no_filters",
+      "value": "이 소스에는 필터가 없습니다"
+    },
+    {
+      "name": "suwayomi_missing_chapter",
+      "value": "서버에서 이 장을 찾을 수 없습니다. 다른 장을 선택하세요"
+    },
+    {
+      "name": "suwayomi_change_failed",
+      "value": "변경을 확인하지 못했습니다. 새로 고침하여 확인하세요"
+    },
+    {
+      "name": "suwayomi_phone_download",
+      "value": "기기에 다운로드"
+    },
+    {
+      "name": "suwayomi_server_download",
+      "value": "서버에 다운로드"
+    },
+    {
+      "name": "suwayomi_delete_download",
+      "value": "서버 다운로드 삭제"
+    },
+    {
+      "name": "suwayomi_sync_pending",
+      "value": "변경 사항이 기기에 저장되었으며 동기화 대기 중입니다"
+    },
+    {
+      "name": "suwayomi_add_library",
+      "value": "서버 서재에 추가"
+    },
+    {
+      "name": "suwayomi_remove_library",
+      "value": "서버 서재에서 제거"
+    },
+    {
+      "name": "suwayomi_extensions_hint",
+      "value": "서버에 확장 저장소를 설정하고 새로 고침하세요"
+    },
+    {
+      "name": "suwayomi_obsolete",
+      "value": "배포 종료"
+    },
+    {
+      "name": "suwayomi_uninstall",
+      "value": "제거"
+    },
+    {
+      "name": "suwayomi_install_confirm",
+      "value": "이 확장 기능은 서버에서 실행됩니다. 신뢰하는 출처인지 확인하세요."
+    },
+    {
+      "name": "suwayomi_uninstall_confirm",
+      "value": "제거하면 이 확장 기능의 소스를 사용할 수 없습니다."
+    },
+    {
+      "name": "suwayomi_delete_category",
+      "value": "서버에서 카테고리가 삭제되며 작품은 서재에 남습니다."
+    },
+    {
+      "name": "suwayomi_clear",
+      "value": "대기열 비우기"
+    },
+    {
+      "name": "suwayomi_clear_confirm",
+      "value": "서버 대기열의 모든 다운로드를 취소할까요?"
+    },
+    {
+      "name": "suwayomi_no_tasks",
+      "value": "서버 대기열이 비어 있습니다"
+    },
+    {
+      "name": "suwayomi_downloads_hint",
+      "value": "장 메뉴에서 ‘서버에 다운로드’를 선택하세요"
+    },
+    {
+      "name": "suwayomi_status",
+      "value": "업데이트 진행 상황"
+    },
+    {
+      "name": "suwayomi_stop",
+      "value": "업데이트 중지"
+    },
+    {
+      "name": "suwayomi_update_all",
+      "value": "전체 서재 업데이트"
+    },
+    {
+      "name": "suwayomi_added",
+      "value": "서버 서재에 추가했습니다"
+    },
+    {
+      "name": "suwayomi_detached",
+      "value": "서버 서재에서 제거했습니다"
+    },
+    {
+      "name": "suwayomi_download_deleted",
+      "value": "서버 다운로드를 삭제했습니다"
+    },
+    {
+      "name": "suwayomi_membership",
+      "value": "서버 카테고리"
+    },
+    {
+      "name": "suwayomi_install_hint",
+      "value": "%s 탭에서 확장 기능을 설치할 수 있습니다"
+    },
+    {
+      "name": "suwayomi_authentication",
+      "value": "인증 방식"
+    },
+    {
+      "name": "suwayomi_clear_config",
+      "value": "이 기기에서 연결 정보를 삭제합니다. 서버의 서재와 다운로드는 유지됩니다."
+    },
+    {
+      "name": "suwayomi_no_installed",
+      "value": "설치된 확장 프로그램이 없습니다"
+    },
+    {
+      "name": "suwayomi_no_available",
+      "value": "설치할 수 있는 확장 프로그램이 없습니다"
+    },
+    {
+      "name": "suwayomi_no_sources",
+      "value": "사용 가능한 소스가 없습니다"
+    },
+    {
       "name": "route_kavita_title",
       "value": "Kavita"
     },

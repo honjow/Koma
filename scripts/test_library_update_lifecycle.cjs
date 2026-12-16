@@ -63,7 +63,7 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
     connectDownloadCbzConversionQueue: () => ({ startUpgradeMigration: async () => {} }),
     prepareSourceHealth: async () => {}, SourceBrowsePreferencesStore: class { async load() {} },
     appDeviceSync: { view: { busy: false }, attachPublisher() {} },
-    bindRemoteProgressLibrary() {},
+    bindRemoteProgressLibrary() {}, SuwayomiSync: class { bind() {} },
     ComicSourceKind: { LOCAL_FOLDER: "local_folder", KOMGA_REMOTE: "komga_remote", KAVITA_REMOTE: "kavita_remote" },
     applyBackgroundLibraryResults: async () => {},
     appSourceWebSessionStore: { configure() {} },

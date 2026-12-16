@@ -33,6 +33,8 @@ const globals = {
 }
 const withoutImports = source => source.replace(/import[\s\S]*?from '[^']+'\n/g, '')
 Object.assign(globals, evaluate(read('remote/PrivateLibraryRequest.ets'), globals))
+Object.assign(globals, evaluate(withoutImports(read('remote/SuwayomiModels.ets')), globals))
+Object.assign(globals, evaluate(withoutImports(read('remote/SuwayomiClient.ets')), globals))
 Object.assign(globals, evaluate(withoutImports(read('remote/KomgaClient.ets')), globals))
 Object.assign(globals, evaluate(withoutImports(read('model/PrivateLibraryFeedback.ets')), globals))
 Object.assign(globals, evaluate(withoutImports(read('remote/WebDavClient.ets')), globals))

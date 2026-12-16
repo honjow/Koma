@@ -133,7 +133,7 @@ Encrypted envelope v1:
 When credentials are selected, a new manual or automatic passphrase-encrypted backup adds `sensitiveData` inside the authenticated payload. The exporting code reads from the owners of each domain.
 
 - Model and translation profiles include API keys, persisted Codex OAuth tokens, Torii credentials and sidecar credentials.
-- Configured Komga, Kavita, WebDAV and OPDS connections include their associated saved credentials. Saved WebDAV sync connection drafts include their address, username and password.
+- Configured Komga, Kavita, Suwayomi, WebDAV and OPDS connections include their associated saved credentials. Suwayomi exports the saved username and password when required. Runtime cookies and tokens are transient. Saved WebDAV sync connection drafts include their address, username and password.
 - Tracker accounts include saved access and refresh tokens and Bangumi authorization. In-progress OAuth verifiers are transient.
 - Installed source identities include their committed private values and web tokens. Browser cookies are read from saved grants for the installed source's exact authorized origin and known login URLs.
 

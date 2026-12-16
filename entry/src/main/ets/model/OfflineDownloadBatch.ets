@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { Chapter, Comic, ComicSourceKind, Page, sameComicIdentity } from './ComicModels'
 import { LibraryStore } from './LibraryStore'
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
+import { resolveSuwayomiPages } from './SuwayomiReading'
 import { resolveDownloadChapterPages, resolveSourceChapterPages, SourceChapterPageHydrationResult } from './SourceChapterPageHydrator'
 import { hasOfflineDownloadSourceIdentity, OfflineDownloadQueueEntry, OfflineDownloadQueueStore,
   isOfflineDownloadTaskPending, offlineDownloadTaskKey } from './OfflineDownloadQueueStore'
@@ -121,6 +122,9 @@ async function executeBatch(request: OfflineDownloadBatchRequest, queue: Offline
           standalone.chapters[0].pageCount = resolved.pages.length
           hydration = { hydrated: resolved.pages.length > 0, pageCount: resolved.pages.length,
             reasonCode: resolved.reasonCode, sourceFailure: resolved.sourceFailure }
+        } else if (comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+          preparedPages = await resolveSuwayomiPages(request.context, comic, entry.chapterId)
+          hydration = { hydrated: true, pageCount: preparedPages.length }
         } else if (comic.sourceRuntimeId) {
           const chapter = comic.chapters.find((item: Chapter): boolean => item.id === entry.chapterId)
           if (chapter === undefined) return

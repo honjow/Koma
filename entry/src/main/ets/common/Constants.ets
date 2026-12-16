@@ -24,6 +24,8 @@ export class RouteName {
   static readonly SOURCE_SEARCH: string = 'SourceSearchPage'
   static readonly SOURCE_RELATED: string = 'SourceRelatedPage'
   static readonly KOMGA_BROWSE: string = 'KomgaBrowsePage'
+  static readonly SUWAYOMI_BROWSE: string = 'SuwayomiBrowsePage'
+  static readonly SUWAYOMI_SERVER: string = 'SuwayomiServerPage'
   static readonly KAVITA_BROWSE: string = 'KavitaBrowsePage'
   static readonly OPDS_BROWSE: string = 'OpdsBrowsePage'
   static readonly WEBDAV_BROWSE: string = 'WebDavBrowsePage'

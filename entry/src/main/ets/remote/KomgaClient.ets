@@ -24,6 +24,7 @@ export interface KomgaHeaders {
   contentType?: string
   xApiKey?: string
   xAuthToken?: string
+  cookie?: string
 }
 
 export interface KomgaHttpRequest {
@@ -43,6 +44,7 @@ export interface RedactedKomgaHttpRequest {
 export interface KomgaHttpResponse {
   status: number
   body: string
+  cookies?: string
 }
 
 export interface KomgaHttpAdapter {
@@ -164,6 +166,7 @@ export function redactKomgaHeaders(headers: KomgaHeaders): KomgaHeaders {
   const redacted: KomgaHeaders = {} as KomgaHeaders
   redacted.accept = headers.accept
   redacted.contentType = headers.contentType
+  if (headers.cookie !== undefined) redacted.cookie = '<redacted>'
   if (headers.authorization !== undefined) {
     redacted.authorization = '<redacted>'
   }
@@ -178,6 +181,7 @@ export function redactKomgaHeaders(headers: KomgaHeaders): KomgaHeaders {
 
 export function komgaHeadersToHttpHeaderObject(headers: KomgaHeaders): Object {
   const entries: string[] = []
+  if (headers.cookie !== undefined) entries.push(`"Cookie":${JSON.stringify(headers.cookie)}`)
   if (headers.authorization !== undefined) {
     entries.push(`"Authorization":${JSON.stringify(headers.authorization)}`)
   }

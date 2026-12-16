@@ -676,6 +676,7 @@ function assertComicSourceKind(value: ComicSourceKind | undefined, label: string
     value !== ComicSourceKind.PRIVATE_LIBRARY &&
     value !== ComicSourceKind.KOMGA_REMOTE &&
     value !== ComicSourceKind.KAVITA_REMOTE &&
+    value !== ComicSourceKind.SUWAYOMI_REMOTE &&
     value !== ComicSourceKind.OPDS_REMOTE &&
     value !== ComicSourceKind.WEBDAV_REMOTE
   ) {
@@ -1389,6 +1390,7 @@ export function isRemovableShelfComic(comic: Comic | undefined): boolean {
   // needs neither an active connection nor ownership of the remote files.
   if (comic.sourcePath.startsWith('mock://')) return false
   return isRemovableLocalComic(comic) || comic.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
+    comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ||
     comic.sourceKind === ComicSourceKind.KAVITA_REMOTE || comic.sourceKind === ComicSourceKind.OPDS_REMOTE ||
     comic.sourceKind === ComicSourceKind.WEBDAV_REMOTE
 }

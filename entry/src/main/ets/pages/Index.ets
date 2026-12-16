@@ -43,6 +43,8 @@ import { connectReaderDisplayPreview, ReaderDisplayPreviewState } from '../state
 import { ReaderBrightnessController } from '../model/ReaderBrightnessController'
 import { ReaderDisplaySettings } from '../model/ReaderDisplaySettings'
 import { applyBackgroundLibraryResults, synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
+import { SuwayomiSync } from '../model/SuwayomiSync'
+import { resolveSuwayomiPages } from '../model/SuwayomiReading'
 import { bindRemoteProgressLibrary } from '../model/RemoteProgressBootstrapSync'
 import { SourcePackageManagerCache, appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
@@ -179,6 +181,10 @@ import { MangaMigrationRouteParam, MangaMigrationSearchRouteParam } from '../com
 import { SOURCE_SEARCH_TITLE_BOTTOM_HEIGHT, SourceSearchTitleFieldContentBuilder } from '../components/SourceSearchTitleField'
 import { SOURCE_BROWSE_TITLE_BOTTOM_HEIGHT, SourceBrowseTitleFieldContentBuilder } from '../components/SourceBrowseTitleField'
 import { KomgaSeriesPage, KomgaSeriesRouteParam } from './KomgaSeriesPage'
+import { SuwayomiBrowsePage } from './SuwayomiBrowsePage'
+import { SuwayomiServerPage } from './SuwayomiServerPage'
+import { suwayomiComicId } from '../remote/SuwayomiModels'
+import { SuwayomiRoute, SuwayomiVisibility } from '../state/SuwayomiNavigation'
 import { KavitaBrowsePage, KavitaBrowseRouteParam } from './KavitaBrowsePage'
 import { OpdsBrowsePage, OpdsBrowseRouteParam } from './OpdsBrowsePage'
 import { WebDavBrowsePage, WebDavBrowseRouteParam } from './WebDavBrowsePage'
@@ -917,6 +923,7 @@ struct Index {
   private libraryPersistenceRestored: boolean = false
   private libraryUpdateReady: boolean = false
   private automaticDownloads?: AutomaticDownloadController
+  private suwayomiSync?: SuwayomiSync
   private readDownloadCleanup?: ReadDownloadCleanup
   private cleanupProgressCommitted: boolean = false
   private automaticBackupPending: boolean = false
@@ -936,7 +943,7 @@ struct Index {
   private readingConflictHold?: () => void
   /** Present only while Reader was launched from an un-shelved source item. */
   private activeSourceReaderRequest?: SourceReaderSessionRequest
-  /** Read-only snapshots for Kavita and standalone downloads. */
+  /** Read-only remote catalogues and standalone downloads used for this reader route. */
   private activeReaderComicSnapshot?: Comic
 
   private readerComicForOpen(comicId: ComicId): Comic | undefined {
@@ -983,6 +990,8 @@ struct Index {
   }
 
   private visitDetail(route: MangaDetailRouteParam, comicId: string, detail: MangaDetail): void {
+    // An unshelved private work has no summary for saveFootprint to inspect.
+    if (route.suwayomi !== undefined) return
     const source = route.sourceId ?? detail.sourceId ?? ''
     if (!comicId || !this.appForegroundState.active || this.incognito.isEnabledForSource(source)) return
     const key = util.generateRandomUUID(true)
@@ -1555,7 +1564,7 @@ struct Index {
     if (!this.libraryUpdateReady || shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) return
     if (this.automaticDownloads === undefined) {
       this.automaticDownloads = new AutomaticDownloadController({ context: this.getUIContext().getHostContext() as common.UIAbilityContext,
-        library: this.libraryStore, registry: this.sourceRegistry })
+        library: this.libraryStore, registry: this.sourceRegistry }, () => { this.suwayomiSync?.schedule() })
     }
     this.automaticDownloads.wake()
   }
@@ -1955,7 +1964,17 @@ struct Index {
     let sourcePagesReady = true
     let sourceFailureReason: string | undefined = undefined
     let sourceFailure: SourceFailureDetails | undefined = undefined
-    if (!offlineReaderPagesReady && this.chapterNeedsReaderSourcePages(originalComic, chapterId)) {
+    let remotePages: Page[] | undefined = undefined
+    if (!offlineReaderPagesReady && originalComic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+      this.readerEntryStage = 'source'
+      try {
+        const key = chapterId || createReaderSessionConfigFromComic(originalComic).chapterId
+        remotePages = await resolveSuwayomiPages(this.getUIContext().getHostContext() as common.UIAbilityContext,
+          originalComic, key)
+      } catch (_error) {
+        sourcePagesReady = false
+      }
+    } else if (!offlineReaderPagesReady && this.chapterNeedsReaderSourcePages(originalComic, chapterId)) {
       this.readerEntryStage = 'source'
       sourcePagesReady = await this.ensureReaderSourceChapterPages(originalComic, chapterId,
         (reason: string | undefined, details?: SourceFailureDetails): void => { sourceFailureReason = reason; sourceFailure = details },
@@ -1966,7 +1985,7 @@ struct Index {
       return
     }
     this.readerEntryStage = 'chapter'
-    let nextSessionConfig = createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(comic, chapterId), validation)
+    let nextSessionConfig = createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(comic, chapterId, remotePages), validation)
     if (!sourcePagesReady && nextSessionConfig.totalPages <= 0) {
       nextSessionConfig = this.createSourceUnavailableReaderSessionConfig(comic, chapterId, nextSessionConfig, sourceFailureReason, sourceFailure)
     }
@@ -2214,6 +2233,7 @@ struct Index {
     return config.chapterId === unit && config.totalPages > 0 ? config : null
   }
 
+  /** @throws 目录页表加载或校验失败时拒绝切章，让当前章节保持可读。 */
   private async prepareReaderLabCatalog(target: ReaderUnitKey,
     cancellation: ReaderCancellation, forceRefresh: boolean = false, interactive: boolean = true): Promise<ReaderSessionConfig | null> {
     if (target.scope !== 'koma-local') return null
@@ -2275,6 +2295,12 @@ struct Index {
     cancellation.check()
     if (validation?.status === OfflineDownloadedChapterStatus.DOWNLOADED) {
       return createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(original, target.unit), validation)
+    }
+    if (original.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+      const pages = validation?.status === OfflineDownloadedChapterStatus.PARTIAL ? undefined :
+        await resolveSuwayomiPages(this.getUIContext().getHostContext() as common.UIAbilityContext, original, target.unit)
+      cancellation.check()
+      return createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(original, target.unit, pages), validation)
     }
     if (original.sourceRuntimeId !== undefined &&
       !original.chapters.some((chapter: Chapter): boolean => chapter.id === target.unit)) {
@@ -2442,11 +2468,21 @@ struct Index {
     return comic.sourceKind === ComicSourceKind.LOCAL_FOLDER || isLinkedArchive(comic) ||
       comic.sourceKind === ComicSourceKind.KOMGA_REMOTE ||
       comic.sourceKind === ComicSourceKind.KAVITA_REMOTE ||
+      comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ||
       comic.sourceKind === ComicSourceKind.OPDS_REMOTE ||
       comic.sourceKind === ComicSourceKind.WEBDAV_REMOTE
   }
 
   private beginShelfReadingSync(comic: Comic | undefined, chapter: string): void {
+    if (comic?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE && comic.remoteServerId && comic.remoteResourceId &&
+      chapter && !this.privateContinuationSession(comic.id)) {
+      if (this.readerSessionStore.getRemoteHistory(comic.id)?.chapterId !== chapter) {
+        this.readerSessionStore.saveRemoteHistory({ kind: 'suwayomi', comicId: comic.id, chapterId: chapter,
+          serverId: comic.remoteServerId, resourceId: comic.remoteResourceId, title: comic.title,
+          chapterTitle: comic.chapters.find((row: Chapter): boolean => row.id === chapter)?.title })
+      }
+      return
+    }
     if (comic?.sourceRuntimeId === undefined || comic.remoteResourceId === undefined) return
     if (this.incognito.isSourceEnabled(comic.sourceRuntimeId) || this.privateContinuationSession(comic.id)) return
     appDeviceSync.beginReadingChapter({ comicId: comic.id, sourceId: comic.sourceRuntimeId,
@@ -2956,6 +2992,19 @@ struct Index {
     this.appPathStack.pushPath({ name, param: target })
   }
 
+  private pushSuwayomi(target: SuwayomiRoute = {}): void {
+    // Every entry uses the same detail, including unshelved search results.
+    // Only remote catalogue and administration levels own private routes.
+    if (target.screen === 'manga') {
+      if (target.expectedServerId && target.mangaId) {
+        RouterHelper.pushMangaDetail({ mangaId: suwayomiComicId(target.expectedServerId, target.mangaId), suwayomi: target })
+      }
+      return
+    }
+    target.visibility = new SuwayomiVisibility()
+    this.pushPrivateLibrary(RouteName.SUWAYOMI_BROWSE, target)
+  }
+
   private privateLibraryTitle(title: string, display?: PrivateLibraryDisplay): Record<string, Object> {
     const options = this.navDestTitleBarOpts(title)
     if (!display?.canSwitch) return options
@@ -2989,6 +3038,9 @@ struct Index {
       const params: KavitaBrowseRouteParam = { libraryId: history.libraryId, seriesId: history.resourceId,
         seriesTitle: history.title, expectedServerId: history.serverId, resumeChapterId }
       this.pushPrivateLibrary(RouteName.KAVITA_BROWSE, params)
+    } else if (history.kind === 'suwayomi') {
+      this.pushSuwayomi({ screen: 'manga', mangaId: Number(history.resourceId), title: history.title,
+        expectedServerId: history.serverId, resumeChapterId })
     } else if (history.kind === 'webdav') {
       const params: WebDavBrowseRouteParam = { pathSegments: history.pathSegments,
         expectedServerId: history.serverId, resumeChapterId }
@@ -3845,7 +3897,7 @@ struct Index {
     const routes = this.appPathStack.getAllPathName()
     const belowReader = routes[routes.length - 2]
     const privateBrowse = belowReader === RouteName.KOMGA_BROWSE || belowReader === RouteName.KAVITA_BROWSE ||
-      belowReader === RouteName.WEBDAV_BROWSE || belowReader === RouteName.OPDS_BROWSE
+      belowReader === RouteName.SUWAYOMI_BROWSE || belowReader === RouteName.WEBDAV_BROWSE || belowReader === RouteName.OPDS_BROWSE
     if (comic === undefined && (this.activeReaderComicSnapshot?.id === comicId ||
       privateBrowse)) {
       // The original private browse page is still below Reader. Retire Reader
@@ -5007,6 +5059,8 @@ struct Index {
           const prepared = appDeviceSync.view.busy ? undefined : initial?.take(context.filesDir, category)
           persistenceService.restoreForLaunch(category, prepared)
           bindRemoteProgressLibrary((): LibraryStore => this.libraryStore)
+          this.suwayomiSync = new SuwayomiSync(context)
+          this.suwayomiSync.bind()
           void activateLocalLibraryFolderAccessForComics(this.libraryStore.listComicSummariesByKind([ComicSourceKind.LOCAL_FOLDER]))
             .then((summary) => {
               console.info('[LocalFolderAccess] step=restore_activate roots=' + summary.rootCount +
@@ -5133,6 +5187,7 @@ struct Index {
     switch (key) {
       case 'komga': this.openSettingsSecondary(RouteName.KOMGA_SERVER); return
       case 'kavita': this.openSettingsSecondary(RouteName.KAVITA_SERVER); return
+      case 'suwayomi': this.openSettingsSecondary(RouteName.SUWAYOMI_SERVER); return
       case 'opds': this.openSettingsSecondary(RouteName.OPDS_SERVER); return
       case 'webdav': this.openSettingsSecondary(RouteName.WEBDAV_SERVER); return
     }
@@ -5387,6 +5442,7 @@ struct Index {
           onOpenKomgaResult: (routeParam: KomgaSeriesRouteParam) => {
             this.pushPrivateLibrary(RouteName.KOMGA_BROWSE, routeParam)
           },
+          onOpenSuwayomiResult: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
           onOpenKavitaResult: (routeParam: KavitaBrowseRouteParam) => {
             this.pushPrivateLibrary(RouteName.KAVITA_BROWSE, routeParam)
           },
@@ -5564,9 +5620,11 @@ struct Index {
             onBack: () => {
               this.popMangaDetail(param as MangaDetailRouteParam)
             },
+            onOpenSuwayomi: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
             onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
-              void this.openReader(mangaId, chapterId, intent, undefined, undefined, undefined,
-                fromButton ? RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam) : 'catalog')
+              const chrome = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam)
+              void this.openReader(mangaId, chapterId, intent, chrome.suwayomi?.comic, undefined, undefined,
+                fromButton ? chrome : 'catalog')
             },
             onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
               const importedId = (param as MangaDetailRouteParam).mihonImportId
@@ -5746,6 +5804,17 @@ struct Index {
       }
       .titleBar(this.privateLibraryTitle((param as KavitaBrowseRouteParam)?.seriesTitle || (param as KavitaBrowseRouteParam)?.libraryName ||
         AppStrings.get('route_kavita_title'), (param as KavitaBrowseRouteParam)?.display))
+    } else if (name === RouteName.SUWAYOMI_BROWSE) {
+      HdsNavDestination() {
+        SuwayomiBrowsePage({
+          params: param as SuwayomiRoute, routeVisibility: (param as SuwayomiRoute).visibility,
+          onNavigate: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
+        })
+      }
+      .titleBar(this.privateLibraryTitle((param as SuwayomiRoute).title || AppStrings.get('route_suwayomi_title'),
+        (param as SuwayomiRoute).display))
+      .onShown((): void => { (param as SuwayomiRoute).visibility?.show() })
+      .onHidden((): void => { (param as SuwayomiRoute).visibility?.hide() })
     } else if (name === RouteName.OPDS_BROWSE) {
       HdsNavDestination() {
         OpdsBrowsePage({
@@ -5913,6 +5982,16 @@ struct Index {
       .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.navDestTitleBarOpts(AppStrings.get('route_kavita_title'))))
+    } else if (name === RouteName.SUWAYOMI_SERVER) {
+      HdsNavDestination() {
+        KomaModalContent({ useInset: inModal }) {
+          SuwayomiServerPage({ inModal: inModal })
+        }
+      }
+      .backgroundColor(inModal ? Color.Transparent : undefined)
+      .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
+      .titleMode(this.settingsDestinationTitleMode(inModal))
+      .titleBar(this.settingsDestinationTitleOptions(inModal, this.navDestTitleBarOpts(AppStrings.get('route_suwayomi_title'))))
     } else if (name === RouteName.OPDS_SERVER) {
       HdsNavDestination() {
         KomaModalContent({ useInset: inModal }) {
@@ -6159,6 +6238,7 @@ struct Index {
       onOpenKavitaSettings: () => {
         this.openSettingsSecondary(RouteName.KAVITA_SERVER, stack)
       },
+      onOpenSuwayomiSettings: (): void => { this.openSettingsSecondary(RouteName.SUWAYOMI_SERVER, stack) },
       onOpenOpdsSettings: () => {
         this.openSettingsSecondary(RouteName.OPDS_SERVER, stack)
       },
@@ -6893,6 +6973,7 @@ struct Index {
                 onOpenKavitaBrowse: () => {
                   this.pushPrivateLibrary(RouteName.KAVITA_BROWSE)
                 },
+                onOpenSuwayomiBrowse: (): void => { this.pushSuwayomi() },
                 onOpenOpdsBrowse: () => {
                   this.pushPrivateLibrary(RouteName.OPDS_BROWSE)
                 },
@@ -6974,6 +7055,7 @@ struct Index {
                 onOpenKavitaSettings: () => {
                   this.openSettingsSecondary(RouteName.KAVITA_SERVER)
                 },
+                onOpenSuwayomiSettings: (): void => { this.openSettingsSecondary(RouteName.SUWAYOMI_SERVER) },
                 onOpenOpdsSettings: () => {
                   this.openSettingsSecondary(RouteName.OPDS_SERVER)
                 },
@@ -7826,8 +7908,14 @@ struct Index {
       const items: KomaMenuAction[] = []
       const count = chrome.chapterPresentation.selectedChapterIds.size
       const hasSelection = count > 0
-      add(items, 'chapter_list_menu_download_selected', MangaDetailTitleAction.DOWNLOAD_SELECTED_CHAPTERS,
-        hasSelection && chrome.selectedChapterDownloadEnabled, count)
+      // The native selection title already carries the selected count. On a
+      // Suwayomi work each destination can skip a different set of chapters.
+      add(items, chrome.suwayomi ? 'suwayomi_phone_download' : 'chapter_list_menu_download_selected',
+        MangaDetailTitleAction.DOWNLOAD_SELECTED_CHAPTERS,
+        hasSelection && chrome.selectedChapterDownloadEnabled, chrome.suwayomi ? undefined : count)
+      if (chrome.suwayomi?.downloaded) {
+        add(items, 'suwayomi_server_download', MangaDetailTitleAction.SERVER_DOWNLOAD_SELECTED, hasSelection && !chrome.suwayomi.busy)
+      }
       add(items, 'chapter_list_menu_mark_read', MangaDetailTitleAction.MARK_SELECTED_CHAPTERS_READ, hasSelection)
       add(items, 'chapter_list_menu_mark_unread', MangaDetailTitleAction.MARK_SELECTED_CHAPTERS_UNREAD, hasSelection)
       return [{ id: 'selected-chapters', items }]
@@ -7865,9 +7953,19 @@ struct Index {
         const downloads: KomaMenuAction[] = []
         add(downloads, 'chapter_list_menu_download_incomplete', MangaDetailTitleAction.DOWNLOAD_INCOMPLETE)
         add(downloads, 'chapter_list_menu_retry_failed', MangaDetailTitleAction.RETRY_FAILED_DOWNLOADS)
-        chapters.push({ label: AppStrings.get('manga_detail_action_download_chapter'),
+        chapters.push({ label: AppStrings.get(chrome.suwayomi ? 'suwayomi_phone_download' : 'manga_detail_action_download_chapter'),
           children: downloads, action: (): void => {} })
       }
+    }
+    const remote = chrome.suwayomi
+    if (remote?.manga) {
+      const server: KomaMenuAction[] = []
+      if (remote.manga.inLibrary) add(server, 'suwayomi_membership', MangaDetailTitleAction.SERVER_CATEGORIES, !remote.busy)
+      add(server, 'suwayomi_downloads', MangaDetailTitleAction.SERVER_QUEUE)
+      add(server, remote.manga.inLibrary ? 'suwayomi_remove_library' : 'suwayomi_add_library',
+        MangaDetailTitleAction.SERVER_LIBRARY, !remote.busy)
+      return [{ id: 'server', items: server }, { id: 'chapters', items: chapters },
+        { id: 'work', items: work }, { id: 'opening', items: opening }]
     }
     return [{ id: 'chapters', items: chapters }, { id: 'work', items: work }, { id: 'opening', items: opening }]
   }

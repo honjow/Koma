@@ -38,6 +38,7 @@ import {
   mapKomgaBookToChapter,
   mapKomgaPageToPage,
 } from '../remote/KomgaModels'
+import { retainSuwayomiChapters, suwayomiComic, suwayomiId } from '../remote/SuwayomiModels'
 import { KomgaClient } from '../remote/KomgaClient'
 import {
   KavitaChapterDto,
@@ -354,6 +355,7 @@ function providerKindForComic(comic: Comic): LibraryUpdateProviderKind {
   if (comic.sourceKind === ComicSourceKind.KOMGA_REMOTE) {
     return 'komga'
   }
+  if (comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) return 'suwayomi'
   if (comic.sourceKind === ComicSourceKind.KAVITA_REMOTE) {
     return 'kavita'
   }
@@ -512,7 +514,7 @@ export class LibraryUpdateService {
           return
         }
         const result = results[index]
-        if (result.status === 'updated' && change.before.chapters !== change.after.chapters) {
+        if (result.status === 'updated' && result.addedChapterIds === undefined && change.before.chapters !== change.after.chapters) {
           const previousIds = new Set<string>(change.before.chapters.map((chapter: Chapter): string => chapter.id))
           result.addedChapterIds = newlyAddedChapterIds(previousIds, change.after)
         }
@@ -553,7 +555,9 @@ export class LibraryUpdateService {
   }
 
   private async checkComicContent(comic: Comic, stage: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
-    const previousChapterCount = comic.chapters.length > 0 ? comic.chapters.length : comic.chapterCount
+    const previousChapterCount = comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE
+      ? comic.sourceMetadata?.sharedChapterIds?.length ?? comic.chapterCount
+      : (comic.chapters.length > 0 ? comic.chapters.length : comic.chapterCount)
     const skipReason = this.skipComic?.(comic)
     if (skipReason !== undefined) {
       return this.skippedResult(comic, previousChapterCount, skipReason)
@@ -566,6 +570,9 @@ export class LibraryUpdateService {
     }
     if (comic.sourceKind === ComicSourceKind.KOMGA_REMOTE) {
       return this.checkKomgaComic(comic, previousChapterCount, stage)
+    }
+    if (comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+      return this.checkSuwayomiComic(comic, previousChapterCount, stage)
     }
     if (comic.sourceKind === ComicSourceKind.KAVITA_REMOTE) {
       return this.checkKavitaComic(comic, previousChapterCount, stage)
@@ -939,6 +946,54 @@ export class LibraryUpdateService {
       const rightIndex = right.sortOrder === undefined ? right.minNumber === undefined ? right.id : right.minNumber : right.sortOrder
       return leftIndex - rightIndex
     })
+  }
+
+  private async checkSuwayomiComic(comic: Comic, previousChapterCount: number,
+    stage: StageLibraryUpdate): Promise<LibraryUpdateComicResult> {
+    const result: LibraryUpdateComicResult = { comicId: comic.id, providerKind: 'suwayomi',
+      sourceKey: sourceKeyForComic(comic), previousChapterCount, newChapterCount: previousChapterCount,
+      status: 'failed', message: safeLibraryUpdateFailureCode('server_unavailable') }
+    if (!this.remoteServerStore || !comic.remoteServerId) return result
+    try {
+      const client = await this.remoteServerStore.suwayomiClient(comic.remoteServerId)
+      const id = suwayomiId(comic.id, client.serverId, 'manga')
+      if (String(id) !== comic.remoteResourceId) return result
+      const details = await client.details(id, true)
+      const live = this.libraryStore.getComic(comic.id)
+      if (!live || !sameComicIdentity(comic, live)) {
+        return this.skippedResult(comic, previousChapterCount, 'library_update_no_new_chapters')
+      }
+      const next = suwayomiComic(client.serverId, details, live)
+      if (!next.chapters.length && live.chapters.length) return result
+      const previous = live.sourceMetadata?.sharedChapterIds ?? live.chapters.map((chapter: Chapter): string => chapter.id)
+      const known = new Set<string>(previous)
+      const added = next.chapters.filter((chapter: Chapter): boolean => !known.has(chapter.id))
+      const changed = previous.length !== next.chapters.length ||
+        next.chapters.some((chapter: Chapter, index: number): boolean => chapter.id !== previous[index])
+      if (changed) {
+        // As with ordinary source refreshes, retained local rows are separate
+        // from the current server snapshot used for the next update count.
+        retainSuwayomiChapters(next, live)
+        stage(next, live)
+      }
+      if (added.length === 0) {
+        result.status = 'unchanged'
+        result.newChapterCount = next.chapterCount
+        result.metadataChanged = changed
+        result.message = AppStrings.get('library_update_no_new_chapters')
+        return result
+      }
+      result.status = 'updated'
+      result.newChapterCount = next.chapterCount
+      // A chapter already downloaded from detail may be in the local rows
+      // even though this is its first appearance in a complete shelf update.
+      result.addedChapterIds = added.map((chapter: Chapter): string => chapter.id)
+      result.addedChapterCount = added.length
+      result.message = AppStrings.format('library_update_found_new_chapters', added.length)
+    } catch (error) {
+      result.message = safeLibraryUpdateFailureCode((error as Error).message)
+    }
+    return result
   }
 
   private async checkKavitaComic(comic: Comic, previousChapterCount: number,
