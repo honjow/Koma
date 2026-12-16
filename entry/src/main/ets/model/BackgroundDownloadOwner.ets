@@ -32,8 +32,16 @@ export class BackgroundDownloadOwner {
           context, ['dataTransfer'], await createOfflineDownloadWantAgent())
         const cancel = (info: backgroundTaskManager.ContinuousTaskCancelInfo): void => {
           const task = BackgroundDownloadOwner.notification
-          if (task === undefined || (task.continuousTaskId !== undefined && info.id !== task.continuousTaskId)) return
+          // A queued callback can outlive off(), and the platform may reuse a task ID.
+          if (BackgroundDownloadOwner.cancel !== cancel || task === undefined || info.id !== task.continuousTaskId) return
           BackgroundDownloadOwner.notification = undefined
+          // Losing background execution must not persist a pause for the next download.
+          // While the final progress write drains, there is no longer any work to pause.
+          const pause = BackgroundDownloadOwner.count > 0 &&
+            info.reason === backgroundTaskManager.ContinuousTaskCancelReason.USER_CANCEL
+          DiagnosticLogger.info('downloads', 'background_task_cancel',
+            `[Downloads] step=background_task_cancel reason=${info.reason} pause=${pause}`)
+          if (!pause) return
           try {
             new OfflineDownloadQueueStore(komaContentStorageBase(context), komaRuntimeStorageKey(context))
               .pauseAllQueuedWork()
@@ -51,10 +59,10 @@ export class BackgroundDownloadOwner {
       await BackgroundDownloadOwner.change(async (): Promise<void> => {
         BackgroundDownloadOwner.count -= 1
         if (BackgroundDownloadOwner.count !== 0) return
-        const notification = BackgroundDownloadOwner.notification
         // A final page may still be publishing progress. Keep its notification alive until that
         // update settles, then end the transfer task; otherwise publish races a deleted live view.
         await BackgroundDownloadOwner.write
+        const notification = BackgroundDownloadOwner.notification
         BackgroundDownloadOwner.notification = undefined
         if (BackgroundDownloadOwner.cancel !== undefined) {
           try { backgroundTaskManager.off('continuousTaskCancel', BackgroundDownloadOwner.cancel) }

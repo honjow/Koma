@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T17:41:00+08:00",
+  "updatedAt": "2026-12-16T19:43:36+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,33 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "DOWNLOAD_BACKGROUND_CANCEL_PAUSES_QUEUE",
+      "number": 508,
+      "title": "点击下载后立即暂停，必须去下载管理继续",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "owner": "Koma 下载队列",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-16",
+      "reportedAtSource": "用户转述反馈并确认自己也偶尔遇到，任务确实暂停，只有在下载管理点继续才能恢复。",
+      "relatedItems": [
+        "DOWNLOAD_QUEUE_MANAGEMENT"
+      ],
+      "registeredAt": "2026-12-16T19:43:36+08:00",
+      "updatedAt": "2026-12-16T19:43:36+08:00",
+      "status": "已在本地复现并修复系统收回后台任务后整条队列被暂停的问题，待真机复核。",
+      "result": "旧版会把系统取消当成用户暂停全部，重新打开应用后新章节也不下载。修正后，系统回收、旧任务回调和下载收尾都不会暂停新任务。用户手动暂停仍有效。旧版已保存的暂停无法区分来源，仍需在下载管理继续一次。",
+      "remaining": "本地回放使用模拟的系统回调和图片响应。没有反馈当时的真机日志，还不能确认每次偶发暂停的原因。",
+      "evidence": [
+        ".hvigor/outputs/download-pause-1216/actions-compare.log",
+        ".hvigor/outputs/download-pause-1216/tail-race.log",
+        ".hvigor/outputs/download-pause-1216/before-test-final.log",
+        ".hvigor/outputs/download-pause-1216/suite-final.log",
+        ".hvigor/outputs/download-pause-1216/normal01.json",
+        ".hvigor/outputs/download-pause-1216/normal01.verify.log"
+      ]
+    },
     {
       "id": "WORK_FOOTPRINT_TIMELINE",
       "number": 507,
@@ -15571,6 +15598,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "download-pause-1216-508-callback",
+      "at": "2026-12-16T19:43:36+08:00",
+      "itemId": "DOWNLOAD_BACKGROUND_CANCEL_PAUSES_QUEUE",
+      "kind": "verification",
+      "title": "下载不再因后台任务被系统回收而一直暂停",
+      "detail": "本地执行详情页下载和下载管理继续操作，使用实际队列、自动调度和独立数据库。在首张图片请求前或传输中模拟系统取消，旧版重开后添加另一章仍显示暂停，点继续才开始。修正版两章都自动下完。主动暂停仍需手动继续。未操作真机的现有下载。",
+      "evidence": [
+        ".hvigor/outputs/download-pause-1216/actions-compare.log",
+        ".hvigor/outputs/download-pause-1216/tail-race.log"
+      ]
+    },
     {
       "id": "footprints-1216-507-production-schema",
       "at": "2026-12-16T17:41:00+08:00",

@@ -2486,6 +2486,60 @@ test('automatic download recovery reads only pending tasks in their saved order'
   }
 })
 
+test('only user cancellation of the active transfer may pause future downloads', async () => {
+  const context = { filesDir: '/download-cancel-scope' }
+  const reason = { USER_CANCEL: 1, SYSTEM_CANCEL: 2 }
+  let cancel
+  let stops = 0
+  const env = fixture(new Map(), new Map([
+    ['@kit.CoreFileKit', { fileIo: { ...fs, accessSync: fs.existsSync } }],
+    ['@kit.BackgroundTasksKit', { backgroundTaskManager: {
+      ContinuousTaskCancelReason: reason,
+      startBackgroundRunning: async () => ({ notificationId: 4, continuousTaskId: 7 }),
+      stopBackgroundRunning: async () => { stops++ },
+      on: (_, listener) => { cancel = listener }, off: () => { cancel = undefined },
+    } }],
+    ['@kit.NotificationKit', { notificationManager: {
+      SlotType: { LIVE_VIEW: 1 }, ContentType: { NOTIFICATION_CONTENT_SYSTEM_LIVE_VIEW: 2 },
+      publish: async () => {
+        // The last page is finished, but its progress update still owns the notification.
+        await new Promise(resolve => setImmediate(resolve))
+        cancel({ id: 7, reason: reason.USER_CANCEL })
+      },
+    } }],
+    ['./OfflineDownloadNotificationStore', { createOfflineDownloadWantAgent: async () => ({}) }],
+    ['./KomaContentStorage', { komaContentStorageBase: c => c.filesDir, komaRuntimeStorageKey: c => c.filesDir }],
+  ]))
+  try {
+    const { BackgroundDownloadOwner } = env.load('BackgroundDownloadOwner')
+    const { OfflineDownloadQueueStore, prepareOfflineQueueDatabase } = env.load('OfflineDownloadQueueStore')
+    await prepareOfflineQueueDatabase(context)
+    const queue = new OfflineDownloadQueueStore(context.filesDir)
+    const work = { id: 'w', title: 'Work', chapters: ['a', 'b'].map(id => ({ id, title: id, pageCount: 3, pages: [] })) }
+    assert.equal(queue.requestChapters(work, ['a']), 1)
+    const previous = await BackgroundDownloadOwner.run(context, async () => {
+      const listener = cancel
+      listener({ id: 7, reason: reason.SYSTEM_CANCEL })
+      return listener
+    })
+    const reopened = new OfflineDownloadQueueStore(context.filesDir)
+    assert.equal(reopened.requestChapters(work, ['b']), 1)
+    assert.equal(reopened.loadPreferences().isPaused, false, 'system cancellation persisted across requests')
+    await BackgroundDownloadOwner.run(context, async () => BackgroundDownloadOwner.progress('a', 3, 3))
+    assert.equal(reopened.loadPreferences().isPaused, false, 'canceling a completed transfer paused the next batch')
+    assert.equal(stops, 0, 'an already canceled background task was stopped twice')
+    await BackgroundDownloadOwner.run(context, async () => {
+      previous({ id: 7, reason: reason.USER_CANCEL })
+      cancel({ id: 8, reason: reason.USER_CANCEL })
+      assert.equal(reopened.loadPreferences().isPaused, false, 'an unrelated cancellation paused the current batch')
+      cancel({ id: 7, reason: reason.USER_CANCEL })
+      assert.equal(reopened.loadPreferences().isPaused, true)
+    })
+  } finally {
+    env.close()
+  }
+})
+
 test('large download batches keep unrelated ranks and interrupted recovery keeps live edits', async () => {
   const rdb = createRdbPort()
   const runtime = new Map([
