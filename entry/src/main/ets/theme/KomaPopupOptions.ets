@@ -112,7 +112,12 @@ export function komaCustomDialogOptions(options: promptAction.CustomDialogOption
   return options
 }
 
-// Only the adaptive loading dialog uses the platform's default thickness.
+// These two dialogs originally used the system default in adaptive mode.
+// The reader owns its image details, single action and dismissal callback.
+export function applyKomaInformationDialogSurface(options: AlertDialogParam): void {
+  options.backgroundBlurStyle = applyPopupSurface(options, 'native')
+}
+
 export function komaLoadingDialogOptions(options: promptAction.CustomDialogOptions): promptAction.CustomDialogOptions {
   options.backgroundBlurStyle = applyPopupSurface(options, 'native')
   return options

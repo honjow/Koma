@@ -19,7 +19,7 @@ import { sha256Hex } from '../Sha256'
 import { KomaReaderTranslationConfiguration, KomaReaderTranslationProvider } from './KomaReaderTranslationProvider'
 import { KomaTranslationSettings, KomaTranslationSettingsSnapshot, KomaTranslationSettingsState, connectKomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
 import { komaSheetOptions, komaToastOptions, komaMenuOptions, komaReaderMenuTextColor, komaShowToast,
-  komaAlertOptions } from '../theme/KomaPopupOptions'
+  komaAlertOptions, applyKomaInformationDialogSurface } from '../theme/KomaPopupOptions'
 import { Binding, FrameCallback, LengthMetrics, window } from '@kit.ArkUI'
 import { ReaderTitleContent } from '../components/ReaderTitleContent'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -214,6 +214,7 @@ export struct KomaReaderLabPage {
       groupMoreActions: true,
       disableControlBlur: komaBlurDisabled(),
       resolveMenuOptions: komaMenuOptions,
+      applyInformationDialogSurface: applyKomaInformationDialogSurface,
       resolveMoreMenuTextColor: komaReaderMenuTextColor,
       spreadControlsLeading: true,
     }

@@ -114,7 +114,12 @@ test('light uses ordinary system blur for popups, off keeps only the translucent
     api.komaLoadingDialogOptions, api.komaTextPickerOptions, api.komaDatePickerOptions]
   const menu = { placement: 'bottom' }
   const sheet = { height: 480, onDisappear: () => {} }
-  const surfaces = () => [api.komaMenuOptions(menu), api.komaContextMenuOptions(), ...dialogs.map(resolve => resolve({}))]
+  const dismiss = () => {}
+  const info = { onDidDisappear: dismiss }
+  const surfaces = () => {
+    api.applyKomaInformationDialogSurface(info)
+    return [api.komaMenuOptions(menu), api.komaContextMenuOptions(), info, ...dialogs.map(resolve => resolve({}))]
+  }
   for (const surface of surfaces()) {
     assert.equal(surface.systemMaterial, empty)
     assert.equal(surface.backgroundBlurStyle, 'frost')
@@ -151,4 +156,9 @@ test('light uses ordinary system blur for popups, off keeps only the translucent
   assert.equal(menu.backgroundBlurStyle, undefined)
   assert.equal(api.komaAlertOptions({}).systemMaterial.style, 3)
   assert.equal(api.komaLoadingDialogOptions({}).systemMaterial, undefined)
+  api.applyKomaInformationDialogSurface(info)
+  assert.equal(info.systemMaterial, undefined)
+  assert.equal(info.backgroundBlurStyle, undefined)
+  assert.equal(info.backgroundColor, undefined)
+  assert.equal(info.onDidDisappear, dismiss)
 })
