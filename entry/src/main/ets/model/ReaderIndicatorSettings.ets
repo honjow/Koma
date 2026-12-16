@@ -33,7 +33,7 @@ export const READER_INDICATOR_OPTIONS: ReaderIndicatorOption[] = [
   { read: (values: ReaderIndicatorValues): boolean => values.showReaderBattery,
     write: (values: ReaderIndicatorValues, enabled: boolean): void => { values.showReaderBattery = enabled },
     rowKey: 'reader-show-battery', titleKey: 'reader_show_battery_title',
-    detailKey: 'reader_indicator_immersive_detail', leadingIcon: $r('sys.symbol.battery_100percent') },
+    detailKey: 'reader_indicator_immersive_detail', leadingIcon: $r('sys.symbol.battery') },
 ]
 
 export function readerIndicatorValues(values: ReaderIndicatorValues): ReaderIndicatorValues {

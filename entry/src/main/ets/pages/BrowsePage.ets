@@ -17,6 +17,7 @@ import { resolveSourceLocalizedName } from '../sourceRuntime/SourceLocalizedName
 import { sourceDisplayDescription, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { SourceListItem } from '../components/SourceListItem'
+import { PRIVATE_LIBRARY_ICONS, PrivateLibraryKey } from '../components/PrivateLibraryIcons'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { SEARCH_TITLE_BOTTOM_HEIGHT } from '../components/SearchTitleField'
 import { GroupedListRowSurface, GroupedListSection, SectionHeader } from '../components/ui/GroupedListSection'
@@ -46,7 +47,7 @@ function s(name: string): string {
   return AppStrings.get(name)
 }
 
-export type PrivateBrowseSourceKey = 'komga' | 'kavita' | 'suwayomi' | 'webdav' | 'opds'
+export type PrivateBrowseSourceKey = PrivateLibraryKey
 
 // Each virtual row can contain two cards. Refill the wider buffer while
 // idle; during an active fling only prepare the next row on either side.
@@ -70,8 +71,6 @@ interface PrivateBrowseSourceEntry {
   title: string
   badge: ResourceStr
   detail: ResourceStr
-  identityIcon: Resource
-  color: ResourceColor
   configured: boolean
   needsRepair: boolean
 }
@@ -392,51 +391,41 @@ export struct BrowsePage {
     const entries: PrivateBrowseSourceEntry[] = [
       {
         key: 'komga',
-        identityIcon: $r('app.media.private_komga'),
         title: s('route_komga_title'),
         badge: s('browse_komga_tag'),
         detail: s(this.komgaAvailability === 'repair' ? 'server_needs_repair' : 'browse_komga_detail'),
-        color: ThemeConstants.SOURCE_KOMGA_COLOR,
         configured: this.komgaAvailability !== 'missing',
         needsRepair: this.komgaAvailability === 'repair',
       },
       {
         key: 'kavita',
-        identityIcon: $r('app.media.private_kavita'),
         title: s('route_kavita_title'),
         badge: s('browse_kavita_tag'),
         detail: s(this.kavitaAvailability === 'repair' ? 'server_needs_repair' : 'browse_kavita_detail'),
-        color: ThemeConstants.SOURCE_KAVITA_COLOR,
         configured: this.kavitaAvailability !== 'missing',
         needsRepair: this.kavitaAvailability === 'repair',
       },
       {
         key: 'suwayomi',
-        identityIcon: $r('app.media.private_suwayomi'),
         title: s('route_suwayomi_title'),
         badge: s('browse_kavita_tag'),
         detail: s(this.suwayomiAvailability === 'repair' ? 'server_needs_repair' : 'browse_suwayomi_detail'),
-        color: ThemeConstants.STATUS_INFO,
         configured: this.suwayomiAvailability !== 'missing',
         needsRepair: this.suwayomiAvailability === 'repair',
       },
       {
         key: 'webdav',
-        identityIcon: $r('app.media.private_webdav'),
         title: s('route_webdav_title'),
         badge: s('browse_webdav_tag'),
         detail: s(this.webDavAvailability === 'repair' ? 'server_needs_repair' : 'browse_webdav_detail'),
-        color: ThemeConstants.SOURCE_WEBDAV_COLOR,
         configured: this.webDavAvailability !== 'missing',
         needsRepair: this.webDavAvailability === 'repair',
       },
       {
         key: 'opds',
-        identityIcon: $r('app.media.private_opds'),
         title: s('route_opds_title'),
         badge: s('browse_opds_tag'),
         detail: s(this.opdsAvailability === 'repair' ? 'server_needs_repair' : 'browse_opds_detail'),
-        color: ThemeConstants.SOURCE_OPDS_COLOR,
         configured: this.opdsAvailability !== 'missing',
         needsRepair: this.opdsAvailability === 'repair',
       },
@@ -518,9 +507,9 @@ export struct BrowsePage {
       title: entry.title,
       subtitle: entry.detail,
       badge: entry.badge,
-      accentColor: entry.color,
-      identityIcon: entry.identityIcon,
-      identityInset: entry.key === 'opds' || entry.key === 'webdav' ? 5 : 0,
+      accentColor: PRIVATE_LIBRARY_ICONS[entry.key].color,
+      identityIcon: PRIVATE_LIBRARY_ICONS[entry.key].resource,
+      identityInset: PRIVATE_LIBRARY_ICONS[entry.key].inset,
       showSearchButton: false,
       onActivate: () => {
         if (entry.configured && !entry.needsRepair) this.openPrivateSource(entry.key)

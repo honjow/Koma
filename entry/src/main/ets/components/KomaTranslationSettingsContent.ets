@@ -470,7 +470,8 @@ export struct KomaTranslationSettingsContent {
   private SettingsForm() {
       Column({ space: ThemeConstants.SPACE_LG }) {
         GroupedListSection({ inModal: this.sheetPresentation, title: t('comic_translation_group_language') }) {
-          ConciseListRow({ title: t('comic_visual_route'), leadingIcon: $r('sys.symbol.arrowshape_3_triangle_path'), trailingText: this.routeLabel(),
+          ConciseListRow({ title: t('comic_visual_route'), leadingIcon: $r('sys.symbol.point_bottomleft_forward_to_point_topright_scurvepath'),
+            trailingText: this.routeLabel(),
             trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.RouteMenu(select) } })
           ListDivider()

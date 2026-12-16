@@ -33,6 +33,7 @@ import { KomaModalNavigation } from '../components/KomaModalNavigation'
 import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
 import { CustomLibraryCategory, LibraryCategoryDefinition, LegacyLibraryCategory, LEGACY_LIBRARY_CATEGORIES } from '../model/ComicModels'
 import { KomaAboutContent } from '../components/KomaAboutContent'
+import { PRIVATE_LIBRARY_ICONS, PrivateLibraryIcon, PrivateLibraryKey } from '../components/PrivateLibraryIcons'
 import { KomaTranslationSettingsContent } from '../components/KomaTranslationSettingsContent'
 import { KomaTranslationCacheRow } from '../components/KomaTranslationCacheRow'
 import { KomaPageCacheRow } from '../components/KomaPageCacheRow'
@@ -226,6 +227,11 @@ interface SettingsRow {
   detailKey: string
   searchKey?: string
   leadingIcon?: Resource
+  privateLibraryIcon?: PrivateLibraryIcon
+}
+
+function privateLibrarySetting(key: PrivateLibraryKey, titleKey: string, detailKey: string): SettingsRow {
+  return { key, titleKey, detailKey, privateLibraryIcon: PRIVATE_LIBRARY_ICONS[key] }
 }
 
 interface SettingsSection {
@@ -272,6 +278,7 @@ interface SettingsPaneSection {
 
 const SETTINGS_LIST_HORIZONTAL_PADDING: number = ThemeConstants.SPACE_MD
 const SETTINGS_APP_ICON_PREVIEW_SIZE: number = 28
+const SETTINGS_SERVICE_ICON_SIZE: number = 22
 const SETTINGS_ROOT_QUICK_SECTION_COUNT: number = 2
 
 // Index uses this name for the settings modal width. The shared threshold lives
@@ -431,16 +438,11 @@ function createSettingsSections(): SettingsSection[] {
       key: 'data',
       titleKey: 'settings_section_data',
       rows: [
-        { key: 'komga', titleKey: 'settings_row_komga_title', detailKey: 'settings_row_komga_detail',
-          leadingIcon: $r('sys.symbol.books_vertical_fill') },
-        { key: 'kavita', titleKey: 'settings_row_kavita_title', detailKey: 'settings_row_kavita_detail',
-          leadingIcon: $r('sys.symbol.text_book_closed') },
-        { key: 'suwayomi', titleKey: 'route_suwayomi_title', detailKey: 'settings_row_suwayomi_detail',
-          leadingIcon: $r('sys.symbol.books_vertical_fill') },
-        { key: 'opds', titleKey: 'settings_row_opds_title', detailKey: 'settings_row_opds_detail',
-          leadingIcon: $r('sys.symbol.list_square') },
-        { key: 'webdav', titleKey: 'settings_row_webdav_title', detailKey: 'settings_row_webdav_detail',
-          leadingIcon: $r('sys.symbol.externaldrive') },
+        privateLibrarySetting('komga', 'settings_row_komga_title', 'settings_row_komga_detail'),
+        privateLibrarySetting('kavita', 'settings_row_kavita_title', 'settings_row_kavita_detail'),
+        privateLibrarySetting('suwayomi', 'route_suwayomi_title', 'settings_row_suwayomi_detail'),
+        privateLibrarySetting('opds', 'settings_row_opds_title', 'settings_row_opds_detail'),
+        privateLibrarySetting('webdav', 'settings_row_webdav_title', 'settings_row_webdav_detail'),
         { key: 'library-auto-update', titleKey: 'settings_row_library_auto_update_title', detailKey: 'settings_row_library_auto_update_detail',
           leadingIcon: $r('sys.symbol.arrow_clockwise') },
         { key: 'library-update-interval', titleKey: 'settings_row_library_update_interval_title', detailKey: 'settings_row_library_update_interval_detail',
@@ -454,7 +456,7 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'library-update-work-info', titleKey: 'automation_refresh_work_info', detailKey: 'automation_refresh_work_info_detail',
           leadingIcon: $r('sys.symbol.doc_plaintext') },
         { key: 'library-update-skip', titleKey: 'automation_update_skip', detailKey: 'automation_update_skip',
-          leadingIcon: $r('sys.symbol.forward_end_fill') },
+          leadingIcon: $r('sys.symbol.arrow_right_to_line') },
         { key: 'library-update-wifi-only', titleKey: 'automation_update_wifi', detailKey: 'automation_update_wifi',
           leadingIcon: $r('sys.symbol.wifi') },
         { key: 'library-update-charging-only', titleKey: 'automation_update_charging', detailKey: 'automation_update_charging',
@@ -509,7 +511,7 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'source-health-interval', titleKey: 'source_health_auto_interval', detailKey: 'source_health_auto_interval',
           leadingIcon: $r('sys.symbol.clock') },
         { key: 'sources', titleKey: 'route_source_package_manager_title', detailKey: 'settings_row_sources_detail',
-          leadingIcon: $r('sys.symbol.compass') },
+          leadingIcon: $r('sys.symbol.compass_circle') },
         { key: 'download-notifications', titleKey: 'settings_row_download_notifications_title', detailKey: 'settings_row_download_notifications_detail',
           leadingIcon: $r('sys.symbol.bell') },
         { key: 'download-system-notification-settings', titleKey: 'settings_download_system_notification_title',
@@ -624,7 +626,7 @@ function createSettingsRootSections(): SettingsPaneSection[] {
           key: 'library',
           titleKey: 'settings_pane_library_title',
           detailKey: 'settings_pane_library_detail',
-          icon: $r('sys.symbol.square_fill_grid_2x2'),
+          icon: $r('sys.symbol.square_grid_2x2'),
           color: ThemeConstants.SOURCE_KAVITA_COLOR,
         },
         {
@@ -2892,7 +2894,7 @@ export struct SettingsPage {
   ) {
     MenuItem({
       content: title,
-      symbolStartIcon: color === undefined ? undefined : new SymbolGlyphModifier($r('sys.symbol.paintpalette_fill'))
+      symbolStartIcon: color === undefined ? undefined : new SymbolGlyphModifier($r('sys.symbol.paintpalette'))
         .fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor([color]),
       symbolEndIcon: checked ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined,
     })
@@ -3410,8 +3412,15 @@ export struct SettingsPage {
       ConciseListRow({
         title: this.rowTitle(row),
         leadingIcon: row.leadingIcon,
+        // Keep service marks in the same 22 vp slot as the outline symbols.
+        hasSourceIdentityPrefix: row.privateLibraryIcon !== undefined,
+        sourceIdentityResource: row.privateLibraryIcon?.resource,
+        sourceIdentityFallbackColor: row.privateLibraryIcon?.color ?? Color.Transparent,
+        sourceIdentityIconSize: SETTINGS_SERVICE_ICON_SIZE,
+        sourceIdentityInset: (row.privateLibraryIcon?.inset ?? 0) * SETTINGS_SERVICE_ICON_SIZE / ThemeConstants.SOURCE_LIST_ICON_SIZE,
+        prefixPaddingLeft: ThemeConstants.SPACE_MD,
         trailingText: this.rowDetail(row),
-          trailingMaxLines: this.rowDetailMaxLines(row),
+        trailingMaxLines: this.rowDetailMaxLines(row),
         showVipBadge: this.showsVipSettingBadge(row.key),
         showChevron: row.key !== 'image-cache',
         action: () => {

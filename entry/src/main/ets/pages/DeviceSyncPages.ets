@@ -24,12 +24,12 @@ function t(key: string): string {
 }
 
 const SYNC_GROUP_ICONS: Record<SyncGroup, Resource> = {
-  'shelf': $r('sys.symbol.books_vertical_fill'),
+  'shelf': $r('sys.symbol.bookshelf_1'),
   'reading': $r('sys.symbol.book'),
   'reader-settings': $r('sys.symbol.gearshape'),
   'source-subscriptions': $r('sys.symbol.link'),
   'search-history': $r('sys.symbol.magnifyingglass'),
-  'footprints': $r('app.media.ic_footprints'),
+  'footprints': $r('app.media.ic_footprints_outline'),
 }
 
 function groupKey(group: SyncGroup): string {

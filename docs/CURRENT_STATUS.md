@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T19:43:36+08:00",
+  "updatedAt": "2026-12-17T00:49:18+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -12081,13 +12081,13 @@
       "title": "设置页未分组且高级入口与图标不合理",
       "priority": "P1（用户直接反馈）",
       "kind": "accepted",
-      "status": "103 已验收设置分组与备份入口",
+      "status": "103 已验收设置分组与备份入口，201 已核对私有书库和设置项图标",
       "owner": "Root：设置分组和备份普通路径",
       "dependencies": [],
       "relatedItems": [
         "APPEARANCE_CONSUMERS"
       ],
-      "result": "197确认设置备份直达同一配置页；固定说明已移出卡片；创建独立页原生标题栏操作可触发原口令校验，恢复独立页保留。标签已简化为应用设置/下载队列/追踪绑定，构建通过。 237当前075普通设置→备份与恢复及创建页，应用设置/下载队列/追踪绑定三行已亲审；固定包含范围在卡片外，创建在原生标题栏。未创建新备份或重跑恢复。 本场237原包、数据及电源恢复并释租。 用户要求重整设置及备份子页。追踪直达服务列表与同步设置，保留服务授权页、高级和诊断层级；设置内下载重试重复跳转移除。备份主页维护默认选项，创建页可为本次单独调整，恢复预览突出替换范围、技术数据折叠。签名构建及本地追踪、备份流程验证通过。 103 普通路径核对设置首页、追踪五服务与同页同步设置、AniList 子页及返回、备份首页与创建/恢复/本地备份三子页，系统选择器可取消，原电源恢复并释租，保留新包。 103 竖屏逐项打开设置十个一级分类并核对截图。外观清理重复标题，书架将自动更新放在组首并分出检查与维护，服务归拢书源和翻译，存储统一缓存行与清理说明。保留高级入口。追踪主页与 AniList 授权页清理重复状态，授权页复用标题栏保存动作。备份主页默认关闭时收起计划详情，实测展开可见目录、后台、间隔和保留设置。创建页确认原生保存位置菜单与本次备份数据选项，恢复页通过文件选择器读入合成空备份，核对覆盖提示、明细展开和收起，退出未覆盖数据。本地备份空状态已点验。 103 保留已启动并点验的最后签名包，测试文件已删除，原休眠与超时恢复后释租。 提交上一轮设置整理 234cc062。五个服务补品牌图标，103 追踪列表均可见。AniList、MyAnimeList 配置后直接打开浏览器，原复制链接及手动回调保留。合成配置验证准备授权、浏览器失败后重开同一会话。Bangumi 可打开官方令牌页面，103 实测官方页面提示先登录；Kitsu 和 MangaUpdates 继续使用账号密码。 AniList 与 MyAnimeList 接入 Koma 系统回调，复用既有授权校验和安全存储；已配置自定义回调仍可手动完成。合成回调执行两家成功处理并覆盖错误地址、错误状态及重复回调。103 在桌面用系统隐式链接启动 Koma，窗口焦点确认回到 Koma，已恢复电源并释租。 AniList 默认填入用户提供的正式 Client ID，103 的追踪子页显示默认值和打开网页登录。两家授权端点以注册回调地址发起请求均跳至各自登录页。MyAnimeList 注册页显示 Other、PUBLISHED 及 Koma 回调，编号按页面提示仅用于本地配置或验证。 103 双 ID 验证包确认两家入口均无需填写，AniList 进入网页登录后报 unsupported_grant_type；第二次跳转画面仍为 AniList，未验证 MyAnimeList 登录。用户接管 103。对照 Mihon 将 AniList 的返回地址交由服务端注册项决定；按 provider 隔离待授权链接，等待授权时仅保留网页登录，刷新和断开由已连接状态决定。 追踪列表未连接时直接发起网页授权或打开账号密码 Dialog。AniList 与 MyAnimeList 的客户端 ID 已内置。Bangumi 已接入网页授权回调、安全凭据和续期，保留旧个人令牌账号。本地流程检查通过。 用户提供的 Bangumi App ID 和 App Secret 已配置在客户端；使用正式 App ID 和 Koma 回调地址请求官方授权入口，已到达登录页。本地回调和续期流程检查通过。 用户报告 MyAnimeList 已登录成功、Bangumi 报错、AniList 等待后重开白屏。AniList 再点会建立新授权会话；匹配会话的无效回调会退出等待。Koma 的回调失败日志记录服务和失败阶段。 103 初始 Bangumi 错误为 invalid_uri，错误页地址无 redirect_uri。随后从追踪列表新开，显示 Koma 授权页；点授权和浏览器打开提示后，追踪列表显示 Bangumi 已连接，同时读回 MyAnimeList 已连接。AniList 由授权地址跳至空白新标签页，Koma 未打开。AniList 注册回调已核为 koma://tracker/callback。103 原亮屏和超时已读回。 103 复现系统无法按精确路径匹配含片段的 AniList 回调。改为系统路径前缀后，真实授权回到 Koma；长令牌改为在安全存储中分段后，103 验证 AniList 显示账号并点验刷新入口与整行断开确认。漫画详情曾用圆形按钮打开追踪面板，核对三家服务和 AniList 真实搜索。后续紧凑面板、搜索结果和同步图标候选已装机，用户要求停实现，改为先对照项目文档指定的 Aidoku、Mihon；未走查最后候选。103 恢复原亮屏和超时并释租。 撤销追踪列表连接勾的颜色和尺寸改动。103 覆盖安装后从设置进入追踪，以 MyAnimeList 同一行截图对比，两个按钮区域与原实机截图逐像素一致。原亮屏设置已读回并释租。 用户确认只将追踪列表绿色连接勾从 22 调至 24。103 覆盖安装后从设置进入追踪，同一 MyAnimeList 行实拍中左侧刷新区域逐像素一致，右侧绿色一致，字形外框由 48×48 增至 52×52 像素。 103 已覆盖安装并确认设置无漫画映射，三家已连接账号保持。书架→名偵探柯南→追踪→AniList 搜索已读回。作品绑定、换绑、进度操作及解绑由本书服务行处理。断开后凭据清理失败不再覆盖未连接。103电源和超时读回与基线一致，已释租。 103 已走查十个一级分类。备份首页可直接配置，创建、恢复和本地备份各有独立入口。追踪设置管理账号和同步，作品绑定从漫画详情进入。远端登录及同步按各追踪项继续记录。",
+      "result": "197确认设置备份直达同一配置页；固定说明已移出卡片；创建独立页原生标题栏操作可触发原口令校验，恢复独立页保留。标签已简化为应用设置/下载队列/追踪绑定，构建通过。 237当前075普通设置→备份与恢复及创建页，应用设置/下载队列/追踪绑定三行已亲审；固定包含范围在卡片外，创建在原生标题栏。未创建新备份或重跑恢复。 本场237原包、数据及电源恢复并释租。 用户要求重整设置及备份子页。追踪直达服务列表与同步设置，保留服务授权页、高级和诊断层级；设置内下载重试重复跳转移除。备份主页维护默认选项，创建页可为本次单独调整，恢复预览突出替换范围、技术数据折叠。签名构建及本地追踪、备份流程验证通过。 103 普通路径核对设置首页、追踪五服务与同页同步设置、AniList 子页及返回、备份首页与创建/恢复/本地备份三子页，系统选择器可取消，原电源恢复并释租，保留新包。 103 竖屏逐项打开设置十个一级分类并核对截图。外观清理重复标题，书架将自动更新放在组首并分出检查与维护，服务归拢书源和翻译，存储统一缓存行与清理说明。保留高级入口。追踪主页与 AniList 授权页清理重复状态，授权页复用标题栏保存动作。备份主页默认关闭时收起计划详情，实测展开可见目录、后台、间隔和保留设置。创建页确认原生保存位置菜单与本次备份数据选项，恢复页通过文件选择器读入合成空备份，核对覆盖提示、明细展开和收起，退出未覆盖数据。本地备份空状态已点验。 103 保留已启动并点验的最后签名包，测试文件已删除，原休眠与超时恢复后释租。 提交上一轮设置整理 234cc062。五个服务补品牌图标，103 追踪列表均可见。AniList、MyAnimeList 配置后直接打开浏览器，原复制链接及手动回调保留。合成配置验证准备授权、浏览器失败后重开同一会话。Bangumi 可打开官方令牌页面，103 实测官方页面提示先登录；Kitsu 和 MangaUpdates 继续使用账号密码。 AniList 与 MyAnimeList 接入 Koma 系统回调，复用既有授权校验和安全存储；已配置自定义回调仍可手动完成。合成回调执行两家成功处理并覆盖错误地址、错误状态及重复回调。103 在桌面用系统隐式链接启动 Koma，窗口焦点确认回到 Koma，已恢复电源并释租。 AniList 默认填入用户提供的正式 Client ID，103 的追踪子页显示默认值和打开网页登录。两家授权端点以注册回调地址发起请求均跳至各自登录页。MyAnimeList 注册页显示 Other、PUBLISHED 及 Koma 回调，编号按页面提示仅用于本地配置或验证。 103 双 ID 验证包确认两家入口均无需填写，AniList 进入网页登录后报 unsupported_grant_type；第二次跳转画面仍为 AniList，未验证 MyAnimeList 登录。用户接管 103。对照 Mihon 将 AniList 的返回地址交由服务端注册项决定；按 provider 隔离待授权链接，等待授权时仅保留网页登录，刷新和断开由已连接状态决定。 追踪列表未连接时直接发起网页授权或打开账号密码 Dialog。AniList 与 MyAnimeList 的客户端 ID 已内置。Bangumi 已接入网页授权回调、安全凭据和续期，保留旧个人令牌账号。本地流程检查通过。 用户提供的 Bangumi App ID 和 App Secret 已配置在客户端；使用正式 App ID 和 Koma 回调地址请求官方授权入口，已到达登录页。本地回调和续期流程检查通过。 用户报告 MyAnimeList 已登录成功、Bangumi 报错、AniList 等待后重开白屏。AniList 再点会建立新授权会话；匹配会话的无效回调会退出等待。Koma 的回调失败日志记录服务和失败阶段。 103 初始 Bangumi 错误为 invalid_uri，错误页地址无 redirect_uri。随后从追踪列表新开，显示 Koma 授权页；点授权和浏览器打开提示后，追踪列表显示 Bangumi 已连接，同时读回 MyAnimeList 已连接。AniList 由授权地址跳至空白新标签页，Koma 未打开。AniList 注册回调已核为 koma://tracker/callback。103 原亮屏和超时已读回。 103 复现系统无法按精确路径匹配含片段的 AniList 回调。改为系统路径前缀后，真实授权回到 Koma；长令牌改为在安全存储中分段后，103 验证 AniList 显示账号并点验刷新入口与整行断开确认。漫画详情曾用圆形按钮打开追踪面板，核对三家服务和 AniList 真实搜索。后续紧凑面板、搜索结果和同步图标候选已装机，用户要求停实现，改为先对照项目文档指定的 Aidoku、Mihon；未走查最后候选。103 恢复原亮屏和超时并释租。 撤销追踪列表连接勾的颜色和尺寸改动。103 覆盖安装后从设置进入追踪，以 MyAnimeList 同一行截图对比，两个按钮区域与原实机截图逐像素一致。原亮屏设置已读回并释租。 用户确认只将追踪列表绿色连接勾从 22 调至 24。103 覆盖安装后从设置进入追踪，同一 MyAnimeList 行实拍中左侧刷新区域逐像素一致，右侧绿色一致，字形外框由 48×48 增至 52×52 像素。 103 已覆盖安装并确认设置无漫画映射，三家已连接账号保持。书架→名偵探柯南→追踪→AniList 搜索已读回。作品绑定、换绑、进度操作及解绑由本书服务行处理。断开后凭据清理失败不再覆盖未连接。103电源和超时读回与基线一致，已释租。 103 已走查十个一级分类。备份首页可直接配置，创建、恢复和本地备份各有独立入口。追踪设置管理账号和同步，作品绑定从漫画详情进入。远端登录及同步按各追踪项继续记录。 设置里的 Komga、Kavita、Suwayomi、OPDS 和 WebDAV 现在与浏览页使用同一套标识，两处各自的顺序不变。普通设置项改用线框图标，保留首页色块、选中标记和应用图标预览。",
       "remaining": "",
       "remainingActions": [],
       "boundaries": [
@@ -12099,7 +12099,7 @@
       "reportedAtSource": "用户要求设置项分组、增加高级入口并检查图标；精确时刻未记录。",
       "reopenedAt": "2026-11-03T22:42:42+08:00",
       "closedAt": "2026-11-04T11:04:47+08:00",
-      "stage": "103 已验收设置分组与备份入口",
+      "stage": "103 已验收设置分组与备份入口，201 已核对私有书库和设置项图标",
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-settings-menu/settings-grouping-top-22/",
         ".hvigor/outputs/user-flow-audit/device197__ALN-AL80/not-applicable/portrait-1260x2720/reader-settings-menu/settings-grouping-bottom-23/",
@@ -12135,7 +12135,21 @@
         ".hvigor/outputs/settings-menu-cleanup/device103__MLR-AL00/portrait-1600x2560/final-backup-expand/screen.png",
         ".hvigor/outputs/settings-menu-cleanup/device103__MLR-AL00/portrait-1600x2560/verified-preview-collapsed/screen.png",
         ".hvigor/outputs/settings-menu-cleanup/device103__MLR-AL00/portrait-1600x2560/tracker-real-web-book-owned-settings/screen.png",
-        ".hvigor/outputs/settings-menu-cleanup/device103__MLR-AL00/portrait-1600x2560/tracker-real-web-book-owned-sheet/screen.png"
+        ".hvigor/outputs/settings-menu-cleanup/device103__MLR-AL00/portrait-1600x2560/tracker-real-web-book-owned-sheet/screen.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/old-service/services.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-service/services.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-libraries/private.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-service/home.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-reader-shelf/skip.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-reader-shelf/indicator.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-appearance/accent.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-translation/route.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-sync/sync.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/comparison.json",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-service/run-metadata.json",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/restore-final/run-metadata.json",
+        ".hvigor/outputs/settings-icons-1217/icons03.json",
+        ".hvigor/outputs/settings-icons-1217/icons03-tests.log"
       ],
       "evidencePoints": [
         "197 candidate-appearance-311文字右缘均1108，箭头与主题/语言一致。",
@@ -12144,7 +12158,8 @@
         "backup-create-title-action-337：标题栏确认触发原口令校验；未创建或恢复备份。",
         "build061已安装346：短标签包含在候选中，当前优先接缝未进入备份页，不冒最终画面已看。",
         "source-catalog/backup-short-labels-settings-242、config-243、create-244：最终三项短标题与卡片外固定说明亲审。",
-        "reader-missing-original-restored-245/restoration-comparison.json：fresh190七JSON、18偏好及漫画社四原成员均逐字相同；246本场新增迁移偏好两文件已移除、全pref文件集与字节相同，最终SLEEP/120000/无Override，lease20261101-044532-9879d793已释放。"
+        "reader-missing-original-restored-245/restoration-comparison.json：fresh190七JSON、18偏好及漫画社四原成员均逐字相同；246本场新增迁移偏好两文件已移除、全pref文件集与字节相同，最终SLEEP/120000/无Override，lease20261101-044532-9879d793已释放。",
+        "201（LMR-AL00）同签包隔离启动。旧版服务页截图及布局用于改前对照，旧版返回检查把搜索提示当成普通文本，后续按真实首页入口复核。新版从设置进入服务再返回通过，五个图标均占 77 × 77 像素，标题左缘均为 224 像素。同步内容中的书架和作品足迹为线框，历史页入口保持原样。已回桌面，恢复 10 秒超时和息屏，保留新包并释租。"
       ]
     },
     {
@@ -15598,6 +15613,30 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "settings-private-library-icons-201-20261217",
+      "at": "2026-12-17T00:49:18+08:00",
+      "itemId": "SETTINGS_GROUPING_ADVANCED",
+      "kind": "verification",
+      "title": "设置和浏览共用五个私有书库标识",
+      "detail": "201 从设置进入服务，五行各自的图标和文字位置与改前相同。浏览页的私有书库使用相同标识。另核对书架、跳过的作品、书源管理、制图方式、显示电量、强调色菜单和同步内容。已返回原书源标签，未改设置，未执行同步。",
+      "evidence": [
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/old-service/services.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-service/services.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-libraries/private.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-service/home.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-reader-shelf/skip.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-reader-shelf/indicator.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-appearance/accent.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-translation/route.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-sync/sync.png",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/comparison.json",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/new-service/run-metadata.json",
+        ".hvigor/outputs/settings-icons-1217/device201__LMR-AL00/not-applicable/portrait-1276x2848/settings/restore-final/run-metadata.json",
+        ".hvigor/outputs/settings-icons-1217/icons03.json",
+        ".hvigor/outputs/settings-icons-1217/icons03-tests.log"
+      ]
+    },
     {
       "id": "mihon-recovered-read-197-1217",
       "at": "2026-12-17T00:43:27+08:00",
