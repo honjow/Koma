@@ -17,6 +17,7 @@ import {
   DOWNLOAD_METADATA_DIR_NAME,
   downloadManifestPath,
   downloadPageFileName,
+  downloadWriteError,
   emptyDownloadDirectoryIndex,
   ensureDownloadDirectory,
   existingDownloadDirectory,
@@ -584,8 +585,16 @@ export function persistDownloadManifest(filesDir: string, chapterDir: string,
   const flat = pages.length > 0 && manifest.status === OfflineDownloadStatus.DOWNLOADED && pages.every(
     (page: OfflineDownloadedPage): boolean => page.archiveEntry !== undefined && isFlatDownloadPackagePath(chapterDir, page.localPath))
   const destination = flat ? flatDownloadManifestPath(chapterDir) : downloadManifestPath(chapterDir)
-  ensureDirSync(destination.substring(0, destination.lastIndexOf('/')))
-  writeAppTextFile(destination, JSON.stringify(normalized))
+  try {
+    ensureDirSync(destination.substring(0, destination.lastIndexOf('/')))
+  } catch (error) {
+    throw downloadWriteError(error as Error, true)
+  }
+  try {
+    writeAppTextFile(destination, JSON.stringify(normalized))
+  } catch (error) {
+    throw downloadWriteError(error as Error, false)
+  }
   if (!flat) {
     const legacyPath = legacyDownloadManifestPath(chapterDir)
     try { if (fs.accessSync(legacyPath)) fs.unlinkSync(legacyPath) } catch (_error) {}
@@ -1171,7 +1180,7 @@ export class OfflineDownloadStore {
     const existing = existingDownloadDirectory(this.rootDir, this.directoryIndex, identity)
     if (existing !== undefined) return existing
     const index = loadOrScanDownloadDirectoryIndex(this.rootDir, this.indexDir)
-    const ensured = ensureDownloadDirectory(this.rootDir, index, identity)
+    const ensured = ensureDownloadDirectory(this.rootDir, index, identity, this.indexDir)
     if (ensured.indexChanged) saveDownloadDirectoryIndex(this.indexDir, index, this.rootDir)
     this.directoryIndex = index
     return ensured.chapterDir

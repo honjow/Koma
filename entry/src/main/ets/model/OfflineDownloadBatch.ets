@@ -12,7 +12,8 @@ import { sourceMangaDetailSnapshotCache } from './SourceMangaDetailSnapshotCache
 import { appSourceSettingsStore } from '../sourceRuntime/SourceSettingsStore'
 import { sourceSettingsFingerprint } from '../sourceRuntime/SourceSettingsIdentity'
 import { canRunOfflineDownloadQueueNow, OfflineDownloadService, publicSourceWorkUri } from './OfflineDownloadService'
-import { OfflineDownloadStatus } from './OfflineDownloadStore'
+import { OfflineDownloadStatus, OfflineDownloadStore } from './OfflineDownloadStore'
+import { downloadWriteFailureReason } from './DownloadDirectoryIndex'
 import { openLiveDownloadStore } from './OfflineDownloadManifestWorker'
 import { BackgroundDownloadOwner } from './BackgroundDownloadOwner'
 import { publishOfflineDownloadSummary } from './OfflineDownloadNotificationStore'
@@ -79,7 +80,33 @@ async function executeBatch(request: OfflineDownloadBatchRequest, queue: Offline
   const isCurrent = (): boolean => restoreRevision === BackupRestoreActivity.revision() && !BackupRestoreActivity.isRestoring()
   const canStartChapter = (): boolean => isCurrent() && !BackupRestoreActivity.isRestoreWaiting() &&
     canRunOfflineDownloadQueueNow(queue.loadPreferences())
-  const store = await openLiveDownloadStore(storageBase, runtimeKey, canStartChapter)
+  const canSelect = (entry: OfflineDownloadQueueEntry): boolean => entry.automatic === true &&
+    entry.status !== OfflineDownloadStatus.DOWNLOADING && isOfflineDownloadTaskPending(entry) &&
+    !OfflineDownloadRuntime.isActive(runtimeKey, entry.comicId, entry.chapterId)
+  let store: OfflineDownloadStore | undefined = undefined
+  try {
+    store = await openLiveDownloadStore(storageBase, runtimeKey, canStartChapter)
+  } catch (error) {
+    const reason = downloadWriteFailureReason(error as Error)
+    if (reason === undefined) throw error as Error
+    DiagnosticLogger.exception('downloads', 'download_directory_prepare_failed', error as Error)
+    // Creating downloads/ can fail before the first chapter is admitted. Keep
+    // the same retry action and progress as a failed work/chapter directory.
+    if (!canStartChapter()) return []
+    return BackupRestoreActivity.runWrite(async (): Promise<OfflineDownloadQueueEntry[]> => {
+      if (!canStartChapter()) return []
+      const pending = queue.loadAutomaticPendingEntries().filter((entry: OfflineDownloadQueueEntry): boolean =>
+        canSelect(entry) && recoverableDownloadEntry(entry) &&
+        !OfflineDownloadRuntime.isRemovingChapter(runtimeKey, entry.comicId, entry.chapterId))
+      const failed = pending.map((entry: OfflineDownloadQueueEntry): OfflineDownloadQueueEntry => ({
+        comicId: entry.comicId, chapterId: entry.chapterId, pageCount: entry.pageCount,
+        downloadedPageCount: entry.downloadedPageCount, updatedAt: entry.updatedAt,
+        status: OfflineDownloadStatus.FAILED, failureReasonCode: reason,
+      }))
+      queue.applyReconciledEntries(pending, failed)
+      return pending
+    })
+  }
   if (store === undefined) return []
   const service = new OfflineDownloadService(store, queue, request.context)
   const attempted = new Map<string, OfflineDownloadQueueEntry>()
@@ -165,19 +192,13 @@ async function executeBatch(request: OfflineDownloadBatchRequest, queue: Offline
           if (!isPending()) return
           DiagnosticLogger.exception('downloads', 'chapter_execution_failed', error as Error)
           entry.status = OfflineDownloadStatus.FAILED
-          // Directory preparation can fail before a chapter manifest exists.
-          // Persist a known reason only. Raw OS errors can contain user paths.
-          const reason = (error as Error)?.message
-          entry.failureReasonCode = reason === 'download_directory_denied' || reason === 'download_directory_unavailable' ?
-            reason : undefined
+          entry.failureReasonCode = downloadWriteFailureReason(error as Error)
           queue.upsert(entry)
         }
       })
   }, {
     canRun: canStartChapter,
-    canSelect: (entry: OfflineDownloadQueueEntry): boolean => entry.automatic === true &&
-      entry.status !== OfflineDownloadStatus.DOWNLOADING && isOfflineDownloadTaskPending(entry) &&
-      !OfflineDownloadRuntime.isActive(runtimeKey, entry.comicId, entry.chapterId),
+    canSelect,
     sourceKey: (entry: OfflineDownloadQueueEntry): string => queuedSourceKey(request.library, entry),
     subscribe: (wake: () => void): (() => void) => OfflineDownloadRuntime.subscribe(runtimeKey, (signal) => {
       if (signal === 'change') wake()

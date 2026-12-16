@@ -202,6 +202,23 @@ async function main() {
   const next = store.createManifest('book', 'another chapter', 1, 'queued', undefined,
     { comicTitle: 'Test', chapterTitle: 'flat chapter' })
   assert.equal(path.basename(store.chapterDir('book', next.chapterId)), 'flat chapter (2)')
+  // The new work has the same title as an existing download. A failed first
+  // chapter must neither claim the existing work nor allocate a third folder on retry.
+  const first = owner => owner.createManifest('other', 'one', 1, 'queued', undefined,
+    { comicTitle: 'Test', chapterTitle: 'First' })
+  const destination = path.join(downloadRoot, 'Test (2)', 'First')
+  const mkdir = io.mkdirSync
+  try {
+    io.mkdirSync = p => {
+      if (p === destination) throw Object.assign(new Error('denied'), { code: 13900001 })
+      return mkdir(p)
+    }
+    assert.throws(() => first(live), /download_directory_denied/)
+  } finally { io.mkdirSync = mkdir }
+  const reopened = await inspections.openLiveDownloadStore(storage, app, () => true)
+  first(reopened)
+  assert.equal(reopened.chapterDir('other', 'one'), destination)
+  assert.equal(reopened.loadManifest('book', 'success').status, storeModule.OfflineDownloadStatus.DOWNLOADED)
   console.log('PASS: formats, recovery, collisions and cold startup without chapter or page reads')
 }
 main().finally(() => fs.rmSync(tmp, { recursive: true, force: true })).catch(error => {

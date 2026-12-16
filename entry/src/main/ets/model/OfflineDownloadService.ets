@@ -15,6 +15,7 @@ import { fileIo as fs } from '@kit.CoreFileKit'
 import { taskpool, url } from '@kit.ArkTS'
 import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { downloadWriteFailureReason } from './DownloadDirectoryIndex'
 import { connection } from '@kit.NetworkKit'
 import {
   Chapter,
@@ -644,9 +645,9 @@ export class OfflineDownloadService {
       // already been replaced. The completed manifest owns recovery.
       if (manifest.status === OfflineDownloadStatus.DOWNLOADED) throw error as Error
       manifest.status = manifest.downloadedPageCount > 0 ? OfflineDownloadStatus.PARTIAL : OfflineDownloadStatus.FAILED
-      manifest.failureReasonCode = finalizing ?
-        (isDownloadCbzSpaceError(error as Error) ? DOWNLOAD_CBZ_INSUFFICIENT_SPACE : 'download_publish_failed') :
-        'page_fetch_failed'
+      manifest.failureReasonCode = finalizing && isDownloadCbzSpaceError(error as Error) ?
+        DOWNLOAD_CBZ_INSUFFICIENT_SPACE :
+        downloadWriteFailureReason(error as Error) ?? (finalizing ? 'download_publish_failed' : 'page_fetch_failed')
       await checkpoint()
       this.queueStore.upsert(this.queueStore.fromManifest(manifest, labels?.comicTitle ?? comic.title, labels?.chapterTitle ?? chapter.title))
       trace.warn('download_failed', `[ReaderOffline] step=download_failed pages=${manifest.downloadedPageCount}/${manifest.pageCount} reason=${manifest.failureReasonCode} ${DiagnosticLogger.errorSummary(error as Error)}`)

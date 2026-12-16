@@ -67,15 +67,32 @@ function isDirectory(path: string): boolean {
   }
 }
 
+// Classify errors only at a known local write. The same code from a source or
+// network operation says nothing about DOWNLOAD. Keep the native code for
+// callers such as CBZ publication that distinguish insufficient space.
+export function downloadWriteError(error: Error, creatingDirectory: boolean): Error {
+  const code = (error as BusinessError)?.code
+  const reason = code === 13900001 || code === 13900012 ? 'download_directory_denied' :
+    creatingDirectory ? 'download_directory_unavailable' : 'download_publish_failed'
+  const failure = new Error(reason) as BusinessError
+  if (typeof code === 'number') failure.code = code
+  return failure
+}
+
+// Do not persist arbitrary platform messages, which can contain user paths.
+export function downloadWriteFailureReason(error: Error): string | undefined {
+  const reason = error?.message
+  return reason === 'download_directory_denied' || reason === 'download_directory_unavailable' ||
+    reason === 'download_publish_failed' ? reason : undefined
+}
+
 /** @throws 创建目录失败且路径不可访问时向调用者传播。 */
 function ensureDirectory(path: string): void {
   try {
     fs.mkdirSync(path, true)
   } catch (error) {
     if (isDirectory(path)) return
-    const code = (error as BusinessError).code
-    throw new Error(code === 13900001 || code === 13900012 ?
-      'download_directory_denied' : 'download_directory_unavailable')
+    throw downloadWriteError(error as Error, true)
   }
 }
 
@@ -557,10 +574,11 @@ export function existingDownloadDirectory(rootDir: string, index: DownloadDirect
   return hasIndexedDownloadChapter(path) ? path : undefined
 }
 
-/** @throws 创建或检查下载目录失败时向下载流程传播，不发布未完成的索引。 */
+/** @throws 创建或检查目录失败时向下载流程传播，未创建的章节不能写入索引。 */
 export function ensureDownloadDirectory(rootDir: string, index: DownloadDirectoryIndexFile,
-  identity: DownloadDirectoryIdentity): EnsuredDownloadDirectory {
+  identity: DownloadDirectoryIdentity, indexDir: string): EnsuredDownloadDirectory {
   let indexChanged = false
+  let createdComic = false
   let comic = index.comics[identity.comicId]
   if (comic === undefined || !isDirectory(joinPath(rootDir, comic.directory))) {
     const requested = downloadComicDirectoryName(identity.comicTitle, identity.sourceName)
@@ -569,6 +587,7 @@ export function ensureDownloadDirectory(rootDir: string, index: DownloadDirector
     comic = { directory, title: identity.comicTitle, sourceId: identity.sourceId, sourceName: identity.sourceName,
       chapters: {} }
     index.comics[identity.comicId] = comic
+    createdComic = true
     indexChanged = true
   } else if (comicNeedsLabels(comic, identity)) {
     comic.title = comic.title || identity.comicTitle
@@ -580,8 +599,15 @@ export function ensureDownloadDirectory(rootDir: string, index: DownloadDirector
   let chapter = comic.chapters[identity.chapterId]
   if (chapter === undefined || !hasIndexedDownloadChapter(joinPath(comicDir, chapter.directory))) {
     const requested = sanitizeDownloadSegment(identity.chapterTitle, '章节')
-    chapter = { directory: uniqueDownloadChapterDirectory(comicDir, requested), title: identity.chapterTitle }
-    ensureDirectory(joinPath(comicDir, chapter.directory))
+    try {
+      chapter = { directory: uniqueDownloadChapterDirectory(comicDir, requested), title: identity.chapterTitle }
+      ensureDirectory(joinPath(comicDir, chapter.directory))
+    } catch (error) {
+      // A retry can reuse the work directory we just created. Do not delete
+      // an empty directory or claim an unrelated folder with the same name.
+      if (createdComic) saveDownloadDirectoryIndex(indexDir, index, rootDir)
+      throw error as Error
+    }
     comic.chapters[identity.chapterId] = chapter
     indexChanged = true
   }

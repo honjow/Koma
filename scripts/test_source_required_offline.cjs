@@ -21,7 +21,9 @@ const io = { accessSync: fs.existsSync, mkdirSync: p => fs.mkdirSync(p, { recurs
   unlinkSync: fs.unlinkSync, statSync: p => typeof p === 'number' ? fs.fstatSync(p) : fs.statSync(p),
   listFileSync: p => fs.readdirSync(p), readSync: (fd,b) => fs.readSync(fd,Buffer.from(b),0,b.byteLength,null) }
 const models = load(fs.readFileSync(base+'ComicModels.ets','utf8'), {})
-const persistence = load(fs.readFileSync(base+'AppFileTextPersistence.ets','utf8'), { fs: io })
+const persistence = load(fs.readFileSync(base+'AppFileTextPersistence.ets','utf8'), {
+  fs: io, DiagnosticLogger: { exception() {} },
+})
 const directoryIndex = load(fs.readFileSync(base+'DownloadDirectoryIndex.ets','utf8'), { fs: io, ...persistence })
 const offline = load(fs.readFileSync(base+'OfflineDownloadStore.ets','utf8'),
   { fs: io, ComicSourceKind: models.ComicSourceKind, sourceTextOverlay: actual.sourceTextOverlay,
@@ -300,7 +302,7 @@ async function verifyDownloadResume() {
       } })
   const { OfflineDownloadService } = load(source, {
     ...cbz, loadDownloadSaveAsCbz: async () => saveAsCbz, loadDownloadPageConcurrency: async () => pageConcurrency,
-    ...offline, ...manifests, fs: io, taskpool: tasks, createReaderSessionConfigFromComic,
+    ...offline, ...manifests, ...directoryIndex, fs: io, taskpool: tasks, createReaderSessionConfigFromComic,
     appSourceRuntimeRegistry: { lookup: () => ({}) }, sourceDisplayName: (_id, fallback) => fallback,
     createReaderPageRenderSource: (config, index) => ({ kind: 'image', uri: '', imageUri: '', index, comicId: config.comicId }),
     ReaderPageRenderKind: { SOURCE_TEXT_REQUEST: 'text' }, OfflineDownloadRuntime: runtime,
@@ -338,6 +340,26 @@ async function verifyDownloadResume() {
     assert.equal(preferenceReads, 3, 'Preferences are reused across page transfers')
     assert.deepEqual(written, [0, 1, 2, 3])
     assert.equal(store.validateDownloadedChapter(comic.id, 'chapter').availablePageCount, 4)
+
+    // Deny one checkpoint after the initial manifest and successful transfers.
+    // Recovery must keep the pages and report the file error, not a network failure.
+    const checkpointComic = { ...comic, id: 'checkpoint', title: 'Checkpoint' }
+    const rename = io.renameSync
+    let manifestWrites = 0
+    try {
+      io.renameSync = (from, to) => {
+        if (to.startsWith(dir + '/') && to.endsWith('/manifest.json') && ++manifestWrites === 2) {
+          throw Object.assign(Error('cannot rename'), { code: 13900001 })
+        }
+        rename(from, to)
+      }
+      const failed = await service.runChapterDownload(checkpointComic, 'chapter', 'session', new ReaderCancellation(), trace)
+      assert.equal(failed.failureReasonCode, 'download_directory_denied')
+      assert.ok(failed.downloadedPageCount > 0)
+    } finally { io.renameSync = rename }
+    const resumed = await service.runChapterDownload(checkpointComic, 'chapter', 'session', new ReaderCancellation(), trace)
+    assert.equal(resumed.status, 'downloaded')
+    assert.deepEqual(written.slice(4), [0, 1, 2, 3])
 
     pageConcurrency = 2
     // Hold one page open while the other finishes and the user pauses. The

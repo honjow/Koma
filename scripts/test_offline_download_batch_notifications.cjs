@@ -27,6 +27,9 @@ class Queue {
   return row === undefined ? undefined : { ...row }
  }
  loadTasks(tasks) { return tasks.map(task => this.loadTask(task)).filter(row => row !== undefined) }
+ applyReconciledEntries(_original, changes) {
+  for (const change of changes) this.upsert({ ...this.loadTask(change), ...change })
+ }
  upsert(entry) { const i = rows.findIndex(e => e.comicId === entry.comicId && e.chapterId === entry.chapterId); rows[i] = { ...entry } }
 }
 class Service {
@@ -48,6 +51,7 @@ class Service {
  }
 }
 const deps = {
+ './DownloadDirectoryIndex': load('DownloadDirectoryIndex', { '@kit.CoreFileKit': {}, './AppFileTextPersistence': {} }),
  './ComicModels': { ComicSourceKind: { PRIVATE_LIBRARY: 'private_library', SUWAYOMI_REMOTE: 'suwayomi_remote' }, sameComicIdentity: () => true },
  './OfflineDownloadQueueStore': { OfflineDownloadQueueStore: Queue, isOfflineDownloadTaskPending: pending,
    offlineDownloadTaskKey: task => JSON.stringify([task.comicId, task.chapterId]),
@@ -111,6 +115,22 @@ test('pausing a queue with chapters remaining does not announce completion', asy
  await mod.resumeAutomaticDownloads(request)
  assert.deepEqual(published, [])
  assert.equal(rows[1].status, 'queued')
+})
+
+test('failure to create downloads/ fails only runnable requests and preserves their progress', async () => {
+ const worker = deps['./OfflineDownloadManifestWorker']
+ const open = worker.openLiveDownloadStore
+ const keep = [{ ...make('paused'), pausedByUser: true }, { ...make('manual'), automatic: false },
+  { ...make('done'), status: 'downloaded' }, { ...make('canceling'), canceling: true }]
+ const task = { ...make('retry'), downloadedPageCount: 2, pageCount: 5, updatedAt: 10 }
+ rows = [task, ...keep].map(row => ({ ...row }))
+ published = []; runnable = true; pauseAfter = false
+ try {
+  worker.openLiveDownloadStore = async () => { throw Error('download_directory_denied') }
+  await mod.resumeAutomaticDownloads(request)
+  assert.deepEqual(rows, [{ ...task, status: 'failed', failureReasonCode: 'download_directory_denied' }, ...keep])
+  assert.deepEqual(published, [])
+ } finally { worker.openLiveDownloadStore = open }
 })
 
 test('automatic startup recovers a queue containing only an interrupted download', async () => {
