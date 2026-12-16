@@ -147,13 +147,12 @@ function preferenceInventory() {
   return { inventory, dynamic }
 }
 
-function evaluate(source, ports) {
+function evaluate(source, ports, resolve = name => ports[name] ?? {}) {
   const code = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, experimentalDecorators: true },
   }).outputText
   const exports = {}
-  new Function('require', 'exports', 'ObservedV2', 'Trace', code)(
-    name => ports[name] ?? {}, exports, () => {}, () => {})
+  new Function('require', 'exports', 'ObservedV2', 'Trace', code)(resolve, exports, () => {}, () => {})
   return exports
 }
 
@@ -258,10 +257,20 @@ async function verifyRoundTrip() {
   })
   ports['./LocalDataRows'] = evaluate(read('model/LocalDataRows.ets'), ports)
   ports['./ReaderDisplaySettings'] = evaluate(read('model/ReaderDisplaySettings.ets'), ports)
-  ports['./ReaderPreferenceColumns'] = evaluate(read('model/ReaderPreferenceColumns.ets'), ports)
-  ports['../deviceSync/DeviceSyncData'] = evaluate(read('deviceSync/DeviceSyncData.ets'), ports)
-  ports['./ShelfSharedRows'] = evaluate(read('model/ShelfSharedRows.ets'), ports)
-  const database = evaluate(read('model/UserDataDatabase.ets'), ports)
+  ports['../deviceSync/DeviceSyncFacts'] = evaluate(read('deviceSync/DeviceSyncFacts.ets'), ports)
+  ports['../deviceSync/DeviceSyncData'] = evaluate(read('deviceSync/DeviceSyncData.ets'), {
+    './DeviceSyncFacts': ports['../deviceSync/DeviceSyncFacts'],
+  })
+  // Follow the database's model imports. Substituting {} for a table definition
+  // lets SQLite create a bogus "undefined" column before its first index fails.
+  function loadSchema(name) {
+    if (ports[name]) return ports[name]
+    if (!name.startsWith('./')) throw new Error('Missing database dependency: ' + name)
+    const module = evaluate(read('model/' + name.slice(2) + '.ets'), ports, loadSchema)
+    ports[name] = module
+    return module
+  }
+  const database = loadSchema('./UserDataDatabase')
   const keyed = evaluate(read('model/UserKeyedRecords.ets'), ports)
   ports['../model/UserDataDatabase'] = ports['./UserDataDatabase'] = database
   ports['../model/UserKeyedRecords'] = ports['./UserKeyedRecords'] = keyed
