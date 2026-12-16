@@ -17,7 +17,7 @@
 | 分类 | `shelf_memberships` 按作品及分类；`shelf_categories` 和 `shelf_smart_categories` 按分类 ID。 | 分类名称、私密状态、展示策略和智能条件各自有列。归属支持内置分类 ID，因此由书架校验分类身份。按分类查询成员有索引。 |
 | Mihon 与跨源关联 | `shelf_mihon_imports` 按原导入 ID；`shelf_sync_moves` 按同步空间、原书源及原作品。 | 导入行包含原作品和匹配作品字段。原始章节、阅读历史、追踪等多条记录用子表。跨源关联用列保存目标，保留取消与明确空分类的区别。 |
 | 本章与续读位置 | `reader_chapter_states` 按作品、章节；`reader_current_positions` 每部作品一行。 | 页位、总页数、进度、已读、书签、保存时间均用实列。章内位置与作品续读点随翻页在同一事务保存。 |
-| 作品足迹 | 版本 21 将版本 20 的访问和阅读事件按可共享范围分开。`work_footprints` 存公开事件，`work_footprints_local` 保存本地文件和移入隐私分类的事件。`work_footprints_all` 只作本地展示查询。`footprint_device` 仅在本机保存随机来源标识和暂停状态。 | 按时间、书源和作品建索引，按整天取下一页。两个服务使用同一事件身份和公开字段。原封面地址等本机字段不进云表，书架同步可能改变隐私归属，发送前须重新检查。旧历史不补录，足迹不进入阅读历史备份。清除阅读痕迹时与本书进度、本机时长同事务删除。 |
+| 作品足迹 | 版本 21 将版本 20 的访问和阅读事件按可共享范围分开。`work_footprints` 存公开事件，`work_footprints_local` 保存本地文件和移入隐私分类的事件。版本 22 在两表增加可空的 `market_name` 并重建展示视图 `work_footprints_all`，旧事件保留原主键和空值。`footprint_device` 仅在本机保存随机来源标识和暂停状态。 | 按时间、书源和作品建索引，按整天取下一页。两个服务使用同一事件身份和公开字段。原封面地址等本机字段不进云表，书架同步可能改变隐私归属，发送前须重新检查。旧历史不补录，足迹不进入阅读历史备份。清除阅读痕迹时与本书进度、本机时长同事务删除。 |
 | 阅读来源和会话 | `reader_source_history` 和 `reader_remote_history` 按作品；`reader_sessions` 按作品、章、会话起止时间。 | 本地路径段、来源标识、显示字段和会话统计分别保存。只有旧数据中完全同身份的会话用次数保留多条。 |
 | WebDAV 阅读待发送 | `reader_outbox_positions` 和 `reader_outbox_actions` 按空间、操作 ID。 | 章页、最近阅读字段、已见版本和依赖关系分列、分行。WebDAV 编辑值属于待发送协议字段，保存产生操作时的值，避免根据当前阅读状态反推历史操作。 |
 | 下载和自动任务 | `offline_download_queues`、`offline_download_tasks`、`library_maintenance_jobs`。 | 按任务所属队列、作品、章节定位。进度、重试原因、暂停、网络限制和队列顺序为独立列。自动下载和读后清理按工作类型区分，下载正文仍由章节文件管理。 |
