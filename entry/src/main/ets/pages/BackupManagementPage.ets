@@ -293,8 +293,12 @@ export struct BackupManagementPage {
     if (!this.active) return
     let explanation = ''
     const code = (error as BusinessError)?.code
-    if ((stage === 'local_export_failed' || stage === 'file_export_failed') &&
-      (code === 13900001 || code === 13900012 || reason === 'backup_local_directory_not_writable')) {
+    // Koma's local archive uses DOWNLOAD. Only a user-selected export has
+    // another location to choose. A failed write does not establish why.
+    const accessDenied = code === 13900001 || code === 13900012
+    if (stage === 'local_export_failed' && (accessDenied || reason === 'backup_local_directory_not_writable')) {
+      explanation = 'backup_local_directory_not_writable'
+    } else if (stage === 'file_export_failed' && accessDenied) {
       explanation = 'backup_export_access_denied_message'
     } else if (reason === 'backup_recovery_pending' || reason === 'backup_checkpoint_recovery_pending') {
       explanation = 'backup_restore_recovery_needed'
@@ -761,7 +765,7 @@ export struct BackupManagementPage {
       if (this.active) {
         this.busy = false
         if (draft !== undefined) this.openSaveDialog('', draft)
-        this.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_local_failed_message', 'local_export_failed', error as Error)
+        this.showBackupFailure('backup_dialog_create_failed_title', 'backup_export_local_failed_message', 'local_export_failed', error as Error)
       }
     } finally {
       this.busy = false

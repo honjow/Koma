@@ -99,7 +99,7 @@ import {
 import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
 import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
 import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
-import { automaticLocalBackupFileName, checkLocalBackupDirectoryWritable, ensureLocalBackupDirectory,
+import { automaticBackupFailureCode, automaticLocalBackupFileName, checkLocalBackupDirectoryWritable, ensureLocalBackupDirectory,
   pruneLocalBackupHistory, resolvedLocalBackupDirectory } from './BackupLocalStorage'
 import { LEGACY_BACKUP_CLOUD_DIRECTORY, cloudBackupPath, publishCloudBackup } from './BackupCloudStorage'
 import { appMembership } from '../membership/MembershipService'
@@ -524,6 +524,9 @@ export function backupAutomaticLastFailureText(preferencesValue: BackupAutomatic
     return AppStrings.get('backup_auto_no_failure')
   }
   if (preferencesValue.lastFailureCode === 'backup_auto_external_copy_failed') {
+    if (automaticBackupDirectorySetting(preferencesValue.directoryUri ?? '') === SYSTEM_BACKUP_DIRECTORY) {
+      return AppStrings.get('backup_auto_local_saved_download_failed')
+    }
     return AppStrings.get('backup_auto_local_saved_external_failed')
   }
   if (preferencesValue.lastFailureCode === 'backup_auto_cloud_copy_failed') {
@@ -535,8 +538,7 @@ export function backupAutomaticLastFailureText(preferencesValue: BackupAutomatic
   if (preferencesValue.lastFailureCode === 'backup_auto_followup_failed') {
     return AppStrings.get('backup_auto_local_saved_followup_failed')
   }
-  if (preferencesValue.lastFailureCode === 'backup_auto_passphrase_unavailable' ||
-    preferencesValue.lastFailureCode === 'backup_auto_passphrase_changed') {
+  if (automaticBackupFailureCode(preferencesValue.lastFailureCode) !== 'backup_auto_export_failed') {
     return AppStrings.get(preferencesValue.lastFailureCode)
   }
   return AppStrings.get('backup_auto_run_failed_message')
@@ -2222,9 +2224,7 @@ export class BackupService {
           warningCode: 'backup_auto_followup_failed',
         }
       }
-      const reason = (error as Error).message
-      const failureCode = reason === 'backup_auto_passphrase_unavailable' || reason === 'backup_auto_passphrase_changed' ?
-        reason : 'backup_auto_export_failed'
+      const failureCode = automaticBackupFailureCode((error as Error).message)
       const nextPreferences = await queueBackupPreferences(async (): Promise<BackupAutomaticPreferences> => {
         const current = await this.readAutomaticPreferences()
         current.lastFailureCode = failureCode

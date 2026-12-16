@@ -6887,8 +6887,20 @@
       "value": "자동 백업 실패"
     },
     {
+      "name": "backup_dialog_create_failed_title",
+      "value": "백업을 만들 수 없습니다"
+    },
+    {
+      "name": "backup_local_directory_not_writable",
+      "value": "로컬 백업 폴더에 쓸 수 없습니다"
+    },
+    {
       "name": "backup_auto_run_failed_message",
-      "value": "자동 백업이 완료되지 않았습니다. 백업 폴더가 사용가능한지 확인하거나 다시 선택해주세요"
+      "value": "자동 백업을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요"
+    },
+    {
+      "name": "backup_auto_local_saved_download_failed",
+      "value": "로컬 백업을 저장했지만 다운로드 폴더에 사본을 저장하지 못했습니다"
     },
     { "name": "backup_auto_cloud_title", "value": "Huawei 클라우드 자동 백업" },
     { "name": "backup_auto_cloud_detail", "value": "Huawei 클라우드에 백업 사본을 추가로 저장합니다" },

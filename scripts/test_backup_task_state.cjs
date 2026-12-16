@@ -242,14 +242,23 @@ async function run() {
   assert.equal(page.busy, false)
   assert.equal(ui.dialog.autoCancel, true, 'a failed save returns to the form after dismissing loading')
   assert.equal(page.exportPassphraseConfirm, 'secure test value')
-  assert.deepEqual(calls.splice(0), ['backup_dialog_export_failed_title'])
+  assert.deepEqual(calls.splice(0), ['backup_dialog_create_failed_title'])
   page.closeBackupDialog()
   service.exportEncryptedLocal = exportEncryptedLocal
 
   const titleOnly = page.showInfoDialog
   page.showInfoDialog = (title, message) => calls.push([title, message])
-  page.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_local_failed_message',
-    'local_export_failed', Object.assign(new Error('Operation not permitted'), { code: 13900001 }))
+  // On 197, saving inside Koma failed on the directory check (13900012) or
+  // the write itself (13900001). Only a file export has a location to reselect.
+  for (const error of [Object.assign(new Error('Permission denied'), { code: 13900012 }),
+    Object.assign(new Error('Operation not permitted'), { code: 13900001 }),
+    new Error('backup_local_directory_not_writable')]) {
+    page.showBackupFailure('backup_dialog_create_failed_title', 'backup_export_local_failed_message',
+      'local_export_failed', error)
+    assert.deepEqual(calls.splice(0), [['backup_dialog_create_failed_title', 'backup_local_directory_not_writable']])
+  }
+  page.showBackupFailure('backup_dialog_export_failed_title', 'backup_export_file_failed_message',
+    'file_export_failed', Object.assign(new Error('Operation not permitted'), { code: 13900001 }))
   assert.deepEqual(calls.splice(0), [['backup_dialog_export_failed_title', 'backup_export_access_denied_message']])
   page.showInfoDialog = titleOnly
 

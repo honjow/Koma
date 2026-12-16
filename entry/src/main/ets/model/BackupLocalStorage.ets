@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
+import { BusinessError } from '@kit.BasicServicesKit'
 import { fileIo as fs, hash } from '@kit.CoreFileKit'
 import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
 import { BACKUP_FILE_EXTENSION, BACKUP_FILE_HEADER_BYTES, backupFileExtension, readBackupBytes, readBackupFileHeader } from './BackupFileFormat'
@@ -22,6 +23,12 @@ interface LocalBackupRetentionCandidate {
 export function automaticLocalBackupFileName(encrypted: boolean, timestamp: number): string {
   return encrypted ? `koma-auto-${timestamp}-${Date.now()}${BACKUP_FILE_EXTENSION}` :
     `koma-backup-${timestamp}${BACKUP_FILE_EXTENSION}`
+}
+
+// Persist only known reasons. Raw filesystem errors can include user paths.
+export function automaticBackupFailureCode(reason: string): string {
+  return reason === 'backup_auto_passphrase_unavailable' || reason === 'backup_auto_passphrase_changed' ||
+    reason === 'backup_local_directory_not_writable' ? reason : 'backup_auto_export_failed'
 }
 
 /** The dedicated automatic name admits encrypted automatic snapshots to the
@@ -130,11 +137,20 @@ export function resolvedLocalBackupDirectory(context: common.Context): string {
   return `${komaContentStorageBase(context)}/backups`
 }
 
-/** A readable existing directory can lose write access independently. Keep its
- * records readable and check writes before allocating a backup snapshot.
+/** A successful DOWNLOAD request does not tell us whether this write can
+ * proceed. Keep listing independent and check before allocating a snapshot.
  * @throws 无法检查目录或已有目录不可写时，向本地备份任务传播。 */
 export async function checkLocalBackupDirectoryWritable(directory: string): Promise<void> {
-  if (await fs.access(directory) && !await fs.access(directory, fs.AccessModeType.WRITE)) {
-    throw new Error('backup_local_directory_not_writable')
+  try {
+    if (!await fs.access(directory) || await fs.access(directory, fs.AccessModeType.WRITE)) return
+  } catch (error) {
+    // WRITE may reject instead of returning false. Keep the system code for
+    // diagnostics and only classify it here, where the target is known.
+    const code = (error as BusinessError).code
+    if (code !== 13900001 && code !== 13900012) throw error as Error
+    const failure = new Error('backup_local_directory_not_writable') as BusinessError
+    failure.code = code
+    throw failure as Error
   }
+  throw new Error('backup_local_directory_not_writable')
 }

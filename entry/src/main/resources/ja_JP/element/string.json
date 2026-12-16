@@ -6887,8 +6887,20 @@
       "value": "自動バックアップに失敗しました"
     },
     {
+      "name": "backup_dialog_create_failed_title",
+      "value": "バックアップを作成できませんでした"
+    },
+    {
+      "name": "backup_local_directory_not_writable",
+      "value": "ローカルのバックアップフォルダに書き込めませんでした"
+    },
+    {
       "name": "backup_auto_run_failed_message",
-      "value": "自動バックアップが完了しませんでした。バックアップフォルダが利用可能か、再度選択してください"
+      "value": "自動バックアップが完了しませんでした。しばらくしてからもう一度お試しください"
+    },
+    {
+      "name": "backup_auto_local_saved_download_failed",
+      "value": "ローカルバックアップを保存しましたが、ダウンロードフォルダにコピーを保存できませんでした"
     },
     { "name": "backup_auto_cloud_title", "value": "HUAWEIクラウドへの自動バックアップ" },
     { "name": "backup_auto_cloud_detail", "value": "HUAWEIクラウドに追加のバックアップを保存します" },

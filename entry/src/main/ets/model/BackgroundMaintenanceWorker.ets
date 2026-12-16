@@ -28,7 +28,7 @@ import { exportBackupSensitiveData } from './BackupSensitiveData'
 import { writeIndexedBackup } from './BackupIndexedFile'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { komaContentStorageBase } from './KomaContentStorage'
-import { automaticLocalBackupFileName, checkLocalBackupDirectoryWritable, migrateLocalBackups,
+import { automaticBackupFailureCode, automaticLocalBackupFileName, checkLocalBackupDirectoryWritable, migrateLocalBackups,
   pruneLocalBackupHistory } from './BackupLocalStorage'
 import { LEGACY_BACKUP_CLOUD_DIRECTORY, publishCloudBackup } from './BackupCloudStorage'
 import { RemoteServerStore, KomgaServerRecord, KavitaServerRecord, WebDavServerRecord, OpdsServerRecord } from './RemoteServerStore'
@@ -175,9 +175,7 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       const result: BackgroundBackupResult = { at: Date.now(), lastRunAt: Date.now(), failureCode: warningCode }
       writeAppTextFile(resultPath, JSON.stringify(result))
     } catch (error) {
-      const reason = (error as Error).message
-      const failureCode = reason === 'backup_auto_passphrase_unavailable' || reason === 'backup_auto_passphrase_changed' ?
-        reason : 'backup_auto_export_failed'
+      const failureCode = automaticBackupFailureCode((error as Error).message)
       const failed: BackgroundBackupResult = { at: Date.now(), lastRunAt: previous.lastRunAt, failureCode }
       writeAppTextFile(resultPath, JSON.stringify(failed))
       throw error as Error

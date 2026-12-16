@@ -1012,10 +1012,12 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
   compilerOptions: { target: ts.ScriptTarget.ES2020 },
  }).outputText
  let deniedWrite = false
+ let writeCheckFailure
  const exportsByPort = {
   BACKUP_SCHEMA_VERSION: 3, BACKUP_ENCRYPTED_SCHEMA_VERSION: 4, BACKUP_PASSPHRASE_MIN_LENGTH: 8,
   BACKUP_FILE_EXTENSION: '.komabk', formatBackupExportedAt: String, ensureLocalBackupDirectory: async () => path.dirname(filename),
   checkLocalBackupDirectoryWritable: load({ access: async (target, mode) => {
+   if (mode !== undefined && writeCheckFailure) throw writeCheckFailure
    if (mode !== undefined && deniedWrite) return false
    return fs.existsSync(target)
   } }).checkLocalBackupDirectoryWritable,
@@ -1036,6 +1038,17 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  await assert.rejects(instance.exportLocal(), /backup_local_directory_not_writable/)
  assert.equal(outputs.length, 0)
  deniedWrite = false
+ // The system returned an error instead of false on 197. Preserve the code
+ // and the same safe reason in a scheduled job; don't label every IO failure.
+ const { automaticBackupFailureCode } = load()
+ writeCheckFailure = Object.assign(new Error('Permission denied'), { code: 13900012 })
+ await assert.rejects(instance.exportEncryptedLocal(passphrase), error =>
+  error.code === 13900012 && automaticBackupFailureCode(error.message) === 'backup_local_directory_not_writable')
+ writeCheckFailure = Object.assign(new Error('IO error at private path'), { code: 13900005 })
+ await assert.rejects(instance.exportLocal(), error =>
+  error === writeCheckFailure && automaticBackupFailureCode(error.message) === 'backup_auto_export_failed')
+ assert.equal(outputs.length, 0)
+ writeCheckFailure = undefined
  await instance.exportLocal()
  await instance.exportToPicker()
  for (const bytes of outputs.splice(0)) {
