@@ -1,11 +1,12 @@
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
 import type { FootprintEvent } from '../model/FootprintTimeline'
-import { deleteFootprints, footprintsById, putFootprint, sharedFootprints } from '../model/FootprintRows'
+import { putFootprint, sharedFootprint } from '../model/FootprintScope'
+import { deleteFootprints, footprintsById, sharedFootprints } from '../model/FootprintRows'
 import { openPreparedUserDataWriter, openUserDataSnapshotDatabase } from '../model/UserDataDatabase'
 import { writeUserRecords } from '../model/UserKeyedRecords'
 import { sourceLibraryComicId } from '../model/SourceLibraryComic'
-import { syncCoverAddress, SyncFootprintValue, syncKey, syncKeyParts, syncPublicLabel, syncReadingIdentity } from './DeviceSyncData'
+import { SyncFootprintValue, syncKey, syncKeyParts } from './DeviceSyncData'
 import type { SyncLocalSnapshot, SyncLocalValue } from './DeviceSyncStorage'
 import { syncDigest } from './DeviceSyncWire'
 
@@ -20,14 +21,12 @@ export interface FootprintChanges {
 async function projectFootprints(context: common.UIAbilityContext, revisionOnly: boolean): Promise<SyncLocalSnapshot> {
   // A new id for each action allows simultaneous visits even to the same work.
   // Never derive an identity from the time on either device.
-  const portable = (event: FootprintEvent): string | undefined => {
-    if (!syncReadingIdentity(event.sourceId, event.mangaId) ||
-      event.comicId !== sourceLibraryComicId(event.sourceId, event.mangaId)) return undefined
+  const portable = (row: FootprintEvent): string | undefined => {
+    const event = sharedFootprint(row)
+    if (event === undefined) return undefined
     const value: SyncFootprintValue = { visit: event.visitId, origin: event.origin, form: event.form,
-      source: event.sourceId, work: event.mangaId, title: syncPublicLabel(event.title.slice(0, 240), 240) || event.sourceId,
-      sourceName: syncPublicLabel(event.sourceName.slice(0, 80), 80) || event.sourceId.slice(0, 80),
-      cover: syncCoverAddress(event.coverUri) ?? '', chapter: syncPublicLabel(event.chapter.slice(0, 180), 180),
-      start: event.startedAt, end: event.endedAt }
+      source: event.sourceId, work: event.mangaId, title: event.title, sourceName: event.sourceName,
+      cover: event.coverUri, chapter: event.chapter, start: event.startedAt, end: event.endedAt }
     // Escape-heavy optional artwork must not prevent a valid event being sent.
     const encoded = JSON.stringify(value)
     if (encoded.length <= 8192) return encoded

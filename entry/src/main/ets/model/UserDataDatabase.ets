@@ -3,11 +3,12 @@ import { relationalStore } from '@kit.ArkData'
 import type { LocalDataReader } from './LocalDataRows'
 import { CREATE_BOOK_READER_PREFERENCES, CREATE_READER_PREFERENCES, CREATE_READER_SHARED_PREFERENCES, copyReaderPreferenceColumns,
   addLocalReaderPreferenceColumns, migrateSharedReaderPreferences } from './ReaderPreferenceColumns'
+import { FOOTPRINT_LAYOUT, splitFootprintScope } from './FootprintScope'
 import { addShelfCoverEnhancement, movePublicReadingAddresses, splitShelfScope } from './ShelfSharedRows'
 
 const DATABASE_NAME = 'Koma.db'
 const PREVIOUS_DATABASE_NAME = 'koma-user-data.db'
-const DATABASE_VERSION = 20
+const DATABASE_VERSION = 21
 const PREVIOUS_DATABASE_VERSION = 5
 const RENAMED_DATABASE = 'business-database-renamed-v1'
 const SHARED_DATA_SPLIT = 'shared-business-columns-v1'
@@ -55,11 +56,7 @@ const READER_TABLES: string[] = [
   'CREATE INDEX IF NOT EXISTS reader_sessions_time ON reader_sessions (started_at)',
   // An immutable row per actual visit or foreground reading interval. Keep
   // these independent of reader_sessions and the mutable resume pointers.
-  'CREATE TABLE IF NOT EXISTS work_footprints (' +
-    'event_id TEXT PRIMARY KEY NOT NULL, visit_id TEXT NOT NULL, origin TEXT NOT NULL, form TEXT NOT NULL, ' +
-    'comic_id TEXT NOT NULL, source_id TEXT NOT NULL, manga_id TEXT NOT NULL, title TEXT NOT NULL, ' +
-    'source_name TEXT NOT NULL, cover_uri TEXT NOT NULL, chapter TEXT NOT NULL, ' +
-    'started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS work_footprints (' + FOOTPRINT_LAYOUT + ')',
   'CREATE INDEX IF NOT EXISTS footprint_time ON work_footprints (started_at DESC, event_id)',
   'CREATE INDEX IF NOT EXISTS footprint_source ON work_footprints (source_id, started_at DESC, event_id)',
   'CREATE INDEX IF NOT EXISTS footprint_work ON work_footprints (comic_id)',
@@ -754,6 +751,7 @@ async function initializeTables(store: relationalStore.RdbStore, version: number
     await splitBookReaderModes(transaction)
     if (version === 8) await upgradeCloudTableConstraints(transaction)
     await addShelfCoverEnhancement(transaction)
+    await splitFootprintScope(transaction)
     await addLocalReaderPreferenceColumns(transaction)
     await transaction.execute('INSERT OR IGNORE INTO local_data_migrations (name) VALUES (?)', [RENAMED_DATABASE])
     await transaction.commit()

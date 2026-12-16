@@ -1008,6 +1008,36 @@ test('footprints keep real device visits, count overlapping time once and sync o
   assert.equal(b.coldReader().listReadingSessions().length, 0)
 })
 
+test('footprints suppress rapid detail reopens without losing a new reading visit or a previous day', async () => {
+  const device = await readingDevice(engineFixture(), A, new Map())
+  const log = device.footprints()
+  const work = { comicId: 'demo:12', sourceId: 'demo', mangaId: '12', title: 'Series', sourceName: 'Demo', coverUri: '' }
+  const other = { ...work, comicId: 'demo:23', mangaId: '23' }
+  const now = new Date(2026, 11, 16, 0, 0, 10).getTime()
+  const browse = (book, delta, visit = randomUUID()) =>
+    log.record(book, visit, now + delta, now + delta, '')
+  await browse(work, -20000)
+  await browse(work, 0)
+  await browse(other, 3000)
+  const reopened = randomUUID()
+  await browse(work, 9000, reopened)
+  await browse(work, 49999) // 00:00:59.999
+  assert.equal((await log.keys()).length, 3)
+  let days = (await log.load()).page.days
+  assert.deepEqual(days.map(day => day.visits.length), [2, 1])
+  assert.equal(days[0].visits[0].event.comicId, other.comicId)
+  // 00:01 is a distinct displayed minute, even a millisecond after 00:00:59.999.
+  await browse(work, 50000)
+  const newest = (await log.load()).page.days[0].visits[0]
+  assert.equal(newest.first, now + 50000)
+  await log.record(work, reopened, now + 51000, now + 55000, '3')
+  days = (await log.load()).page.days
+  assert.deepEqual(days[0].visits.map(v => v.duration), [4000, 0, 0, 0])
+  assert.equal(days[1].visits[0].first, now - 20000)
+  await log.remove(newest.ids)
+  assert.equal((await log.load()).page.days[0].duration, 4000)
+})
+
 test('footprints respect current privacy, keep progress independent and erase only with explicit trace removal', async () => {
   const d = await readingDevice(engineFixture(), A, new Map(), true)
   const log = d.footprints()

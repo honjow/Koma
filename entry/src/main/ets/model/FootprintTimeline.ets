@@ -50,6 +50,12 @@ export interface FootprintPage {
   more: boolean
 }
 
+// Use the displayed minute, not a rolling timeout: 14:19:59 and 14:20:00
+// are different entries. Keep repeated local clock hours on DST days distinct.
+export function footprintMinute(time: number): number {
+  return time - (time % 60000)
+}
+
 export function footprintDayStart(time: number): number {
   const date = new Date(time)
   date.setHours(0, 0, 0, 0)
@@ -113,6 +119,27 @@ interface ActiveVisit {
   visit: FootprintVisit
 }
 
+// Old clients and sync replicas can supply multiple point events. Group
+// pure browses only after complete visits are known. Keep the first position
+// and every event id so deleting that row cannot uncover another copy.
+function collapseBrowses(visits: Map<string, FootprintVisit>): FootprintVisit[] {
+  const result: FootprintVisit[] = []
+  const recent = new Map<string, FootprintVisit>()
+  visits.forEach((visit: FootprintVisit): void => {
+    if (visit.duration === 0) {
+      const key = JSON.stringify([visit.event.origin, visit.event.comicId])
+      const prior = recent.get(key)
+      if (prior && footprintMinute(visit.first) === footprintMinute(prior.first)) {
+        for (const id of visit.ids) prior.ids.push(id)
+        return
+      }
+      recent.set(key, visit)
+    }
+    result.push(visit)
+  })
+  return result
+}
+
 function dayTimeline(key: string, events: FootprintEvent[]): FootprintDay {
   const books = new Set<string>()
   const time = new ReadingTime()
@@ -149,12 +176,12 @@ function dayTimeline(key: string, events: FootprintEvent[]): FootprintDay {
     visits.set(visitKey, visit)
   }
   return { key, date: footprintDayStart(events[0].startedAt), books: books.size, duration: time.duration,
-    visits: Array.from(visits.values()).sort((a: FootprintVisit, b: FootprintVisit): number =>
+    visits: collapseBrowses(visits).sort((a: FootprintVisit, b: FootprintVisit): number =>
       b.last - a.last || b.first - a.first || a.key.localeCompare(b.key)) }
 }
 
-/** Whole calendar days are paged together. Group only the same actual visit,
- * never two visits to the same title, even if their wall clocks coincide. */
+/** Page whole dates. Reading visits, including a revisit from an older
+ * timeline entry, stay distinct even if their wall clocks coincide. */
 export function footprintTimeline(rows: FootprintEvent[]): FootprintDay[] {
   const grouped = new Map<string, FootprintEvent[]>()
   for (const row of rows) {

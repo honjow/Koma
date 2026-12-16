@@ -6,13 +6,15 @@ import { signalDeviceSyncChange } from '../deviceSync/DeviceSyncSignals'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
-import { deleteFootprints, FootprintDevice, readFootprintDevice, footprintKeys, footprintSources, publicFootprintWork, putFootprint,
-  readFootprintPage } from './FootprintRows'
+import { putFootprint } from './FootprintScope'
+import { deleteFootprints, FootprintDevice, readFootprintDevice, footprintKeys, footprintSources, publicFootprintWork,
+  footprintWeekPeak, readFootprintPage, recentlyBrowsed } from './FootprintRows'
 import { FootprintEvent, FootprintPage, FootprintSource, FootprintWork } from './FootprintTimeline'
 
 export interface FootprintSnapshot {
   device: FootprintDevice
   sources: FootprintSource[]
+  weekPeak: number
   page: FootprintPage
 }
 
@@ -33,6 +35,7 @@ async function loadTimeline(context: common.UIAbilityContext, before: number, fi
   const store = await openUserDataSnapshotDatabase(context)
   try {
     return { device: readFootprintDevice(store), sources: first ? footprintSources(store) : [],
+      weekPeak: first && source !== undefined ? footprintWeekPeak(store, Date.now()) : 0,
       page: readFootprintPage(store, before, source, first) }
   } finally {
     await store.close()
@@ -75,8 +78,8 @@ export class FootprintStore {
     })
   }
 
-  // Keep visit ids independent of chapter changes. A detail can become a
-  // reading visit, but a second open always starts a distinct visit.
+  // Suppress only duplicate detail points. A new visit still owns its own
+  // reading intervals, even when it started from an old timeline card.
   async record(work: FootprintWork, visitId: string, start: number, end: number, chapter: string): Promise<void> {
     if (!work.comicId || !work.title.trim() || start <= 0 || end < start) return
     await BackupRestoreActivity.runWrite(async (): Promise<void> => {
@@ -85,6 +88,7 @@ export class FootprintStore {
       writeUserRecords(store, (): void => {
         const device = ensureDevice(store)
         if (device.paused || !publicFootprintWork(store, work.comicId)) return
+        if (start === end && recentlyBrowsed(store, device.origin, work.comicId, start)) return
         const type = deviceInfo.deviceType
         // Store the two sides of midnight separately. Each day can then be
         // loaded, merged or removed without borrowing minutes from its neighbour.

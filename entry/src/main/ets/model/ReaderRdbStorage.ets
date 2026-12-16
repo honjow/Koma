@@ -1088,6 +1088,7 @@ export class ReaderRdbStorage {
         if (eraseSessions) {
           this.store.executeSync('DELETE FROM reader_sessions' + filter, ids)
           this.store.executeSync('DELETE FROM work_footprints' + filter, ids)
+          this.store.executeSync('DELETE FROM work_footprints_local' + filter, ids)
         }
       }
       new ReaderOutboxRows(reading.syncPositions ?? [], reading.syncActions ?? [], keepActions).replace(this.store)

@@ -835,6 +835,55 @@ test('retaining a newer page does not restore deleted source history', async () 
   }
 })
 
+test('v20 footprints keep original artwork locally and recheck private membership before a cloud round', async () => {
+  const { randomUUID } = require('node:crypto')
+  const rdb = createRdbPort()
+  const original = fixture(new Map(), new Map(), rdb)
+  const context = { filesDir: '/visits-v20' }
+  try {
+    const store = await original.load('UserDataDatabase').openUserDataDatabase(context)
+    const { LibraryRdbStorage } = original.load('LibraryRdbStorage')
+    const library = new LibraryRdbStorage(store)
+    const source = 'org.example.test', category = 'custom_hidden', comicId = source + ':series'
+    await library.migrate({ schemaVersion: 1, comics: [{ id: comicId, title: 'Series', sourceKind: 'private_library',
+      sourceRuntimeId: source, remoteResourceId: 'series', chapters: [], categoryIds: [category] }],
+      customCategories: [{ id: category, name: 'Test', sortOrder: 0, createdAt: 1, updatedAt: 1 }] })
+    store.executeSync('DROP VIEW work_footprints_all')
+    store.executeSync('DROP TABLE work_footprints_local')
+    for (const column of ['local_title', 'local_chapter', 'local_source_name', 'local_cover_uri']) {
+      store.executeSync('ALTER TABLE work_footprints DROP COLUMN ' + column)
+    }
+    const event = randomUUID(), local = randomUUID(), origin = randomUUID(), url = 'https://example.test/a?token=secret'
+    const add = (id, book, runtime, manga, cover) => store.executeSync(
+      'INSERT INTO work_footprints VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, randomUUID(), origin, 'phone', book, runtime, manga, 'Series', 'Source', cover, '', 1710000000000, 1710000000000])
+    add(event, comicId, source, 'series', url)
+    add(local, 'local', '', '', 'file://sandbox')
+    store.version = 20
+    const current = fixture(new Map(), new Map(), rdb)
+    const db = await current.load('UserDataDatabase').openUserDataDatabase(context)
+    const { prepareCloudFootprints } = current.load('FootprintScope')
+    const { footprintsById, footprintKeys } = current.load('FootprintRows')
+    const posted = () => {
+      const rows = db.querySqlSync('SELECT event_id, cover_uri FROM work_footprints')
+      const values = []
+      try { while (rows.goToNextRow()) values.push([rows.getString(0), rows.getString(1)]) } finally { rows.close() }
+      return values
+    }
+    assert.deepEqual(posted(), [[event, '']])
+    assert.equal(footprintsById(db, [event])[0].coverUri, url)
+    db.executeSync('UPDATE shelf_categories SET is_private = 1 WHERE category_id = ?', [category])
+    await prepareCloudFootprints(db)
+    assert.deepEqual(posted(), [])
+    assert.deepEqual(footprintKeys(db), [local])
+    db.executeSync('UPDATE shelf_categories SET is_private = 0 WHERE category_id = ?', [category])
+    await prepareCloudFootprints(db)
+    assert.deepEqual(posted(), [[event, '']])
+    assert.equal(footprintsById(db, [event])[0].coverUri, url)
+    assert.equal(footprintsById(db, [local])[0].coverUri, 'file://sandbox')
+  } finally { original.close() }
+})
+
 test('cloud publication drains late and partially successful changes without another transfer', async t => {
   const env = fixture(new Map(), new Map([
     ['@kit.AbilityKit', {}],

@@ -1,16 +1,14 @@
 import { relationalStore } from '@kit.ArkData'
 import { collectLocalRows, LocalColumnValue } from './LocalDataRows'
 import { hasUserDataMigration } from './UserDataDatabase'
-import { FootprintEvent, FootprintPage, FootprintSource, footprintDayStart, footprintTimeline, footprintWeekStart } from './FootprintTimeline'
+import { FootprintEvent, FootprintPage, FootprintSource, footprintDayStart, footprintMinute, footprintTimeline,
+  footprintWeekStart } from './FootprintTimeline'
+import { FOOTPRINT_FIELDS as FIELDS, PRIVATE_FOOTPRINT_WORK as PRIVATE_WORK, readFootprintEvent as readEvent } from './FootprintScope'
 
-const FIELDS = 'event_id, visit_id, origin, form, comic_id, source_id, manga_id, title, source_name, cover_uri, ' +
-  'chapter, started_at, ended_at'
-const PRIVATE_WORK = 'SELECT 1 FROM shelf_memberships_all m INNER JOIN shelf_categories c ' +
-  'ON c.category_id = m.category_id WHERE c.is_private = 1 AND m.comic_id = '
 // Recheck membership for every page, clear and publication. Even an unlocked
 // private category must not populate the ordinary public timeline.
 const VISIBLE = 'NOT EXISTS (' + PRIVATE_WORK + 'f.comic_id)'
-const FROM_VISIBLE = ' FROM work_footprints f WHERE ' + VISIBLE
+const FROM_VISIBLE = ' FROM work_footprints_all f WHERE ' + VISIBLE
 const BATCH = 200
 
 export interface FootprintDevice {
@@ -37,19 +35,12 @@ export function publicFootprintWork(store: relationalStore.RdbStore, comicId: st
     (_row: relationalStore.ResultSet): boolean => true, true).length === 0
 }
 
-/** @throws 字段缺失时无法把这份快照当成完整数据。 */
-function readEvent(row: relationalStore.ResultSet): FootprintEvent {
-  return { id: row.getString(0), visitId: row.getString(1), origin: row.getString(2), form: row.getString(3),
-    comicId: row.getString(4), sourceId: row.getString(5), mangaId: row.getString(6), title: row.getString(7),
-    sourceName: row.getString(8), coverUri: row.getString(9), chapter: row.getString(10),
-    startedAt: row.getLong(11), endedAt: row.getLong(12) }
-}
-
-/** @throws 事务中任一行失败交由调用者回滚。 */
-export function putFootprint(store: relationalStore.RdbStore, row: FootprintEvent): void {
-  store.executeSync('INSERT OR REPLACE INTO work_footprints (' + FIELDS + ') VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    [row.id, row.visitId, row.origin, row.form, row.comicId, row.sourceId, row.mangaId, row.title,
-      row.sourceName, row.coverUri, row.chapter, row.startedAt, row.endedAt])
+/** @throws 在同一写事务内判断，跨日或不同设备的浏览各自保留。 */
+export function recentlyBrowsed(store: relationalStore.RdbStore, origin: string, comicId: string, at: number): boolean {
+  const from = footprintMinute(at)
+  const rows = store.querySqlSync('SELECT 1 FROM work_footprints_all WHERE comic_id = ? AND origin = ? ' +
+    'AND started_at >= ? AND started_at < ? AND started_at = ended_at LIMIT 1', [comicId, origin, from, from + 60000])
+  try { return rows.goToNextRow() } finally { rows.close() }
 }
 
 /** @throws 清理只作用于确认前读出的事件，后来新到和已转隐私的记录不在其中。 */
@@ -58,8 +49,10 @@ export function deleteFootprints(store: relationalStore.RdbStore, ids: string[],
   for (let start = 0; start < ids.length; start += BATCH) {
     const part = ids.slice(start, start + BATCH)
     const clause = 'event_id IN (' + part.map((): string => '?').join(',') + ')'
-    store.executeSync('DELETE FROM work_footprints WHERE ' + clause + (visibleOnly ?
-      ' AND NOT EXISTS (' + PRIVATE_WORK + 'work_footprints.comic_id)' : ''), part)
+    for (const table of ['work_footprints', 'work_footprints_local']) {
+      store.executeSync('DELETE FROM ' + table + ' WHERE ' + clause + (visibleOnly ?
+        ' AND NOT EXISTS (' + PRIVATE_WORK + table + '.comic_id)' : ''), part)
+    }
   }
 }
 
@@ -68,7 +61,7 @@ export function footprintsById(store: relationalStore.RdbStore, ids: string[]): 
   const result: FootprintEvent[] = []
   for (let start = 0; start < ids.length; start += BATCH) {
     const part = ids.slice(start, start + BATCH)
-    const entries = collectLocalRows(store.querySqlSync('SELECT ' + FIELDS + ' FROM work_footprints WHERE event_id IN (' +
+    const entries = collectLocalRows(store.querySqlSync('SELECT ' + FIELDS + ' FROM work_footprints_all WHERE event_id IN (' +
       part.map((): string => '?').join(',') + ')', part), readEvent, true)
     for (const entry of entries) result.push(entry)
   }
@@ -96,6 +89,30 @@ export function footprintSources(store: relationalStore.RdbStore): FootprintSour
   return collectLocalRows(store.querySqlSync('SELECT source_id, source_name, MAX(started_at)' + FROM_VISIBLE +
     ' GROUP BY source_id ORDER BY MAX(started_at) DESC, source_id'),
     (row: relationalStore.ResultSet): FootprintSource => ({ id: row.getString(0), name: row.getString(1) }), true)
+}
+
+/** Use the same local calendar and visible works as the unfiltered chart.
+ * @throws 读取失败时保留之前的概览。 */
+export function footprintWeekPeak(store: relationalStore.RdbStore, now: number): number {
+  const end = new Date(now)
+  end.setHours(24, 0, 0, 0)
+  const rows = store.querySqlSync('SELECT started_at, comic_id' + FROM_VISIBLE +
+    ' AND started_at >= ? AND started_at < ? ORDER BY started_at DESC', [footprintWeekStart(now), end.getTime()])
+  let peak = 0
+  let day = end.getTime()
+  const books = new Set<string>()
+  try {
+    while (rows.goToNextRow()) {
+      const time = rows.getLong(0)
+      if (time < day) {
+        books.clear()
+        day = footprintDayStart(time)
+      }
+      books.add(rows.getString(1))
+      peak = Math.max(peak, books.size)
+    }
+  } finally { rows.close() }
+  return peak
 }
 
 /** Page by time, not a mutable offset. Complete the oldest day of this page
