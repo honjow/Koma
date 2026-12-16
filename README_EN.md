@@ -10,7 +10,8 @@
 - Open the library to import manga files or folders of images. Koma supports CBZ, ZIP, CBR, RAR, CB7, 7z, CBT, TAR, and image-based EPUB. Open CBZ and ZIP files and read them one page at a time.
 - Open Browse → Private libraries to connect to Komga, Kavita, OPDS, or WebDAV.
 - Development builds also support [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server). Choose Suwayomi under **Private libraries**, enter your server address, select an authentication method, and test the connection. Reading progress, read status, and chapter bookmarks sync both ways.
-  - Install extensions on the server under **Extensions**, then find titles under **Server sources**.
+  - Connecting opens the server library. Collections and categories stay separate from your device library.
+  - Open **Extensions** from the server library’s top-right menu to add a repository, filter by language, and install extensions. Choose **Sources** from the same menu to find titles.
   - Choose **Download to device** for offline reading. If you choose **Download to server**, manage the queue under **Server downloads**.
 
 ## Library and reader

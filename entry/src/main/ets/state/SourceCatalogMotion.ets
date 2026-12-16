@@ -1,9 +1,30 @@
 import { UIContext } from '@kit.ArkUI'
 import { SourceCatalogItem, SourceCatalogListData } from '../model/SourceCatalogListData'
 import { connectLibraryCoverLayout } from './LibraryCoverLayoutState'
-import { LayoutCell, LibraryGridMotion } from './LibraryGridMotion'
+import { LayoutCell, LibraryGridFrame, LibraryGridMotion } from './LibraryGridMotion'
 import { LibraryContentMotion } from './LibraryMotion'
 import { SourceCatalogListStyle } from './SourceCatalogFilterState'
+
+// A list of search matches and its originating catalogue have different
+// full-width rows. Scroll estimates computed on one cannot restore the other.
+// Wait for the originating rows to be published, then align the measured cell.
+export function restoreCatalogCell(ui: UIContext, scroller: Scroller, index: number, y: number,
+  current: () => boolean): void {
+  ui.postFrameCallback(new LibraryGridFrame((): void => {
+    if (!current()) return
+    scroller.scrollToIndex(index, false, ScrollAlign.START)
+    if (index === 0 && Math.abs(y) < 0.25) return
+    ui.postFrameCallback(new LibraryGridFrame((): void => {
+      if (!current()) return
+      try {
+        const cell = scroller.getItemRect(index)
+        if (cell.height > 0 && Math.abs(cell.y - y) > 0.25) scroller.scrollBy(0, cell.y - y)
+      } catch (_error) {
+        // Keep the first seek when the surface is reattached between frames.
+      }
+    }))
+  }))
+}
 
 // Native List indexes include PullRefreshListScaffold's leading spacer.
 // Both widths have the same paired LazyForEach slots. Removing a single

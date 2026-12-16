@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
-import { catalogFilterRecords } from '../model/MigratedPreferenceRecords'
+import { catalogFilterRecords, sourceBrowseLayoutRecords, readBrowseFields, writeBrowseFields } from '../model/MigratedPreferenceRecords'
 import { SourceCatalogFilters, SourceCatalogRating, sourceCatalogLanguage } from '../model/SourceCatalogPresentation'
 
 const STORE: string = 'koma_source_catalog_filters_v1'
@@ -78,6 +78,12 @@ export class SourceCatalogFilterState {
   @Trace recentSourceIds: string[] = []
   @Trace collapsedLanguages: string[] = []
   @Trace loaded: boolean = false
+  // A server catalogue can expose languages absent from the phone.
+  // Its choices must never replace local package filters, pins or history.
+  private readonly deviceScope: string
+  constructor(deviceScope: string = '') {
+    this.deviceScope = deviceScope
+  }
   private ready?: Promise<void>
   private context?: common.Context
   private writes: Promise<void> = Promise.resolve()
@@ -96,9 +102,17 @@ export class SourceCatalogFilterState {
       const edit = this.edit
       const styleEdit = this.styleEdit
       const loading = preferences.getPreferences(context, STORE).then(async (store: preferences.Preferences): Promise<void> => {
-        const value = normalizedFilters(JSON.parse(await catalogFilterRecords.readBackupValue(context) ?? '{}') as SourceCatalogPresentationPreferences)
-        const recent = readRecentSourceIds(await store.get(RECENT_SOURCE_IDS_KEY, '[]') as string)
-        const collapsed = readCollapsedLanguages(await store.get(COLLAPSED_LANGUAGES_KEY, '[]') as string)
+        // An extension ID belongs to one configured account. Store its
+        // device-only view choices with that account's browse layouts, not
+        // among the phone source preferences exported by application backup.
+        const scoped = this.deviceScope ? await sourceBrowseLayoutRecords.prepare(context) : undefined
+        const value = normalizedFilters(scoped ?
+          readBrowseFields<SourceCatalogPresentationPreferences>(scoped.entries(), this.deviceScope + 'display/') :
+          JSON.parse(await catalogFilterRecords.readBackupValue(context) ?? '{}') as SourceCatalogPresentationPreferences)
+        const recent = readRecentSourceIds(scoped ? scoped.get(this.deviceScope + RECENT_SOURCE_IDS_KEY) ?? '[]' :
+          await store.get(RECENT_SOURCE_IDS_KEY, '[]') as string)
+        const collapsed = readCollapsedLanguages(scoped ? scoped.get(this.deviceScope + COLLAPSED_LANGUAGES_KEY) ?? '[]' :
+          await store.get(COLLAPSED_LANGUAGES_KEY, '[]') as string)
         if (generation === this.generation) {
           this.persisted = value
           if (edit === this.edit) this.publish(value)
@@ -127,6 +141,12 @@ export class SourceCatalogFilterState {
     this.pinnedSourceIds = value.pinnedSourceIds ?? []
   }
 
+  // A saved work retains its source label even when its catalogue is
+  // hidden. Only the explicit age-rating switch gates direct navigation.
+  canOpenCatalog(warning: string): boolean {
+    return warning !== 'NSFW' || (this.loaded && this.showAdult)
+  }
+
   get active(): boolean { return this.languages !== undefined || this.rating !== 'all' }
 
   get filters(): SourceCatalogFilters {
@@ -153,7 +173,8 @@ export class SourceCatalogFilterState {
       if (generation !== this.generation) return
       const updates = new Map<string, string>()
       updates.set(LIST_STYLE_FIELD, JSON.stringify(style))
-      await catalogFilterRecords.updateEntries(context, updates, [])
+      if (this.deviceScope) await this.writeScoped(context, this.persisted, style)
+      else await catalogFilterRecords.updateEntries(context, updates, [])
       if (generation === this.generation) this.persistedListStyle = style
     })).catch((error: Error): void => {
       if (generation === this.generation && edit === this.styleEdit) this.listStyle = this.persistedListStyle
@@ -182,14 +203,19 @@ export class SourceCatalogFilterState {
     const run = this.writes.then(async (): Promise<void> => {
       await BackupRestoreActivity.runWrite(async (): Promise<void> => {
         if (generation !== this.generation) return
-        const store = await preferences.getPreferences(context, STORE)
-        await store.put(COLLAPSED_LANGUAGES_KEY, JSON.stringify(next))
-        try {
-          await store.flush()
-        } catch (error) {
-          await store.put(COLLAPSED_LANGUAGES_KEY, JSON.stringify(this.persistedCollapsedLanguages))
-          await store.flush()
-          throw error as Error
+        if (this.deviceScope) {
+          const records = await sourceBrowseLayoutRecords.prepare(context)
+          records.put(this.deviceScope + COLLAPSED_LANGUAGES_KEY, JSON.stringify(next))
+        } else {
+          const store = await preferences.getPreferences(context, STORE)
+          await store.put(COLLAPSED_LANGUAGES_KEY, JSON.stringify(next))
+          try {
+            await store.flush()
+          } catch (error) {
+            await store.put(COLLAPSED_LANGUAGES_KEY, JSON.stringify(this.persistedCollapsedLanguages))
+            await store.flush()
+            throw error as Error
+          }
         }
         if (generation === this.generation) this.persistedCollapsedLanguages = next
       })
@@ -263,9 +289,14 @@ export class SourceCatalogFilterState {
         // A filtered Browse list can hide pins. Reorder only the displayed slots.
         const next = before.map((id: string): string => selected.has(id) ? order[index++] : id)
         if (next.every((id: string, position: number): boolean => id === before[position])) return
-        const updates = new Map<string, string>()
-        next.forEach((id: string, position: number): void => { updates.set('pin/' + id, String(position)) })
-        await catalogFilterRecords.updateEntries(context, updates)
+        if (this.deviceScope) {
+          await this.writeScoped(context, { languages: this.persisted.languages, rating: this.persisted.rating,
+            showAdult: this.persisted.showAdult, pinnedSourceIds: next }, this.persistedListStyle)
+        } else {
+          const updates = new Map<string, string>()
+          next.forEach((id: string, position: number): void => { updates.set('pin/' + id, String(position)) })
+          await catalogFilterRecords.updateEntries(context, updates)
+        }
         if (generation === this.generation) {
           this.persisted.pinnedSourceIds = next
           const visibleOrder = order.filter((id: string): boolean => this.pinnedSourceIds.includes(id))
@@ -293,18 +324,31 @@ export class SourceCatalogFilterState {
         const next = this.recentSourceIds.filter((sourceId: string): boolean => sourceId !== id)
         next.unshift(id)
         const recent = next.slice(0, RECENT_SOURCE_LIMIT)
-        const store = await preferences.getPreferences(context, STORE)
-        const previous = await store.get(RECENT_SOURCE_IDS_KEY, '[]') as string
-        try { await store.put(RECENT_SOURCE_IDS_KEY, JSON.stringify(recent)); await store.flush() }
-        catch (error) {
-          await store.put(RECENT_SOURCE_IDS_KEY, previous); await store.flush()
-          throw error as Error
+        if (this.deviceScope) {
+          const records = await sourceBrowseLayoutRecords.prepare(context)
+          records.put(this.deviceScope + RECENT_SOURCE_IDS_KEY, JSON.stringify(recent))
+        } else {
+          const store = await preferences.getPreferences(context, STORE)
+          const previous = await store.get(RECENT_SOURCE_IDS_KEY, '[]') as string
+          try { await store.put(RECENT_SOURCE_IDS_KEY, JSON.stringify(recent)); await store.flush() }
+          catch (error) {
+            await store.put(RECENT_SOURCE_IDS_KEY, previous); await store.flush()
+            throw error as Error
+          }
         }
         if (generation === this.generation) this.recentSourceIds = recent
       })
     })
     this.writes = run.catch((): void => {})
     return run
+  }
+
+  /** @throws 将读写失败传给顺序写入队列，恢复最近一次提交的图源筛选。 */
+  private async writeScoped(context: common.Context, value: SourceCatalogPresentationPreferences, style: SourceCatalogListStyle): Promise<void> {
+    const records = await sourceBrowseLayoutRecords.prepare(context)
+    const fields: SourceCatalogPresentationPreferences = { languages: value.languages, rating: value.rating,
+      showAdult: value.showAdult, pinnedSourceIds: value.pinnedSourceIds, listStyle: style }
+    writeBrowseFields(records, this.deviceScope + 'display/', fields, value.languages === undefined ? ['languages'] : [])
   }
 
   private savePresentation(value: SourceCatalogPresentationPreferences, changedPinId?: string, changedPinState?: boolean): Promise<void> {
@@ -322,7 +366,9 @@ export class SourceCatalogFilterState {
       if (generation !== this.generation) return
       return BackupRestoreActivity.runWrite(async (): Promise<void> => {
         if (generation !== this.generation) return
-        if (typeof catalogFilterRecords.updateEntries === 'function') {
+        if (this.deviceScope) {
+          await this.writeScoped(context, next, this.persistedListStyle)
+        } else if (typeof catalogFilterRecords.updateEntries === 'function') {
           const updates = new Map<string, string>()
           const deleted: string[] = []
           if (changedPinId !== undefined) {
@@ -372,3 +418,13 @@ export class SourceCatalogFilterState {
 }
 
 export const appSourceCatalogFilters: SourceCatalogFilterState = new SourceCatalogFilterState()
+
+const scopedFilters = new Map<string, SourceCatalogFilterState>()
+export function serverFilters(scope: string): SourceCatalogFilterState {
+  let filters = scopedFilters.get(scope)
+  if (!filters) {
+    filters = new SourceCatalogFilterState('catalog:' + scope + '.')
+    scopedFilters.set(scope, filters)
+  }
+  return filters
+}

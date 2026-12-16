@@ -1,3 +1,4 @@
+import type { SuwayomiShelf } from '../model/SuwayomiShelf'
 import { connectMangaDetailTransition } from '../state/MangaDetailTransitionState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
 import { RouteName } from './Constants'
@@ -70,6 +71,7 @@ export interface SearchRouteParam {
   coverTarget?: Comic
   applyCover?: (uri: string) => boolean
   privateShelf?: boolean
+  serverShelf?: SuwayomiShelf
   query?: string
   sourceFilter?: CrossSearchSourceFilter
   initialMatchMode?: SearchMatchMode

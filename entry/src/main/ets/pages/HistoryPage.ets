@@ -582,6 +582,10 @@ export struct HistoryPage {
     if (chapterTitle !== undefined && chapterTitle.length > 0) {
       return chapterTitle
     }
+    if (item.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+      const saved = this.readerSessionStore?.getRemoteHistory(item.comicId)
+      if (saved?.chapterId === item.progress.chapterId && saved.chapterTitle?.trim()) return saved.chapterTitle.trim()
+    }
     return item.progress.chapterId.length > 0
       ? s('history_chapter_read')
       : s('history_chapter_count').replace('%s', `${item.chapterCount}`)

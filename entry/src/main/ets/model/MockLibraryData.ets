@@ -421,7 +421,8 @@ export function createLibraryContinueReadingCard(
     continuePresentation.chapterTitle ?? chapterTitleFor(continueComic.id) ?? continueComic.title
   return {
     title: continueComic.title,
-    detail: formatContinueDetail(chapterTitle, continueProgress),
+    detail: formatContinueDetail(chapterTitle, continueComic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE &&
+      continueProgress?.totalPages === 0 ? undefined : continueProgress),
     progress: continueProgress === undefined ? 0 : progressPercent(continueProgress),
     color: continuePresentation.coverColor,
     comicId: continueComic.id,

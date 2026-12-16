@@ -231,6 +231,26 @@ export class MigratedPreferenceRecords {
 
 export const chapterListRecords = new MigratedPreferenceRecords('koma_chapter_list_preferences_v1', 'chapterList.overrides.v1')
 export const sourceBrowseLayoutRecords = new MigratedPreferenceRecords('koma_source_browse_layout_v1')
+// The browse-layout domain stores one scalar or string list per key.
+// Keep fields of one server choice atomic, without packing objects into
+// text columns or changing the phone's layout or catalog backup format.
+export function readBrowseFields<T>(entries: UserRecordValues | undefined, prefix: string): T {
+  const values: UserRecordValues = new Map()
+  entries?.forEach((value: string, key: string): void => {
+    if (key.startsWith(prefix)) values.set(key.slice(prefix.length), value)
+  })
+  return JSON.parse(encodePreferenceRecordMap(values) ?? '{}') as T
+}
+
+/** @throws 由书架或图源管理的失败回读处理，不能把非法字段当作已保存。 */
+export function writeBrowseFields(rows: PreferenceColumnRows, prefix: string, changes: Object, cleared: string[] = []): void {
+  const updates: UserRecordValues = new Map()
+  decodePreferenceRecordMap(JSON.stringify(changes))?.forEach((value: string, key: string): void => {
+    updates.set(prefix + key, value)
+  })
+  rows.putEntries(updates, cleared.map((key: string): string => prefix + key))
+}
+
 export const synopsisRecords = new MigratedPreferenceRecords('koma_manga_synopsis_v1')
 const READER_GROUP = 'koma_reader_preferences_v1'
 const readerModeCodec: PreferenceRecordCodec = {

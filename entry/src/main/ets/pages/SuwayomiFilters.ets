@@ -1,14 +1,10 @@
+import { SourceFilter } from '../model/SourceModels'
+import { SourceFilterControlValue, SourceFilterControlValues } from '../components/SourceFilterControls'
+import { SourceFiltersSheetScaffold } from '../components/SourceFiltersSheetScaffold'
 import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
-import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
-import { ConciseListRow } from '../components/ui/ConciseListRow'
-import { GroupedListRowSurface, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
-import { KomaModalScaffold } from '../components/KomaModalScaffold'
-import { komaModalCardSurface } from '../theme/KomaPopupOptions'
-import { KomaFormTextField } from '../components/ui/KomaFormTextField'
 import { AppStrings } from '../i18n/AppStrings'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
-import { SuwayomiFilter, SuwayomiFilterChange, SuwayomiSort, SuwayomiTriState } from '../remote/SuwayomiModels'
-import { ThemeConstants } from '../theme/ThemeConstants'
+import { SuwayomiFilter, SuwayomiFilterChange, SuwayomiTriState } from '../remote/SuwayomiModels'
 
 function s(key: string): string {
   return AppStrings.get(key)
@@ -32,7 +28,6 @@ export struct SuwayomiFilters {
   @Local private rows: FilterRow[] = []
   @Local private changes: SuwayomiFilterChange[] = []
   @Local private loading: boolean = true
-  @Local private expanded: string = ''
   private epoch: number = 0
 
   aboutToAppear(): void {
@@ -67,11 +62,6 @@ export struct SuwayomiFilters {
     }
   }
 
-  private boundary(index: number): boolean {
-    const type = this.rows[index]?.item.__typename
-    return !type || type === 'HeaderFilter' || type === 'GroupFilter' || type === 'SeparatorFilter'
-  }
-
   private matches(row: FilterRow, change: SuwayomiFilterChange): boolean {
     return row.group === undefined ? change.position === row.position && change.groupChange === undefined :
       change.position === row.group && change.groupChange?.position === row.position
@@ -101,108 +91,98 @@ export struct SuwayomiFilters {
     this.changes = next
   }
 
-  private tri(row: FilterRow): SuwayomiTriState {
-    return this.value(row)?.triState ?? row.item.tri ?? 'IGNORE'
+  // Display values are keyed by the original positions, never by translated
+  // names. Extensions can repeat a label within a group or across groups.
+  @Computed
+  private get controls(): SourceFilter[] {
+    const result: SourceFilter[] = []
+    for (const row of this.rows) {
+      const field = row.item
+      const id = row.key
+      const name = field.name
+      if (field.__typename === 'CheckBoxFilter') {
+        result.push({ id, name, type: 'check' })
+      } else if (field.__typename === 'TextFilter') {
+        result.push({ id, name, type: 'text' })
+      } else if (field.__typename === 'TriStateFilter') {
+        result.push({ id, name, type: 'select', optionIds: ['IGNORE', 'INCLUDE', 'EXCLUDE'],
+          options: [s('suwayomi_ignore'), s('suwayomi_include'), s('suwayomi_exclude')] })
+      } else if (field.__typename === 'SelectFilter') {
+        result.push({ id, name, type: 'select', options: field.values,
+          optionIds: field.values?.map((_value: string, index: number): string => String(index)) })
+      } else if (field.__typename === 'SortFilter') {
+        const options: string[] = []
+        const optionIds: string[] = []
+        field.values?.forEach((label: string, index: number): void => {
+          options.push(label + ' ↑', label + ' ↓')
+          optionIds.push(index + '+', index + '-')
+        })
+        result.push({ id, name, type: 'sort', options, optionIds })
+      } else if (name && field.__typename !== 'SeparatorFilter') {
+        result.push({ id, name, type: 'header' })
+      }
+    }
+    return result
   }
 
-  private sort(row: FilterRow): SuwayomiSort | undefined {
-    return this.value(row)?.sortState ?? row.item.sort
+  @Computed
+  private get values(): SourceFilterControlValues {
+    const result: SourceFilterControlValues = {}
+    for (const row of this.rows) {
+      const field = row.item
+      const change = this.value(row)
+      if (field.__typename === 'CheckBoxFilter') result[row.key] = change?.checkBoxState ?? field.check ?? false
+      if (field.__typename === 'TextFilter') result[row.key] = change?.textState ?? field.text ?? ''
+      if (field.__typename === 'SelectFilter') {
+        const selected = change?.selectState ?? field.selected
+        if (selected !== undefined) result[row.key] = String(selected)
+      }
+      if (field.__typename === 'TriStateFilter') result[row.key] = change?.triState ?? field.tri ?? 'IGNORE'
+      if (field.__typename === 'SortFilter') {
+        const sort = change?.sortState ?? field.sort
+        if (sort) result[row.key] = sort.index + (sort.ascending ? '+' : '-')
+      }
+    }
+    return result
   }
 
-  private selected(row: FilterRow): number {
-    return row.item.__typename === 'SortFilter' ? this.sort(row)?.index ?? -1 :
-      this.value(row)?.selectState ?? row.item.selected ?? -1
+  private change(filter: SourceFilter, value: SourceFilterControlValue | undefined): void {
+    const row = this.rows.find((entry: FilterRow): boolean => entry.key === filter.id)
+    if (!row) return
+    const position = row.position
+    if (filter.type === 'check') {
+      this.set(row, { position, checkBoxState: value === true })
+    } else if (value === undefined) {
+      this.changes = this.changes.filter((entry: SuwayomiFilterChange): boolean => !this.matches(row, entry))
+    } else if (row.item.__typename === 'TriStateFilter') {
+      this.set(row, { position, triState: value as SuwayomiTriState })
+    } else if (filter.type === 'sort' && typeof value === 'string') {
+      this.set(row, { position, sortState: { index: Number(value.slice(0, -1)), ascending: value.endsWith('+') } })
+    } else if (filter.type === 'select') this.set(row, { position, selectState: Number(value) })
   }
 
-  private selectionLabel(row: FilterRow): string {
-    const label = row.item.values?.[this.selected(row)] ?? ''
-    const sort = this.sort(row)
-    return label && sort ? label + (sort.ascending ? ' ↑' : ' ↓') : label
-  }
-
-  private choose(row: FilterRow, index: number): void {
-    if (row.item.__typename === 'SortFilter') {
-      const sort = this.sort(row)
-      this.set(row, { position: row.position, sortState: { index, ascending: sort?.index === index ? !sort.ascending : true } })
-    } else this.set(row, { position: row.position, selectState: index })
-    this.expanded = ''
+  private submit(text: Record<string, string>): void {
+    for (const row of this.rows) {
+      if (row.item.__typename === 'TextFilter' && text[row.key] !== undefined) {
+        this.set(row, { position: row.position, textState: text[row.key] })
+      }
+    }
+    this.onApply(this.changes)
   }
 
   @Builder
-  private Field(row: FilterRow) {
-    if (row.item.__typename === 'TextFilter') {
-      Column() {
-        KomaFormTextField({ label: row.item.name, wrapLabel: true, value: this.value(row)?.textState ?? row.item.text ?? '',
-          change: (text: string): void => { this.set(row, { position: row.position, textState: text }) } })
-      }.width('100%').padding(ThemeConstants.SPACE_MD)
-    } else if (row.item.__typename === 'CheckBoxFilter') {
-      ConciseListRow({ title: row.item.name, wrapTitle: true, showChevron: false,
-        selectionChecked: this.value(row)?.checkBoxState ?? row.item.check ?? false, action: (): void => {
-          this.set(row, { position: row.position, checkBoxState: !(this.value(row)?.checkBoxState ?? row.item.check) })
-        } })
-    } else if (row.item.__typename === 'TriStateFilter') {
-      ConciseListRow({ title: row.item.name, wrapTitle: true, showChevron: false,
-        trailingText: s(this.tri(row) === 'INCLUDE' ? 'suwayomi_include' :
-          (this.tri(row) === 'EXCLUDE' ? 'suwayomi_exclude' : 'suwayomi_ignore')), action: (): void => {
-          const state = this.tri(row)
-          this.set(row, { position: row.position, triState: state === 'IGNORE' ? 'INCLUDE' :
-            (state === 'INCLUDE' ? 'EXCLUDE' : 'IGNORE') })
-        } })
-    } else if (row.item.__typename === 'SelectFilter' || row.item.__typename === 'SortFilter') {
-      Column() {
-        ConciseListRow({ title: row.item.name, wrapTitle: true, trailingText: this.selectionLabel(row),
-          action: (): void => { this.expanded = this.expanded === row.key ? '' : row.key } })
-        if (this.expanded === row.key) {
-          ForEach(row.item.values ?? [], (option: string, index: number) => {
-            ListDivider()
-            ConciseListRow({ title: option, wrapTitle: true, showChevron: false, selectionChecked: this.selected(row) === index,
-              action: (): void => { this.choose(row, index) } })
-          }, (_option: string, index: number): string => row.key + '-' + index)
-        }
-      }
-    }
+  private Empty() {
+    PrivateLibraryState({ inline: true, icon: $r('sys.symbol.funnel'), failure: this.status.failure,
+      loading: this.loading || this.status.retrying, title: s('suwayomi_no_filters'),
+      onRetry: (): void => { void this.status.retry() } })
   }
 
   build() {
-    KomaModalScaffold({
-      title: s('common_filter'), contentOwnsScrolling: true,
-      confirmLabel: s('tab_search'), confirmPlacement: 'footer',
-      confirmEnabled: !this.loading && !this.status.blocking() && this.rows.length > 0,
-      additionalActions: [{ content: { label: s('common_reset'), icon: $r('sys.symbol.arrow_counterclockwise'),
-        isEnabled: this.changes.length > 0,
-        action: (): void => { this.changes = []; this.expanded = '' } } }],
-      onClose: this.onClose, onConfirm: (): void => { this.onApply(this.changes) },
-    }) {
-      if (this.loading || this.status.blocking()) {
-        PrivateLibraryState({ inline: true, failure: this.status.failure, loading: this.loading || this.status.retrying,
-          onRetry: (): void => { void this.status.retry() } })
-      } else if (!this.rows.length) {
-        PrivateLibraryState({ inline: true, title: s('suwayomi_no_filters') })
-      } else {
-        SecondaryListScaffold({ listSpace: 0, inModal: true }) {
-          Repeat<FilterRow>(this.rows)
-            .each((row: RepeatItem<FilterRow>) => {
-              ListItem() {
-                if (this.boundary(row.index)) {
-                  if (row.item.item.name && row.item.item.__typename !== 'SeparatorFilter') {
-                    SectionHeader({ title: row.item.item.name })
-                    .margin({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_XS })
-                  } else {
-                    Blank().height(ThemeConstants.SPACE_MD)
-                  }
-                } else {
-                  GroupedListRowSurface({ surfaceColor: komaModalCardSurface(),
-                    first: this.boundary(row.index - 1), last: this.boundary(row.index + 1) }) {
-                    this.Field(row.item)
-                    if (!this.boundary(row.index + 1)) ListDivider()
-                  }
-                }
-              }.zIndex(this.rows.length - row.index)
-            })
-            .key((row: FilterRow): string => row.key)
-            .virtualScroll({ reusable: false })
-        }
-      }
-    }
+    SourceFiltersSheetScaffold({ title: s('common_filter'), filters: this.controls, values: this.values,
+      emptyContent: (): void => { this.Empty() }, showReset: this.controls.length > 0,
+      resetLabel: s('common_reset'), resetEnabled: !this.loading && !this.status.blocking() && this.controls.length > 0,
+      submitLabel: this.controls.length ? s('tab_search') : undefined, onClose: this.onClose,
+      onFilterChange: (filter: SourceFilter, value: SourceFilterControlValue | undefined): void => { this.change(filter, value) },
+      onReset: (): void => { this.changes = [] }, onSubmit: (text: Record<string, string>): void => { this.submit(text) } })
   }
 }

@@ -15,6 +15,11 @@ export struct SourceFiltersSheetScaffold {
   @Param resetEnabled: boolean = true
   @Param filters: SourceFilter[] = []
   @Param values: SourceFilterControlValues = {}
+  // Some catalogues send a single search mutation. They keep non-text
+  // changes in the caller's draft and commit the text and controls together.
+  @Param submitLabel: ResourceStr | undefined = undefined
+  @Event onSubmit?: (draft: Record<string, string>) => void
+  @BuilderParam emptyContent?: () => void
   @Param optionsLoading: boolean = false
   @Param additionalActions: HdsNavigationMenuItemOptions[] = []
   @Event onClose: () => void = () => {}
@@ -25,7 +30,12 @@ export struct SourceFiltersSheetScaffold {
   @Local private textDraft: Record<string, string> = {}
 
   private applyText(): void {
-    if (!this.resetEnabled || Object.keys(this.textDraft).length === 0) return
+    if (!this.resetEnabled) return
+    if (this.onSubmit) {
+      this.onSubmit(this.textDraft)
+      return
+    }
+    if (Object.keys(this.textDraft).length === 0) return
     this.onApplyText(this.textDraft)
     this.textDraft = {}
     this.onClose()
@@ -36,9 +46,9 @@ export struct SourceFiltersSheetScaffold {
       title: this.title,
       additionalActions: this.additionalActions,
       // Other controls keep their existing immediate apply behavior.
-      confirmLabel: this.filters.some((filter: SourceFilter): boolean => filter.type === 'text')
-        ? AppStrings.get('common_confirm') : undefined,
-      confirmEnabled: this.resetEnabled && Object.keys(this.textDraft).length > 0,
+      confirmLabel: this.submitLabel ?? (this.filters.some((filter: SourceFilter): boolean => filter.type === 'text')
+        ? AppStrings.get('common_confirm') : undefined),
+      confirmEnabled: this.resetEnabled && (this.onSubmit !== undefined || Object.keys(this.textDraft).length > 0),
       onConfirm: () => { this.applyText() },
       onClose: () => {
         this.textDraft = {}
@@ -46,25 +56,29 @@ export struct SourceFiltersSheetScaffold {
       },
     }) {
       Column({ space: ThemeConstants.SPACE_LG }) {
-        GroupedListSection({ inModal: true }) {
-          SourceFilterControls({
-            filters: this.filters,
-            values: this.values,
-            busy: !this.resetEnabled,
-            optionsLoading: this.optionsLoading,
-            vertical: true,
-            textDraft: this.textDraft,
-            onTextDraftChange: (id: string, value: string) => {
-              const next: Record<string, string> = {}
-              Object.keys(this.textDraft).forEach((key: string) => { next[key] = this.textDraft[key] })
-              next[id] = value
-              this.textDraft = next
-            },
-            onTextSubmit: () => { this.applyText() },
-            onFilterChange: (filter: SourceFilter, value: SourceFilterControlValue | undefined) => {
-              this.onFilterChange(filter, value)
-            },
-          })
+        if (this.emptyContent && !this.filters.length) {
+          this.emptyContent()
+        } else {
+          GroupedListSection({ inModal: true }) {
+            SourceFilterControls({
+              filters: this.filters,
+              values: this.values,
+              busy: !this.resetEnabled,
+              optionsLoading: this.optionsLoading,
+              vertical: true,
+              textDraft: this.textDraft,
+              onTextDraftChange: (id: string, value: string) => {
+                const next: Record<string, string> = {}
+                Object.keys(this.textDraft).forEach((key: string) => { next[key] = this.textDraft[key] })
+                next[id] = value
+                this.textDraft = next
+              },
+              onTextSubmit: () => { this.applyText() },
+              onFilterChange: (filter: SourceFilter, value: SourceFilterControlValue | undefined) => {
+                this.onFilterChange(filter, value)
+              },
+            })
+          }
         }
         if (this.showReset) {
           KomaActionButton({

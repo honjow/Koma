@@ -3,7 +3,7 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SuwayomiChapter, SuwayomiChapterPatch, suwayomiChapterId, suwayomiComicId, SuwayomiDetails, suwayomiId } from '../remote/SuwayomiModels'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
-import { bindSuwayomiChanges, SuwayomiPending } from './ReaderRdbStorage'
+import { bindSuwayomiChanges, SuwayomiPending, suwayomiReadRevision } from './ReaderRdbStorage'
 import { appReaderSessionStore, ChapterReadingState, PersistentReaderSessionStore, ReaderChapterKey } from './ReaderSessionStore'
 import { RemoteServerStore } from './RemoteServerStore'
 import { mergeSuwayomiChapter, suwayomiPatch } from './SuwayomiProgress'
@@ -54,9 +54,11 @@ export class SuwayomiSync {
     this.sessions = appReaderSessionStore(context.filesDir)
   }
 
-  bind(): void {
+  // Isolated verification suppresses unsolicited work on launch. Keep
+  // explicit chapter actions and ordinary user launches on the real path.
+  bind(sendOnLaunch: boolean): void {
     bindSuwayomiChanges((): void => { this.schedule() })
-    this.schedule()
+    if (sendOnLaunch) this.schedule()
   }
 
   schedule(): void {
@@ -114,9 +116,62 @@ export class SuwayomiSync {
       const ids = changes.map((item: SuwayomiPending): number => suwayomiId(item.chapterId, server, 'chapter'))
       const rows: SuwayomiChapter[] = []
       for (let i = 0; i < ids.length; i += CHAPTER_BATCH) {
-        rows.push(...await client.chapters(id, ids.slice(i, i + CHAPTER_BATCH)))
+        rows.push(...await client.chapters(id, ids.slice(i, i + CHAPTER_BATCH), true))
       }
       return this.reconcile(client, id, rows, revision, true)
+    })
+  }
+
+  // Share the same per-work ordering and journal as chapter actions in
+  // detail. A pending offline flag can contradict a later bulk action even
+  // when the server already has exactly the value the user just selected.
+  /** @throws 读回失败时保留本机意图，交给下次同步核对。 */
+  async markRead(client: SuwayomiClient, manga: number, read: boolean, selected?: number[],
+    active: () => boolean = (): boolean => true): Promise<number> {
+    const server = client.serverId
+    const comicId = suwayomiComicId(server, manga)
+    return ordered<number>(comicId, async (): Promise<number> => {
+      const revision = BackupRestoreActivity.revision()
+      if (!active() || BackupRestoreActivity.isRestoring()) throw new Error('sync_local_busy')
+      const before = this.sessions.pendingSuwayomi(server, comicId)
+      const rows: SuwayomiChapter[] = []
+      if (!selected) rows.push(...await client.chapters(manga))
+      else {
+        for (let i = 0; i < selected.length; i += CHAPTER_BATCH) {
+          if (!active()) throw new Error('sync_local_busy')
+          rows.push(...await client.chapters(manga, selected.slice(i, i + CHAPTER_BATCH)))
+        }
+      }
+      if (!active() || BackupRestoreActivity.revision() !== revision) throw new Error('sync_local_busy')
+      const now = this.sessions.pendingSuwayomi(server, comicId)
+      const old = new Map<string, SuwayomiPending>()
+      for (const item of before) old.set(item.chapterId, item)
+      const pending = new Map<string, SuwayomiPending>()
+      for (const item of now) pending.set(item.chapterId, item)
+      const keys: string[] = []
+      for (const row of rows) {
+        const key = suwayomiChapterId(server, row.id)
+        const entry = pending.get(key)
+        // Only a newer read/unread edit supersedes this command. A bookmark
+        // can advance the same journal row without changing its read intent.
+        if (entry?.read !== undefined && suwayomiReadRevision(entry) !== suwayomiReadRevision(old.get(key))) continue
+        if (row.isRead !== read || (entry?.read !== undefined && entry.read !== read)) keys.push(key)
+      }
+      if (keys.length) this.sessions.queueSuwayomiRead(server, comicId, keys, read)
+      if (!rows.length) return 0
+      const result = await this.reconcile(client, manga, rows, revision, true)
+      if (result.pending) {
+        const wanted = new Set(keys)
+        const unsent = this.sessions.pendingSuwayomi(server, comicId)
+        if (unsent.some((item: SuwayomiPending): boolean => wanted.has(item.chapterId) && item.read === read)) {
+          throw new Error('suwayomi_sync_pending')
+        }
+      }
+      // Only count chapters this command changed. The catalogue may have
+      // advanced between selection and confirmation.
+      const confirmed = new Set(keys)
+      return rows.filter((row: SuwayomiChapter): boolean => row.isRead === read &&
+        confirmed.has(suwayomiChapterId(server, row.id))).length
     })
   }
 
@@ -169,7 +224,18 @@ export class SuwayomiSync {
         try {
           const updated = await client.updateChapters(group.ids.slice(i, i + CHAPTER_BATCH), manga, group.patch)
           for (const row of updated) rows[indices.get(row.id)!] = row
-          confirmed.push(...group.writes.slice(i, i + CHAPTER_BATCH))
+          for (const change of group.writes.slice(i, i + CHAPTER_BATCH)) {
+            if (group.patch.lastPageRead !== undefined) {
+              const id = suwayomiId(change.chapterId, server, 'chapter')
+              const reply = rows[indices.get(id)!]
+              const time = Number(reply.lastReadAt) * 1000
+              if (group.patch.lastPageRead === reply.lastPageRead && Number.isSafeInteger(time) && time > 0) {
+                change.acknowledgedPage = reply.lastPageRead
+                change.acknowledgedTime = time
+              }
+            }
+            confirmed.push(change)
+          }
         } catch (_error) {
           // Keep unconfirmed edits and still import unrelated server changes.
           continue
@@ -209,6 +275,11 @@ export class SuwayomiSync {
         this.sessions.saveRemoteHistory(history)
       }
     }
-    return { changed: changes.length > 0, pending: remaining.size > 0 }
+    // A local copy can outlive its chapter in the remote catalogue. Keep
+    // its journal in case that exact ID returns, but it cannot block or
+    // report a failure for other chapters in this response.
+    const waiting = remaining.size > 0 && rows.some((row: SuwayomiChapter): boolean =>
+      remaining.has(suwayomiChapterId(server, row.id)))
+    return { changed: changes.length > 0, pending: waiting }
   }
 }

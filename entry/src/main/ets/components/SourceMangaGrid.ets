@@ -43,6 +43,7 @@ export struct SourceMangaGrid {
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
   @Local private pullScrollEnabled: boolean = true
   @Local private pullRefreshController: PullRefreshController = new PullRefreshController()
+  @Event onFirstVisible?: (first: number) => void
   @Event onRefresh?: () => Promise<void>
   @Event onPaginationRequested?: () => void
   @Event onColumnChange?: (x: number, y: number, apply: () => void) => void
@@ -132,7 +133,8 @@ export struct SourceMangaGrid {
       })
       .onActionEnd((): void => { this.gridAdjustment?.endPinch(this.getUIContext()) })
       .onActionCancel((): void => { this.gridAdjustment?.cancelPinch() }))
-    .onScrollIndex((_first: number, last: number) => {
+    .onScrollIndex((first: number, last: number) => {
+      this.onFirstVisible?.(first)
       this.lastVisibleIndex = last
       this.requestNextPageIfVisible()
     })

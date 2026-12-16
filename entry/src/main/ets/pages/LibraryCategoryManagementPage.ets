@@ -1,3 +1,6 @@
+import { HostedCategories, CategorySnapshot, LibraryCategoryManagementChrome } from '../model/HostedCategories'
+import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
+import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
 import { common } from '@kit.AbilityKit'
 import { CustomContentDialogV2 } from '@kit.ArkUI'
 import { fileUri } from '@kit.CoreFileKit'
@@ -41,15 +44,14 @@ function s(name: string): string {
   return AppStrings.get(name)
 }
 
-@ObservedV2
-export class LibraryCategoryManagementChrome {
-  @Trace createRequest: number = 0
-}
-
 @ComponentV2
 export struct LibraryCategoryManagementPage {
   @Param chrome: LibraryCategoryManagementChrome = new LibraryCategoryManagementChrome()
   @Param inModal: boolean = false
+  @Param hosted?: HostedCategories = undefined
+  @Local private ready: boolean = false
+  @Local private counts: Map<string, number> = new Map()
+  @Local private status: PrivateLibraryStatus = new PrivateLibraryStatus('Suwayomi')
   @Param libraryStore?: LibraryStore = undefined
   @Param libraryRevision: number = 0
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
@@ -73,8 +75,47 @@ export struct LibraryCategoryManagementPage {
   @Local private privacy: LibraryPrivacyState = connectLibraryPrivacyState()
   private smartCategoryEditor: LibrarySmartCategoryEditorController = new LibrarySmartCategoryEditorController()
 
+  private acceptSnapshot(snapshot: CategorySnapshot): void {
+    this.categories = snapshot.rows
+    this.counts = snapshot.counts
+    this.ready = true
+    this.status.failure = undefined
+  }
+
+  private async loadHosted(operation?: () => Promise<CategorySnapshot>, dialog: boolean = false,
+    success: string = ''): Promise<void> {
+    const host = this.hosted
+    if (!host || this.chrome.busy || !this.pageVisible) return
+    this.chrome.busy = true
+    const before = this.categories
+    try {
+      const snapshot = await (operation ? operation() : host.read())
+      if (!this.pageVisible) return
+      this.acceptSnapshot(snapshot)
+      if (dialog) this.closeCategoryDialog()
+      if (success) this.showToast(s(success))
+      if (operation) this.onLibraryChanged()
+    } catch (error) {
+      if (!this.pageVisible) return
+      if (dialog) {
+        this.draftError = this.categoryMutationErrorMessage(error as Error)
+      } else {
+        if (operation) {
+          this.categories = before
+          try { this.acceptSnapshot(await host.read()) } catch (_readError) { this.categories = before }
+        }
+        if (!this.pageVisible) return
+        if (this.ready) this.showToast(s(operation ? 'suwayomi_change_failed' : 'common_load_failed'))
+        else this.status.fail('common_load_failed', () => this.loadHosted(), error as Error)
+      }
+    } finally {
+      this.chrome.busy = false
+    }
+  }
+
   @Monitor('libraryRevision')
   private refreshCategories(): void {
+    if (this.hosted) return
     // Keep the last consistent snapshot if folder associations cannot be read.
     let links: LocalFolderCategoryLink[]
     try {
@@ -219,6 +260,7 @@ export struct LibraryCategoryManagementPage {
     if (allowedValidationMessages.includes(message)) {
       return message
     }
+    if (this.hosted) return s('suwayomi_change_failed')
     DiagnosticLogger.warn('library_category_management_page', 'mutation_failed', '[LibraryCategory] step=mutation_failed reason=category_persist')
     return s('library_category_save_failed')
   }
@@ -229,7 +271,7 @@ export struct LibraryCategoryManagementPage {
   }
 
   private openCategoryDialog(category?: CustomLibraryCategory): void {
-    if (this.categoryDialogId >= 0 || this.categoryDialogOpening) return
+    if (this.categoryDialogId >= 0 || this.categoryDialogOpening || this.chrome.busy) return
     this.categoryDialogOpening = true
     this.editingCategoryId = category?.id ?? ''
     this.draftName = category?.name ?? ''
@@ -260,6 +302,14 @@ export struct LibraryCategoryManagementPage {
   }
 
   private saveCategoryDialog(): void {
+    const host = this.hosted
+    if (host) {
+      const name = this.draftName.trim()
+      const key = this.editingCategoryId
+      if (name) void this.loadHosted(() => host.save(name, key), true,
+        key ? 'library_category_renamed' : 'library_category_created')
+      return
+    }
     if (this.libraryStore === undefined || this.libraryPersistenceService === undefined) {
       this.draftError = s('library_category_management_unavailable')
       return
@@ -284,8 +334,8 @@ export struct LibraryCategoryManagementPage {
 
   private confirmDelete(category: CustomLibraryCategory): void {
     this.getUIContext().showAlertDialog(komaAlertOptions({
-      title: s('library_category_delete_title'),
-      message: s('library_category_delete_message').replace('%s', category.name),
+      title: s('library_category_delete_title') + (this.hosted ? ' · ' + category.name : ''),
+      message: this.hosted ? s('suwayomi_delete_category') : s('library_category_delete_message').replace('%s', category.name),
       autoCancel: true,
       primaryButton: {
         value: s('common_cancel'),
@@ -309,6 +359,11 @@ export struct LibraryCategoryManagementPage {
   }
 
   private async deleteAfterPrivacyCheck(id: string): Promise<void> {
+    const host = this.hosted
+    if (host) {
+      await this.loadHosted(() => host.remove(id), false, 'library_category_deleted')
+      return
+    }
     const current = this.libraryStore?.listCustomCategories().find((item: CustomLibraryCategory): boolean => item.id === id)
     if (current?.isPrivate === true && !await this.verifyPrivacyChange()) return
     if (this.pageVisible) this.persistDelete(id)
@@ -360,6 +415,17 @@ export struct LibraryCategoryManagementPage {
     const category = this.categories[from]
     const destination = this.categories[to]
     if (category === undefined || destination === undefined || from === to) return
+    const host = this.hosted
+    if (host) {
+      if (this.chrome.busy) return
+      // ArkUI expects a synchronous reorder from onMove. Restore the previous
+      // order on failure, then reconcile against the actual server order.
+      void this.loadHosted(() => host.move(category.id, destination.id))
+      const next = this.categories.slice()
+      next.splice(to, 0, next.splice(from, 1)[0])
+      this.categories = next
+      return
+    }
     if (this.libraryStore === undefined || this.libraryPersistenceService === undefined) {
       this.showToast(s('library_category_management_unavailable'))
       return
@@ -410,6 +476,7 @@ export struct LibraryCategoryManagementPage {
     // every build. Rebuild this projection only when the page refreshes its
     // categories or the shelf changes.
     void this.categories
+    if (this.hosted) return this.counts
     return this.libraryStore?.listCategoryUsageCounts() ?? new Map<string, number>()
   }
 
@@ -428,9 +495,11 @@ export struct LibraryCategoryManagementPage {
       }
       MenuItem({ content: s('library_category_action_rename') })
         .onClick((): void => { this.openCategoryDialog(category) })
-      MenuItem({ content: s(category.isPrivate !== true ? 'library_privacy_set' : 'library_privacy_unset'),
-        startIcon: $r('sys.symbol.lock') })
-        .onClick((): void => { this.confirmPrivacyChange(category) })
+      if (!this.hosted) {
+        MenuItem({ content: s(category.isPrivate !== true ? 'library_privacy_set' : 'library_privacy_unset'),
+          startIcon: $r('sys.symbol.lock') })
+          .onClick((): void => { this.confirmPrivacyChange(category) })
+      }
       MenuItem({ content: s('library_category_action_delete') })
         .contentFontColor(ThemeConstants.DANGER)
         .onClick((): void => { this.confirmDelete(category) })
@@ -446,6 +515,7 @@ export struct LibraryCategoryManagementPage {
           .fontColor([ThemeConstants.TEXT_SECONDARY])
       }
       .id('library-category-actions-' + category.id)
+      .enabled(!this.chrome.busy)
       .width(40)
       .height(40)
       .backgroundColor(Color.Transparent)
@@ -466,11 +536,12 @@ export struct LibraryCategoryManagementPage {
     KomaTextInputDialog({
       title: s(this.editingCategoryId.length === 0 ? 'library_category_create_section' : 'library_category_action_rename'),
       label: s('library_category_name_label'),
-      placeholder: AppStrings.format('library_category_name_placeholder', LIBRARY_CATEGORY_NAME_MAX_LENGTH),
+      placeholder: this.hosted ? s('library_category_name_label') : AppStrings.format('library_category_name_placeholder', LIBRARY_CATEGORY_NAME_MAX_LENGTH),
       value: this.draftName,
       error: this.draftError,
       confirmLabel: s(this.editingCategoryId.length === 0 ? 'library_category_action_create' : 'common_save'),
-      confirmEnabled: this.draftName.trim().length > 0,
+      busy: this.chrome.busy,
+      confirmEnabled: this.draftName.trim().length > 0 && !this.chrome.busy,
       change: (value: string): void => {
         this.draftName = value
         this.draftError = ''
@@ -495,6 +566,7 @@ export struct LibraryCategoryManagementPage {
 
   private categorySubtitle(category: CustomLibraryCategory): string {
     if (category.isPrivate === true && this.privacy.visibleCategoryId !== category.id) return ''
+    if (this.hosted && !this.categoryUsageCounts.has(category.id)) return ''
     const count = AppStrings.format('library_count_books', this.categoryUsageCount(category.id))
     return this.linkForCategory(category.id) === undefined ? count : AppStrings.format('library_folder_link_subtitle', count)
   }
@@ -564,7 +636,11 @@ export struct LibraryCategoryManagementPage {
 
   aboutToAppear(): void {
     this.pageVisible = true
-    this.refreshCategories()
+    if (this.hosted) {
+      const preview = this.hosted.preview()
+      if (preview) this.acceptSnapshot(preview)
+      void this.loadHosted()
+    } else this.refreshCategories()
   }
 
   aboutToDisappear(): void {
@@ -573,101 +649,119 @@ export struct LibraryCategoryManagementPage {
     this.closeCategoryDialog()
   }
 
-  build() {
-    Column() {
-      SecondaryListScaffold({
-        inModal: this.inModal,
-        listSpace: 0,
-        bottomPadding: ThemeConstants.SPACE_XL,
-      }) {
-        if (this.categories.length === 0) {
-          ListItem() {
-            GroupedListSection({ inModal: this.inModal }) {
-              ConciseListRow({ title: s('library_category_empty_title'), showChevron: false })
-            }
-          }
-        } else {
-          // Native onMove needs direct ListItem children. Keep keys stable across a drag.
-          // Rebuild the row and its bound menu when the name or privacy changes.
-          ForEach(this.categories, (category: CustomLibraryCategory) => {
-            ListItem() {
-              Column() {
-                this.CategoryRow(category)
-                if (!this.isLastCategory(category)) ListDivider()
-              }
-              .padding({ left: ThemeConstants.LIST_SECTION_INSET, right: ThemeConstants.LIST_SECTION_INSET,
-                top: this.isFirstCategory(category) ? ThemeConstants.LIST_SECTION_INSET : 0,
-                bottom: this.isLastCategory(category) ? ThemeConstants.LIST_SECTION_INSET : 0 })
-            }
-            .backgroundColor(this.inModal ? komaModalCardSurface() : ThemeConstants.CARD)
-            .borderRadius({
-              topLeft: this.isFirstCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
-              topRight: this.isFirstCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
-              bottomLeft: this.isLastCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
-              bottomRight: this.isLastCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
-            })
-          }, (category: CustomLibraryCategory): string => category.id + ':' + category.name + ':' +
-            (category.isPrivate === true ? 'private' : 'public'))
-            .onMove((from: number, to: number): void => { this.persistMove(from, to) })
+  @Builder
+  private ManualRows() {
+    if (this.categories.length === 0) {
+      ListItem() {
+        GroupedListSection({ inModal: this.inModal }) {
+          ConciseListRow({ title: s('library_category_empty_title'), showChevron: false })
         }
-        ListItem() {
-          SectionHeader({ title: s('library_smart_title') })
-        }
-        .margin({ top: ThemeConstants.SPACE_LG, bottom: ThemeConstants.SPACE_XS })
-        if (this.smartCategories.length > 0) {
-          // Keep drag keys free of sortOrder/updatedAt so reordering does not recreate rows mid-gesture.
-          ForEach(this.smartCategories, (group: LibrarySmartCategory) => {
-            ListItem() {
-              Column() {
-                this.SmartCategoryRow(group)
-                ListDivider()
-              }
-              .padding({ left: ThemeConstants.LIST_SECTION_INSET, right: ThemeConstants.LIST_SECTION_INSET,
-                top: this.isFirstSmartCategory(group) ? ThemeConstants.LIST_SECTION_INSET : 0 })
-            }
-            .backgroundColor(this.inModal ? komaModalCardSurface() : ThemeConstants.CARD)
-            .borderRadius({
-              topLeft: this.isFirstSmartCategory(group) ? ThemeConstants.RADIUS_CARD : 0,
-              topRight: this.isFirstSmartCategory(group) ? ThemeConstants.RADIUS_CARD : 0,
-              bottomLeft: 0,
-              bottomRight: 0,
-            })
-          }, (group: LibrarySmartCategory): string => group.id + ':' + group.name + ':' + JSON.stringify(group.filters))
-            .onMove((from: number, to: number): void => { this.persistSmartMove(from, to) })
-        }
+      }
+    } else {
+      // Native onMove needs direct ListItem children. Keep keys stable across a drag.
+      // Rebuild the row and its bound menu when the name or privacy changes.
+      ForEach(this.categories, (category: CustomLibraryCategory) => {
         ListItem() {
           Column() {
-            ConciseListRow({
-              title: s('library_smart_create'),
-              leadingIcon: $r('sys.symbol.plus'),
-              surfaceRadius: ThemeConstants.GROUPED_LIST_INNER_RADIUS,
-              action: (): void => { this.smartCategoryEditor.openCreate() },
-            })
+            this.CategoryRow(category)
+            if (!this.isLastCategory(category)) ListDivider()
           }
           .padding({ left: ThemeConstants.LIST_SECTION_INSET, right: ThemeConstants.LIST_SECTION_INSET,
-            top: this.smartCategories.length === 0 ? ThemeConstants.LIST_SECTION_INSET : 0,
-            bottom: ThemeConstants.LIST_SECTION_INSET })
+            top: this.isFirstCategory(category) ? ThemeConstants.LIST_SECTION_INSET : 0,
+            bottom: this.isLastCategory(category) ? ThemeConstants.LIST_SECTION_INSET : 0 })
         }
         .backgroundColor(this.inModal ? komaModalCardSurface() : ThemeConstants.CARD)
         .borderRadius({
-          topLeft: this.smartCategories.length === 0 ? ThemeConstants.RADIUS_CARD : 0,
-          topRight: this.smartCategories.length === 0 ? ThemeConstants.RADIUS_CARD : 0,
-          bottomLeft: ThemeConstants.RADIUS_CARD,
-          bottomRight: ThemeConstants.RADIUS_CARD,
+          topLeft: this.isFirstCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
+          topRight: this.isFirstCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
+          bottomLeft: this.isLastCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
+          bottomRight: this.isLastCategory(category) ? ThemeConstants.RADIUS_CARD : 0,
+        })
+      }, (category: CustomLibraryCategory): string => category.id + ':' + category.name + ':' +
+        (category.isPrivate === true ? 'private' : 'public'))
+        .onMove((from: number, to: number): void => { this.persistMove(from, to) })
+    }
+  }
+
+  build() {
+    if (this.hosted) {
+      PullRefreshListScaffold({ scroller: this.chrome.scroller, listSpace: 0, onRefresh: (): Promise<void> => this.loadHosted() }) {
+        if (this.ready) {
+          this.ManualRows()
+        } else {
+          ListItem() {
+            PrivateLibraryState({ inline: true, loading: !this.status.failure, failure: this.status.failure,
+              icon: $r('sys.symbol.folder'), onRetry: (): void => { void this.status.retry() } })
+          }
+        }
+      }
+    } else {
+      Column() {
+        SecondaryListScaffold({
+          inModal: this.inModal,
+          listSpace: 0,
+          bottomPadding: ThemeConstants.SPACE_XL,
+        }) {
+          this.ManualRows()
+          ListItem() {
+            SectionHeader({ title: s('library_smart_title') })
+          }
+          .margin({ top: ThemeConstants.SPACE_LG, bottom: ThemeConstants.SPACE_XS })
+          if (this.smartCategories.length > 0) {
+            // Keep drag keys free of sortOrder/updatedAt so reordering does not recreate rows mid-gesture.
+            ForEach(this.smartCategories, (group: LibrarySmartCategory) => {
+              ListItem() {
+                Column() {
+                  this.SmartCategoryRow(group)
+                  ListDivider()
+                }
+                .padding({ left: ThemeConstants.LIST_SECTION_INSET, right: ThemeConstants.LIST_SECTION_INSET,
+                  top: this.isFirstSmartCategory(group) ? ThemeConstants.LIST_SECTION_INSET : 0 })
+              }
+              .backgroundColor(this.inModal ? komaModalCardSurface() : ThemeConstants.CARD)
+              .borderRadius({
+                topLeft: this.isFirstSmartCategory(group) ? ThemeConstants.RADIUS_CARD : 0,
+                topRight: this.isFirstSmartCategory(group) ? ThemeConstants.RADIUS_CARD : 0,
+                bottomLeft: 0,
+                bottomRight: 0,
+              })
+            }, (group: LibrarySmartCategory): string => group.id + ':' + group.name + ':' + JSON.stringify(group.filters))
+              .onMove((from: number, to: number): void => { this.persistSmartMove(from, to) })
+          }
+          ListItem() {
+            Column() {
+              ConciseListRow({
+                title: s('library_smart_create'),
+                leadingIcon: $r('sys.symbol.plus'),
+                surfaceRadius: ThemeConstants.GROUPED_LIST_INNER_RADIUS,
+                action: (): void => { this.smartCategoryEditor.openCreate() },
+              })
+            }
+            .padding({ left: ThemeConstants.LIST_SECTION_INSET, right: ThemeConstants.LIST_SECTION_INSET,
+              top: this.smartCategories.length === 0 ? ThemeConstants.LIST_SECTION_INSET : 0,
+              bottom: ThemeConstants.LIST_SECTION_INSET })
+          }
+          .backgroundColor(this.inModal ? komaModalCardSurface() : ThemeConstants.CARD)
+          .borderRadius({
+            topLeft: this.smartCategories.length === 0 ? ThemeConstants.RADIUS_CARD : 0,
+            topRight: this.smartCategories.length === 0 ? ThemeConstants.RADIUS_CARD : 0,
+            bottomLeft: ThemeConstants.RADIUS_CARD,
+            bottomRight: ThemeConstants.RADIUS_CARD,
+          })
+        }
+        LibrarySmartCategorySection({
+          controller: this.smartCategoryEditor,
+          libraryStore: this.libraryStore,
+          persistence: this.libraryPersistenceService,
+          onChanged: (): void => {
+            this.refreshCategories()
+            this.onLibraryChanged()
+          },
         })
       }
-      LibrarySmartCategorySection({
-        controller: this.smartCategoryEditor,
-        libraryStore: this.libraryStore,
-        persistence: this.libraryPersistenceService,
-        onChanged: (): void => {
-          this.refreshCategories()
-          this.onLibraryChanged()
-        },
-      })
+      .width('100%')
+      .height('100%')
+      .backgroundColor(this.inModal ? Color.Transparent : ThemeConstants.BG_SUB)
     }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(this.inModal ? Color.Transparent : ThemeConstants.BG_SUB)
   }
 }

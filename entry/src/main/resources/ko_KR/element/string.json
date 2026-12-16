@@ -539,7 +539,7 @@
     },
     {
       "name": "browse_suwayomi_detail",
-      "value": "서재와 소스 탐색, 확장 기능 및 다운로드 관리"
+      "value": "서재와 소스 탐색"
     },
     {
       "name": "suwayomi_login",
@@ -564,6 +564,126 @@
     {
       "name": "suwayomi_removed",
       "value": "Suwayomi 설정을 삭제했습니다"
+    },
+    {
+      "name": "suwayomi_sources_tab",
+      "value": "소스"
+    },
+    {
+      "name": "suwayomi_library_empty",
+      "value": "서버 서재에 작품이 없습니다"
+    },
+    {
+      "name": "suwayomi_queue_summary",
+      "value": "총 %s개 · 대기 %s개 · 실패 %s개"
+    },
+    {
+      "name": "suwayomi_search_extensions",
+      "value": "확장 프로그램 검색"
+    },
+    {
+      "name": "suwayomi_store_add",
+      "value": "저장소 추가"
+    },
+    {
+      "name": "suwayomi_store_duplicate",
+      "value": "이미 추가된 저장소입니다"
+    },
+    {
+      "name": "suwayomi_store_partial",
+      "value": "새 저장소를 추가했습니다. 이전 저장소는 별도로 삭제해 주세요."
+    },
+    {
+      "name": "suwayomi_store_placeholder",
+      "value": "https://example.com/index.pb"
+    },
+    {
+      "name": "suwayomi_store_remove",
+      "value": "서버에서 이 저장소를 삭제할까요? 설치된 확장 프로그램은 유지됩니다."
+    },
+    {
+      "name": "suwayomi_stores",
+      "value": "확장 프로그램 저장소"
+    },
+    {
+      "name": "suwayomi_stores_empty",
+      "value": "추가된 저장소가 없습니다"
+    },
+    {
+      "name": "suwayomi_update_category",
+      "value": "카테고리별 업데이트"
+    },
+    {
+      "name": "suwayomi_update_result",
+      "value": "성공 %s · 실패 %s · 건너뜀 %s"
+    },
+    {
+      "name": "suwayomi_updates_empty_hint",
+      "value": "서버 서재에 추가된 새 회차가 여기에 표시됩니다"
+    },
+    {
+      "name": "suwayomi_rating_mixed",
+      "value": "혼합"
+    },
+    {
+      "name": "suwayomi_batch_confirm",
+      "value": "서버의 확장 프로그램 %s개를 업데이트할까요?"
+    },
+    {
+      "name": "suwayomi_remove_works",
+      "value": "서버 서재에서 작품 %s개를 삭제할까요? 휴대폰의 즐겨찾기와 다운로드는 유지됩니다."
+    },
+    {
+      "name": "suwayomi_enqueue_unread",
+      "value": "미열람 챕터를 서버에 다운로드"
+    },
+    {
+      "name": "suwayomi_enqueue_all",
+      "value": "모든 챕터를 서버에 다운로드"
+    },
+    {
+      "name": "suwayomi_enqueue_works",
+      "value": "작품 %s개의 챕터를 서버 대기열에 추가할까요? 다운로드했거나 대기 중인 챕터는 건너뜁니다."
+    },
+    {
+      "name": "suwayomi_to_phone_short",
+      "value": "기기 저장"
+    },
+    {
+      "name": "suwayomi_verify_packages",
+      "value": "다시 확인"
+    },
+    {
+      "name": "suwayomi_pending_packages",
+      "value": "작업 결과를 확인할 수 없습니다"
+    },
+    {
+      "name": "suwayomi_await_package",
+      "value": "확인 대기"
+    },
+    {
+      "name": "suwayomi_batch_success_install",
+      "value": "확장 기능 %s개를 설치했습니다"
+    },
+    {
+      "name": "suwayomi_batch_success_update",
+      "value": "확장 기능 %s개를 업데이트했습니다"
+    },
+    {
+      "name": "suwayomi_batch_success_delete",
+      "value": "확장 기능 %s개를 제거했습니다"
+    },
+    {
+      "name": "suwayomi_read_subset",
+      "value": "선택한 %s개 챕터 중 읽지 않은 %s개를 읽음으로 표시할까요?"
+    },
+    {
+      "name": "suwayomi_download_subset",
+      "value": "선택한 %s개 챕터 중 다운로드가 필요한 %s개를 서버 대기열에 추가할까요?"
+    },
+    {
+      "name": "suwayomi_extension_result",
+      "value": "확장 기능 작업 결과"
     },
     {
       "name": "suwayomi_library",
@@ -592,10 +712,6 @@
     {
       "name": "suwayomi_no_matches",
       "value": "일치하는 결과가 없습니다"
-    },
-    {
-      "name": "suwayomi_sources_hint",
-      "value": "확장 기능 관리에서 소스를 설치하세요"
     },
     {
       "name": "suwayomi_include",
@@ -646,10 +762,6 @@
       "value": "서버 서재에서 제거"
     },
     {
-      "name": "suwayomi_extensions_hint",
-      "value": "서버에 확장 저장소를 설정하고 새로 고침하세요"
-    },
-    {
       "name": "suwayomi_obsolete",
       "value": "배포 종료"
     },
@@ -663,7 +775,7 @@
     },
     {
       "name": "suwayomi_uninstall_confirm",
-      "value": "제거하면 이 확장 기능의 소스를 사용할 수 없습니다."
+      "value": "서버에서 이 확장 기능을 제거하면 관련 소스에 접근할 수 없습니다."
     },
     {
       "name": "suwayomi_delete_category",
@@ -712,10 +824,6 @@
     {
       "name": "suwayomi_membership",
       "value": "서버 카테고리"
-    },
-    {
-      "name": "suwayomi_install_hint",
-      "value": "%s 탭에서 확장 기능을 설치할 수 있습니다"
     },
     {
       "name": "suwayomi_authentication",

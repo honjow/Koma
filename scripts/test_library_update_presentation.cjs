@@ -78,11 +78,13 @@ assert.ok(detailStart > 0 && detailEnd > detailStart)
 const detailFunction = ts.transpileModule(detailSource.slice(detailStart, detailEnd), {
   compilerOptions: { target: ts.ScriptTarget.ES2020 },
 }).outputText
-const detail = new Function('MangaStatus', 's', 'comicDisplayAuthor', detailFunction + '\nreturn mangaDetailFromComic')(
-  { UNKNOWN: 'unknown' }, key => strings.get(key), comicModels.comicDisplayAuthor)
+const detail = new Function('MangaStatus', 's', 'comicDisplayAuthor', 'ComicSourceKind', detailFunction + '\nreturn mangaDetailFromComic')(
+  { UNKNOWN: 'unknown' }, key => strings.get(key), comicModels.comicDisplayAuthor, comicModels.ComicSourceKind)
 const registry = { list: () => [{ sourceId: 'source-a', manifestName: ' Komiic ', enabled: false }] }
 assert.equal(detail(comics[0], registry).sourceName, 'Komiic', 'Disabled installed source retains its readable name')
 assert.equal(detail(comics[1], registry).sourceName, strings.get('library_source_package'))
 assert.equal(detail({ ...comics[0], sourceRuntimeId: undefined }, registry).sourceName, '')
+assert.equal(detail({ ...comics[0], sourceRuntimeId: undefined, sourceKind: comicModels.ComicSourceKind.SUWAYOMI_REMOTE,
+  sourceMetadata: { sourceName: 'Shelf Example' } }, registry).sourceName, 'Shelf Example')
 assert.equal(detail(comics[0], registry).sourceId, 'source-a', 'Source routing identity is unchanged')
 console.log('PASS manga detail source label: installed/disabled, missing source and local fallback')

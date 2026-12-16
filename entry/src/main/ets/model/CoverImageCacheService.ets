@@ -1,3 +1,5 @@
+import { withLocalNameFallback } from '../remote/LocalNameRequest'
+import { requestSourceRcpHop } from '../sourceRuntime/SourceRcpTransport'
 import { comicZipPageFilename, parseComicZipPage, readComicZipPage } from '../import/ComicZipPage'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
@@ -312,20 +314,29 @@ function httpHeaders(headers?: RemoteImageCacheHeaders): Object {
 async function downloadCoverBytes(url: string, headers?: RemoteImageCacheHeaders, sameServerOnly: boolean = false): Promise<ArrayBuffer> {
   const request = http.createHttp()
   try {
-    const response = await request.request(url, {
-      method: http.RequestMethod.GET,
-      expectDataType: http.HttpDataType.ARRAY_BUFFER,
-      usingCache: false,
-      maxRedirects: sameServerOnly ? 0 : undefined,
-      header: httpHeaders(headers),
-      readTimeout: 15000,
-      connectTimeout: 10000,
-    })
-    if (response.responseCode !== 200) {
-      DiagnosticLogger.warn('cover_image_cache_service', 'http_status_failed', `[CoverCache] step=http_status_failed status=${response.responseCode}`)
-      throw new Error(`cover_image_http_${response.responseCode}`)
+    const ordinary = async (): Promise<ArrayBuffer> => {
+      const response = await request.request(url, {
+        method: http.RequestMethod.GET,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER,
+        usingCache: false,
+        maxRedirects: sameServerOnly ? 0 : undefined,
+        header: httpHeaders(headers),
+        readTimeout: 15000,
+        connectTimeout: 10000,
+      })
+      if (response.responseCode !== 200) {
+        DiagnosticLogger.warn('cover_image_cache_service', 'http_status_failed', `[CoverCache] step=http_status_failed status=${response.responseCode}`)
+        throw new Error(`cover_image_http_${response.responseCode}`)
+      }
+      return response.result as ArrayBuffer
     }
-    return response.result as ArrayBuffer
+    if (!sameServerOnly) return await ordinary()
+    return await withLocalNameFallback<ArrayBuffer>(url, ordinary, async (ip: string): Promise<ArrayBuffer> => {
+      const response = await requestSourceRcpHop(url, 'GET', headers ?? {}, '', 15000,
+        (): boolean => true, { ip, maxBytes: 50 * 1024 * 1024 })
+      if (response.status !== 200) throw new Error(`cover_image_http_${response.status}`)
+      return response.bytes
+    })
   } catch (error) {
     if (/^cover_image_http_\d+$/.test((error as Error).message)) throw error as Error
     const businessError = error as BusinessError

@@ -1,13 +1,35 @@
 import type { KomgaHeaders, KomgaHttpAdapter } from './KomgaClient'
 import { PrivateLibraryRequestError } from './PrivateLibraryRequest'
 import {
+  SuwayomiDownloadChapter, SuwayomiDownloadManga,
   SuwayomiRecord, SuwayomiCategory, SuwayomiChapter, SuwayomiChapterPatch, SuwayomiDetails,
-  SuwayomiExtension, SuwayomiExtensionAction, SuwayomiFilter, SuwayomiFilterChange, SuwayomiListing,
-  SuwayomiManga, SuwayomiNodes, SuwayomiPagePlan, SuwayomiQueue, SuwayomiResults, SuwayomiSource,
-  SuwayomiUpdates, validSuwayomiUrl,
+  SuwayomiExtension, SuwayomiExtensionStore, SuwayomiExtensionAction, SuwayomiFilter, SuwayomiFilterChange, SuwayomiListing,
+  SuwayomiManga, SuwayomiNodes, SuwayomiPagePlan, SuwayomiQueue, SuwayomiDownload, SuwayomiCompletedPage, SuwayomiResults, SuwayomiSource,
+  SuwayomiRelease, SuwayomiReleasePage, SuwayomiReleaseKey, SuwayomiReleaseKeys, SuwayomiShelfBatch, SuwayomiShelfWork, SuwayomiUpdates, validSuwayomiUrl,
 } from './SuwayomiModels'
 
+interface DownloadedChapter {
+  id: number
+  name: string
+  isDownloaded: boolean
+  manga: SuwayomiDownloadManga
+}
+
+interface ServerCategoryMember {
+  inLibrary: boolean
+}
+
+interface ServerCategoryMembership {
+  totalCount: number
+  nodes: ServerCategoryMember[]
+}
+
+interface CategoryWithMembership extends SuwayomiCategory {
+  mangas?: ServerCategoryMembership
+}
+
 interface GraphVariables {
+  position?: number
   ids?: number[]
   id?: number | string
   token?: string
@@ -37,11 +59,20 @@ interface TokenResult {
 interface MangaResult {
   manga: SuwayomiManga
 }
+interface LibraryMembershipResult {
+  manga: SuwayomiShelfWork
+}
 interface ChapterResult {
   chapter: SuwayomiChapter
 }
 interface ChapterBatchResult {
   chapters: SuwayomiChapter[]
+}
+interface StoreInput {
+  indexUrl: string
+}
+interface ExtensionStoreResult {
+  extensionStore?: SuwayomiExtensionStore
 }
 interface ExtensionResult {
   extension?: SuwayomiExtension
@@ -89,12 +120,17 @@ export type SuwayomiQueueAction = 'startDownloader' | 'stopDownloader' | 'clearD
 
 const CARD = 'id title author artist inLibrary thumbnailUrl'
 const CATEGORY = 'id name isDefaultCategory'
-const DETAIL = CARD + ' description genre status categories { nodes { ' + CATEGORY + ' } }'
+const DETAIL = CARD + ' description genre status source { id name lang iconUrl contentWarning supportsLatest } ' +
+  'categories { nodes { ' + CATEGORY + ' } }'
+const SHELF_FACTS = 'inLibraryAt sourceId chapters{totalCount} downloadCount unreadCount ' +
+  'latestUploadedChapter{uploadDate} latestFetchedChapter{fetchedAt} ' +
+  'lastReadChapter{id name lastPageRead pageCount lastReadAt isRead}'
 const CHAPTER = 'id mangaId name sourceOrder chapterNumber scanlator uploadDate pageCount lastPageRead lastReadAt isRead isBookmarked isDownloaded'
 const SOURCE = 'id name lang iconUrl contentWarning supportsLatest'
-const EXTENSION = 'pkgName name lang iconUrl contentWarning isInstalled hasUpdate isObsolete versionName storeIndexUrl'
+const EXTENSION = 'pkgName name lang iconUrl contentWarning isInstalled hasUpdate isObsolete versionName versionCodeLong storeIndexUrl'
 const DOWNLOADS = 'state queue { position progress state tries chapter { id name } manga { id title } }'
-const UPDATES = 'jobsInfo { isRunning finishedJobs totalJobs skippedMangasCount } mangaUpdates { manga { id title } status }'
+const UPDATES = 'jobsInfo { isRunning finishedJobs totalJobs skippedMangasCount } ' +
+  'categoryUpdates { category { id name isDefaultCategory } status } mangaUpdates { manga { id title } status }'
 const FILTER = `__typename
   ... on HeaderFilter { name }
   ... on SeparatorFilter { name }
@@ -133,6 +169,22 @@ function checkedDetails(result: SuwayomiDetails, id: number): SuwayomiDetails {
   }
   return result
 }
+function checkedQueue(queue: SuwayomiQueue): SuwayomiQueue {
+  if (!queue || !Array.isArray(queue.queue) || !['STOPPED', 'STARTED'].includes(queue.state)) throw invalid()
+  const ids = new Set<number>()
+  const positions = new Set<number>()
+  for (const item of queue.queue) {
+    if (!positive(item.chapter?.id) || !positive(item.manga?.id) || !item.chapter.name || !item.manga.title ||
+      !Number.isInteger(item.position) || item.position < 0 || !Number.isFinite(item.progress) ||
+      !['QUEUED', 'DOWNLOADING', 'ERROR', 'FINISHED'].includes(item.state) ||
+      positions.has(item.position) || ids.has(item.chapter.id)) throw invalid()
+    positions.add(item.position)
+    ids.add(item.chapter.id)
+  }
+  queue.queue.sort((a: SuwayomiDownload, b: SuwayomiDownload): number => a.position - b.position)
+  return queue
+}
+
 function nodes<T>(list: SuwayomiNodes<T>): T[] {
   if (!Array.isArray(list?.nodes)) throw invalid()
   return list.nodes
@@ -152,6 +204,110 @@ export class SuwayomiClient {
   private authorizing?: Promise<string>
   private closed: boolean = false
 
+  // The same authenticated session owns the initial frame and the subsequent
+  // refresh. No credentials, search terms or server results are written to disk.
+  // Never seed the view from a different account, even at the same URL.
+  private readonly detailFrames = new Map<number, SuwayomiDetails>()
+  private membershipRevision: number = 0
+
+  get libraryRevision(): number { return this.membershipRevision }
+
+  detailsPreview(id: number): SuwayomiDetails | undefined { return this.detailFrames.get(id) }
+
+  rememberDetails(details: SuwayomiDetails): void {
+    if (this.closed) return
+    this.detailFrames.delete(details.manga.id)
+    this.detailFrames.set(details.manga.id, details)
+    if (this.detailFrames.size > 8) this.detailFrames.delete(Array.from(this.detailFrames.keys())[0])
+  }
+
+  // Each authenticated session owns one shelf. Deliver confirmed changes
+  // from every entry point before any follow-up refresh can fail.
+  onMembership?: (row: SuwayomiManga, added?: SuwayomiShelfWork) => void
+
+  private updatedMembership(row: SuwayomiManga, added?: SuwayomiShelfWork): SuwayomiManga {
+    this.invalidateLibrary()
+    // Popular and latest are cached independently of the library. Retain
+    // their rows and ordering, but never seed a previous favourite marker.
+    for (const list of Array.from(this.previews.values())) {
+      for (const item of list.mangas) if (item.id === row.id) item.inLibrary = row.inLibrary
+    }
+    this.revisions.clear()
+    const frame = this.detailFrames.get(row.id)
+    if (frame) this.rememberDetails({ manga: row, chapters: frame.chapters })
+    this.onMembership?.(row, added)
+    return row
+  }
+
+  private previews: Map<string, SuwayomiResults> = new Map()
+  private revisions: Map<string, number> = new Map()
+  private sequence: number = 0
+  private categoryRows?: SuwayomiCategory[]
+  private sourceRows?: SuwayomiSource[]
+  private extensionRows?: SuwayomiExtension[]
+
+  private storeRows?: SuwayomiExtensionStore[]
+  private queueFrame?: SuwayomiQueue
+  private completedFrame?: SuwayomiCompletedPage
+  private completedRequest: number = 0
+  private readonly departed = new Map<number, number>()
+  private recentCompleted = new Set<number>()
+  private updateFrame?: SuwayomiUpdates
+  private releaseRows?: SuwayomiReleasePage
+  private releaseRequest: number = 0
+  private storesChanged: boolean = false
+  private sourceRequest: number = 0
+  private extensionRequest: number = 0
+  private queueRequest: number = 0
+  private updateRequest: number = 0
+  private awaitingUpdateStart: boolean = false
+  private categoryRequest: number = 0
+  private categoryCountsRequest: number = 0
+
+  get knownStores(): SuwayomiExtensionStore[] | undefined { return this.storeRows }
+  get knownCompleted(): SuwayomiCompletedPage | undefined { return this.completedFrame }
+  get knownQueue(): SuwayomiQueue | undefined { return this.queueFrame }
+  get knownUpdates(): SuwayomiUpdates | undefined { return this.updateFrame }
+  get knownReleases(): SuwayomiReleasePage | undefined { return this.releaseRows }
+  get knownCategories(): SuwayomiCategory[] | undefined { return this.categoryRows }
+  get knownSources(): SuwayomiSource[] | undefined { return this.sourceRows }
+  get knownExtensions(): SuwayomiExtension[] | undefined { return this.extensionRows }
+
+  private previewKey(source?: string, type?: SuwayomiListing, category?: number): string {
+    return source ? source + ':' + type : 'library:' + (category ?? 'all')
+  }
+
+  preview(source?: string, type?: SuwayomiListing, category?: number): SuwayomiResults | undefined {
+    return this.previews.get(this.previewKey(source, type, category))
+  }
+
+  private beginPreview(key: string): number {
+    if (!key) return 0
+    const revision = ++this.sequence
+    this.revisions.set(key, revision)
+    return revision
+  }
+
+  private remember(key: string, revision: number, value: SuwayomiResults): void {
+    if (this.closed || !key || this.revisions.get(key) !== revision) return
+    this.revisions.delete(key)
+    this.previews.delete(key)
+    this.previews.set(key, value)
+    if (this.previews.size > 12) this.previews.delete(Array.from(this.previews.keys())[0])
+  }
+
+  private invalidateLibrary(): void {
+    this.membershipRevision++
+    this.releaseRequest++
+    this.releaseRows = undefined
+    Array.from(this.previews.keys()).forEach((key: string): void => {
+      if (key.startsWith('library:')) this.previews.delete(key)
+    })
+    Array.from(this.revisions.keys()).forEach((key: string): void => {
+      if (key.startsWith('library:')) this.revisions.delete(key)
+    })
+  }
+
   constructor(record: SuwayomiRecord, http: KomgaHttpAdapter, basic?: string) {
     if (!validSuwayomiUrl(record.server.baseUrl)) throw invalid()
     this.serverId = record.server.id
@@ -165,6 +321,21 @@ export class SuwayomiClient {
   // switch. Reject its queued requests and ignore any late login response.
   close(): void {
     this.closed = true
+    this.onMembership = undefined
+    this.storeRows = undefined
+    this.releaseRows = undefined
+    this.queueFrame = undefined
+    this.completedFrame = undefined
+    this.departed.clear()
+    this.recentCompleted.clear()
+    this.updateFrame = undefined
+    this.detailFrames.clear()
+    this.previews.clear()
+    this.revisions.clear()
+    this.categoryCountsRequest = ++this.categoryRequest
+    this.categoryRows = undefined
+    this.sourceRows = undefined
+    this.extensionRows = undefined
     this.token = undefined
     this.refreshToken = undefined
     this.basic = undefined
@@ -296,12 +467,58 @@ export class SuwayomiClient {
     }
   }
 
-  async categories(): Promise<SuwayomiCategory[]> {
-    return nodes(await this.run<SuwayomiNodes<SuwayomiCategory>>(
-      `{result:categories(order:[{by:ORDER}]){nodes{${CATEGORY}}}}`))
+  async categories(counts: boolean = false): Promise<SuwayomiCategory[]> {
+    const ticket = ++this.categoryRequest
+    // CategoryType.mangas also includes detached works. It has no condition
+    // or filter argument. Count the in-library flags only and drop the edges
+    // before publishing, so the manager agrees with the shelf.
+    const raw = nodes(await this.run<SuwayomiNodes<CategoryWithMembership>>(
+      `{result:categories(order:[{by:ORDER}]){nodes{${CATEGORY} order ${counts ? 'mangas{totalCount nodes{inLibrary}}' : ''}}}}`))
+    this.ensureCurrent()
+    const rows = raw.map((row: CategoryWithMembership): SuwayomiCategory => {
+      if (!counts) return row
+      const members = row.mangas
+      if (!members || !Array.isArray(members.nodes) || members.totalCount !== members.nodes.length ||
+        members.nodes.some((member: ServerCategoryMember): boolean => typeof member.inLibrary !== 'boolean')) throw invalid()
+      const totalCount = members.nodes.filter((member: ServerCategoryMember): boolean => member.inLibrary).length
+      return { id: row.id, name: row.name, isDefaultCategory: row.isDefaultCategory, order: row.order, mangas: { totalCount } }
+    })
+    // Lightweight category queries on details/updates don't include counts.
+    // Merge by ID, even when a later lightweight request wins the order race.
+    if (counts && ticket > this.categoryCountsRequest) {
+      this.categoryCountsRequest = ticket
+      if (ticket !== this.categoryRequest && this.categoryRows) {
+        const known = new Map<number, number>()
+        for (const row of rows) if (row.mangas) known.set(row.id, row.mangas.totalCount)
+        this.rememberCategoryCounts(known)
+      }
+    }
+    if (ticket === this.categoryRequest) {
+      const previous = this.categoryRows
+      this.categoryRows = rows
+      if (!counts && previous) {
+        const known = new Map<number, number>()
+        for (const row of previous) if (row.mangas) known.set(row.id, row.mangas.totalCount)
+        this.rememberCategoryCounts(known)
+      }
+    }
+    return rows
+  }
+
+  rememberCategoryCounts(known: Map<number, number>): void {
+    if (!this.categoryRows) return
+    this.categoryRows = this.categoryRows.map((row: SuwayomiCategory): SuwayomiCategory => {
+      const total = known.get(row.id)
+      if (total === undefined) return row
+      return { id: row.id, name: row.name, isDefaultCategory: row.isDefaultCategory,
+        order: row.order, mangas: { totalCount: total } }
+    })
   }
 
   async editCategory(name: string, id?: number): Promise<void> {
+    this.categoryCountsRequest = ++this.categoryRequest
+    this.categoryRows = undefined
+    this.invalidateLibrary()
     if (id === undefined) {
       await this.run<Object>('mutation($name:String!){result:createCategory(input:{name:$name}){category{id}}}', { name })
     } else {
@@ -310,26 +527,63 @@ export class SuwayomiClient {
   }
 
   async deleteCategory(id: number): Promise<void> {
+    this.categoryCountsRequest = ++this.categoryRequest
+    this.categoryRows = undefined
+    this.invalidateLibrary()
     if (!positive(id)) throw invalid()
     await this.run<Object>('mutation($id:Int!){result:deleteCategory(input:{categoryId:$id}){clientMutationId}}', { id })
   }
 
+  async moveCategory(id: number, position: number): Promise<void> {
+    if (!positive(id) || !Number.isInteger(position) || position < 0) throw invalid()
+    await this.run<Object>(`mutation($id:Int!,$position:Int!){
+      result:updateCategoryOrder(input:{id:$id,position:$position}){clientMutationId}}`, { id, position })
+    this.categoryCountsRequest = ++this.categoryRequest
+    this.categoryRows = undefined
+    this.invalidateLibrary()
+  }
+
+  // This is the input to LibraryPage's local ordering and category counts.
+  // Cross-search still uses the small server-filtered, title-ordered library().
+  async shelfBatch(offset: number): Promise<SuwayomiShelfBatch> {
+    const batch = await this.run<SuwayomiShelfBatch>(`query($offset:Int!, $first:Int!){
+      result:mangas(condition:{inLibrary:true},first:$first,offset:$offset,order:[{by:ID}]){
+        totalCount pageInfo{hasNextPage} nodes{${CARD} status genre source{${SOURCE}}
+          categories{nodes{${CATEGORY}}} ${SHELF_FACTS}}}}`, { offset, first: 200 })
+    this.ensureCurrent()
+    if (!Number.isSafeInteger(batch.totalCount) || batch.totalCount < 0 ||
+      typeof batch.pageInfo?.hasNextPage !== 'boolean') throw invalid()
+    nodes(batch).forEach((manga: SuwayomiShelfWork): void => {
+      checkedManga(manga)
+      if (!manga.inLibrary || !Number.isSafeInteger(manga.chapters?.totalCount) ||
+        !Number.isSafeInteger(manga.unreadCount) || !Number.isSafeInteger(manga.downloadCount) ||
+        !Array.isArray(manga.categories?.nodes)) throw invalid()
+    })
+    return batch
+  }
+
   async library(page: number, categoryId?: number, search: string = '', offset?: number): Promise<SuwayomiResults> {
+    const key = page === 1 && !search && !offset ? this.previewKey(undefined, undefined, categoryId) : ''
+    const revision = this.beginPreview(key)
     const condition: LibraryCondition = { inLibrary: true }
     // Category 0 is virtual. CategoryType.mangas includes unassigned titles,
     // but condition.categoryIds: [0] matches no category membership rows.
     const filter: LibraryFilter = {}
     if (categoryId === 0) filter.categoryId = { isNull: true }
     else if (categoryId !== undefined) condition.categoryIds = [categoryId]
-    if (search) filter.title = { likeInsensitive: '%' + search + '%' }
+    // r2373 also treats % and _ as wildcards for includesInsensitive.
+    // A user-entered title is literal, including any escape characters.
+    if (search) filter.title = { likeInsensitive: '%' + search.replace(/[\\%_]/g, '\\$&') + '%' }
     const variables: GraphVariables = { condition, first: PAGE_SIZE, offset: offset ?? (page - 1) * PAGE_SIZE }
     if (filter.title || filter.categoryId) variables.filter = filter
     const result = await this.run<SuwayomiNodes<SuwayomiManga>>(`query($condition:MangaConditionInput!,
       $filter:MangaFilterInput,$first:Int!,$offset:Int!){result:mangas(condition:$condition,filter:$filter,
-      first:$first,offset:$offset,order:[{by:TITLE},{by:ID}]){nodes{${CARD}} pageInfo{hasNextPage}}}`, variables)
+      first:$first,offset:$offset,order:[{by:TITLE},{by:ID}]){nodes{${CARD} source{${SOURCE}}} pageInfo{hasNextPage}}}`, variables)
     const mangas = nodes(result).map(checkedManga)
     if (typeof result.pageInfo?.hasNextPage !== 'boolean') throw invalid()
-    return { mangas, hasNextPage: result.pageInfo.hasNextPage }
+    const rows: SuwayomiResults = { mangas, hasNextPage: result.pageInfo.hasNextPage }
+    this.remember(key, revision, rows)
+    return rows
   }
 
   async manga(id: number): Promise<SuwayomiManga> {
@@ -338,17 +592,19 @@ export class SuwayomiClient {
     return result
   }
 
-  async chapters(id: number, selected?: number[]): Promise<SuwayomiChapter[]> {
+  async chapters(id: number, selected?: number[], allowMissing: boolean = false): Promise<SuwayomiChapter[]> {
     if (selected && selected.length === 0) return []
     const list = selected ? await this.run<SuwayomiNodes<SuwayomiChapter>>(
       `query($id:Int!,$ids:[Int!]!){result:chapters(condition:{mangaId:$id},filter:{id:{in:$ids}}){nodes{${CHAPTER}}}}`,
       { id, ids: selected }) : await this.run<SuwayomiNodes<SuwayomiChapter>>(
       `query($id:Int!){result:chapters(condition:{mangaId:$id},order:[{by:SOURCE_ORDER}]){nodes{${CHAPTER}}}}`, { id })
     const wanted = selected ? new Set<number>(selected) : undefined
-    return nodes(list).map((row: SuwayomiChapter): SuwayomiChapter => {
+    const chapters = nodes(list).map((row: SuwayomiChapter): SuwayomiChapter => {
       if (wanted && !wanted.delete(row.id)) throw invalid()
       return checkedChapter(row, id)
     })
+    if (!allowMissing && wanted && wanted.size > 0) throw invalid()
+    return chapters
   }
 
   async details(id: number, refresh: boolean): Promise<SuwayomiDetails> {
@@ -373,6 +629,8 @@ export class SuwayomiClient {
     const result = await this.run<ChapterResult>(`mutation($id:Int!,$patch:UpdateChapterPatchInput!){
       result:updateChapter(input:{id:$id,patch:$patch}){chapter{${CHAPTER}}}}`, { id, patch })
     if (result.chapter?.id !== id) throw invalid()
+    this.releaseRequest++
+    this.releaseRows = undefined
     return this.checkedChange(result.chapter, manga, patch)
   }
 
@@ -381,6 +639,8 @@ export class SuwayomiClient {
   async updateChapters(ids: number[], manga: number, patch: SuwayomiChapterPatch): Promise<SuwayomiChapter[]> {
     if (!ids.length) return []
     if (ids.length === 1) return [await this.updateChapter(ids[0], manga, patch)]
+    this.releaseRequest++
+    this.releaseRows = undefined
     const result = await this.run<ChapterBatchResult>(`mutation($ids:[Int!]!,$patch:UpdateChapterPatchInput!){
       result:updateChapters(input:{ids:$ids,patch:$patch}){chapters{${CHAPTER}}}}`, { ids, patch })
     if (!Array.isArray(result.chapters) || result.chapters.length !== ids.length) throw invalid()
@@ -400,23 +660,41 @@ export class SuwayomiClient {
   }
 
   async setLibrary(id: number, inLibrary: boolean): Promise<SuwayomiManga> {
-    const result = await this.run<MangaResult>(`mutation($id:Int!,$value:Boolean!){
-      result:updateManga(input:{id:$id,patch:{inLibrary:$value}}){manga{${DETAIL}}}}`, { id, value: inLibrary })
-    if (checkedManga(result.manga).id !== id || result.manga.inLibrary !== inLibrary) throw invalid()
-    return result.manga
+    this.invalidateLibrary()
+    const result = await this.run<LibraryMembershipResult>(`mutation($id:Int!,$value:Boolean!){
+      result:updateManga(input:{id:$id,patch:{inLibrary:$value}}){manga{${DETAIL} ${SHELF_FACTS}}}}`, { id, value: inLibrary })
+    const manga = result.manga
+    if (checkedManga(manga).id !== id || manga.inLibrary !== inLibrary) throw invalid()
+    const complete = inLibrary && Number.isSafeInteger(manga.chapters?.totalCount) &&
+      Number.isSafeInteger(manga.unreadCount) && Number.isSafeInteger(manga.downloadCount) &&
+      Array.isArray(manga.categories?.nodes)
+    return this.updatedMembership(manga, complete ? manga : undefined)
   }
 
-  async setCategory(id: number, category: number, add: boolean): Promise<SuwayomiManga> {
-    const patch: CategoryPatch = add ? { addToCategories: [category] } : { removeFromCategories: [category] }
+  // The native picker commits one delta on confirmation. Category zero is
+  // virtual and is never sent as a real membership.
+  async setCategories(id: number, added: number[], removed: number[]): Promise<SuwayomiManga> {
+    if (!positive(id) || !added.length && !removed.length ||
+      added.concat(removed).some((category: number): boolean => !positive(category)) ||
+      added.some((category: number): boolean => removed.includes(category))) throw invalid()
+    const patch: CategoryPatch = {}
+    if (added.length) patch.addToCategories = added
+    if (removed.length) patch.removeFromCategories = removed
     const result = await this.run<MangaResult>(`mutation($id:Int!,$patch:UpdateMangaCategoriesPatchInput!){
       result:updateMangaCategories(input:{id:$id,patch:$patch}){manga{${DETAIL}}}}`, { id, patch })
-    if (checkedManga(result.manga).id !== id ||
-      result.manga.categories?.nodes.some((item: SuwayomiCategory): boolean => item.id === category) !== add) throw invalid()
-    return result.manga
+    const manga = checkedManga(result.manga)
+    const memberships = new Set(manga.categories?.nodes.map((item: SuwayomiCategory): number => item.id) ?? [])
+    if (manga.id !== id || !manga.categories || added.some((item: number): boolean => !memberships.has(item)) ||
+      removed.some((item: number): boolean => memberships.has(item))) throw invalid()
+    return this.updatedMembership(manga)
   }
 
   async sources(): Promise<SuwayomiSource[]> {
-    return nodes(await this.run<SuwayomiNodes<SuwayomiSource>>(`{result:sources(order:[{by:NAME}]){nodes{${SOURCE}}}}`))
+    const ticket = ++this.sourceRequest
+    const rows = nodes(await this.run<SuwayomiNodes<SuwayomiSource>>(`{result:sources(order:[{by:NAME}]){nodes{${SOURCE}}}}`))
+    this.ensureCurrent()
+    if (this.sourceRequest === ticket) this.sourceRows = rows
+    return rows
   }
 
   async filters(id: string): Promise<SuwayomiFilter[]> {
@@ -428,6 +706,8 @@ export class SuwayomiClient {
 
   async browse(source: string, type: SuwayomiListing, page: number, query: string = '',
     changes: SuwayomiFilterChange[] = []): Promise<SuwayomiResults> {
+    const key = page === 1 && type !== 'SEARCH' ? this.previewKey(source, type) : ''
+    const revision = this.beginPreview(key)
     const input: SourceInput = { source, type, page }
     if (type === 'SEARCH') {
       input.query = query
@@ -437,21 +717,66 @@ export class SuwayomiClient {
       result:fetchSourceManga(input:$input){mangas{${CARD}} hasNextPage}}`, { input })
     if (!Array.isArray(result.mangas) || typeof result.hasNextPage !== 'boolean') throw invalid()
     result.mangas.forEach(checkedManga)
+    this.remember(key, revision, result)
     return result
   }
 
-  async extensions(refresh: boolean): Promise<SuwayomiExtension[]> {
-    if (!refresh) return nodes(await this.run<SuwayomiNodes<SuwayomiExtension>>(
-      `{result:extensions{nodes{${EXTENSION}}}}`))
-    const result = await this.run<ExtensionsResult>(
-      `mutation{result:fetchExtensions(input:{}){extensions{${EXTENSION}}}}`)
-    if (!Array.isArray(result.extensions)) throw invalid()
-    return result.extensions
+  async extensions(refresh: boolean, verifyOnly: boolean = false): Promise<SuwayomiExtension[]> {
+    const ticket = ++this.extensionRequest
+    // A lost installation receipt only needs a query. Fetching new offers
+    // from the repositories is a separate operation, possibly still due.
+    const fetch = !verifyOnly && (refresh || this.storesChanged)
+    const rows = fetch ? (await this.run<ExtensionsResult>(
+      `mutation{result:fetchExtensions(input:{}){extensions{${EXTENSION}}}}`)).extensions :
+      nodes(await this.run<SuwayomiNodes<SuwayomiExtension>>(`{result:extensions{nodes{${EXTENSION}}}}`))
+    if (!Array.isArray(rows)) throw invalid()
+    this.ensureCurrent()
+    if (ticket === this.extensionRequest) {
+      this.extensionRows = rows
+      if (fetch) this.storesChanged = false
+    }
+    return rows
+  }
+
+  async extension(pkg: string): Promise<SuwayomiExtension> {
+    const result = await this.run<SuwayomiExtension>(`query($id:String!){result:extension(pkgName:$id){
+      ${EXTENSION} extensionStore{name indexUrl} source{nodes{${SOURCE}}}}}`, { id: pkg })
+    if (result.pkgName !== pkg) throw invalid()
+    return result
+  }
+
+  async extensionStores(): Promise<SuwayomiExtensionStore[]> {
+    const rows = nodes(await this.run<SuwayomiNodes<SuwayomiExtensionStore>>(
+      '{result:extensionStores{nodes{indexUrl name}}}'))
+    this.ensureCurrent()
+    this.storeRows = rows
+    return rows
+  }
+
+  async changeStore(indexUrl: string, add: boolean): Promise<string> {
+    const input: StoreInput = { indexUrl: indexUrl.trim() }
+    if (!/^https?:\/\/[^\s/\?#@]+\/[^\s#]+$/i.test(input.indexUrl)) throw invalid()
+    const mutation = add ? 'addExtensionStore' : 'removeExtensionStore'
+    const type = add ? 'AddExtensionStoreInput!' : 'RemoveExtensionStoreInput!'
+    this.extensionRequest++
+    this.storesChanged = true
+    const result = await this.run<ExtensionStoreResult>(`mutation($input:${type}){
+      result:${mutation}(input:$input){extensionStore{name indexUrl}}}`, { input })
+    if (add && !result.extensionStore?.indexUrl) throw invalid()
+    this.storeRows = undefined
+    this.extensionRows = undefined
+    return result.extensionStore?.indexUrl ?? input.indexUrl
   }
 
   async changeExtension(id: string, action: SuwayomiExtensionAction): Promise<void> {
     const patch: Record<string, Object> = {}
     patch[action] = true
+    this.sourceRequest++
+    this.extensionRequest++
+    this.sourceRows = undefined
+    this.extensionRows = undefined
+    this.previews.clear()
+    this.revisions.clear()
     const result = await this.run<ExtensionResult>(`mutation($id:String!,$patch:UpdateExtensionPatchInput!){
       result:updateExtension(input:{id:$id,patch:$patch}){extension{${EXTENSION}}}}`, { id, patch })
     const row = result.extension
@@ -459,41 +784,293 @@ export class SuwayomiClient {
       (!row?.isInstalled || (action === 'update' && row.hasUpdate)))) throw invalid()
   }
 
-  async enqueue(ids: number[]): Promise<void> {
-    if (!ids.length || ids.some((id: number): boolean => !Number.isSafeInteger(id) || id <= 0)) throw invalid()
-    const input: DownloadIdsInput = { ids: ids }
-    const result = await this.run<QueueResult>(
-      'mutation($input:EnqueueChapterDownloadsInput!){result:enqueueChapterDownloads(input:$input){downloadStatus{state}}}',
-      { input })
-    if (!result.downloadStatus) throw invalid()
+  // Suwayomi removes FINISHED tasks immediately. A disappearing ID could
+  // also be a cancellation. Only isDownloaded is a receipt, including for
+  // very short tasks that were never present in a poll.
+  private rememberQueue(ticket: number, raw: SuwayomiQueue): SuwayomiQueue {
+    this.ensureCurrent()
+    const tasks = checkedQueue(raw).queue.filter((row: SuwayomiDownload): boolean => row.state !== 'FINISHED')
+    const live: SuwayomiQueue = { state: raw.state, queue: tasks }
+    if (ticket !== this.queueRequest) return live
+    const present = new Set(tasks.map((row: SuwayomiDownload): number => row.chapter.id))
+    for (const row of this.queueFrame?.queue ?? []) {
+      if (!present.has(row.chapter.id)) this.departed.set(row.chapter.id, ticket)
+    }
+    for (const row of raw.queue) {
+      if (row.state === 'FINISHED') this.departed.set(row.chapter.id, ticket)
+      else this.departed.delete(row.chapter.id)
+    }
+    this.queueFrame = live
+    return live
   }
 
-  async queue(action?: SuwayomiQueueAction, id?: number, to?: number): Promise<SuwayomiQueue> {
-    if (!action) return this.run<SuwayomiQueue>(`{result:downloadStatus{${DOWNLOADS}}}`)
+  // ID is a stable cursor even when a later refresh finds more completed
+  // chapters. FETCHED_AT describes discovery, not the time of download.
+  private async downloadedPage(before?: number, ids?: number[]): Promise<SuwayomiCompletedPage> {
+    const where = ids ? 'id:{in:$ids},' : before ? 'id:{lessThan:$id},' : ''
+    const vars = ids ? ',$ids:[Int!]!' : before ? ',$id:Int!' : ''
+    const data = await this.run<SuwayomiNodes<DownloadedChapter>>(
+      'query($first:Int!' + vars + '){result:chapters(first:$first,filter:{' + where +
+      'isDownloaded:{equalTo:true}},order:[{by:ID,byType:DESC}]){' +
+      'pageInfo{hasNextPage} nodes{id name isDownloaded manga{id title}}}}', { first: ids?.length ?? PAGE_SIZE, id: before, ids })
+    this.ensureCurrent()
+    if (typeof data.pageInfo?.hasNextPage !== 'boolean' ||
+      (data.pageInfo.hasNextPage && (ids || !data.nodes?.length))) throw invalid()
+    let last = before
+    const rows = nodes(data).map((row: DownloadedChapter): SuwayomiDownload => {
+      if (!positive(row.id) || !positive(row.manga?.id) || !row.manga.title || !row.name || row.isDownloaded !== true ||
+        (last !== undefined && row.id >= last) || (ids && !ids.includes(row.id))) throw invalid()
+      last = row.id
+      const chapter: SuwayomiDownloadChapter = { id: row.id, name: row.name }
+      const item: SuwayomiDownload = { chapter,
+        manga: row.manga, state: 'FINISHED', progress: 1, tries: 0, position: -1 }
+      return item
+    })
+    return { rows, before: data.pageInfo.hasNextPage ? last : undefined }
+  }
+
+  /** @throws 只重试已下载记录读取，不能重放刚才的入队或取消操作。 */
+  async completedDownloads(mode: 'refresh' | 'poll' | 'more'): Promise<SuwayomiCompletedPage> {
+    const current = this.completedFrame
+    if (current && ((mode === 'poll' && !this.departed.size) || (mode === 'more' && !current.before))) return current
+    const ticket = ++this.completedRequest
+    const changed = new Map(this.departed)
+    const first = current && mode !== 'refresh' ? current : await this.downloadedPage()
+    let before = first.before
+    const rows = new Map<number, SuwayomiDownload>()
+    for (const row of first.rows) rows.set(row.chapter.id, row)
+    // Maintain the contiguous cursor on return from a deep chapter. A
+    // recently finished task may already be in an as-yet-unvisited page.
+    const previousRange = (current?.rows.length ?? 0) - this.recentCompleted.size
+    const wanted = mode === 'more' ? rows.size + 1 : mode === 'refresh' ? previousRange : 0
+    while (before && rows.size < wanted) {
+      const part = await this.downloadedPage(before)
+      if (ticket !== this.completedRequest) throw invalid()
+      for (const row of part.rows) rows.set(row.chapter.id, row)
+      before = part.before
+    }
+    const candidates = new Set(Array.from(changed.keys()))
+    // A just-finished low ID can be far beyond the loaded range. Retain its
+    // row across a detail round trip until the cursor reaches it or it is
+    // explicitly absent from the server's completed chapters.
+    if (mode === 'refresh') for (const key of Array.from(this.recentCompleted)) candidates.add(key)
+    const ids = Array.from(candidates).filter((id: number): boolean =>
+      mode !== 'refresh' || (!!before && id < before && !rows.has(id)))
+    const extra = new Map<number, SuwayomiDownload>()
+    for (let i = 0; i < ids.length; i += 200) {
+      const result = await this.downloadedPage(undefined, ids.slice(i, i + 200))
+      if (ticket !== this.completedRequest) throw invalid()
+      for (const row of result.rows) extra.set(row.chapter.id, row)
+    }
+    for (const id of ids) if (!extra.has(id)) rows.delete(id)
+    for (const row of Array.from(rows.values())) extra.set(row.chapter.id, row)
+    for (const row of this.queueFrame?.queue ?? []) extra.delete(row.chapter.id)
+    const page: SuwayomiCompletedPage = { rows: Array.from(extra.values()), before }
+    this.ensureCurrent()
+    if (ticket === this.completedRequest) {
+      this.completedFrame = page
+      this.recentCompleted = new Set(Array.from(extra.keys()).filter((id: number): boolean =>
+        before !== undefined && id < before))
+      changed.forEach((value: number, id: number): void => {
+        if (this.departed.get(id) === value) this.departed.delete(id)
+      })
+    }
+    return page
+  }
+
+  async enqueue(ids: number[]): Promise<void> {
+    if (!ids.length || ids.some((id: number): boolean => !Number.isSafeInteger(id) || id <= 0)) throw invalid()
+    const ticket = ++this.queueRequest
+    for (const id of ids) this.departed.set(id, ticket)
+    const input: DownloadIdsInput = { ids: ids }
+    const result = await this.run<QueueResult>(
+      `mutation($input:EnqueueChapterDownloadsInput!){result:enqueueChapterDownloads(input:$input){downloadStatus{${DOWNLOADS}}}}`,
+      { input })
+    this.rememberQueue(ticket, result.downloadStatus)
+  }
+
+  // Preview and commit must both exclude stopped, running and completed
+  // items. A stale chapter badge alone cannot determine a confirmation count.
+  async missingDownloads(manga: number, ids: number[], active: () => boolean,
+    allowDetached: boolean = false): Promise<number[]> {
+    const unique = Array.from(new Set(ids))
+    if (!unique.length) return []
+    const fresh = await this.chapters(manga, unique, allowDetached)
+    if (!active() || !fresh.length) return []
+    const queued = new Set((await this.queue()).queue.map((item): number => item.chapter.id))
+    // Detail may retain a downloaded phone chapter after the server has
+    // removed it. Only an explicitly returned chapter is eligible for enqueue.
+    const available = new Set(fresh.filter((row): boolean => !row.isDownloaded).map((row): number => row.id))
+    return unique.filter((id: number): boolean => available.has(id) && !queued.has(id))
+  }
+
+  // Reconcile an uncertain enqueue against both places it may have landed.
+  async enqueueMissing(manga: number, ids: number[], active: () => boolean, allowDetached: boolean = false): Promise<number> {
+    const wanted = await this.missingDownloads(manga, ids, active, allowDetached)
+    if (!wanted.length || !active()) return 0
+    try {
+      await this.enqueue(wanted)
+    } catch (error) {
+      // A transport failure can follow a committed enqueue. Never repeat it.
+      if (!active()) throw error as Error
+      await this.queue()
+    }
+    const waiting = new Set(this.knownQueue?.queue.map((item): number => item.chapter.id) ?? [])
+    const check = wanted.filter((id: number): boolean => !waiting.has(id))
+    if (check.length) {
+      const finished = await this.chapters(manga, check)
+      if (finished.length !== check.length || finished.some((row): boolean => !row.isDownloaded)) throw invalid()
+    }
+    return wanted.length
+  }
+
+  replaceChapterFrame(manga: number, chapters: SuwayomiChapter[]): void {
+    const frame = this.detailFrames.get(manga)
+    if (frame && !this.closed) this.rememberDetails({ manga: frame.manga, chapters })
+  }
+
+  async queue(action?: SuwayomiQueueAction, id?: number, to?: number, ids?: number[]): Promise<SuwayomiQueue> {
+    const ticket = ++this.queueRequest
+    if (!action) {
+      const queue = await this.run<SuwayomiQueue>(`{result:downloadStatus{${DOWNLOADS}}}`)
+      return this.rememberQueue(ticket, queue)
+    }
     const input: Record<string, Object> = {}
-    if (action === 'reorderChapterDownload') {
+    // A global clear can erase a job queued by a second client even after
+    // preflight. Ask Suwayomi to remove only the confirmed chapter IDs.
+    const operation = action === 'clearDownloader' ? 'dequeueChapterDownloads' : action
+    if (action === 'clearDownloader') {
+      if (!ids?.length || ids.some((key: number): boolean => !positive(key))) throw invalid()
+      input['ids'] = ids
+    } else if (action === 'reorderChapterDownload') {
       if (id === undefined || to === undefined) throw invalid()
       input['chapterId'] = id
       input['to'] = to
     } else if (id !== undefined) {
       input['id'] = id
     }
-    const type = action.charAt(0).toUpperCase() + action.slice(1) + 'Input'
+    const type = operation.charAt(0).toUpperCase() + operation.slice(1) + 'Input'
     const response = await this.run<QueueResult>(
-      `mutation($input:${type}!){result:${action}(input:$input){downloadStatus{${DOWNLOADS}}}}`, { input })
-    if (!response.downloadStatus) throw invalid()
-    return response.downloadStatus
+      `mutation($input:${type}!){result:${operation}(input:$input){downloadStatus{${DOWNLOADS}}}}`, { input })
+    return this.rememberQueue(ticket, response.downloadStatus)
+  }
+
+  // Positions belong to the current *global* queue, even when a filter
+  // hides some rows. Re-read by identity before writing and after a dropped
+  // reply. A confirmation cannot cancel jobs added after the dialog opened.
+  async changeQueue(action: SuwayomiQueueAction, active: () => boolean, id?: number, bottom: boolean = false,
+    confirmed?: Set<number>): Promise<SuwayomiQueue> {
+    const before = await this.queue()
+    if (!active() || !before.queue.length) return before
+    const task = before.queue.find((item: SuwayomiDownload): boolean => item.chapter.id === id)
+    if ((action === 'startDownloader' && before.state === 'STARTED') ||
+      (action === 'stopDownloader' && before.state === 'STOPPED')) return before
+    if (action === 'clearDownloader' && before.queue.some((item): boolean => !confirmed?.has(item.chapter.id))) throw invalid()
+    if (action === 'dequeueChapterDownload' || action === 'enqueueChapterDownload' || action === 'reorderChapterDownload') {
+      if (!task || (action === 'enqueueChapterDownload' && task.state !== 'ERROR')) return before
+    }
+    const to = action === 'reorderChapterDownload' ? bottom ? before.queue.length - 1 : 0 : undefined
+    if (to !== undefined && task?.position === to) return before
+    try {
+      await this.queue(action, id, to,
+        action === 'clearDownloader' ? before.queue.map((item): number => item.chapter.id) : undefined)
+    } catch (_error) {
+      // Never replay the write. The status may already reflect it.
+    }
+    const after = await this.queue()
+    const row = after.queue.find((item: SuwayomiDownload): boolean => item.chapter.id === id)
+    if (action === 'clearDownloader' && after.queue.some((item): boolean => confirmed?.has(item.chapter.id) === true) ||
+      action === 'startDownloader' && after.queue.length > 0 && after.state !== 'STARTED' ||
+      action === 'stopDownloader' && after.state !== 'STOPPED' ||
+      action === 'dequeueChapterDownload' && row !== undefined ||
+      action === 'enqueueChapterDownload' && row?.state === 'ERROR' ||
+      action === 'reorderChapterDownload' && row && row.position !== (bottom ? after.queue.length - 1 : 0)) throw invalid()
+    if (!row && task && (action === 'enqueueChapterDownload' || action === 'reorderChapterDownload')) {
+      const finished = await this.chapters(task.manga.id, [task.chapter.id])
+      if (!finished[0].isDownloaded) throw invalid()
+    }
+    return after
   }
 
   async deleteDownload(id: number): Promise<void> {
     await this.run<Object>('mutation($id:Int!){result:deleteDownloadedChapter(input:{id:$id}){clientMutationId}}', { id })
+    this.ensureCurrent()
+    ++this.completedRequest
+    if (this.completedFrame) this.completedFrame = {
+      rows: this.completedFrame.rows.filter((row: SuwayomiDownload): boolean => row.chapter.id !== id),
+      before: this.completedFrame.before }
+    this.departed.delete(id)
+    this.recentCompleted.delete(id)
+  }
+
+  private releaseQuery(unread: boolean, fields: string, selected: boolean = false): string {
+    return `query($first:Int!,$offset:Int!${selected ? ',$ids:[Int!]!' : ''}){
+      result:chapters(filter:{${selected ? 'id:{in:$ids},' : ''}inLibrary:{equalTo:true}${unread ? ',isRead:{equalTo:false}' : ''}},first:$first,offset:$offset,
+      order:[{by:FETCHED_AT,byType:DESC},{by:ID,byType:DESC}]){
+        ${fields} pageInfo{hasNextPage}}}`
+  }
+
+  /** @throws 同一范围的章节顺序或分页异常时不发布不完整的全选。 */
+  async releaseKeys(offset: number, unread: boolean, ids?: number[]): Promise<SuwayomiReleaseKeys> {
+    const query = this.releaseQuery(unread, 'totalCount nodes{id mangaId fetchedAt isRead isDownloaded}', !!ids)
+    const result = await this.run<SuwayomiReleaseKeys>(query, { first: 500, offset, ids })
+    this.ensureCurrent()
+    if (!Array.isArray(result.nodes) || !Number.isSafeInteger(result.totalCount) || result.totalCount < 0 ||
+      typeof result.pageInfo?.hasNextPage !== 'boolean' || result.nodes.some((row: SuwayomiReleaseKey): boolean =>
+        !positive(row.id) || !positive(row.mangaId) || typeof row.isDownloaded !== 'boolean' ||
+        typeof row.isRead !== 'boolean' || (unread && row.isRead))) throw invalid()
+    return result
+  }
+
+  async releases(offset: number, unread: boolean = false, size: number = PAGE_SIZE): Promise<SuwayomiReleasePage> {
+    const ticket = !unread && offset === 0 ? ++this.releaseRequest : -1
+    const query = this.releaseQuery(unread, 'totalCount nodes{id name fetchedAt isRead manga{id title source{name}}}')
+    const result = await this.run<SuwayomiReleasePage>(query, { first: size, offset })
+    this.ensureCurrent()
+    if (!Array.isArray(result.nodes) || !Number.isSafeInteger(result.totalCount) || result.totalCount < 0 ||
+      typeof result.pageInfo?.hasNextPage !== 'boolean' || result.nodes.some((entry: SuwayomiRelease): boolean => !positive(entry.id) || !positive(entry.manga?.id) ||
+        typeof entry.isRead !== 'boolean' || (unread && entry.isRead))) throw invalid()
+    if (ticket === this.releaseRequest) this.releaseRows = result
+    return result
+  }
+
+  private async readUpdateStatus(): Promise<SuwayomiUpdates> {
+    const status = await this.run<SuwayomiUpdates>(`{result:libraryUpdateStatus{${UPDATES}}}`)
+    this.ensureCurrent()
+    if (!status.jobsInfo || typeof status.jobsInfo.isRunning !== 'boolean' ||
+      !Array.isArray(status.mangaUpdates) || !Array.isArray(status.categoryUpdates)) throw invalid()
+    return status
   }
 
   async updates(): Promise<SuwayomiUpdates> {
-    return this.run<SuwayomiUpdates>(`{result:libraryUpdateStatus{${UPDATES}}}`)
+    const ticket = ++this.updateRequest
+    let status = await this.readUpdateStatus()
+    // r2373 acknowledges a start before populating the job list. Only the
+    // first, completely empty read after a start is ambiguous. Never submit
+    // again, or wait on Stop, a finished run or an all-skipped library.
+    if (this.awaitingUpdateStart) {
+      for (const ms of [80, 180, 400, 900, 1800, 3000]) {
+        const jobs = status.jobsInfo
+        if (ticket !== this.updateRequest || jobs.isRunning || jobs.totalJobs || jobs.finishedJobs ||
+          jobs.skippedMangasCount || status.mangaUpdates.length || status.categoryUpdates.length) break
+        await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, ms) })
+        this.ensureCurrent()
+        if (ticket !== this.updateRequest) break
+        status = await this.readUpdateStatus()
+      }
+    }
+    if (ticket === this.updateRequest) {
+      this.awaitingUpdateStart = false
+      if (this.updateFrame?.jobsInfo.isRunning && !status.jobsInfo.isRunning) this.invalidateLibrary()
+      this.updateFrame = status
+    }
+    return status
   }
 
   async updateLibrary(stop: boolean, category?: number): Promise<void> {
+    this.invalidateLibrary()
+    this.updateRequest++
+    this.awaitingUpdateStart = !stop
     if (stop) {
       await this.run<Object>('mutation{result:updateStop(input:{}){clientMutationId}}')
       return

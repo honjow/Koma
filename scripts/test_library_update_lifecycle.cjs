@@ -299,7 +299,7 @@ async function main() {
   const records = [{ comicId: 'book', chapterId: 'new-chapter' }]
   const Updates = compile(`export class Updates {
     records = []; loading = true; error = false; failures = { results: [] }; loadRevision = 0;
-    rowMotion = { reset() {} }
+    viewport = { motion: { reset() {} } }
     displayPage() {}
     getUIContext() { return { getHostContext: () => ({}) } }
     ${['pageTimer', 'selectionTimer', 'checkTimer', 'pendingAction', 'resumePage', 'cancelPage', 'cancelSelectionCheck', 'cancelPendingSelection',

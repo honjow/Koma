@@ -295,6 +295,319 @@ test('Suwayomi edits survive offline use and late acknowledgements without re-up
   }
 })
 
+test('server shelf category, display mode and source filters survive a real database round trip in their own scope', async () => {
+  class Layout { gridColumnWidth = 130 }
+  const env = fixture(new Map(), new Map([
+    ['../state/LibraryCoverLayoutState', { LibraryCoverLayoutState: Layout, connectLibraryCoverLayout: () => new Layout() }],
+    ['./LibraryFilterStore', { LibraryFilterStore: class {
+      loadSync() { return { layoutMode: 'modern', viewMode: 'grid' } }
+      async load() { return this.loadSync() }
+    } }],
+  ]))
+  try {
+    const { HostedShelfPreferences } = env.load('HostedShelf')
+    const context = { filesDir: '/test-shelf-scopes' }
+    const settings = id => new HostedShelfPreferences(context, id)
+    const shelf = settings('a')
+    await shelf.load()
+    assert.equal((await shelf.update({ category: 'custom_suwayomi_7' })).category, 'custom_suwayomi_7')
+    await shelf.update({ viewMode: 'list' })
+    const store = new (env.load('LibraryStore').InMemoryLibraryStore)()
+    shelf.saveOrder(store, { categoryId: 'custom_suwayomi_7', sortBy: 'title', sortDirection: 'desc', readState: 'all', updatedAt: 100 })
+    const restored = settings('a')
+    const prefs = await restored.load()
+    assert.equal(prefs.category, 'custom_suwayomi_7')
+    assert.equal(prefs.viewMode, 'list')
+    store.replaceCategoryDisplayStrategies([])
+    restored.restoreOrders(store)
+    assert.equal(store.getCategoryDisplayStrategy(prefs.category).sortDirection, 'desc')
+    assert.equal((await settings('b').load()).category, 'all')
+    const { SourceCatalogFilterState } = env.load('../state/SourceCatalogFilterState')
+    const catalog = async id => {
+      const state = new SourceCatalogFilterState('catalog:' + id + '.')
+      await state.prepare(context)
+      return state
+    }
+    const source = await catalog('a')
+    await source.setAllLanguages(false)
+    await source.setLanguage('zh', true, ['en', 'zh'])
+    await source.setSourcePinned('source1', true)
+    await source.toggleLanguageGroup('en', true)
+    const next = await catalog('a')
+    assert.deepEqual(next.languages, ['zh'])
+    assert.equal(next.languageGroupExpanded('en', '', true), false)
+    assert.deepEqual(next.pinnedSourceIds, ['source1'])
+    assert.equal((await catalog('b')).languages, undefined)
+    await next.setAllLanguages(true)
+    assert.equal((await catalog('a')).languages, undefined)
+  } finally {
+    env.close()
+  }
+})
+
+test('restoring reading data invalidates only superseded Suwayomi sends in the snapshot transaction', async () => {
+  const env = fixture()
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/suwayomi-restore' })
+    const storage = new (env.load('ReaderRdbStorage').ReaderRdbStorage)(db)
+    const server = 'suwayomi-test'
+    const comicId = 'suwayomi:suwayomi-test:manga:5'
+    const chapterId = 'suwayomi:suwayomi-test:chapter:70'
+    const blank = { progress: [], sourceHistory: [], chapters: [] }
+    const snapshot = { ...blank, chapters: [{ comicId, chapterId, isRead: false, bookmarked: true, updatedAt: 148000 }] }
+    const stage = () => {
+      storage.pendingSuwayomi(server)
+      db.executeSync('INSERT OR REPLACE INTO suwayomi_pending VALUES (?,?,?,hex(randomblob(16)),3,123000,1,0)', [server, comicId, chapterId])
+      db.executeSync('INSERT OR REPLACE INTO suwayomi_page_receipts VALUES (?,?,2,121000)', [comicId, chapterId])
+    }
+    const read = () => storage.pendingSuwayomi(server)[0]
+    const restore = keys => storage.save(snapshot, undefined, false, undefined, keys)
+    stage()
+    storage.save(blank)
+    restore(['history'])
+    assert.equal(read().page, 3)
+    assert.equal(read().bookmarked, false)
+    restore(['bookmarks'])
+    assert.equal(read().bookmarked, undefined)
+    assert.equal(read().read, true)
+    assert.equal(read().acknowledgedPage, 2)
+    stage()
+    restore(['progress'])
+    assert.equal(read().bookmarked, false)
+    assert.equal(read().page, undefined)
+    assert.equal(read().read, undefined)
+    assert.equal(read().acknowledgedPage, undefined)
+    stage()
+    db.executeSync("CREATE TRIGGER reject_restore BEFORE DELETE ON suwayomi_pending BEGIN SELECT RAISE(ABORT, 'reject restore'); END")
+    assert.throws(() => restore(['progress', 'bookmarks']))
+    assert.equal(read().acknowledgedPage, 2)
+    assert.equal(read().bookmarked, false)
+    db.executeSync('DROP TRIGGER reject_restore')
+    restore(['progress', 'bookmarks'])
+    assert.deepEqual(storage.pendingSuwayomi(server), [])
+  } finally {
+    env.close()
+  }
+})
+
+test('erasing reading traces keeps an offline Suwayomi bookmark change in either direction', async () => {
+  const env = fixture(new Map(), new Map([
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}], ['./ChapterListPreferencesStore', {}],
+  ]))
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/suwayomi-history' })
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { PersistentReaderSessionStore } = env.load('ReaderSessionStore')
+    const { suwayomiPatch } = env.load('SuwayomiProgress')
+    const reader = new ReaderRdbStorage(db)
+    const cold = () => new PersistentReaderSessionStore({
+      activityDatabase: () => reader, supportsPageTurnWrites: () => true,
+      saveSnapshot: (...args) => reader.save(...args),
+    })
+    const server = 'suwayomi-test'
+    const comicId = 'suwayomi:suwayomi-test:manga:5'
+    const chapterId = 'suwayomi:suwayomi-test:chapter:70'
+    for (const bookmarked of [true, false]) {
+      const updatedAt = bookmarked ? 10100 : 15100
+      const position = { comicId, chapterId, pageIndex: 3, totalPages: 4, completed: true, progressRatio: 1, updatedAt }
+      reader.saveActivityEdits({ sourceHistory: [], progress: [position],
+        chapters: [{ comicId, chapterId, position, isRead: true, bookmarked, updatedAt }] })
+      const pending = () => new ReaderRdbStorage(db).pendingSuwayomi(server, comicId)
+      const before = pending()
+      assert.equal(before[0].bookmarked, bookmarked)
+      env.failNextCommit()
+      assert.equal(cold().removeHistoryEntries([comicId], false, 'erase'), false)
+      assert.deepEqual(pending(), before)
+      assert.equal(cold().removeHistoryEntries([comicId], false, 'erase'), true)
+      assert.equal(cold().isChapterBookmarked(comicId, chapterId), bookmarked)
+      assert.equal(cold().getProgress(comicId), undefined)
+      const left = pending()
+      assert.equal(left.length, 1, 'removing history does not revoke bookmark edits')
+      assert.deepEqual(suwayomiPatch(left[0], { isRead: false, isBookmarked: !bookmarked, lastPageRead: 0 }),
+        { isBookmarked: bookmarked })
+      reader.acknowledgeSuwayomi(left[0])
+      assert.deepEqual(pending(), [])
+    }
+  } finally {
+    env.close()
+  }
+})
+
+test('a delayed Suwayomi read receipt cannot re-send that flag with a newer bookmark or erase a new read action', async () => {
+  const env = fixture()
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/suwayomi-flags' })
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { suwayomiPatch } = env.load('SuwayomiProgress')
+    const storage = new ReaderRdbStorage(db)
+    const server = 'suwayomi-test'
+    const comicId = 'suwayomi:suwayomi-test:manga:5'
+    const chapterId = 'suwayomi:suwayomi-test:chapter:70'
+    let time = 125000
+    const mark = (isRead, bookmarked) => storage.saveActivityEdits({
+      chapters: [{ comicId, chapterId, isRead, bookmarked, updatedAt: ++time }], sourceHistory: [], progress: [],
+    })
+    const pending = () => new ReaderRdbStorage(db).pendingSuwayomi(server, comicId)[0]
+    mark(true, false)
+    const readReceipt = pending()
+    mark(true, true)
+    storage.acknowledgeSuwayomi(readReceipt)
+    const otherDevice = { isRead: false, isBookmarked: false }
+    assert.deepEqual(suwayomiPatch(pending(), otherDevice), { isBookmarked: true })
+    const bookmarkReceipt = pending()
+    mark(false, true)
+    mark(false, false)
+    mark(false, true)
+    storage.acknowledgeSuwayomi(bookmarkReceipt)
+    assert.deepEqual(suwayomiPatch(pending(), { ...otherDevice, isRead: true }), { isRead: false, isBookmarked: true })
+  } finally {
+    env.close()
+  }
+})
+
+test('a shelf read command supersedes an offline unread even if the server already says read', async () => {
+  const { globals } = require('./remote_server_fixture.cjs')
+  const server = 'suwayomi-test'
+  const comicId = globals.suwayomiComicId(server, 5)
+  const chapterId = globals.suwayomiChapterId(server, 70)
+  const context = { filesDir: '/suwayomi-shelf-sync' }
+  const remote = { id: 70, mangaId: 5, isRead: true, isBookmarked: false, pageCount: 10, lastPageRead: 2, lastReadAt: '10' }
+  const writes = []
+  const client = {
+    serverId: server, chapters: async () => [{ ...remote }],
+    async updateChapters(ids, manga, patch) {
+      writes.push(patch)
+      Object.assign(remote, patch)
+      return [{ ...remote }]
+    },
+  }
+  const imports = new Map([
+    ['../remote/SuwayomiModels', globals],
+    ['./RemoteServerStore', { RemoteServerStore: class { async suwayomiClient() { return client } } }],
+  ])
+  const env = fixture(new Map(), imports)
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const storage = new (env.load('ReaderRdbStorage').ReaderRdbStorage)(db)
+    const sessions = new (env.load('ReaderSessionStore').PersistentReaderSessionStore)({
+      activityDatabase: () => storage, saveSnapshot: (snapshot, turns) => storage.save(snapshot, turns),
+    })
+    const at = (isRead, bookmarked) => ({ chapters: [{ comicId, chapterId, isRead, bookmarked,
+      updatedAt: 10200 }], progress: [], sourceHistory: [] })
+    storage.applySuwayomi(at(true, false))
+    storage.saveActivityEdits(at(false, true))
+    imports.set('./ReaderSessionStore', { appReaderSessionStore: () => sessions })
+    const sync = new (env.load('SuwayomiSync').SuwayomiSync)(context)
+    assert.equal(await sync.markRead(client, 5, true), 1)
+    await sync.sync(server, comicId, true)
+    assert.deepEqual(writes, [{ isBookmarked: true }])
+    assert.deepEqual(storage.pendingSuwayomi(server), [])
+    assert.equal(remote.isRead, true)
+    assert.equal(sessions.chapterReadingState(comicId, chapterId).isRead, true)
+    assert.equal(await sync.markRead(client, 5, false, [70]), 1)
+    assert.deepEqual(writes.at(-1), { isRead: false })
+    assert.equal(remote.lastPageRead, 2)
+    assert.equal(sessions.getRemoteHistory(comicId), undefined)
+    // A bookmark edited during the catalogue request must not keep an
+    // older offline unread command alive, even if the server says read.
+    storage.applySuwayomi(at(true, true))
+    storage.saveActivityEdits(at(false, true))
+    remote.isRead = true
+    client.chapters = async () => {
+      storage.saveActivityEdits(at(false, false))
+      return [{ ...remote }]
+    }
+    assert.equal(await sync.markRead(client, 5, true, [70]), 1)
+    assert.deepEqual(writes.at(-1), { isBookmarked: false })
+    assert.equal(remote.isRead, true)
+    assert.deepEqual(storage.pendingSuwayomi(server), [])
+    // A phone-only chapter has no server target while absent. Its edit
+    // survives, without making a successful change to 70 look unfinished.
+    const offline = globals.suwayomiChapterId(server, 71)
+    const local = at(true, true)
+    local.chapters[0].chapterId = offline
+    storage.saveActivityEdits(local)
+    storage.saveActivityEdits(at(false, false))
+    client.details = async () => ({ chapters: [{...remote}] })
+    const sent = []
+    client.updateChapters = async (ids, manga, patch) => {
+      sent.push(ids)
+      return ids.map(id => ({ ...remote, id, ...patch }))
+    }
+    assert.equal((await sync.details(client, 5, false)).pending, false)
+    assert.deepEqual(sent, [[70]])
+    assert.deepEqual(storage.pendingSuwayomi(server).map(x => x.chapterId), [offline])
+    client.details = async () => ({ chapters: [{...remote, isRead:false}, {...remote,id:71}] })
+    assert.equal((await sync.details(client, 5, true)).pending, false)
+    assert.deepEqual(sent, [[70], [71]])
+    assert.deepEqual(storage.pendingSuwayomi(server), [])
+  } finally {
+    env.close()
+  }
+})
+
+test('a slow Suwayomi reply cannot erase a second page turn, while a newer independent page still wins', async t => {
+  const context = { filesDir: '/suwayomi-slow-progress' }
+  const { globals } = require('./remote_server_fixture.cjs')
+  const server = 'suwayomi-test'
+  const comicId = globals.suwayomiComicId(server, 5)
+  const chapterId = globals.suwayomiChapterId(server, 70)
+  let sessions
+  let remote = { id: 70, mangaId: 5, lastPageRead: 0, pageCount: 10, lastReadAt: '95', isBookmarked: false, isRead: false }
+  const writes = []
+  let clock = 100000
+  t.mock.method(Date, 'now', () => clock)
+  const turn = (pageIndex, updatedAt) => {
+    clock = updatedAt
+    sessions.saveProgress({ comicId, chapterId, pageIndex, updatedAt, totalPages: 10,
+      pageId: chapterId + ':page:' + pageIndex, progressRatio: (pageIndex + 1) / 10, completed: false })
+  }
+  const client = {
+    serverId: server, chapters: async () => [{ ...remote }],
+    async updateChapters(ids, manga, patch) {
+      assert.deepEqual(ids, [70])
+      writes.push(patch)
+      if (patch.lastPageRead === 1) turn(2, 101100)
+      if (patch.lastPageRead === 3) turn(4, 111100)
+      remote = { ...remote, lastPageRead: patch.lastPageRead, lastReadAt: patch.lastPageRead === 3 ? '112' : '102' }
+      return [{ ...remote }]
+    },
+  }
+  const imports = new Map([
+    ['../remote/SuwayomiModels', globals],
+    ['./RemoteServerStore', { RemoteServerStore: class { async suwayomiClient() { return client } } }],
+  ])
+  const env = fixture(new Map(), imports)
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const { PersistentReaderSessionStore } = env.load('ReaderSessionStore')
+    const open = () => {
+      const storage = new ReaderRdbStorage(db)
+      sessions = new PersistentReaderSessionStore({ activityDatabase: () => storage,
+        supportsPageTurnWrites: () => true, saveSnapshot: (snapshot, turns) => storage.save(snapshot, turns) })
+    }
+    imports.set('./ReaderSessionStore', { appReaderSessionStore: () => sessions })
+    const { SuwayomiSync } = env.load('SuwayomiSync')
+    const flush = () => new SuwayomiSync(context).sync(server, comicId, true)
+    open()
+    turn(1, 100200)
+    assert.equal((await flush()).pending, true)
+    open()
+    assert.equal((await flush()).pending, false)
+    assert.deepEqual(writes, [{ lastPageRead: 1 }, { lastPageRead: 2 }])
+    turn(3, 110200)
+    assert.equal((await flush()).pending, true)
+    remote = { ...remote, lastPageRead: 7, lastReadAt: '112' }
+    assert.equal((await flush()).pending, false)
+    assert.equal(sessions.getProgress(comicId).pageIndex, 7)
+    assert.deepEqual(writes.at(-1), { lastPageRead: 3 })
+    assert.equal(sessions.getRemoteHistory(comicId), undefined)
+  } finally {
+    env.close()
+  }
+})
+
 test('deleting from a prepared resume page cannot skip the first eligible book of the next page', async () => {
   const env = fixture()
   try {
@@ -2696,4 +3009,84 @@ test('missing bytes update only the affected download and make it eligible for a
     env.close()
     fs.rmSync(directory, { recursive: true, force: true })
   }
+})
+
+test('Suwayomi uses actual server history order and resumes imported chapters before totals are available', () => {
+  const env = fixture(new Map(), new Map([
+    ['../sourceRuntime/SourceRuntimeAppRegistry', {}], ['./ChapterListPreferencesStore', {}],
+    ['./HostedShelf', {}], ['./SuwayomiSync', {}], ['./OfflineDownloadStore', {}],
+    ['../i18n/AppStrings', { AppStrings: { get: key => key, format: key => key } }],
+    ['./LibraryFilterStore', { libraryServerSourceFilter: id => id }],
+  ]))
+  try {
+    const { ServerShelfSnapshot } = env.load('SuwayomiShelf')
+    const { mergeSuwayomiChapter } = env.load('SuwayomiProgress')
+    const { InMemoryReaderSessionStore } = env.load('ReaderSessionStore')
+    const shelf = new ServerShelfSnapshot([])
+    const row = (id, time, pageCount) => ({
+      id, title: 'Work ' + id, source: {name: 'Example'}, sourceId: '1', inLibraryAt: '100',
+      chapters: {totalCount: 4}, unreadCount: 3, categories: {nodes: []},
+      lastReadChapter: {id: id * 2, name: 'Volume ' + id, lastPageRead: 2,
+        pageCount, lastReadAt: String(time), isRead: false, isBookmarked: true}
+    })
+    shelf.include('suwayomi-test', row(1, 900, 4))
+    shelf.include('suwayomi-test', row(2, 970, -1))
+    shelf.include('suwayomi-test', row(3, 620, 6))
+    shelf.include('suwayomi-test', row(4, 710, 9))
+    shelf.finish()
+    const key = id => 'suwayomi:suwayomi-test:manga:' + id
+    assert.deepEqual(shelf.cards.map(item => item.comicId), [key(2), key(1), key(4)])
+    assert.equal(shelf.sessions.getProgress(key(2)).updatedAt, 970000)
+    // The server can acknowledge an edit then fail the next full snapshot.
+    // Cached selectors and counts must already match the accepted operation.
+    const extra = { ...row(5, 1200, 5), source: { name: 'Only here' }, sourceId: '2',
+      inLibrary: true, categories: {nodes:[{ id: 5 }, { id: 7 }]}}
+    assert.ok(shelf.membership('suwayomi-test', extra, extra))
+    assert.equal(shelf.categoryCounts.get(5), 1)
+    assert.equal(shelf.categoryCounts.get(7), 1)
+    assert.deepEqual(shelf.cards.map(item => item.comicId), [key(5), key(2), key(1)])
+    const moved = { ...extra, categories: { nodes: [{id: 7}] } }
+    assert.ok(shelf.membership('suwayomi-test', moved))
+    assert.equal(shelf.categoryCounts.get(5), 0)
+    assert.equal(shelf.categoryCounts.get(7), 1)
+    assert.equal(shelf.membership('suwayomi-test', moved), false)
+    assert.deepEqual(shelf.sourceChoices.map(x => x.title), ['Example','Only here'])
+    assert.ok(shelf.membership('suwayomi-test', { ...moved, inLibrary: false }))
+    assert.equal(shelf.categoryCounts.get(7), 0)
+    assert.equal(shelf.store.getComicSummary(key(5)), undefined)
+    assert.deepEqual(shelf.cards.map(item => item.comicId), [key(2), key(1), key(4)])
+    assert.deepEqual(shelf.sourceChoices.map(x => x.title), ['Example'])
+    const chapterId = 'suwayomi:suwayomi-test:chapter:4'
+    const remote = row(2,970,-1).lastReadChapter
+    const state = mergeSuwayomiChapter(key(2), chapterId, remote)
+    assert.equal(state.position.totalPages, 0)
+    assert.equal(state.position.pageIndex, 2)
+    const sessions = new InMemoryReaderSessionStore()
+    sessions.getChapterProgress = () => state.position
+    const config = { comicId: key(2), chapterId, totalPages: 4 }
+    assert.equal(sessions.openPageIndex(config, 'resume'), 2)
+    assert.equal(sessions.openPageIndex(config, 'start'), 0)
+    assert.equal(sessions.openPageIndex(config, 'end'), 3)
+    assert.equal(sessions.openPageIndex({ ...config, totalPages: 2 }, 'resume'), 1)
+    assert.equal(mergeSuwayomiChapter(key(2), chapterId, { ...remote, lastPageRead: 1, lastReadAt: '960' }, state), undefined)
+    assert.equal(mergeSuwayomiChapter(key(2), chapterId, { ...remote, lastPageRead: 1, lastReadAt: '990' }, state,
+      { page: 2 }), undefined)
+    assert.equal(mergeSuwayomiChapter(key(2), chapterId, { ...remote, pageCount: 4 }, state).position.progressRatio, 0.75)
+    const plan = { ...config, pageUris: ['1','2','3','4'], chapterIds:[chapterId],
+      suwayomiResume: mergeSuwayomiChapter(key(2), chapterId,
+        { ...remote, pageCount: 4, lastPageRead: 1, lastReadAt: '990' }).position }
+    const { cloneReaderSessionConfig } = env.load('ReaderSessionStore')
+    const prepared = cloneReaderSessionConfig(plan)
+    const firstOpen = new InMemoryReaderSessionStore()
+    assert.equal(firstOpen.openPageIndex(prepared, 'resume'), 1)
+    assert.equal(firstOpen.getProgress(key(2)), undefined)
+    assert.equal(firstOpen.getChapterProgress(key(2), chapterId), undefined)
+    assert.equal(firstOpen.openPageIndex({ ...prepared, chapterId: chapterId+'0' }, 'resume'), 0)
+    assert.equal(firstOpen.openPageIndex({ ...prepared, comicId: key(4) }, 'resume'), 0)
+    assert.equal(sessions.openPageIndex(prepared, 'resume'), 1)
+    assert.equal(sessions.openPageIndex(prepared, 'start'), 0)
+    assert.equal(sessions.openPageIndex(prepared, 'end'), 3)
+    sessions.getChapterProgress = () => ({ ...state.position, updatedAt: 992000 })
+    assert.equal(sessions.openPageIndex(prepared, 'resume'), 2)
+  } finally { env.close() }
 })

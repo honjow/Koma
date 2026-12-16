@@ -320,8 +320,28 @@ export interface SuwayomiPending {
   revision: string
   page?: number
   pageTime?: number
+  // Only an exact echo of an earlier local turn can bypass the server clock.
+  acknowledgedPage?: number
+  acknowledgedTime?: number
   read?: boolean
   bookmarked?: boolean
+}
+
+// A single row can contain independent edits made during a request. Store
+// one 128-bit revision per field in the existing TEXT key. Existing journals
+// have one 32-character revision, shared until each field is edited again.
+const PAGE_REVISION = 'substr(revision,1,32)'
+const READ_REVISION = 'substr(revision || revision,33,32)'
+const BOOKMARK_REVISION = 'substr(revision || revision || revision,65,32)'
+
+function pendingFieldRevision(revision: string, start: number): string {
+  return revision.length === 32 ? revision : revision.slice(start, start + 32)
+}
+
+// A bookmark or a page movement does not replace a read command.
+// Keep this comparison in the same place as the legacy revision decoder.
+export function suwayomiReadRevision(item?: SuwayomiPending): string | undefined {
+  return item?.read === undefined ? undefined : pendingFieldRevision(item.revision, 32)
 }
 
 let onSuwayomiChange: (() => void) | undefined
@@ -988,6 +1008,26 @@ export class ReaderRdbStorage {
     this.store.executeSync('CREATE TABLE IF NOT EXISTS suwayomi_pending (server_id TEXT NOT NULL, ' +
       'comic_id TEXT NOT NULL, chapter_id TEXT NOT NULL, revision TEXT NOT NULL, page_index INTEGER, ' +
       'page_time INTEGER, is_read INTEGER, bookmarked INTEGER, PRIMARY KEY (server_id, comic_id, chapter_id))')
+    // This small companion to the outbox only holds overlapping turns. It
+    // needs to survive process death, without upgrading an existing outbox.
+    this.store.executeSync('CREATE TABLE IF NOT EXISTS suwayomi_page_receipts (comic_id TEXT NOT NULL, ' +
+      'chapter_id TEXT NOT NULL, page_index INTEGER NOT NULL, page_time INTEGER NOT NULL, PRIMARY KEY (comic_id, chapter_id))')
+  }
+
+  // A server-shelf or update-list command is also an explicit local edit.
+  // It supersedes a queued read flag, but never a page turn or a bookmark.
+  // Write it before the POST so a lost reply cannot resurrect the old flag.
+  /** @throws 无法暂存时中止本批，不对远端做部分写入。 */
+  queueSuwayomiRead(server: string, comicId: string, keys: string[], read: boolean): void {
+    this.ensureSuwayomiJournal()
+    writeUserRecords(this.store, (): void => {
+      for (const chapterId of keys) {
+        this.store.executeSync('INSERT INTO suwayomi_pending (server_id, comic_id, chapter_id, revision, is_read) ' +
+          'VALUES (?, ?, ?, hex(randomblob(48)), ?) ON CONFLICT(server_id, comic_id, chapter_id) DO UPDATE SET ' +
+          'revision = ' + PAGE_REVISION + ' || substr(excluded.revision,33,32) || ' + BOOKMARK_REVISION +
+          ', is_read = excluded.is_read', [server, comicId, chapterId, read ? 1 : 0])
+      }
+    })
   }
 
   // Save only changes made here. In particular a bookmark must not resend a
@@ -1010,8 +1050,11 @@ export class ReaderRdbStorage {
       if (!changed) this.ensureSuwayomiJournal()
       changed = true
       this.store.executeSync('INSERT INTO suwayomi_pending (server_id, comic_id, chapter_id, revision, ' +
-        'page_index, page_time, is_read, bookmarked) VALUES (?, ?, ?, hex(randomblob(16)), ?, ?, ?, ?) ' +
-        'ON CONFLICT(server_id, comic_id, chapter_id) DO UPDATE SET revision = excluded.revision, ' +
+        'page_index, page_time, is_read, bookmarked) VALUES (?, ?, ?, hex(randomblob(48)), ?, ?, ?, ?) ' +
+        'ON CONFLICT(server_id, comic_id, chapter_id) DO UPDATE SET revision = ' +
+        'CASE WHEN excluded.page_index IS NULL THEN ' + PAGE_REVISION + ' ELSE substr(excluded.revision,1,32) END || ' +
+        'CASE WHEN excluded.is_read IS NULL THEN ' + READ_REVISION + ' ELSE substr(excluded.revision,33,32) END || ' +
+        'CASE WHEN excluded.bookmarked IS NULL THEN ' + BOOKMARK_REVISION + ' ELSE substr(excluded.revision,65,32) END, ' +
         'page_index = coalesce(excluded.page_index, page_index), page_time = coalesce(excluded.page_time, page_time), ' +
         'is_read = coalesce(excluded.is_read, is_read), bookmarked = coalesce(excluded.bookmarked, bookmarked)',
         [match[1], row.comicId, row.chapterId, moved ? position!.pageIndex : null,
@@ -1024,26 +1067,50 @@ export class ReaderRdbStorage {
   pendingSuwayomi(server: string, comicId?: string): SuwayomiPending[] {
     this.ensureSuwayomiJournal()
     return collectLocalRows(this.store.querySqlSync(
-      'SELECT comic_id, chapter_id, revision, page_index, page_time, is_read, bookmarked FROM suwayomi_pending ' +
-      'WHERE server_id = ?' + (comicId === undefined ? '' : ' AND comic_id = ?'),
+      'SELECT p.comic_id, p.chapter_id, p.revision, p.page_index, p.page_time, p.is_read, p.bookmarked, ' +
+      'r.page_index, r.page_time FROM suwayomi_pending p LEFT JOIN suwayomi_page_receipts r ' +
+      'ON r.comic_id = p.comic_id AND r.chapter_id = p.chapter_id ' +
+      'WHERE p.server_id = ?' + (comicId === undefined ? '' : ' AND p.comic_id = ?'),
       comicId === undefined ? [server] : [server, comicId]),
       (row: relationalStore.ResultSet): SuwayomiPending => ({
         comicId: row.getString(0), chapterId: row.getString(1), revision: row.getString(2),
         page: integerColumn(row, 3), pageTime: integerColumn(row, 4), read: booleanColumn(row, 5),
-        bookmarked: booleanColumn(row, 6),
+        bookmarked: booleanColumn(row, 6), acknowledgedPage: integerColumn(row, 7), acknowledgedTime: integerColumn(row, 8),
       }))
   }
 
   // A late response can only acknowledge the exact change sent in that request.
   /** @throws 删除回执失败时保留记录，下一轮重新核对远端。 */
   acknowledgeSuwayomi(row: SuwayomiPending): void {
-    this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ? AND chapter_id = ? AND revision = ?',
+    // The whole-row fast path also supports journals written before field
+    // revisions. A concurrent edit to a different field must not re-send the
+    // acknowledged read flag or bookmark to another device.
+    const cleared = this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ? AND chapter_id = ? AND revision = ?',
       [row.comicId, row.chapterId, row.revision])
+    if (cleared !== 1) {
+      if (row.read !== undefined) this.store.executeSync(
+        'UPDATE suwayomi_pending SET is_read = NULL WHERE comic_id = ? AND chapter_id = ? AND ' + READ_REVISION + ' = ?',
+        [row.comicId, row.chapterId, pendingFieldRevision(row.revision, 32)])
+      if (row.bookmarked !== undefined) this.store.executeSync(
+        'UPDATE suwayomi_pending SET bookmarked = NULL WHERE comic_id = ? AND chapter_id = ? AND ' + BOOKMARK_REVISION + ' = ?',
+        [row.comicId, row.chapterId, pendingFieldRevision(row.revision, 64)])
+      if (row.acknowledgedPage !== undefined) this.store.executeSync(
+        'UPDATE suwayomi_pending SET page_index = NULL, page_time = NULL WHERE comic_id = ? AND chapter_id = ? AND ' +
+        PAGE_REVISION + ' = ?', [row.comicId, row.chapterId, pendingFieldRevision(row.revision, 0)])
+      this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ? AND chapter_id = ? ' +
+        'AND page_index IS NULL AND is_read IS NULL AND bookmarked IS NULL', [row.comicId, row.chapterId])
+    }
+    this.store.executeSync('DELETE FROM suwayomi_page_receipts WHERE comic_id = ? AND chapter_id = ?',
+      [row.comicId, row.chapterId])
+    if (cleared === 1 || row.acknowledgedPage === undefined || row.acknowledgedTime === undefined) return
+    this.store.executeSync('INSERT INTO suwayomi_page_receipts (comic_id, chapter_id, page_index, page_time) ' +
+      'SELECT comic_id, chapter_id, ?, ? FROM suwayomi_pending WHERE comic_id = ? AND chapter_id = ? ' +
+      'AND page_index IS NOT NULL AND page_time < ?',
+      [row.acknowledgedPage, row.acknowledgedTime, row.comicId, row.chapterId, row.acknowledgedTime])
   }
 
   /** @throws 部分回执写入失败时整批回滚。 */
   acknowledgeSuwayomiBatch(rows: SuwayomiPending[]): void {
-    if (rows.length === 1) return this.acknowledgeSuwayomi(rows[0])
     writeUserRecords(this.store, (): void => {
       for (const row of rows) this.acknowledgeSuwayomi(row)
     })
@@ -1069,7 +1136,12 @@ export class ReaderRdbStorage {
         for (const comicId of removedHistory) {
           if (!comicId.startsWith('suwayomi:')) continue
           this.ensureSuwayomiJournal()
-          this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ?', [comicId])
+          // History erase explicitly preserves bookmarks. A pending removal
+          // (bookmarked = 0) matters just as much as an offline addition.
+          this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ? AND bookmarked IS NULL', [comicId])
+          this.store.executeSync('UPDATE suwayomi_pending SET page_index = NULL, page_time = NULL, ' +
+            'is_read = NULL WHERE comic_id = ?', [comicId])
+          this.store.executeSync('DELETE FROM suwayomi_page_receipts WHERE comic_id = ?', [comicId])
         }
       }
       this.putSelectedChapters(reading.chapters, scope)
@@ -1174,9 +1246,38 @@ export class ReaderRdbStorage {
     return edits
   }
 
+  // A backup snapshot replaces progress, including read flags. A bookmark-
+  // only restore is additive (BackupSelection.mergeReading) and must keep
+  // pending edits for other chapters. Ordinary saves and peer sync are not
+  // backup restores and never invalidate the local Suwayomi journal here.
+  /** @throws 待发与回执变更必须跟阅读快照一起回滚。 */
+  private reconcileRestoredJournal(parts: string[]): void {
+    const progress = parts.includes('progress')
+    const bookmarks = parts.includes('bookmarks')
+    if (!progress && !bookmarks) return
+    const tables = collectLocalRows(this.store.querySqlSync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'suwayomi_pending'"),
+      (row: relationalStore.ResultSet): string => row.getString(0))
+    if (!tables.length) return
+    this.ensureSuwayomiJournal()
+    if (progress) this.store.executeSync('DELETE FROM suwayomi_page_receipts')
+    if (progress && bookmarks) {
+      this.store.executeSync('DELETE FROM suwayomi_pending')
+      return
+    }
+    if (progress) {
+      this.store.executeSync('UPDATE suwayomi_pending SET page_index = NULL, page_time = NULL, is_read = NULL')
+    } else {
+      this.store.executeSync('UPDATE suwayomi_pending SET bookmarked = NULL WHERE bookmarked = 0 AND EXISTS (' +
+        'SELECT 1 FROM reader_chapter_states_all c WHERE c.comic_id = suwayomi_pending.comic_id ' +
+        'AND c.chapter_id = suwayomi_pending.chapter_id AND c.bookmarked = 1)')
+    }
+    this.store.executeSync('DELETE FROM suwayomi_pending WHERE page_index IS NULL AND is_read IS NULL AND bookmarked IS NULL')
+  }
+
   /** @throws 阅读快照事务失败时向保存或恢复流程传播。 */
   save(snapshot: ReaderSessionDocumentSnapshot, pageTurns?: ChapterReadingState[], keepActions: boolean = false,
-    turn?: ReaderTurnEdits): void {
+    turn?: ReaderTurnEdits, restoredParts?: string[]): void {
     let changed = false
     writeUserRecords(this.store, (): void => {
       const scope = new ReadingScope(snapshot, pageTurns)
@@ -1188,6 +1289,7 @@ export class ReaderRdbStorage {
         readerRemotePaths.replace(this.store, remotePathRows(remote))
         readerChapterStates.replace(this.store, snapshot.chapters, (row: ChapterReadingState): boolean => this.sharesChapter(row, scope))
         readerSessions.replace(this.store, orderedReaderSessions(snapshot.readingSessions ?? []))
+        if (restoredParts) this.reconcileRestoredJournal(restoredParts)
       } else {
         // The chapter position, current position and outbox advance together.
         changed = this.stageSuwayomi(pageTurns)

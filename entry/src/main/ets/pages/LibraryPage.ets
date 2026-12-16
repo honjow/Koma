@@ -1,3 +1,4 @@
+import { HostedShelf } from '../model/HostedShelf'
 import { resumeLabel } from '../components/ResumeCardContent'
 import { LibraryContentMotion, SelectionControls } from '../state/LibraryMotion'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
@@ -48,7 +49,7 @@ import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockButton'
 import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
-import { LibraryCategoryChoice, libraryCategoryChoices, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
+import { CategoryPickerDraft, LibraryCategoryChoice, libraryCategoryChoices, LibraryCategoryPicker, libraryCategoryPickerSheetOptions } from '../components/LibraryCategoryPicker'
 import { confirmLibraryRemoval } from '../components/LibraryRemoveConfirmation'
 import type { LibraryUpdateCategoryTarget } from '../model/LibraryUpdateCoordinator'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -438,6 +439,8 @@ struct ContinueReadingShelfCard {
 
 export interface LibraryTitleBarPresentation {
   selectionMode: boolean
+  batchProgress?: string
+  openUpdates?: () => void
   batchDownloadBusy: boolean
   selectedCount: number
   menuItems: HdsNavigationMenuItemOptions[]
@@ -465,6 +468,12 @@ export struct LibraryPage {
   @Param modernHeader: LibraryModernHeaderState = new LibraryModernHeaderState()
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
   @Param privateShelf: boolean = false
+  @Param host?: HostedShelf = undefined
+  @Event onOpenSourcesRequested: () => void = () => {}
+  @Event onOpenExtensionsRequested: () => void = () => {}
+
+  private get secondaryShelf(): boolean { return this.privateShelf || this.host !== undefined }
+  private get tabClearance(): number { return this.host ? 0 : ThemeConstants.FLOATING_TAB_BAR_CLEARANCE }
 
   private get active(): boolean {
     return this.rootNavigation.libraryTabActive
@@ -549,6 +558,9 @@ export struct LibraryPage {
   @Local private filtersShown: boolean = false
   @Local private categoryEditorShown: boolean = false
   @Local private categoryChoices: LibraryCategoryChoice[] = []
+  private categoryDraft: CategoryPickerDraft = new CategoryPickerDraft()
+  private returningToCategories: boolean = false
+  @Local private savingCategories: boolean = false
   private categoryEditComicIds: ComicId[] = []
   private titleMenu: KomaMenuController = new KomaMenuController()
   // Adjacent category panes can render the same work. A menu belongs to its card instance.
@@ -587,30 +599,36 @@ export struct LibraryPage {
     if (this.selectionMode) this.publishTitleBar()
   }
 
-  @Monitor('selectionMode', 'selectedIds', 'viewMode', 'batchDownloadBusy', 'languageState.effectiveLocale')
+  // Use the native shelf's bell when the destination has its own updates.
+  // A back button plus three actions leaves too little title room in a
+  // narrow split pane. Keep the same action in More for that case.
+  @Computed
+  private get hostedUpdatesInTitle(): boolean {
+    return !!this.host && this.libraryViewportWidth() >= 360
+  }
+
+  @Computed
+  private get hostedProgress(): string { return this.host?.progress ?? '' }
+
+  @Monitor('selectionMode', 'selectedIds', 'viewMode', 'batchDownloadBusy', 'hostedProgress',
+    'hostedUpdatesInTitle', 'languageState.effectiveLocale')
   private publishTitleBar(): void {
     const items: HdsNavigationMenuItemOptions[] = this.selectionMode ? [
       this.titleMenuItem(s('library_action_select_all'), $r('sys.symbol.checkmark_square'),
         () => { this.selectAllVisibleComics() }, this.hasVisibleLibraryContent),
       this.titleMenuItem(s('library_action_categories'), $r('sys.symbol.folder'),
         () => { this.openCategoryEditor() }, this.selectedCount() > 0, 'library-title-categories'),
-      this.titleMenuItem(s('migration_title'), $r('sys.symbol.arrow_right'), () => {
-        const ids = Array.from(this.selectedIds)
-        this.exitSelectionMode()
-        this.onMigrationRequested(ids)
-      }, this.selectedCount() > 0 && Array.from(this.selectedIds).every((id: string): boolean =>
-        canMigrateLibraryComic(this.libraryStore.getComicSummary(id)))),
       this.titleMenuItem(s('library_batch_mark_read'), $r('sys.symbol.book'),
         () => { this.markSelectedReadState(true) }, this.selectedCount() > 0),
       this.titleMenuItem(s('library_batch_mark_unread'), $r('sys.symbol.book'),
         () => { this.markSelectedReadState(false) }, this.selectedCount() > 0),
-      this.titleMenuItem(s('common_remove'), $r('sys.symbol.trash'),
+      this.titleMenuItem(s(this.host ? 'suwayomi_remove_library' : 'common_remove'), $r('sys.symbol.trash'),
         () => { this.showBatchRemoveConfirmation() }, this.selectedRemovableCount() > 0),
-      this.titleMenuItem(s('library_download_unread'), $r('sys.symbol.arrow_down_to_line'),
+      this.titleMenuItem(s(this.host ? 'suwayomi_enqueue_unread' : 'library_download_unread'), $r('sys.symbol.arrow_down_to_line'),
         () => { void this.confirmSelectedComicsDownload(true) }, this.selectedCount() > 0 && !this.batchDownloadBusy),
-      this.titleMenuItem(s('library_download_all'), $r('sys.symbol.arrow_down_to_line'),
+      this.titleMenuItem(s(this.host ? 'suwayomi_enqueue_all' : 'library_download_all'), $r('sys.symbol.arrow_down_to_line'),
         () => { void this.confirmSelectedComicsDownload(false) }, this.selectedCount() > 0 && !this.batchDownloadBusy),
-    ] : this.privateShelf ? [
+    ] : this.secondaryShelf ? [
       this.titleMenuItem(s('tab_search'), $r('sys.symbol.magnifyingglass'),
         () => { this.onSearchRequested() }, true, 'private-shelf-search'),
       this.titleMenuItem(s('common_more_actions'), komaTitleMoreIcon(),
@@ -623,11 +641,25 @@ export struct LibraryPage {
       this.titleMenuItem(s('common_more_actions'), komaTitleMoreIcon(),
         () => { this.openTitleMenu('more') }, true, 'library-title-more'),
     ]
+    if (!this.selectionMode && this.hostedUpdatesInTitle) {
+      items.splice(1, 0, this.titleMenuItem(s('suwayomi_updates'), $r('sys.symbol.bell'),
+        () => { this.onOpenUpdatesRequested() }, true, 'private-shelf-updates'))
+    }
+    if (this.selectionMode && !this.host) {
+      items.splice(2, 0, this.titleMenuItem(s('migration_title'), $r('sys.symbol.arrow_right'), () => {
+        const ids = Array.from(this.selectedIds)
+        this.exitSelectionMode()
+        this.onMigrationRequested(ids)
+      }, this.selectedCount() > 0 && Array.from(this.selectedIds).every((id: string): boolean =>
+        canMigrateLibraryComic(this.libraryStore.getComicSummary(id)))))
+    }
     this.onTitleBarChange({
       selectionMode: this.selectionMode,
+      batchProgress: this.hostedProgress,
+      openUpdates: this.hostedUpdatesInTitle ? (): void => { this.onOpenUpdatesRequested() } : undefined,
       batchDownloadBusy: this.batchDownloadBusy,
       selectedCount: this.selectedCount(),
-      menuItems: items,
+      menuItems: this.selectionMode && this.hostedProgress ? [] : items,
       cancelSelection: () => {
         if (this.categoryEditorShown) this.categoryEditorShown = false
         else this.exitSelectionMode()
@@ -644,7 +676,7 @@ export struct LibraryPage {
 
   private openTitleMenu(key: string): void {
     const privateAnchor = this.layoutMode === 'modern' ? PRIVATE_SHELF_MODERN_MORE_BUTTON : PRIVATE_SHELF_MORE_BUTTON
-    this.titleMenu.open(this.getUIContext(), this.privateShelf ? privateAnchor : `library-title-${key}`,
+    this.titleMenu.open(this.getUIContext(), this.secondaryShelf ? privateAnchor : `library-title-${key}`,
       () => this.titleMenuGroups(key), () => { this.showToast(s('common_unavailable')) })
   }
 
@@ -724,7 +756,10 @@ export struct LibraryPage {
       categories.some((category: LibraryModernCategory, index: number): boolean => {
         const previous = this.modernHeader.categories[index]
         return category.id !== previous.id || category.name !== previous.name || category.locked !== previous.locked
-      })) this.modernHeader.categories = categories
+      })) {
+      this.modernHeader.revealRetainedCategory = this.host !== undefined
+      this.modernHeader.categories = categories
+    }
     this.syncModernPanes(categories)
     this.syncResumeHeight()
   }
@@ -1446,6 +1481,24 @@ export struct LibraryPage {
   @Monitor('libraryStore', 'libraryRevision', 'readerSessionStore', 'readerProgressRevision',
     'rootNavigation.libraryTabActive', 'rootNavigation.visible')
   private onShelfDataChange(change: IMonitor): void {
+    if (this.host && change.dirty.includes('libraryRevision')) {
+      try {
+        this.applyFilterPreferences(this.host.filters.loadSync())
+      } catch (_error) {
+        this.beginFilterPreferencesRestore()
+      }
+      if (this.categoryEditorShown) {
+        // A multi-book mutation may have completed only part of the batch.
+        // Rebase the open picker on the same identities, even if a successful
+        // write removed books from the current category or selection.
+        const current = this.categoryEditComicIds.map((id: ComicId): Comic | undefined =>
+          this.libraryStore.getComicSummary(id)).filter((item): boolean => item !== undefined) as Comic[]
+        if (current.length) this.categoryChoices = libraryCategoryChoices(this.libraryStore.listCustomCategories(), current)
+      } else if (this.returningToCategories && this.rootNavigation.visible) {
+        this.returningToCategories = false
+        this.openCategoryEditor(true)
+      }
+    }
     // Only a live data change within the same visible shelf can reuse its
     // old positions. Tab activation, category switches and detail return
     // already own their transitions.
@@ -1877,6 +1930,7 @@ export struct LibraryPage {
   }
 
   private downloadedComicAvailability(comics: Comic[]): Map<ComicId, OfflineDownloadStatus> {
+    if (this.host) return this.host.downloads
     const comicAvailability = new Map<ComicId, OfflineDownloadStatus>()
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -1928,6 +1982,7 @@ export struct LibraryPage {
   private filterPreciseSourceComics(comics: Comic[]): Comic[] {
     const serverId = libraryServerIdFromSourceFilter(this.filterSource)
     if (serverId !== undefined) {
+      if (this.host) return comics.filter((comic: Comic): boolean => this.host?.sourceIds.get(comic.id) === serverId)
       return comics.filter((comic: Comic): boolean => comic.remoteServerId === serverId)
     }
     const sourceId = libraryRuntimeIdFromSourceFilter(this.filterSource)
@@ -1967,7 +2022,7 @@ export struct LibraryPage {
       readerSessionStore: this.readerSessionStore,
       sortBy,
       sortDirection,
-      chapterUpdateTimes: sortBy === 'lastUpdate' ? cachedLibraryChapterUpdateTimes() : undefined,
+      chapterUpdateTimes: sortBy === 'lastUpdate' ? this.host?.updateTimes ?? cachedLibraryChapterUpdateTimes() : undefined,
       sourceSortName: sortBy === 'source' ? (comic: Comic): string => this.librarySourceSortName(comic) : undefined,
       filterCategoryId: category,
     }
@@ -2052,7 +2107,7 @@ export struct LibraryPage {
     let refreshProjection = true
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-      const preferencesValue = await new LibraryFilterStore(context).load()
+      const preferencesValue = await (this.host?.filters ?? new LibraryFilterStore(context)).load()
       if (restoreEpoch !== this.filterPreferencesRestoreEpoch ||
         mutationRevision !== this.filterPreferencesMutationRevision) {
         console.info('[Library] step=filter_restore_discarded reason=state_changed')
@@ -2084,7 +2139,7 @@ export struct LibraryPage {
     const restoreEpoch = this.filterPreferencesRestoreEpoch
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-      void new LibraryFilterStore(context).update(changes)
+      void (this.host?.filters ?? new LibraryFilterStore(context)).update(changes)
         .then((value: LibraryFilterPreferences) => {
           const current = (): boolean => revision === this.filterPreferencesMutationRevision &&
             restoreEpoch === this.filterPreferencesRestoreEpoch
@@ -2140,17 +2195,19 @@ export struct LibraryPage {
 
   private saveCategorySort(sortBy: LibrarySortBy, sortDirection: LibrarySortDirection, followsDefaultSort: boolean): void {
     const persistence = this.libraryPersistenceService
-    if (persistence === undefined) {
+    if (!this.host && persistence === undefined) {
       this.showToast(s('library_category_display_save_failed'))
       return
     }
     const strategy = this.libraryStore.getCategoryDisplayStrategy(this.filterCategory)
     try {
-      setCategoryDisplayStrategyAndPersistLibraryStore(this.libraryStore, persistence, {
+      const next: LibraryCategoryDisplayStrategy = {
         categoryId: this.filterCategory, sortBy, sortDirection, followsDefaultSort,
         readState: strategy?.readState ?? 'all',
         updatedAt: Date.now(),
-      })
+      }
+      if (this.host) this.host.filters.saveOrder(this.libraryStore, next)
+      else if (persistence) setCategoryDisplayStrategyAndPersistLibraryStore(this.libraryStore, persistence, next)
       this.refreshShelfChoice()
       this.invalidateModernNeighbors()
     } catch (_error) {
@@ -2688,7 +2745,7 @@ export struct LibraryPage {
 
   private libraryViewportWidth(): number {
     const width = this.layoutSafeArea.windowWidthVp > 0 ? this.layoutSafeArea.windowWidthVp : this.containerWidth
-    return this.layoutSafeArea.gridWidth(width, this.libraryHorizontalInset(), ThemeConstants.FLOATING_TAB_BAR_CLEARANCE)
+    return this.layoutSafeArea.gridWidth(width, this.libraryHorizontalInset(), this.tabClearance)
   }
 
   private libraryGridColumnCount(): number {
@@ -2754,7 +2811,7 @@ export struct LibraryPage {
   @Computed
   private get modernCarouselInsets(): ContentSidePadding {
     const inset = this.modernHeader.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset()
-    return this.layoutSafeArea.sidePadding(inset, undefined, true, ThemeConstants.FLOATING_TAB_BAR_CLEARANCE)
+    return this.layoutSafeArea.sidePadding(inset, undefined, true, this.tabClearance)
   }
 
   private libraryGridRowGap(): number {
@@ -2833,6 +2890,7 @@ export struct LibraryPage {
   }
 
   private privateServerFilterOptions(): LibraryServerSourceFilterOption[] {
+    if (this.host) return this.host.sourceChoices
     const seenFilters: string[] = []
     const options: LibraryServerSourceFilterOption[] = []
     this.libraryStore.listSourceFacets().forEach((facet) => {
@@ -2913,6 +2971,7 @@ export struct LibraryPage {
   }
 
   private librarySourceSortName(comic: Comic): string {
+    if (this.host) return comic.sourceMetadata?.sourceName ?? ''
     if (comic.sourceRuntimeId) {
       return sourceDisplayName(comic.sourceRuntimeId, comic.sourceMetadata?.sourceName ?? comic.sourceRuntimeId)
     }
@@ -2936,6 +2995,7 @@ export struct LibraryPage {
   private canRemoveComic(comicId: ComicId): boolean {
     // A category change doesn't change which actions a comic supports.
     void this.libraryRevision
+    if (this.host) return this.host.sourceIds.has(comicId)
     return isRemovableLocalComic(this.libraryStore.getComicSummary(comicId))
   }
 
@@ -2977,6 +3037,7 @@ export struct LibraryPage {
   }
 
   private enterSelectionMode(comicId: ComicId, fromLongPress: boolean = false): void {
+    if (this.host?.progress) return
     if (!this.canSelectComic(comicId)) {
       return
     }
@@ -2989,6 +3050,7 @@ export struct LibraryPage {
   }
 
   private exitSelectionMode(): void {
+    this.host?.cancelBatch()
     this.suppressOpenComicId = ''
     this.closeTitleMenu()
     this.comicActionMenuKey = ''
@@ -3093,7 +3155,7 @@ export struct LibraryPage {
   private detailTransitionSurfaceId(): string {
     // The modern shelf rail and native blur are siblings of the scrolling feed.
     // Capture and animate their shared surface so the return never reveals a body-only image.
-    return this.layoutMode === 'modern' && !this.privateShelf ? MANGA_DETAIL_MODERN_SHELF_SURFACE_ID : this.detailTransitionScope
+    return this.layoutMode === 'modern' && !this.secondaryShelf ? MANGA_DETAIL_MODERN_SHELF_SURFACE_ID : this.detailTransitionScope
   }
 
   private openComicDetailFromLibrary(comicId: ComicId): void {
@@ -3118,6 +3180,7 @@ export struct LibraryPage {
   }
 
   private setComicSelected(comicId: ComicId, selected: boolean): void {
+    if (this.host?.progress) return
     if (!this.selectionMode || !this.canSelectComic(comicId) || this.isComicSelected(comicId) === selected) {
       return
     }
@@ -3131,6 +3194,7 @@ export struct LibraryPage {
   }
 
   private selectAllVisibleComics(): void {
+    if (this.host?.progress) return
     const nextSelectedIds = new Set<ComicId>()
     this.displayedComics.forEach((comic: Comic) => {
       if (this.canSelectComic(comic.id)) {
@@ -3173,8 +3237,8 @@ export struct LibraryPage {
       console.info(`[Library] step=batch_remove count=${comicIds.length}`)
       await this.onRemoveComicsRequested(comicIds)
       this.exitSelectionMode()
-    } catch (_error) {
-      this.showToast(s('common_remove_from_library_failed'))
+    } catch (error) {
+      if ((error as Error).message !== 'shelf_batch_cancelled') this.showToast(s('common_remove_from_library_failed'))
     } finally {
       this.shelfRemovalRunning = false
     }
@@ -3192,7 +3256,8 @@ export struct LibraryPage {
     }
   }
 
-  private openCategoryEditor(): void {
+  private openCategoryEditor(returning: boolean = false): void {
+    if (!returning) this.categoryDraft = new CategoryPickerDraft()
     const comics = Array.from(this.selectedIds)
       .map((id: ComicId): Comic | undefined => this.libraryStore.getComicSummary(id))
       .filter((comic: Comic | undefined): boolean => comic !== undefined) as Comic[]
@@ -3203,6 +3268,7 @@ export struct LibraryPage {
   }
 
   private async saveCategoryEditor(added: string[], removed: string[]): Promise<void> {
+    if (this.savingCategories) return
     const selected = this.categoryEditComicIds
     if (removed.some((id: string): boolean => this.privateCategoryIds.has(id))) {
       const result = await this.privacy.verify(this.getUIContext().getHostContext() as common.UIAbilityContext)
@@ -3211,23 +3277,32 @@ export struct LibraryPage {
       if (result !== LibraryPrivacyAuthResult.SUCCESS || !this.categoryEditorShown || selected !== this.categoryEditComicIds) return
     }
     try {
-      this.onEditCategoriesRequested(this.categoryEditComicIds, added, removed)
+      if (this.host) {
+        this.savingCategories = true
+        await this.host.editCategories(selected, added, removed)
+      }
+      else this.onEditCategoriesRequested(selected, added, removed)
       this.categoryEditorShown = false
       this.exitSelectionMode()
     } catch (_error) {
       this.showToast(s('library_category_save_failed'))
+    } finally {
+      this.savingCategories = false
     }
   }
 
   @Builder
   private CategoryEditor() {
     LibraryCategoryPicker({
-      title: s('library_action_categories'),
+      title: s(this.host ? 'suwayomi_membership' : 'library_action_categories'),
       confirmLabel: s('common_save'),
-      choices: this.categoryChoices,
+      choices: this.categoryChoices, saving: this.savingCategories,
+      draft: this.host ? this.categoryDraft : undefined,
+      managementLabel: this.host ? s('suwayomi_categories') : '',
       onConfirm: (added: string[], removed: string[]): void => { void this.saveCategoryEditor(added, removed) },
       onClose: (): void => { this.categoryEditorShown = false },
       onManageCategories: (): void => {
+        this.returningToCategories = !!this.host
         this.categoryEditorShown = false
         this.onOpenCategoriesRequested()
       },
@@ -3245,6 +3320,21 @@ export struct LibraryPage {
   private markSelectedReadState(isRead: boolean): void {
     const comicIds = Array.from(this.selectedIds)
     if (comicIds.length === 0) {
+      return
+    }
+    if (this.host) {
+      if (this.host.progress) return
+      void this.host.markRead(comicIds, isRead).then((count: number): void => {
+        if (!count) {
+          this.showToast(s('library_batch_read_state_no_chapters'))
+          return
+        }
+        this.showToast(s(isRead ? 'library_batch_marked_read' : 'library_batch_marked_unread'))
+        this.exitSelectionMode()
+      }).catch((error: Error): void => {
+        if (error.message === 'shelf_batch_cancelled') return
+        this.showToast(s(error.message === 'suwayomi_sync_pending' ? 'suwayomi_sync_pending' : 'suwayomi_change_failed'))
+      })
       return
     }
     const mutations: ChapterReadMutation[] = []
@@ -3277,8 +3367,8 @@ export struct LibraryPage {
       return
     }
     this.getUIContext().showAlertDialog(komaAlertOptions({
-      title: s('library_batch_remove_title'),
-      message: s('library_batch_remove_message').replace('%s', `${count}`),
+      title: s(this.host ? 'suwayomi_remove_library' : 'library_batch_remove_title'),
+      message: s(this.host ? 'suwayomi_remove_works' : 'library_batch_remove_message').replace('%s', `${count}`),
       autoCancel: true,
       primaryButton: {
         value: s('common_cancel'),
@@ -3311,6 +3401,27 @@ export struct LibraryPage {
 
   private async confirmSelectedComicsDownload(unreadOnly: boolean): Promise<void> {
     if (this.batchDownloadBusy || this.selectedIds.size === 0) {
+      return
+    }
+    const host = this.host
+    if (host) {
+      const selected = Array.from(this.selectedIds)
+      this.getUIContext().showAlertDialog(komaAlertOptions({
+        title: s(unreadOnly ? 'suwayomi_enqueue_unread' : 'suwayomi_enqueue_all'),
+        message: AppStrings.format('suwayomi_enqueue_works', String(selected.length)), autoCancel: true,
+        primaryButton: { value: s('common_cancel'), action: () => {} },
+        secondaryButton: { value: s('suwayomi_server_download'), action: (): void => {
+          if (this.batchDownloadBusy) return
+          this.batchDownloadBusy = true
+          void host.download(selected, unreadOnly).then((count: number): void => {
+            this.showToast(AppStrings.format('library_download_enqueued', String(count)))
+            this.exitSelectionMode()
+          }).catch((error: Error): void => {
+            if (error.message !== 'shelf_batch_cancelled') this.showToast(s('suwayomi_change_failed'))
+          })
+            .finally((): void => { this.batchDownloadBusy = false })
+        } },
+      }))
       return
     }
     this.batchDownloadBusy = true
@@ -3365,6 +3476,15 @@ export struct LibraryPage {
 
   private showRemoveConfirmation(comic: ComicCoverInfo): void {
     const work = this.libraryStore.getComicSummary(comic.id)
+    if (this.host && work) {
+      this.getUIContext().showAlertDialog(komaAlertOptions({
+        title: s('suwayomi_remove_library'), message: AppStrings.format('suwayomi_remove_works', '1'),
+        autoCancel: true, primaryButton: { value: s('common_cancel'), action: () => {} },
+        secondaryButton: { value: s('common_remove'), fontColor: ThemeConstants.DANGER,
+          action: (): void => { void this.removeConfirmedComic(work.id) } },
+      }))
+      return
+    }
     if (work === undefined || !isRemovableLocalComic(work)) return
     confirmLibraryRemoval(this.getUIContext(), work, (): void => { void this.removeConfirmedComic(work.id) })
   }
@@ -3379,7 +3499,7 @@ export struct LibraryPage {
           })
       }
       if (this.canRemoveComic(params.comic.id)) {
-        MenuItem({ content: s('library_action_remove_from_library') })
+        MenuItem({ content: s(this.host ? 'suwayomi_remove_library' : 'library_action_remove_from_library') })
           .contentFontColor(ThemeConstants.DANGER)
           .onClick(() => {
             this.showRemoveConfirmation(params.comic)
@@ -3406,48 +3526,52 @@ export struct LibraryPage {
         .onClick(() => {
           select(() => { this.setSourceFilter('all') })
         })
-      MenuItem({ content: s('library_source_local') })
-        .onClick(() => {
-          select(() => { this.setSourceFilter('local') })
-        })
-      MenuItem({ content: s('library_source_private') })
-        .onClick(() => {
-          select(() => { this.setSourceFilter('private') })
-        })
-      MenuItem({ content: s('route_komga_title') })
-        .onClick(() => {
-          select(() => { this.setSourceFilter('komga') })
-        })
-      MenuItem({ content: s('route_kavita_title') })
-        .onClick(() => {
-          select(() => { this.setSourceFilter('kavita') })
-        })
-      MenuItem({ content: s('route_suwayomi_title') })
-        .onClick(() => { select(() => { this.setSourceFilter('suwayomi') }) })
-      MenuItem({ content: s('route_opds_title') })
-        .onClick(() => {
-          select(() => { this.setSourceFilter('opds') })
-        })
-      MenuItem({ content: s('route_webdav_title') })
-        .onClick(() => {
-          select(() => { this.setSourceFilter('webdav') })
-        })
+      if (!this.host) {
+        MenuItem({ content: s('library_source_local') })
+          .onClick(() => {
+            select(() => { this.setSourceFilter('local') })
+          })
+        MenuItem({ content: s('library_source_private') })
+          .onClick(() => {
+            select(() => { this.setSourceFilter('private') })
+          })
+        MenuItem({ content: s('route_komga_title') })
+          .onClick(() => {
+            select(() => { this.setSourceFilter('komga') })
+          })
+        MenuItem({ content: s('route_kavita_title') })
+          .onClick(() => {
+            select(() => { this.setSourceFilter('kavita') })
+          })
+        MenuItem({ content: s('route_suwayomi_title') })
+          .onClick(() => { select(() => { this.setSourceFilter('suwayomi') }) })
+        MenuItem({ content: s('route_opds_title') })
+          .onClick(() => {
+            select(() => { this.setSourceFilter('opds') })
+          })
+        MenuItem({ content: s('route_webdav_title') })
+          .onClick(() => {
+            select(() => { this.setSourceFilter('webdav') })
+          })
+      }
       ForEach(this.privateServerFilterOptions(), (option: LibraryServerSourceFilterOption) => {
         MenuItem({ content: option.title })
           .onClick(() => {
             select(() => { this.setSourceFilter(option.filter) })
           })
       }, (option: LibraryServerSourceFilterOption) => option.filter)
-      ForEach(this.runtimeSourceFilterOptions(), (option: LibraryServerSourceFilterOption) => {
-        MenuItem({ content: option.title })
+      if (!this.host) {
+        ForEach(this.runtimeSourceFilterOptions(), (option: LibraryServerSourceFilterOption) => {
+          MenuItem({ content: option.title })
+            .onClick(() => {
+              select(() => { this.setSourceFilter(option.filter) })
+            })
+        }, (option: LibraryServerSourceFilterOption) => option.filter)
+        MenuItem({ content: s('library_source_package') })
           .onClick(() => {
-            select(() => { this.setSourceFilter(option.filter) })
+            select(() => { this.setSourceFilter('source_package') })
           })
-      }, (option: LibraryServerSourceFilterOption) => option.filter)
-      MenuItem({ content: s('library_source_package') })
-        .onClick(() => {
-          select(() => { this.setSourceFilter('source_package') })
-        })
+      }
     }
   }
 
@@ -3592,6 +3716,8 @@ export struct LibraryPage {
         { label: s(this.viewMode === 'list' ? 'settings_row_list_density_title' : 'settings_row_grid_spacing_title'),
           children: this.titleMenuItems('card-density'), action: () => {} },
       ] },
+    )
+    if (!this.secondaryShelf) groups.push(
       { id: 'transfer', items: [
         { label: s('route_import_title'), action: () => { this.onImportRequested() } },
         { label: s('route_downloads_title'), action: () => { this.onOpenDownloadsRequested() } },
@@ -3614,6 +3740,17 @@ export struct LibraryPage {
       ] })
       if (!this.privateShelf) selectionItems.push({ label: s('settings_row_library_categories_title'),
         action: () => { this.onOpenCategoriesRequested() } })
+    }
+    if (this.host) {
+      const serverActions: LibraryTitleMenuItem[] = [
+        { label: s('suwayomi_sources_tab'), action: () => { this.onOpenSourcesRequested() } },
+        { label: s('suwayomi_extensions'), action: () => { this.onOpenExtensionsRequested() } },
+      ]
+      if (!this.hostedUpdatesInTitle) {
+        serverActions.push({ label: s('suwayomi_updates'), action: () => { this.onOpenUpdatesRequested() } })
+      }
+      serverActions.push({ label: s('suwayomi_downloads'), action: () => { this.onOpenDownloadsRequested() } })
+      groups.unshift({ id: 'server', items: serverActions })
     }
     return groups
   }
@@ -3840,7 +3977,7 @@ export struct LibraryPage {
 
   private shelfViewportHeight(): number {
     return Math.max(0, this.containerHeight - this.layoutSafeArea.bottomAvoidHeight -
-      Math.max(0, this.layoutSafeArea.keyboardHeight) - (this.privateShelf ? 0 : ThemeConstants.FLOATING_TAB_BAR_CLEARANCE))
+      Math.max(0, this.layoutSafeArea.keyboardHeight) - (this.privateShelf ? 0 : this.tabClearance))
   }
 
   private modernEmptyHeight(): number {
@@ -3854,9 +3991,11 @@ export struct LibraryPage {
     KomaEmptyState({
       centered: true,
       icon: $r('sys.symbol.book'),
-      title: categoryId === 'all' ? s('library_empty_title') :
+      title: categoryId === 'all' ? s(this.host ? 'suwayomi_library_empty' : 'library_empty_title') :
         AppStrings.format('library_category_empty_shelf', this.categoryLabel(categoryId)),
-      message: categoryId === 'all' && !this.hasLibraryContent ? s('library_empty_message') : '',
+      message: !this.host && categoryId === 'all' && !this.hasLibraryContent ? s('library_empty_message') : '',
+      showAction: !!this.host && !this.hasLibraryContent && categoryId === 'all',
+      actionLabel: s('suwayomi_sources_tab'), action: (): void => { this.onOpenSourcesRequested() },
     })
   }
 
@@ -4141,7 +4280,7 @@ export struct LibraryPage {
       Blank()
         .height(this.layoutSafeArea.bottomAvoidHeight + ThemeConstants.SPACE_XL +
           ThemeConstants.SPACE_LG - this.libraryGridRowGap() +
-          ThemeConstants.FLOATING_TAB_BAR_CLEARANCE + Math.max(0, this.layoutSafeArea.keyboardHeight))
+          this.tabClearance + Math.max(0, this.layoutSafeArea.keyboardHeight))
         .width('100%')
     }
     .width('100%')
@@ -4309,7 +4448,7 @@ export struct LibraryPage {
     .contentStartOffset(this.gridMotion.leading(pane?.scroller ?? this.libraryScroller))
     .contentEndOffset(this.gridMotion.trailing(pane?.scroller ?? this.libraryScroller))
     .padding(this.layoutSafeArea.sidePadding(this.libraryHorizontalInset(), undefined, true,
-      ThemeConstants.FLOATING_TAB_BAR_CLEARANCE))
+      this.tabClearance))
     .clipContent(pane === undefined ? this.gridMotion.cardClipMode(this.libraryScroller) : ContentClipMode.BOUNDARY)
     .enableScrollInteraction(this.scrollEnabled)
     .edgeEffect(pane === undefined && this.pullRefreshController.nativeSpringEnabled ? EdgeEffect.Spring : EdgeEffect.None, {
@@ -4321,7 +4460,7 @@ export struct LibraryPage {
         this.gridAdjustment.beginPinch(this.libraryViewportWidth(), this.gridSpacing, this.coverLayout.gridColumnWidth)
       })
       .onActionUpdate((event: GestureEvent): void => { this.updateGridPinch(event, pane) })
-      .onActionEnd((): void => { this.gridAdjustment.endPinch(this.getUIContext()) })
+      .onActionEnd((): void => { this.gridAdjustment.endPinch(this.getUIContext(), this.host?.filters) })
       .onActionCancel((): void => { this.gridAdjustment.cancelPinch() }))
     .onAttach((): void => { if (pane !== undefined) this.attachModernPaneList(pane, false) })
     .onDetach((): void => { if (pane !== undefined) this.detachModernPaneList(pane, false) })
@@ -4672,7 +4811,7 @@ export struct LibraryPage {
     const restoreEpoch = this.filterPreferencesRestoreEpoch
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-      const value = await new LibraryFilterStore(context).load()
+      const value = await (this.host?.filters ?? new LibraryFilterStore(context)).load()
       if (revision !== this.filterPreferencesMutationRevision || restoreEpoch !== this.filterPreferencesRestoreEpoch) return
       this.applyFilterPreferences(value)
       this.refreshDisplayedSnapshotFromStore()
@@ -4686,7 +4825,7 @@ export struct LibraryPage {
     this.filterPreferencesRestoreEpoch += 1
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-      this.applyFilterPreferences(new LibraryFilterStore(context).loadSync())
+      this.applyFilterPreferences((this.host?.filters ?? new LibraryFilterStore(context)).loadSync())
     } catch (error) {
       void error
       // Keep the existing asynchronous recovery if the initial read fails.
@@ -4699,16 +4838,21 @@ export struct LibraryPage {
     this.modernGridModifier.nestedScroll({
       scrollForward: NestedScrollMode.PARENT_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST,
     })
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    const refreshSmart = (): void => { if (this.selectedSmartCategory() !== undefined) this.refreshDisplayedSnapshotFromStore() }
-    this.smartSubscriptions = [OfflineDownloadRuntime.subscribe(komaRuntimeStorageKey(context), (signal) => {
-      if (signal !== 'change' || !this.active || !this.rootNavigation.visible) return
-      // Completion and removal can change membership without a shelf edit.
-      // A page-by-page progress notification cannot change availability.
-      if (this.filterAvailability !== 'all') this.refreshDisplayedSnapshotFromStore()
-      else refreshSmart()
-    }),
-      new TrackerPreferencesStore(context).subscribeMappings(refreshSmart)]
+    if (this.host) {
+      this.privacy = new LibraryPrivacyState()
+      this.coverLayout = this.host.filters.layout
+    } else {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      const refreshSmart = (): void => { if (this.selectedSmartCategory() !== undefined) this.refreshDisplayedSnapshotFromStore() }
+      this.smartSubscriptions = [OfflineDownloadRuntime.subscribe(komaRuntimeStorageKey(context), (signal) => {
+        if (signal !== 'change' || !this.active || !this.rootNavigation.visible) return
+        // Completion and removal can change membership without a shelf edit.
+        // A page-by-page progress notification cannot change availability.
+        if (this.filterAvailability !== 'all') this.refreshDisplayedSnapshotFromStore()
+        else refreshSmart()
+      }),
+        new TrackerPreferencesStore(context).subscribeMappings(refreshSmart)]
+    }
     this.restoreInitialFilterPreferences()
     this.syncDisplayedSnapshotFromProps()
     this.updateResumeCards()
@@ -4718,6 +4862,7 @@ export struct LibraryPage {
   }
 
   aboutToDisappear(): void {
+    this.host?.cancelBatch()
     this.resumeMotion.cancel()
     this.countMotion.cancel()
     this.gridMotion.reset()
@@ -4752,7 +4897,7 @@ export struct LibraryPage {
         horizontalPadding: this.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset(),
         contentClipMode: this.gridMotion.cardClipMode(this.libraryScroller),
         bottomPadding: this.simpleCategoryEmpty ? 0 : ThemeConstants.SPACE_XL,
-        floatingTabTailPadding: this.simpleCategoryEmpty ? 0 : ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
+        floatingTabTailPadding: this.simpleCategoryEmpty ? 0 : this.tabClearance,
       }) {
         if (this.simpleCategoryEmpty) {
           ListItem() { this.SimpleEmptyContent() }
@@ -4835,7 +4980,7 @@ export struct LibraryPage {
       contentClipMode: ContentClipMode.BOUNDARY,
       surfaceColor: Color.Transparent,
       bottomPadding: ThemeConstants.SPACE_XL,
-      floatingTabTailPadding: ThemeConstants.FLOATING_TAB_BAR_CLEARANCE,
+      floatingTabTailPadding: this.tabClearance,
       deferPrefetch: !pane.current,
     }) {
       ListItemGroup({ header: this.ModernPaneLeadSpace(), space: this.libraryListSpace() }) {

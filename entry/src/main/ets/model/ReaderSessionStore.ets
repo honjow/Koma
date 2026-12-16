@@ -1,3 +1,4 @@
+import type { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import type { relationalStore } from '@kit.ArkData'
 import { allowDeviceSyncReaderProgress, deviceSyncReadingAcknowledged, deviceSyncReadingActionAcknowledged,
   deviceSyncReadingActionScope, signalDeviceSyncChange, stageDeviceSyncReading, stageDeviceSyncReadingActions,
@@ -225,6 +226,12 @@ export interface ReaderSessionConfig {
   pageTextPages?: (SourceTextPage | null | undefined)[]
   pageTextRequests?: (SourceTextPageRequest | null | undefined)[]
   sourceRuntimeId?: string
+  // Initial landing only. Fetching a page plan (including a prefetch)
+  // must not create a read, write history, or submit a sync change.
+  suwayomiResume?: ReadingProgress
+  // Keep the classified failure through deferred first entry and retries.
+  // Never retain a raw response or a URL in a reader session.
+  suwayomiFailure?: PrivateLibraryRequestError
   /** Route-local provider category; never persisted with history or progress. */
   sourceFailureReason?: string
   /** Sanitized route-local source failure; excluded from durable history/progress. */
@@ -273,6 +280,8 @@ export function cloneReaderSessionConfig(config: ReaderSessionConfig): ReaderSes
     pageTextRequests: config.pageTextRequests?.map((page: SourceTextPageRequest | null | undefined): SourceTextPageRequest | undefined =>
       page === undefined || page === null ? undefined : sourceTextPageRequest(page)),
     sourceRuntimeId: config.sourceRuntimeId,
+    suwayomiResume: config.suwayomiResume ? copyReadingProgress(config.suwayomiResume) : undefined,
+    suwayomiFailure: config.suwayomiFailure,
     sourceFailureReason: config.sourceFailureReason,
     sourceFailure: config.sourceFailure === undefined ? undefined : {
       reason: config.sourceFailure.reason, code: config.sourceFailure.code,
@@ -553,12 +562,13 @@ export function readReaderBackupDocument(filesDir: string): ReaderSessionDocumen
 }
 
 /** @throws 阅读记录写入或删除失败时向恢复流程传播。 */
-export function writeLiveReaderSnapshot(filesDir: string, payload?: string | ReaderSessionDocumentSnapshot): void {
+export function writeLiveReaderSnapshot(filesDir: string, payload?: string | ReaderSessionDocumentSnapshot,
+  restoredParts?: string[]): void {
   const storage = liveReaderStorage.get(filesDir)
   if (storage !== undefined) {
     const snapshot: ReaderSessionDocumentSnapshot = payload === undefined ? { progress: [], sourceHistory: [], chapters: [] }
       : typeof payload === 'string' ? new AppFilesReaderSessionPersistenceAdapter(filesDir).loadSnapshot(payload) : payload
-    storage.save(snapshot)
+    storage.save(snapshot, undefined, false, undefined, restoredParts)
     return
   }
   const path = normalizeReaderSessionFilePath(filesDir)
@@ -1516,7 +1526,10 @@ export abstract class ReaderSessionStore {
   }
 
   restorePageIndex(config: ReaderSessionConfig): number {
-    const progress = this.getChapterProgress(config.comicId, config.chapterId)
+    const local = this.getChapterProgress(config.comicId, config.chapterId)
+    const remote = config.suwayomiResume
+    const progress = remote && remote.comicId === config.comicId && remote.chapterId === config.chapterId &&
+      (!local || remote.updatedAt > local.updatedAt) ? remote : local
     if (progress === undefined) {
       return 0
     }
@@ -2137,9 +2150,18 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return database.pendingSuwayomi(server, comicId)
   }
 
+  /** @throws 数据库不可用时不允许覆盖服务器上的已读状态。 */
+  queueSuwayomiRead(server: string, comicId: string, keys: string[], read: boolean): void {
+    const database = this.adapter.activityDatabase?.()
+    if (!database || BackupRestoreActivity.isRestoring() || !this.flush()) throw new Error('reader_database_unavailable')
+    database.queueSuwayomiRead(server, comicId, keys, read)
+  }
+
   /** @throws 回执失败时保留待发记录，下次同步先对照服务端。 */
   acknowledgeSuwayomi(changes: SuwayomiPending[]): void {
-    if (BackupRestoreActivity.isRestoring()) throw new Error('sync_local_busy')
+    // A turn made during the network request may still be debounced. Commit it
+    // before matching the receipt against the revision in the outbox.
+    if (BackupRestoreActivity.isRestoring() || !this.flush()) throw new Error('sync_local_busy')
     this.adapter.activityDatabase?.()?.acknowledgeSuwayomiBatch(changes)
   }
 

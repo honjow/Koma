@@ -1,3 +1,4 @@
+import { SuwayomiShelf } from '../model/SuwayomiShelf'
 import { komaAlertOptions, komaToastOptions } from '../theme/KomaPopupOptions'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { common } from '@kit.AbilityKit'
@@ -84,13 +85,13 @@ export struct SuwayomiServerPage {
 
   private async saveAndTest(): Promise<void> {
     if (this.formBusy()) return
+    this.getUIContext().getFocusController().clearFocus()
     this.testing = true
     try {
       const store = this.store()
       let record: SuwayomiRecord
       try {
         record = await store.saveSuwayomi(this.baseUrl, this.authKind, this.username, this.password)
-        this.hasSavedConfig = true
         this.savedBase = record.server.baseUrl
         this.savedAuth = record.server.authKind
         this.username = ''
@@ -99,17 +100,26 @@ export struct SuwayomiServerPage {
         this.setStatus(remoteServerDraftErrorKey(error as Object) || 'server_status_save_failed')
         return
       }
-      this.setStatus('server_status_testing')
       try {
         const client = store.createSuwayomiClient(record)
+        const revision = client.libraryRevision
         const categories = await client.categories()
-        await client.library(1)
+        const batch = await client.shelfBatch(0)
+        // A successful connection warms the same session the shelf will use.
+        // Never block this form on hydrating the user's entire library.
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+        void SuwayomiShelf.forSession(client, context).refresh(true, { revision, categories, batch }).catch((error: Error): void => {
+          DiagnosticLogger.warn('suwayomi', 'prepare_shelf', privateLibraryDiagnostic(error))
+        })
         this.setStatus('suwayomi_connected', [String(categories.length)])
         this.showToast(this.statusText())
         void new SuwayomiSync(this.getUIContext().getHostContext() as common.UIAbilityContext).sendPending()
       } catch (error) {
         this.setStatus('suwayomi_connection_failed', [privateLibraryFailureMessage(error as Error, 'Suwayomi')])
         DiagnosticLogger.error('suwayomi', 'test_failed', privateLibraryDiagnostic(error as Error))
+      } finally {
+        // The initial result and Remove action enter together, at their final positions.
+        this.hasSavedConfig = true
       }
     } finally {
       this.testing = false
@@ -191,7 +201,7 @@ export struct SuwayomiServerPage {
   private FormCard() {
     GroupedListSection() {
       Column() {
-        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://suwayomi.example.org', value: this.baseUrl, isEnabled: !this.formBusy(), change: (value: string) => {
+        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://suwayomi.example.org', value: this.baseUrl, isEnabled: !this.loading && !this.removing, change: (value: string) => {
           if (!this.formBusy() && value !== this.baseUrl) {
             this.baseUrl = value
             this.draftEdited()
@@ -202,10 +212,10 @@ export struct SuwayomiServerPage {
       KomaMenuListRow({
         title: s('suwayomi_authentication'), subtitle: this.serverMode(this.authKind),
         trailingText: this.authLabel(this.authKind), trailingDropdown: true, showChevron: false,
-        isEnabled: !this.formBusy(), isMenuOpen: this.authMenuOpen,
+        isEnabled: !this.loading && !this.removing, isMenuOpen: this.authMenuOpen,
         action: (): void => {
           this.getUIContext().getFocusController().clearFocus()
-          this.authMenuOpen = !this.authMenuOpen
+          if (!this.formBusy()) this.authMenuOpen = !this.authMenuOpen
         },
         onDismiss: (): void => { this.authMenuOpen = false },
         menuBuilderParam: (): void => { this.AuthMenu() },
@@ -213,13 +223,13 @@ export struct SuwayomiServerPage {
       if (this.authKind !== 'none') {
         ListDivider()
         Column({ space: ThemeConstants.SPACE_LG }) {
-          KomaFormTextField({ label: s('common_username'), isUsername: true, placeholder: this.hasSavedCredential ? s('server_saved_credential_placeholder') : s('common_username'), value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
+          KomaFormTextField({ label: s('common_username'), isUsername: true, placeholder: this.hasSavedCredential ? s('server_saved_credential_placeholder') : s('common_username'), value: this.username, isEnabled: !this.loading && !this.removing, change: (value: string) => {
             if (!this.formBusy() && value !== this.username) {
               this.username = value
               this.draftEdited()
             }
           } })
-          KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedCredential ? s('server_saved_credential_placeholder') : s('common_password'), value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
+          KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedCredential ? s('server_saved_credential_placeholder') : s('common_password'), value: this.password, isEnabled: !this.loading && !this.removing, isPassword: true, change: (value: string) => {
             if (!this.formBusy() && value !== this.password) {
               this.password = value
               this.draftEdited()
@@ -240,16 +250,26 @@ export struct SuwayomiServerPage {
   @Builder
   private FormActions() {
     Column({ space: ThemeConstants.SPACE_MD }) {
-      KomaActionButton({
-        label: this.testing ? s('common_testing') : s('server_action_save_and_test'),
-        kind: 'primary',
-        fullWidth: true,
-        isEnabled: !this.formBusy(),
-        action: () => {
-          this.saveAndTest()
-        },
-      })
+      Stack({ alignContent: Alignment.End }) {
+        KomaActionButton({
+          label: s('server_action_save_and_test'),
+          kind: 'primary',
+          fullWidth: true,
+          isEnabled: !this.loading && !this.removing,
+          action: (): void => { void this.saveAndTest() },
+        })
+        if (this.testing) {
+          LoadingProgress()
+            .width(ThemeConstants.FONT_SIZE_BODY)
+            .height(ThemeConstants.FONT_SIZE_BODY)
+            .color(Color.White)
+            .margin({ right: ThemeConstants.SPACE_LG })
+            .accessibilityText(s('server_status_testing'))
+        }
+      }.width('100%')
 
+      // Keep the last result and the form mounted throughout a repeat test.
+      // Disabling every native field and button swaps their renderers twice.
       if (this.statusText().length > 0) {
         Text(this.statusText())
           .width('100%')
@@ -262,12 +282,13 @@ export struct SuwayomiServerPage {
       if (this.hasSavedConfig) {
         KomaActionButton({
           label: s('server_action_remove_config'),
-          isEnabled: !this.formBusy(),
+          isEnabled: !this.loading && !this.removing,
           kind: 'ghost',
           fullWidth: true,
           accentColor: ThemeConstants.DANGER,
           controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
           action: () => {
+            if (this.formBusy()) return
             this.getUIContext().showAlertDialog(komaAlertOptions({
               title: s('server_action_remove_config'), message: s('suwayomi_clear_config'), autoCancel: true,
               primaryButton: { value: s('common_cancel'), action: (): void => {} },
@@ -300,6 +321,10 @@ export struct SuwayomiServerPage {
     }
     .width('100%')
     .height('100%')
+    // None passes taps to the TextInputs. Block their editing while preserving
+    // the current renderers, last result and save button through the request.
+    .focusable(!this.testing)
+    .hitTestBehavior(this.testing ? HitTestMode.Block : HitTestMode.Default)
     .backgroundColor(this.inModal ? Color.Transparent : ThemeConstants.BG_SUB)
   }
 }

@@ -38,6 +38,7 @@ struct SourceCatalogSections {
   }
 
   private labels(): string[] {
+    if (this.chrome.tabs) return this.chrome.tabs.labels
     return this.recovery ? [this.installedLabel(), this.pluginsLabel()] :
       [this.installedLabel(), AppStrings.get('source_pkg_tab_available'), this.pluginsLabel()]
   }
@@ -45,8 +46,9 @@ struct SourceCatalogSections {
   @Builder
   private searchField(shouldFocus: () => boolean) {
     Row({ space: ThemeConstants.SPACE_SM }) {
-      KomaSearchField({ value: this.chrome.search.query, placeholder: AppStrings.get('source_catalog_search_placeholder'),
+      KomaSearchField({ value: this.chrome.search.query, placeholder: this.chrome.tabs?.placeholder || AppStrings.get('source_catalog_search_placeholder'),
         autoFocus: shouldFocus(), useSystemMaterial: true,
+        focusChange: (id: string, focused: boolean): void => { if (focused) this.chrome.search.searchFieldId = id },
         change: (value: string): void => { this.chrome.search.updateQuery(value) },
         submit: (value: string): void => { this.chrome.search.submitQuery(value) } })
         .layoutWeight(1)
@@ -64,16 +66,28 @@ struct SourceCatalogSections {
       KomaSegmentedControl({
         immersiveTitle: true,
         labels: this.labels(),
-        selectedIndex: this.chrome.section === 'sources' ? 0 : this.recovery || this.chrome.section === 'available' ? 1 : 2,
+        selectedIndex: this.chrome.tabs?.selected ??
+          (this.chrome.section === 'sources' ? 0 : this.recovery || this.chrome.section === 'available' ? 1 : 2),
         select: (index: number): void => {
+          if (this.chrome.tabs) {
+            if (this.chrome.tabs.selected !== index) this.chrome.closeSearch()
+            this.chrome.tabs.selected = index
+            return
+          }
           this.chrome.selectSection(index === 0 ? 'sources' : index === 1 && !this.recovery ? 'available' : 'plugins')
         },
       })
       // The native segments still handle selection and animation.
       Row() {
-        SourceCatalogSegmentBadge({ label: this.installedLabel(), count: this.sourceUpdateCount() })
-        if (!this.recovery) SourceCatalogSegmentBadge({ label: AppStrings.get('source_pkg_tab_available') })
-        SourceCatalogSegmentBadge({ label: this.pluginsLabel(), count: this.imageRuleState.updateCount })
+        if (this.chrome.tabs) {
+          ForEach(this.chrome.tabs.labels, (label: string, index: number) => {
+            SourceCatalogSegmentBadge({ label, count: this.chrome.tabs?.counts[index] ?? 0 })
+          }, (label: string): string => label)
+        } else {
+          SourceCatalogSegmentBadge({ label: this.installedLabel(), count: this.sourceUpdateCount() })
+          if (!this.recovery) SourceCatalogSegmentBadge({ label: AppStrings.get('source_pkg_tab_available') })
+          SourceCatalogSegmentBadge({ label: this.pluginsLabel(), count: this.imageRuleState.updateCount })
+        }
       }
       .width('100%')
       .height('100%')
@@ -89,6 +103,7 @@ struct SourceCatalogSections {
     SourceCatalogSearchTitleSlot({
       chrome: this.chrome,
       manager: true,
+      managerTitle: this.chrome.tabs?.title ?? '',
       labels: this.labels(),
       slotHeight: SOURCE_MANAGER_SECTIONS_HEIGHT,
       segments: (): void => { this.segmentControl() },

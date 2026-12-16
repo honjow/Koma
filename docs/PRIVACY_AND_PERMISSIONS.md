@@ -6,6 +6,7 @@ Koma is a private manga bookshelf and reader for local files, self-hosted librar
 
 - Local archive and folder imports are user-driven. Koma only reads file or folder URIs returned by the system picker.
 - Komga, Kavita, Suwayomi, OPDS, and WebDAV requests go to servers you configure.
+- If a configured Suwayomi address ends in `.local` and system DNS cannot resolve it, Koma can ask for that hostname over multicast DNS on the current Wi-Fi or Ethernet network. Nearby devices may see the hostname. The query excludes the URL path, port and credentials.
 - Suwayomi syncs page positions, read status, and chapter bookmarks with your server. A cross-source search checks the Suwayomi library. When you search a specific server source, the server runs its extension, which may send the search terms to a third party. Install extensions only from repositories you trust. Server downloads stay on the server.
 - Users choose the source packages they install. A package can make network requests only when its manifest declares network access and the runtime policy permits it.
 - Adding or refreshing a source or image plugin subscription fetches its catalog. Installing or updating a source or plugin fetches the selected package.

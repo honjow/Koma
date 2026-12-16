@@ -1460,7 +1460,7 @@ export class BackupService {
       stage = 'restore_write_failed'
       if (!partial) {
         writeLiveLibrarySnapshot(dir, prepared.library)
-        writeLiveReaderSnapshot(dir, prepared.reader)
+        writeLiveReaderSnapshot(dir, prepared.reader, ['progress', 'bookmarks'])
       } else {
         // Resolve matches only after acquiring the restore gate. The preview may be minutes old.
         if (!needsLocal && keys.includes('shelf')) {
@@ -1497,7 +1497,7 @@ export class BackupService {
         if (needsReadingSnapshot(keys)) {
           const current = includesAllReading(keys) ?
             prepared.reader : readReaderBackupDocument(dir) ?? parseReaderBackupSnapshot(emptyReaderProgressPayload())
-          writeLiveReaderSnapshot(dir, mergeReading(current, prepared.reader, keys))
+          writeLiveReaderSnapshot(dir, mergeReading(current, prepared.reader, keys), keys)
         }
       }
       if (keys.includes('servers') && document.remoteServers !== undefined) await this.importRemoteServers(document.remoteServers)

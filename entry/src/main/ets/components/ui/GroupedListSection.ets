@@ -29,45 +29,60 @@ export struct SectionHeader {
   }
 
   @Builder
-  private Title() {
-    if (this.expanded !== undefined) {
-      Button({ type: ButtonType.Normal, stateEffect: true }) {
-        Row() {
-          this.TitleContent(1)
-          SymbolGlyph($r('sys.symbol.chevron_down'))
-            .fontSize(ThemeConstants.FONT_SIZE_H3)
-            .fontColor([ThemeConstants.TEXT_SECONDARY])
-            .margin({ right: ThemeConstants.SPACE_SM })
-            .rotate({ angle: this.expanded ? 180 : 0 })
-            .animation({ duration: LIST_DISCLOSURE_MS, curve: Curve.EaseInOut })
-        }
-        .width('100%')
-        .alignItems(VerticalAlign.Center)
+  private Disclosure() {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Row() {
+        this.TitleContent(1)
+        SymbolGlyph($r('sys.symbol.chevron_down'))
+          .fontSize(ThemeConstants.FONT_SIZE_H3)
+          .fontColor([ThemeConstants.TEXT_SECONDARY])
+          .margin({ right: ThemeConstants.SPACE_SM })
+          .rotate({ angle: this.expanded ? 180 : 0 })
+          .animation({ duration: LIST_DISCLOSURE_MS, curve: Curve.EaseInOut })
       }
       .width('100%')
-      .constraintSize({ minHeight: ThemeConstants.TOUCH_TARGET_SM })
-      .padding(0)
-      .backgroundColor(Color.Transparent)
-      .borderRadius(ThemeConstants.RADIUS_MD)
-      .clip(true)
-      .onClick((): void => {
-        const toggle = this.onToggle
-        const bottom = this.headerBottom
-        // Let the native button event return before the list relayouts.
-        setTimeout((): void => { toggle(bottom) }, 0)
-      })
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .constraintSize({ minHeight: ThemeConstants.TOUCH_TARGET_SM })
+    .padding(0)
+    .backgroundColor(Color.Transparent)
+    .borderRadius(ThemeConstants.RADIUS_MD)
+    .clip(true)
+    .onClick((): void => {
+      const toggle = this.onToggle
+      const bottom = this.headerBottom
+      // Let the native button event return before the list relayouts.
+      setTimeout((): void => { toggle(bottom) }, 0)
+    })
+  }
+
+  @Builder
+  private Action() {
+    Button(this.actionLabel, {
+      controlSize: ControlSize.SMALL,
+      buttonStyle: ButtonStyleMode.TEXTUAL,
+    })
+      .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(ThemeConstants.BRAND_PRIMARY)
+      .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
+      .onClick(() => { this.action() })
+  }
+
+  @Builder
+  private Title() {
+    if (this.expanded !== undefined && this.actionLabel !== undefined) {
+      Row() {
+        Column() { this.Disclosure() }.layoutWeight(1)
+        this.Action()
+      }.width('100%').alignItems(VerticalAlign.Center)
+    } else if (this.expanded !== undefined) {
+      this.Disclosure()
     } else if (this.actionLabel !== undefined) {
       Row() {
         this.TitleContent(1)
-        Button(this.actionLabel, {
-          controlSize: ControlSize.SMALL,
-          buttonStyle: ButtonStyleMode.TEXTUAL,
-        })
-          .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.BRAND_PRIMARY)
-          .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
-          .onClick(() => { this.action() })
+        this.Action()
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)

@@ -1,174 +1,189 @@
-import { common } from '@kit.AbilityKit'
-import { SuwayomiSourceRow, suwayomiLanguage } from '../components/SuwayomiSourceRow'
-import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
-import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
-import { ConciseListRow } from '../components/ui/ConciseListRow'
-import { GroupedListRowSurface, GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
-import { KomaSearchField } from '../components/KomaSearchField'
+import { ReaderCardEntry } from '../state/ReaderEntrySurface'
+import { LibraryCategoryManagementPage } from './LibraryCategoryManagementPage'
+import { SuwayomiCategories } from '../model/SuwayomiCategories'
+import { LibraryPage, LibraryTitleBarPresentation } from './LibraryPage'
+import { SuwayomiShelf } from '../model/SuwayomiShelf'
+import { createLibraryContinueReadingCard } from '../model/MockLibraryData'
+import { RouterHelper } from '../common/RouterHelper'
+import { SecondaryShelfChrome } from '../state/SecondaryShelfChrome'
+import { SuwayomiManga, suwayomiId } from '../remote/SuwayomiModels'
+import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
+import { komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
+import { SuwayomiDownloads } from './SuwayomiDownloads'
+import { SuwayomiUpdates } from './SuwayomiUpdates'
 import { AppStrings } from '../i18n/AppStrings'
+import { common } from '@kit.AbilityKit'
+import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
 import { RemoteServerStore } from '../model/RemoteServerStore'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
-import { SuwayomiCategory, SuwayomiSource } from '../remote/SuwayomiModels'
-import { SuwayomiRoute, SuwayomiScreen, SuwayomiVisibility } from '../state/SuwayomiNavigation'
-import { ThemeConstants } from '../theme/ThemeConstants'
-import { SuwayomiCatalog } from './SuwayomiCatalog'
+import { SuwayomiRoute, SuwayomiVisibility } from '../state/SuwayomiNavigation'
+import { SourceBrowsePage } from './SourceBrowsePage'
+import { SourceManga } from '../model/SourceModels'
+import { SuwayomiSourceFeed } from '../viewmodel/SuwayomiSourceFeed'
 import { SuwayomiManagement } from './SuwayomiManagement'
+import { SuwayomiSourceCatalog } from './SuwayomiSourceCatalog'
 
-function s(key: string): string {
-  return AppStrings.get(key)
-}
-
+// A destination owns only the provider binding. HDS hosts the same title,
+// switcher and actions as Koma's catalogues. The first frame is the library.
 @ComponentV2
 export struct SuwayomiBrowsePage {
   @Require @Param params: SuwayomiRoute
   @Param routeVisibility: SuwayomiVisibility = new SuwayomiVisibility()
+  @Event onRepair: () => void = () => {}
+  @Local private repairConnection: boolean = false
+  @Event onRead: (comic: string, chapter: string, entry: ReaderCardEntry) => void = () => {}
   @Event onNavigate: (target: SuwayomiRoute) => void = () => {}
   @Local private client?: SuwayomiClient
-  @Local private categories: SuwayomiCategory[] = []
-  @Local private sources: SuwayomiSource[] = []
   @Local private status: PrivateLibraryStatus = new PrivateLibraryStatus('Suwayomi')
-  @Local private query: string = ''
+  @Local private shelf?: SuwayomiShelf
+  @Local private feed?: SuwayomiSourceFeed
+  @Local private categoryProvider?: SuwayomiCategories
   private epoch: number = 0
+  private request: number = 0
 
   aboutToAppear(): void {
-    void this.load()
+    const client = RemoteServerStore.currentSuwayomiSession(this.params.expectedServerId)
+    if (client) this.attach(client)
+    else void this.connect()
   }
 
   aboutToDisappear(): void {
+    this.request++
     this.epoch++
   }
 
-  @Monitor('routeVisibility.visits')
-  private onReturn(): void {
-    const screen = this.params.screen ?? 'home'
-    if (this.routeVisibility.visits > 1 && (screen === 'home' || screen === 'sources')) void this.load()
+  private attach(client: SuwayomiClient): void {
+    this.client = client
+    if (this.params.screen === 'source' && this.params.source) {
+      this.feed = new SuwayomiSourceFeed(client, this.params.source, this.routeVisibility.browse)
+    }
+    if (this.params.screen === 'categories') this.categoryProvider = new SuwayomiCategories(client)
+    if (!this.routeVisibility.shelf) return
+    this.shelf = SuwayomiShelf.forSession(client, this.getUIContext().getHostContext() as common.UIAbilityContext)
+    void this.refresh()
   }
 
-  private async load(): Promise<void> {
+  @Monitor('routeVisibility.visits')
+  private revisited(): void {
+    if (this.shelf && this.routeVisibility.visits > 1) void this.refresh(true)
+  }
+
+  private failed(error: Error, retry: () => Promise<void>): void {
+    // Retrying a rejected login with the same credential loops. Timeouts,
+    // permission errors and failed lookups keep the usual in-place Retry.
+    const reason = error as PrivateLibraryRequestError
+    this.repairConnection = !!this.routeVisibility.shelf &&
+      (reason.kind === 'credentials' || (reason.kind === 'http' && reason.code === 401))
+    this.status.fail('common_load_failed', retry, error)
+  }
+
+  private async refresh(force: boolean = false): Promise<void> {
+    const shelf = this.shelf
+    if (!shelf) return
+    const request = ++this.request
+    try {
+      await shelf.refresh(force)
+      if (request === this.request) this.status.failure = undefined
+    } catch (error) {
+      if (request !== this.request) return
+      if (!shelf.frame) {
+        this.failed(error as Error, () => this.refresh())
+      } else if (this.routeVisibility.shown) {
+        komaShowToast(this.getUIContext(), komaToastOptions({
+          message: privateLibraryFailureMessage(error as Error, 'Suwayomi') }))
+      }
+    }
+  }
+
+  private async connect(): Promise<void> {
     const epoch = ++this.epoch
     try {
       const store = new RemoteServerStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
       const record = await store.loadSuwayomi()
+      if (epoch !== this.epoch) return
       if (!record || (this.params.expectedServerId && this.params.expectedServerId !== record.server.id)) {
         throw new PrivateLibraryRequestError('credentials')
       }
-      const client = store.createSuwayomiClient(record)
-      const screen = this.params.screen ?? 'home'
-      const categories = screen === 'home' ? await client.categories() : []
-      const sources = screen === 'sources' ? await client.sources() : []
-      if (epoch !== this.epoch) return
-      this.status.failure = undefined
-      this.categories = categories
-      this.sources = sources
-      this.client = client
+      this.attach(store.createSuwayomiClient(record))
     } catch (error) {
-      if (epoch === this.epoch) this.status.fail('common_load_failed', () => this.load(), error as Error)
+      if (epoch === this.epoch) this.failed(error as Error, () => this.connect())
     }
   }
 
-  private visit(screen: SuwayomiScreen, title: string, categoryId?: number): void {
-    this.onNavigate({ screen, title, categoryId, expectedServerId: this.client?.serverId })
+  private openWork(key: string, resume: boolean = false): void {
+    const shelf = this.shelf
+    if (!shelf?.frame || !shelf.sourceIds.has(key)) return
+    const serverId = shelf.client.serverId
+    this.onNavigate({ screen: 'manga', expectedServerId: serverId, mangaId: suwayomiId(key, serverId, 'manga'),
+      resumeChapterId: resume ? shelf.frame.sessions.getProgress(key)?.chapterId : undefined,
+      onMangaChanged: (row: SuwayomiManga): void => {
+        void shelf.acceptDetail(row).catch((): void => {
+          // The visible route owns the retry and reports the refresh error.
+          if (this.routeVisibility.shown && this.shelf === shelf) void this.refresh()
+        })
+      } })
   }
 
-  @Computed
-  private get filteredSources(): SuwayomiSource[] {
-    const term = this.query.trim().toLowerCase()
-    return this.sources.filter((source: SuwayomiSource): boolean =>
-      !term || (source.name + ' ' + source.lang + ' ' + suwayomiLanguage(source.lang)).toLowerCase().includes(term))
-  }
-
-  @Builder
-  private Destination(screen: SuwayomiScreen, title: string, icon: Resource) {
-    ConciseListRow({ title, leadingIcon: icon, wrapTitle: true,
-      action: (): void => { this.visit(screen, title) } })
-  }
-
-  @Builder
-  private Home() {
-    SecondaryListScaffold() {
-      ListItem() {
-        GroupedListSection() {
-          this.Destination('library', s('suwayomi_library'), $r('sys.symbol.books_vertical_fill'))
-          ListDivider()
-          this.Destination('sources', s('suwayomi_sources'), $r('sys.symbol.compass'))
-        }
-      }
-      ListItem() {
-        GroupedListSection({ title: s('source_pkg_management_section') }) {
-          this.Destination('extensions', s('suwayomi_extensions'), $r('sys.symbol.square_grid_2x2'))
-          ListDivider()
-          this.Destination('downloads', s('suwayomi_downloads'), $r('sys.symbol.arrow_down_to_line'))
-          ListDivider()
-          this.Destination('updates', s('suwayomi_updates'), $r('sys.symbol.arrow_clockwise'))
-        }
-      }
-      ListItem() {
-        GroupedListSection({ title: s('library_action_categories'),
-          actionLabel: s('settings_row_library_categories_title'),
-          action: (): void => { this.visit('categories', s('suwayomi_categories')) } }) {
-          ForEach(this.categories, (category: SuwayomiCategory, index: number) => {
-            if (index > 0) ListDivider()
-            ConciseListRow({ title: category.isDefaultCategory ? s('library_category_uncategorized') : category.name,
-              wrapTitle: true, leadingIcon: $r('sys.symbol.folder'), action: (): void => {
-                this.visit('library', category.isDefaultCategory ? s('library_category_uncategorized') : category.name, category.id)
-              } })
-          }, (category: SuwayomiCategory): string => category.id + ':' + category.name)
-        }
-      }
-    }
+  private visit(screen: 'sources' | 'extensions' | 'downloads' | 'updates' | 'categories', title: string): void {
+    this.onNavigate({ screen, expectedServerId: this.client?.serverId, title: AppStrings.get(title) })
   }
 
   @Builder
-  private Sources() {
-    SecondaryListScaffold() {
-      ListItem() {
-        KomaSearchField({ placeholder: s('source_search_placeholder'), value: this.query,
-          change: (value: string): void => { this.query = value } })
-          .padding({ bottom: ThemeConstants.SPACE_SM })
-      }
-      if (this.filteredSources.length === 0) {
-        ListItem() {
-          PrivateLibraryState({ inline: true, title: s(this.query.trim() ? 'suwayomi_no_matches' : 'suwayomi_no_sources'),
-            message: this.query.trim() ? '' : s('suwayomi_sources_hint') })
-        }
-      }
-      if (this.filteredSources.length > 0) {
-        ListItemGroup({ space: 0 }) {
-          Repeat<SuwayomiSource>(this.filteredSources)
-            .each((row: RepeatItem<SuwayomiSource>) => {
-              ListItem() {
-                GroupedListRowSurface({ first: row.index === 0, last: row.index === this.filteredSources.length - 1 }) {
-                  SuwayomiSourceRow({ server: this.client!.serverId, icon: row.item.iconUrl, title: row.item.name,
-                    subtitle: suwayomiLanguage(row.item.lang), adult: row.item.contentWarning === 'NSFW', action: (): void => {
-                      this.onNavigate({ screen: 'source', source: row.item, title: row.item.name,
-                        expectedServerId: this.client?.serverId })
-                    } })
-                }
-              }
-            })
-            .key((row: SuwayomiSource): string => row.id)
-            .virtualScroll()
-        }
-        .divider({ strokeWidth: 0.5, color: ThemeConstants.DIVIDER,
-          startMargin: ThemeConstants.LIST_SECTION_INSET + ThemeConstants.SPACE_LG, endMargin: ThemeConstants.LIST_SECTION_INSET })
-      }
-    }
+  private Shelf(shelf: SuwayomiShelf, chrome: SecondaryShelfChrome) {
+    // A Builder argument captures the value passed when its branch mounts.
+    // Read the traced snapshot here so a swap updates both stores, resume
+    // cards and revision in the same existing LibraryPage instance.
+    LibraryPage({
+      host: shelf, libraryStore: shelf.frame!.store, readerSessionStore: shelf.frame!.sessions,
+      libraryRevision: shelf.revision, readerProgressRevision: shelf.revision, modernHeader: chrome.header,
+      libraryScroller: chrome.scroller, rootNavigation: chrome.navigation,
+      continueReadingCard: shelf.frame!.cards[0] ?? createLibraryContinueReadingCard([]),
+      modernContinueReadingCards: shelf.frame!.cards,
+      onTitleBarChange: (titleBar: LibraryTitleBarPresentation): void => { chrome.titleBar = titleBar },
+      onOpenMangaDetail: (key: string): void => { this.openWork(key) },
+      onContinueReading: (key: string): void => { this.openWork(key, true) },
+      onRefresh: (): Promise<void> => this.refresh(true),
+      onSearchRequested: (): void => { RouterHelper.openSearch({ serverShelf: shelf, sourceFilter: 'local' }) },
+      onOpenSourcesRequested: (): void => { this.visit('sources', 'suwayomi_sources_tab') },
+      onOpenExtensionsRequested: (): void => { this.visit('extensions', 'suwayomi_extensions') },
+      onOpenCategoriesRequested: (): void => { this.visit('categories', 'suwayomi_categories') },
+      onOpenDownloadsRequested: (): void => { this.visit('downloads', 'suwayomi_downloads') },
+      onOpenUpdatesRequested: (): void => { this.visit('updates', 'suwayomi_updates') },
+      onRemoveComicRequested: async (key: string): Promise<boolean> => (await shelf.remove([key])) === 1,
+      onRemoveComicsRequested: (keys: string[]): Promise<number> => shelf.remove(keys),
+    })
   }
 
   build() {
-    if (this.status.blocking() || !this.client) {
-      PrivateLibraryState({ failure: this.status.failure, loading: !this.status.failure,
-        onRetry: (): void => { void this.status.retry() } })
-    } else if (!this.params.screen || this.params.screen === 'home') {
-      this.Home()
-    } else if (this.params.screen === 'sources') {
-      this.Sources()
-    } else if (this.params.screen === 'library' || this.params.screen === 'source') {
-      SuwayomiCatalog({ client: this.client, params: this.params, routeVisibility: this.routeVisibility,
-        onNavigate: this.onNavigate })
+    if (!this.client || (this.routeVisibility.shelf && !this.shelf?.frame)) {
+      PrivateLibraryState({ icon: $r('sys.symbol.books_vertical_fill'),
+        failure: this.repairConnection ? undefined : this.status.failure,
+        title: AppStrings.get('common_load_failed'), message: this.status.failure?.message ?? '',
+        emptyActionLabel: this.repairConnection ? AppStrings.get('tab_settings') : '',
+        onEmptyAction: (): void => { this.onRepair() },
+        loading: !this.status.failure, onRetry: (): void => { void this.status.retry() } })
+    } else if (this.routeVisibility.shelf && this.shelf?.frame) {
+      this.Shelf(this.shelf, this.routeVisibility.shelf)
+    } else if (this.params.screen === 'extensions' || this.params.screen === 'sources') {
+      SuwayomiSourceCatalog({ client: this.client, route: this.routeVisibility,
+        extensions: this.params.screen === 'extensions', onNavigate: this.onNavigate })
+    } else if (this.feed) {
+      SourceBrowsePage({ chrome: this.routeVisibility.browse, viewModel: this.feed.presentation, feed: this.feed,
+        onMangaTap: (manga: SourceManga): void => {
+          this.onNavigate({ screen: 'manga', mangaId: Number(manga.id), title: manga.title,
+            expectedServerId: this.client?.serverId,
+            onMangaChanged: (row: SuwayomiManga): void => { this.feed?.changed(row) } })
+        },
+      })
+    } else if (this.categoryProvider) {
+      LibraryCategoryManagementPage({ chrome: this.routeVisibility.categories, hosted: this.categoryProvider })
+    } else if (this.params.screen === 'downloads') {
+      SuwayomiDownloads({ client: this.client, routeVisibility: this.routeVisibility, onNavigate: this.onNavigate })
+    } else if (this.params.screen === 'updates') {
+      SuwayomiUpdates({ client: this.client, chrome: this.routeVisibility.updates, onRead: this.onRead, routeVisibility: this.routeVisibility, onNavigate: this.onNavigate })
     } else {
-      SuwayomiManagement({ client: this.client, params: this.params, routeVisibility: this.routeVisibility, onNavigate: this.onNavigate })
+      SuwayomiManagement({ client: this.client, routeVisibility: this.routeVisibility })
     }
   }
 }

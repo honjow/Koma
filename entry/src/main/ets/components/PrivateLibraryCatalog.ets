@@ -38,6 +38,12 @@ export struct PrivateLibraryCatalog {
   @Param loadingMore: boolean = false
   @Param hasMore: boolean = false
   @Param failure?: PrivateLibraryFailure = undefined
+  @Param pinnedOverlayHeight: number = 0
+  @Param emptyIcon?: Resource = undefined
+  @Param emptyActionLabel: string = ''
+  @Event onEmptyAction?: () => void
+  @Param resetPosition: number = 0
+  @Event onRefresh?: () => Promise<void>
   @Param emptyTitle: string = ''
   @Param emptyMessage: string = ''
   @BuilderParam header?: () => void
@@ -45,11 +51,16 @@ export struct PrivateLibraryCatalog {
   @Event onMore: () => void = () => {}
   @Event onRetry: () => void = () => {}
   private readonly scope: string = 'private-grid-' + (++nextPrivateViewport).toString() + ':'
-  private readonly scroller: Scroller = new Scroller()
+  @Param scroller: Scroller = new Scroller()
   private readonly motion: LibraryGridMotion = new LibraryGridMotion()
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
   @Local private gridAdjustment: LibraryCoverGridAdjustment = new LibraryCoverGridAdjustment()
+
+  @Monitor('resetPosition')
+  private rewind(): void {
+    if (this.resetPosition > 0) this.scroller.scrollEdge(Edge.Top)
+  }
 
   aboutToAppear(): void {
     this.display.bind(this.getUIContext().getHostContext() as common.UIAbilityContext, this.serverId)
@@ -136,6 +147,8 @@ export struct PrivateLibraryCatalog {
   build() {
     SourceMangaGrid({
       scroller: this.scroller, layoutMotion: this.motion,
+      withPullRefresh: this.onRefresh !== undefined, onRefresh: this.onRefresh,
+      pinnedOverlayHeight: this.pinnedOverlayHeight,
       singleColumn: this.display.layout === 'list', useSharedColumnWidth: true,
       gridAdjustment: this.gridAdjustment,
       onColumnChange: (x: number, y: number, apply: () => void): void => { this.relayout(x, y, apply) },
@@ -162,7 +175,12 @@ export struct PrivateLibraryCatalog {
       GridItem() {
         if (this.failure || this.loadingMore || this.items.length === 0) {
           PrivateLibraryState({ inline: true, failure: this.failure, loading: this.loadingMore,
-            title: this.emptyTitle, message: this.emptyMessage, onRetry: this.onRetry })
+            icon: this.items.length === 0 ? this.emptyIcon : undefined,
+            emptyActionLabel: this.emptyActionLabel, onEmptyAction: this.onEmptyAction, title: this.emptyTitle, message: this.emptyMessage, onRetry: this.onRetry })
+            .constraintSize({ minHeight: this.items.length === 0 && this.emptyIcon ?
+              Math.max(0, this.safeArea.windowSizeVp.height - this.safeArea.topAvoidHeight -
+                this.safeArea.bottomAvoidHeight - this.pinnedOverlayHeight - ThemeConstants.TITLE_BAR_HEIGHT -
+                (this.header ? ThemeConstants.BUTTON_HEIGHT : 0) - ThemeConstants.SPACE_XXL) : 0 })
         } else {
           Blank().height(1)
         }

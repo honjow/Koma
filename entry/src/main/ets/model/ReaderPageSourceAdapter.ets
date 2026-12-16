@@ -1,3 +1,5 @@
+import { withLocalNameFallback } from '../remote/LocalNameRequest'
+import { requestSourceRcpHop } from '../sourceRuntime/SourceRcpTransport'
 import { comicZipPageFilename, copyComicZipPage, parseComicZipPage, readComicZipPage } from '../import/ComicZipPage'
 import { sourceDnsTarget, sourceImageFallbackUrl } from '../sourceRuntime/SourceWebsitePolicy'
 import { image } from '@kit.ImageKit'
@@ -744,8 +746,10 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
   const connectTimeout = coverImage ? COVER_IMAGE_CONNECT_TIMEOUT_MS : READER_IMAGE_CONNECT_TIMEOUT_MS
   const trace = DiagnosticLogger.begin('reader_image', 'request', 'connectTimeoutMs=' + connectTimeout + ' readTimeoutMs=' + readTimeout)
   const diagnosticStartedAt = Date.now()
-  const diagnosticTarget = readerImageDiagnosticTarget(url)
-  trace.info('request_target', diagnosticTarget + ' source=' + sourceId + ' chapterImage=' + chapterImage +
+  // Private hosts, paths, credential metadata and network exception text
+  // are not suitable for public device logs or exported diagnostics.
+  const diagnosticTarget = sameServerOnly ? 'library=suwayomi' : readerImageDiagnosticTarget(url)
+  trace.info('request_target', sameServerOnly ? diagnosticTarget : diagnosticTarget + ' source=' + sourceId + ' chapterImage=' + chapterImage +
     ' headerNames=' + readerImageHeaderNames(extraHeaders) + ' ticketBytes=' + readerImageTicketBytes(extraHeaders))
   const httpRequest = http.createHttp()
   const headerProbe = onSize === undefined ? undefined : new ReaderImageHeaderProbe()
@@ -807,11 +811,26 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
     if (chapterImage) options.maxLimit = READER_PAGE_IMAGE_BUFFER_BYTES
     // NetworkKit only emits byte counts for streaming requests. Limit the
     // switch to reader image requests that publish progress (including preloads).
-    const pending = progress === undefined
+    const ordinary = (): Promise<ReaderImageResponse> => progress === undefined
       ? httpRequest.request(url, options).then((response: http.HttpResponse): ReaderImageResponse => {
         return { status: response.responseCode, bytes: response.result as ArrayBuffer }
       })
       : requestReaderImageStream(httpRequest, url, options, probeSize, progress.report, () => streamBytes)
+    const pending = sameServerOnly ? withLocalNameFallback<ReaderImageResponse>(url, ordinary,
+      async (ip: string): Promise<ReaderImageResponse> => {
+        const response = await requestSourceRcpHop(url, 'GET', extraHeaders ?? {}, '', readTimeout,
+          requestCurrent ?? ((): boolean => true), {
+            ip, maxBytes: chapterImage ? READER_PAGE_IMAGE_BUFFER_BYTES : NETWORKKIT_DEFAULT_BUFFER_BYTES,
+            onProgress: (loaded: number, total: number): void => {
+              if (total > 0) {
+                declaredBytes = total
+                progress?.report(loaded, total)
+              }
+            },
+          })
+        if (response.status === 200) probeSize(response.bytes)
+        return { status: response.status, bytes: response.bytes }
+      }) : ordinary()
     // Give a site-declared large chapter image extra time on the same GET.
     // Covers, ordinary responses and missing/malformed lengths retain the
     // existing deadline. A timeout leaves no partial file in the image cache.
@@ -863,7 +882,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
     return response.bytes
   } catch (error) {
     if (cancellation?.isCancelled()) {
-      trace.finish('cancelled', 'source=' + sourceId)
+      trace.finish('cancelled', sameServerOnly ? diagnosticTarget : 'source=' + sourceId)
       cancellation.check()
     }
     // Keep an observed HTTP status intact instead of rewrapping it as transport "unknown".
@@ -874,7 +893,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
     const code = e.message === 'reader_remote_image_deadline' ? 2300028 : e.code
     trace.finish('failed', 'responseStarted=' + responseStarted + ' declaredBytes=' + declaredBytes + ' ' + diagnosticTarget +
       ' elapsedMs=' + (Date.now() - diagnosticStartedAt) +
-      ' receivedBytes=unknown ' + DiagnosticLogger.errorSummary(e))
+      ' receivedBytes=unknown ' + (sameServerOnly ? 'code=' + code : DiagnosticLogger.errorSummary(e)))
     DiagnosticLogger.warn('reader_page_source_adapter', 'http_request_failed', `[ReaderImage] step=http_request_failed code=${code === undefined ? 'unknown' : code}`)
     throw new Error(`reader_remote_image_fetch_failed_${code === undefined ? 'unknown' : code}`)
   } finally {

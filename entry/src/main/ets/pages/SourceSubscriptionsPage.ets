@@ -1,3 +1,4 @@
+import { SubscriptionRow } from '../components/SubscriptionRow'
 import { komaToastOptions, komaCustomDialogOptions } from '../theme/KomaPopupOptions'
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
@@ -264,25 +265,6 @@ export struct SourceSubscriptionsPage {
     ] }]
   }
 
-  @Builder
-  private ActionsButton(repository: SourceIndexRepository, index: number) {
-    Row() {
-    if (repository.disabled) {
-      Text(AppStrings.get('source_subscription_disabled'))
-        .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
-    }
-    Button({ type: ButtonType.Circle, stateEffect: true }) {
-      SymbolGlyph($r('sys.symbol.ellipsis_circle')).fontSize(18).fontColor([ThemeConstants.TEXT_SECONDARY])
-    }
-    .id(`subscription-actions-${index}`)
-    .width(44).height(44).backgroundColor(Color.Transparent).enabled(!this.busy)
-    .accessibilityText(AppStrings.get('source_subscription_actions'))
-    .onClick(() => {
-      this.menu.open(this.getUIContext(), `subscription-actions-${index}`, () => this.actions(repository), (): void => {})
-    })
-    }
-  }
-
   private ruleActions(rule: ImageRuleSubscription): KomaMenuGroup[] {
     const items: KomaMenuAction[] = [
       this.toggleAction(rule.url, rule.disabled === true, true),
@@ -352,12 +334,15 @@ export struct SourceSubscriptionsPage {
         ListItem() {
           GroupedListSection({ inModal: this.embedded, title: AppStrings.get('subscription_sources') }) {
             ForEach(this.repositories, (repository: SourceIndexRepository, index: number) => {
-              ConciseListRow({ title: sourceRepositoryDisplayName(repository), wrapTitle: true, showChevron: false,
+              SubscriptionRow({ title: sourceRepositoryDisplayName(repository), disabled: repository.disabled === true,
+                anchor: `subscription-actions-${index}`, busy: this.busy,
                 subtitle: [sourceRepositoryDisplayName(repository) === repository.url ? '' : repository.url,
                   repository.disabled || this.cache.sourceIndexFailures[repository.url] === undefined ? '' :
                     this.readFailure(this.cache.sourceIndexFailures[repository.url])].filter((value: string): boolean => value.length > 0).join('\n'),
-                subtitleMaxLines: 3, action: (): void => { this.openAddDialog(repository) },
-                suffixBuilderParam: () => { this.ActionsButton(repository, index) } })
+                edit: (): void => { this.openAddDialog(repository) },
+                more: (): void => {
+                  this.menu.open(this.getUIContext(), `subscription-actions-${index}`, () => this.actions(repository), (): void => {})
+                } })
               if (index + 1 < this.repositories.length) { ListDivider() }
             // These are persisted DTOs, not observed row models. A name arriving
             // after first paint must update both the text and action callbacks.

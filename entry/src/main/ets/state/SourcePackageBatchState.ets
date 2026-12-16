@@ -8,10 +8,12 @@ export interface SourcePackageBatchFailure {
 
 export interface SourcePackageBatchResult {
   action: SourcePackageBatchAction
+  singleName?: string
   succeeded: number
   skipped: number
   failures: SourcePackageBatchFailure[]
   refreshFailed: boolean
+  awaitingCheck?: SourcePackageBatchFailure[]
 }
 
 // The operation and its receipt outlive the settings route. Selection remains

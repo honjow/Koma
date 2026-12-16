@@ -1,3 +1,4 @@
+import { DownloadChapterRow, DownloadQueueHeader } from '../components/DownloadQueueHeader'
 import { DOWNLOAD_CBZ_INSUFFICIENT_SPACE, listLooseDownloadChapters } from '../model/OfflineDownloadCbz'
 import { ChapterArchiveActions, chapterArchiveFailureText } from '../model/ChapterArchiveExport'
 import { komaMenuOptions, komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
@@ -24,6 +25,7 @@ import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeA
 import { appSourceRuntimeRegistry, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { sourceRuntimeEntryEnabled } from '../sourceRuntime/SourceRuntimeRegistry'
 import { Chapter, Comic } from '../model/ComicModels'
+import { suwayomiDownloadIdentity, SuwayomiDownloadIdentity } from '../remote/SuwayomiModels'
 import { OfflineDownloadPageProgress, OfflineDownloadRuntime } from '../model/OfflineDownloadRuntime'
 import {
   OfflineDownloadManifestValidation,
@@ -213,6 +215,7 @@ export struct DownloadsPage {
   private readonly pendingQueueTasks = new Map<string, OfflineDownloadTaskId>()
   private readonly queueRowIndexes = new Map<string, number>()
   private readonly chapterRows = new Map<string, DownloadChapterRowState>()
+  @Event onOpenServerWork: (identity: SuwayomiDownloadIdentity, title?: string) => void = () => {}
   @Event onOpenReader: (comicId: string, chapterId: string, validation?: OfflineDownloadManifestValidation) => void =
     (_comicId: string, _chapterId: string) => {}
 
@@ -851,7 +854,16 @@ export struct DownloadsPage {
       completed ? this.canRead(entry) : this.canCancel(entry) && !isOfflineDownloadTaskPending(entry))
   }
 
+  private hasWorkOrigin(entry: OfflineDownloadQueueEntry): boolean {
+    return hasOfflineDownloadSourceIdentity(entry) || !!suwayomiDownloadIdentity(entry.comicId, entry.chapterId)
+  }
+
   private openDownloadEntry(entry: OfflineDownloadQueueEntry): void {
+    const server = suwayomiDownloadIdentity(entry.comicId, entry.chapterId)
+    if (server) {
+      this.onOpenServerWork(server, entry.comicTitle)
+      return
+    }
     const comic = this.libraryStore?.getComic(entry.comicId)
     if (comic === undefined) {
       if (hasOfflineDownloadSourceIdentity(entry)) {
@@ -1368,40 +1380,7 @@ export struct DownloadsPage {
 
   @Builder
   private QueueHeader() {
-    Column({ space: ThemeConstants.SPACE_MD }) {
-      Row({ space: ThemeConstants.SPACE_MD }) {
-        Stack({ alignContent: Alignment.Center }) {
-          SymbolGlyph($r('sys.symbol.arrow_down_to_line'))
-            .fontSize(ThemeConstants.FONT_SIZE_H2)
-            .fontColor([ThemeConstants.BRAND_PRIMARY])
-        }
-        .width(48)
-        .height(48)
-        .borderRadius(ThemeConstants.RADIUS_ROUND)
-        .backgroundColor(ThemeConstants.SOFT_TINT)
-
-        Column({ space: ThemeConstants.SPACE_XS }) {
-          Text(this.queueOverviewText[0])
-            .fontSize(ThemeConstants.FONT_SIZE_TITLE)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(ThemeConstants.TEXT_PRIMARY)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.queueOverviewText[1])
-            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-            .fontColor(ThemeConstants.TEXT_SECONDARY)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-
-      }
-      .width('100%')
-      .padding(ThemeConstants.SPACE_LG)
-      .borderRadius(ThemeConstants.RADIUS_CARD)
-      .backgroundColor(ThemeConstants.CARD)
-
+    DownloadQueueHeader({ summary: this.queueOverviewText }) {
       Row({ space: ThemeConstants.SPACE_SM }) {
         KomaMenuChip({
           label: s('downloads_filter_chip').replace('%s', this.filterLabel()),
@@ -1421,7 +1400,6 @@ export struct DownloadsPage {
       }
       .width('100%')
     }
-    .width('100%')
   }
 
   @Builder
@@ -1468,7 +1446,7 @@ export struct DownloadsPage {
     const entry = this.entryForKey(key)
     const actions: DownloadMenuAction[] = []
     if (entry === undefined) return actions
-    if (this.libraryStore?.getComic(entry.comicId) !== undefined || hasOfflineDownloadSourceIdentity(entry)) {
+    if (this.libraryStore?.getComic(entry.comicId) !== undefined || this.hasWorkOrigin(entry)) {
       actions.push({ titleKey: 'downloads_view_work', action: () => { this.openDownloadEntry(entry) } })
     }
     const recovery = this.recoveryLabel(entry)
@@ -1637,7 +1615,7 @@ export struct DownloadsPage {
   private groupMenuActions(group: DownloadComicGroup, completed: boolean, looseChapters: string[]): DownloadMenuAction[] {
     const comicId = group.comicId
     const actions: DownloadMenuAction[] = []
-    if (this.libraryStore?.getComic(comicId) !== undefined || group.entries.some(hasOfflineDownloadSourceIdentity)) {
+    if (this.libraryStore?.getComic(comicId) !== undefined || group.entries.some((row: OfflineDownloadQueueEntry): boolean => this.hasWorkOrigin(row))) {
       actions.push({ titleKey: 'downloads_view_work', action: () => { this.openGroupWork(group, completed) } })
     }
     if (completed) {
@@ -1682,53 +1660,21 @@ export struct DownloadsPage {
   }
 
   @Builder
-  private DownloadStatusIcon(row: RepeatItem<DownloadListRow>) {
+  private LocalChapterRow(row: RepeatItem<DownloadListRow>) {
     if (this.entryForKey(row.item.chapterKey!) !== undefined) {
-      SymbolGlyph(this.entryStatusIcon(this.displayedChapterEntry(row.item)))
-        .fontSize(ThemeConstants.FONT_SIZE_H3)
-        .fontColor([this.entryStatusColor(this.displayedChapterEntry(row.item))])
-    }
-  }
-
-  @Builder
-  private DownloadChapterRow(row: RepeatItem<DownloadListRow>) {
-    if (this.entryForKey(row.item.chapterKey!) !== undefined) {
-      Row({ space: ThemeConstants.SPACE_SM }) {
-        Row({ space: ThemeConstants.SPACE_MD }) {
-          this.DownloadStatusIcon(row)
-
-          Column({ space: ThemeConstants.SPACE_XS }) {
-            Text(this.rowTitle(this.displayedChapterEntry(row.item)))
-              .fontSize(ThemeConstants.FONT_SIZE_BODY)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(ThemeConstants.TEXT_PRIMARY)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.rowDetailSubtitle(this.displayedChapterEntry(row.item)))
-              .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-              .fontColor(this.entryStatusColor(this.displayedChapterEntry(row.item)))
-              .maxLines(this.blockedHelpText(this.displayedChapterEntry(row.item)).length > 0 ? 2 : 1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            if (this.shouldShowEntryProgress(this.displayedChapterEntry(row.item))) {
-              Progress({ value: this.entryProgressValue(this.displayedChapterEntry(row.item)), total: 100, type: ProgressType.Linear })
-                .width('100%')
-                .height(3)
-                .color(this.entryStatusColor(this.displayedChapterEntry(row.item)))
-                .backgroundColor(ThemeConstants.SOFT_TINT)
-            }
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-        }
-        .layoutWeight(1)
-        .alignItems(VerticalAlign.Center)
-        .onClick(() => {
+      DownloadChapterRow({
+        title: this.rowTitle(this.displayedChapterEntry(row.item)),
+        subtitle: this.rowDetailSubtitle(this.displayedChapterEntry(row.item)),
+        detailLines: this.blockedHelpText(this.displayedChapterEntry(row.item)).length > 0 ? 2 : 1,
+        icon: this.entryStatusIcon(this.displayedChapterEntry(row.item)),
+        color: this.entryStatusColor(this.displayedChapterEntry(row.item)),
+        progress: this.shouldShowEntryProgress(this.displayedChapterEntry(row.item)) ?
+          this.entryProgressValue(this.displayedChapterEntry(row.item)) : -1,
+        open: (): void => {
           const entry = this.entryForKey(row.item.chapterKey!)
-          if (entry !== undefined) {
-            this.openDownloadRow(entry)
-          }
-        })
-
+          if (entry !== undefined) this.openDownloadRow(entry)
+        },
+      }) {
         if (this.chrome.selecting) {
           SymbolGlyph(this.selection.has(row.item.chapterKey!) ? $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.circle'))
             .fontSize(ThemeConstants.FONT_SIZE_H3)
@@ -1751,14 +1697,6 @@ export struct DownloadsPage {
               this.DownloadActionsMenu(`row:${row.item.chapterKey!}`), this.downloadMenuOptions(`row:${row.item.chapterKey!}`))
         }
       }
-      .width('100%')
-      .padding({
-        left: ThemeConstants.SPACE_LG,
-        right: ThemeConstants.SPACE_LG,
-        top: ThemeConstants.SPACE_MD,
-        bottom: ThemeConstants.SPACE_MD,
-      })
-      .alignItems(VerticalAlign.Center)
     }
   }
 
@@ -1910,7 +1848,7 @@ export struct DownloadsPage {
           .color(ThemeConstants.DIVIDER)
           .margin({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG })
       }
-      this.DownloadChapterRow(row)
+      this.LocalChapterRow(row)
     }
     .width('100%')
     .backgroundColor(ThemeConstants.CARD)

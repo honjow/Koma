@@ -100,8 +100,17 @@ export class ChapterUpdateGroups {
     }
     const end = list.preparedSize(limit)
     if (this.size === end) return ready
+    this.append(list.preparedRows(this.size, Math.min(this.size + 100, end)), format,
+      (row: ChapterUpdateRow): boolean | undefined => reader?.isChapterRead(row.comic.id, row.chapterId))
+    return ready && this.size === end
+  }
+
+  // Hosted lists have their own read flags and paging cursor, but day titles,
+  // edges and occurrence keys follow the same rules as local discoveries.
+  append(rows: ChapterUpdateRow[], format: Intl.DateTimeFormat,
+    isRead: (row: ChapterUpdateRow) => boolean | undefined): void {
     const labels = new Map<number, string>()
-    for (const row of list.preparedRows(this.size, Math.min(this.size + 100, end))) {
+    for (const row of rows) {
       let day = labels.get(row.discoveredAt)
       if (day === undefined) {
         day = format.format(new Date(row.discoveredAt))
@@ -110,7 +119,7 @@ export class ChapterUpdateGroups {
       // The discovery date and read badge can both change while this is
       // still the same chapter. Legacy duplicate discoveries keep their
       // occurrence suffix across slices and days.
-      const read = reader?.isChapterRead(row.comic.id, row.chapterId)
+      const read = isRead(row)
       const base = updateRowKey(row)
       const occurrence = this.occurrences.get(base) ?? 0
       this.occurrences.set(base, occurrence + 1)
@@ -137,7 +146,6 @@ export class ChapterUpdateGroups {
       if (group === this.tail && this.ordered.length === this.size + this.days.size) this.ordered.push(item)
       this.size++
     }
-    return ready && this.size === end
   }
 
   rows(): ChapterDisplayRow[] {

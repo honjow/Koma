@@ -1,3 +1,4 @@
+import type { SuwayomiShelf } from '../model/SuwayomiShelf'
 import { ResultEntrance } from '../state/ResultEntrance'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
 import { appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
@@ -32,6 +33,7 @@ import { CoverSearchPreview } from '../components/CoverSearchPreview'
 import { komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { Comic, ComicSourceKind, comicDisplayCover } from '../model/ComicModels'
 import { KomgaSeriesRouteParam } from './KomgaSeriesPage'
+import { SuwayomiManga } from '../remote/SuwayomiModels'
 import { SuwayomiRoute } from '../state/SuwayomiNavigation'
 import { KavitaBrowseRouteParam } from './KavitaBrowsePage'
 import { OpdsBrowseRouteParam } from './OpdsBrowsePage'
@@ -84,6 +86,7 @@ function s(name: string): string {
 
 @ComponentV2
 export struct SearchPage {
+  @Param serverShelf?: SuwayomiShelf = undefined
   @Param privateShelfAccess?: () => boolean = undefined
   @Param coverTarget?: Comic = undefined
   @Event onApplyCover: (uri: string) => boolean = () => false
@@ -235,9 +238,9 @@ export struct SearchPage {
     this.matchModeLoaded = this.migrationSources !== undefined
     this.librarySource = copyLibrarySearchSource(this.initialLibrarySource)
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    this.service = new CrossSearchService(context, this.libraryStore)
-    this.historyStore = this.privateShelfAccess === undefined ? new SearchHistoryStore(context) : undefined
-    if (this.privateShelfAccess !== undefined) {
+    this.service = new CrossSearchService(context, this.libraryStore, this.serverShelf?.frame?.sessions)
+    this.historyStore = !this.serverShelf && this.privateShelfAccess === undefined ? new SearchHistoryStore(context) : undefined
+    if (this.serverShelf || this.privateShelfAccess !== undefined) {
       this.sourceFilter = 'local'
       this.sourceFilterLoaded = true
       this.matchModeLoaded = true
@@ -281,6 +284,18 @@ export struct SearchPage {
       clearTimeout(this.searchTimer)
       this.searchTimer = 0
     }
+  }
+
+  @Monitor('libraryRevision')
+  private refreshServerShelfSearch(): void {
+    const frame = this.serverShelf?.frame
+    if (!frame || !this.routeActive) return
+    // Each completed server refresh publishes a new pair of stores. Rebind
+    // retained searches as well as future queries to that same snapshot.
+    this.service = new CrossSearchService(this.getUIContext().getHostContext() as common.UIAbilityContext,
+      frame.store, frame.sessions)
+    const query = this.chrome.query.trim()
+    if (query && query === this.resultsQuery) void this.runSearch(query, false)
   }
 
   @Monitor('chrome.visible', 'chrome.formRouteActive')
@@ -502,7 +517,7 @@ export struct SearchPage {
     const pinnedIds = appSourceCatalogFilters.loaded ? appSourceCatalogFilters.pinnedSourceIds.slice() : []
     this.prepareSearchResults(query, pinnedIds)
     const shelf = this.sections.find((section: CrossSearchSection): boolean => section.id === 'migration-shelf')
-    if (recordQuery && this.coverTarget === undefined && this.migrationSources === undefined && this.privateShelfAccess === undefined) this.recordHistory(query)
+    if (recordQuery && this.coverTarget === undefined && this.migrationSources === undefined && !this.serverShelf && this.privateShelfAccess === undefined) this.recordHistory(query)
     console.info(`[Search] step=ui_search_start serial=${serial}`)
     try {
       const result = await service.search(query, sourceFilter, (section: CrossSearchSection) => {
@@ -552,7 +567,7 @@ export struct SearchPage {
 
   @Monitor('syncView.searchHistoryRevision')
   private refreshSyncedHistory(): void {
-    if (this.routeActive && this.migrationSources === undefined && this.privateShelfAccess === undefined) this.loadHistory(true)
+    if (this.routeActive && this.migrationSources === undefined && !this.serverShelf && this.privateShelfAccess === undefined) this.loadHistory(true)
   }
 
   private loadHistory(quiet: boolean = false): void {
@@ -954,8 +969,26 @@ export struct SearchPage {
       return
     }
     if (item.sourceKind === 'suwayomi' && item.suwayomiMangaId !== undefined) {
+      // Global search only includes server favorites. A detail may remove
+      // and re-add the item before Back. Keep its original relevance order
+      // without re-querying all providers or losing their pending results.
+      const original = this.sections.find((section: CrossSearchSection): boolean => section.sourceKind === 'suwayomi')
+      const position = original?.items.findIndex((row: CrossSearchResultItem): boolean => row.id === item.id) ?? -1
       this.onOpenSuwayomiResult({ screen: 'manga', mangaId: item.suwayomiMangaId, title: item.title,
-        expectedServerId: item.remoteServerId })
+        expectedServerId: item.remoteServerId, onMangaChanged: (manga: SuwayomiManga): void => {
+          if (!ownsOpen() || position < 0 || manga.id !== item.suwayomiMangaId) return
+          this.sections = this.sections.map((section: CrossSearchSection): CrossSearchSection => {
+            if (section.sourceKind !== 'suwayomi' || (section.state !== 'ready' && section.state !== 'empty')) return section
+            const index = section.items.findIndex((row: CrossSearchResultItem): boolean => row.id === item.id)
+            if ((index >= 0) === manga.inLibrary) return section
+            const items = section.items.slice()
+            if (manga.inLibrary) items.splice(position, 0, item)
+            else items.splice(index, 1)
+            return { id: section.id, title: section.title, sourceKind: section.sourceKind,
+              state: items.length ? 'ready' : 'empty', items, resultCount: items.length,
+              loading: false, diagnosticCode: '', errorText: '' }
+          })
+        } })
       return
     }
     if (item.sourceKind === 'kavita') {
@@ -1056,6 +1089,11 @@ export struct SearchPage {
       item.matchQuality === 'metadata_contains')) return { text: subtitle }
     const comic = item.sourceKind === 'local' && item.localComicId !== undefined
       ? this.libraryStore.getComicSummary(item.localComicId) : undefined
+    // An extension on a server has no local runtime ID. The same cover
+    // and title can belong to two sources with independent reading state.
+    const serverSource = comic?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ?
+      comic.sourceMetadata?.sourceName : item.suwayomiSourceName
+    if (serverSource && serverSource !== sectionName && serverSource !== item.sourceLabel) return { text: serverSource }
     const sourceId = comic?.sourceRuntimeId
     const sourceName = sourceId === undefined ? '' : sourceDisplayName(sourceId, comic?.sourceMetadata?.sourceName)
     if (sourceName.length > 0 && sourceName !== sectionName) return { text: sourceName }
@@ -1071,7 +1109,7 @@ export struct SearchPage {
   }
 
   private libraryQueryActive(value: string = this.queryText): boolean {
-    return this.privateShelfAccess !== undefined || this.coverTarget === undefined && this.migrationSources === undefined &&
+    return this.serverShelf !== undefined || this.privateShelfAccess !== undefined || this.coverTarget === undefined && this.migrationSources === undefined &&
       (this.librarySource !== undefined || parseLibrarySearchQuery(value).libraryOnly)
   }
 
@@ -1094,7 +1132,7 @@ export struct SearchPage {
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontWeight(FontWeight.Medium)
         .fontColor(ThemeConstants.TEXT_PRIMARY)
-      if ((this.privateShelfAccess === undefined && this.effectiveSourceFilter() !== 'private') || this.hasMeaningfulSearchQuery()) {
+      if ((!this.serverShelf && this.privateShelfAccess === undefined && this.effectiveSourceFilter() !== 'private') || this.hasMeaningfulSearchQuery()) {
         Text(!this.hasMeaningfulSearchQuery() ? s('search_empty_idle_message') :
           s(this.effectiveSourceFilter() === 'pinned' && this.sections.length === 0
             ? 'search_empty_pinned_message' : 'search_empty_results_message'))
@@ -1261,7 +1299,7 @@ export struct SearchPage {
   }
 
   private failedPrivateSection(section: CrossSearchSection): boolean {
-    return this.privateShelfAccess === undefined && this.migrationSources === undefined &&
+    return !this.serverShelf && this.privateShelfAccess === undefined && this.migrationSources === undefined &&
       this.coverTarget === undefined && (section.state === 'failed' || section.state === 'timeout') &&
       (section.sourceKind === 'komga' || section.sourceKind === 'kavita' || section.sourceKind === 'suwayomi' ||
         section.sourceKind === 'webdav' || section.sourceKind === 'opds')
@@ -1306,6 +1344,11 @@ export struct SearchPage {
   }
 
   private resultCoverOptions(item: CrossSearchResultItem): MangaGridCoverOptions {
+    if (this.serverShelf && item.localComicId) {
+      const comic = this.libraryStore.getComicSummary(item.localComicId)
+      return { nativeImage: false, imageId: comic?.remoteResourceId ?? item.id,
+        sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: comic?.remoteServerId }
+    }
     const remoteKind = item.sourceKind === 'kavita' ? ComicSourceKind.KAVITA_REMOTE :
       item.sourceKind === 'suwayomi' ? ComicSourceKind.SUWAYOMI_REMOTE :
       item.sourceKind === 'komga' ? ComicSourceKind.KOMGA_REMOTE :
@@ -1557,12 +1600,12 @@ export struct SearchPage {
         horizontalPadding: 0,
         pinnedOverlayHeight: SEARCH_TITLE_BOTTOM_HEIGHT,
         bottomPadding: ThemeConstants.SPACE_XL,
-        floatingTabTailPadding: this.migrationSources === undefined ? ThemeConstants.FLOATING_TAB_BAR_CLEARANCE : 0,
+        floatingTabTailPadding: !this.serverShelf && this.migrationSources === undefined ? ThemeConstants.FLOATING_TAB_BAR_CLEARANCE : 0,
         reserveTitleBar: true,
       }) {
-          if (this.privateShelfAccess !== undefined) {
+          if (this.serverShelf || this.privateShelfAccess !== undefined) {
             ListItem() {
-              Text(s('search_filter_label') + ': ' + s('library_private_shelf'))
+              Text(s('search_filter_label') + ': ' + s(this.serverShelf ? 'suwayomi_library' : 'library_private_shelf'))
                 .fontSize(ThemeConstants.FONT_SIZE_META)
                 .fontColor(ThemeConstants.TEXT_SECONDARY)
             }
@@ -1593,7 +1636,7 @@ export struct SearchPage {
           }
           if (!this.loading && !this.hasMeaningfulSearchQuery() && this.feedbackText.length === 0) {
             ListItem() {
-              if (this.privateShelfAccess === undefined && this.coverTarget === undefined) this.HistoryPanel()
+              if (!this.serverShelf && this.privateShelfAccess === undefined && this.coverTarget === undefined) this.HistoryPanel()
               else this.EmptyResults()
             }
             .padding(SEARCH_SIDE_PADDING)

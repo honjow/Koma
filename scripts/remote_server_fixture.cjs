@@ -27,11 +27,14 @@ const globals = {
   DiagnosticLogger: { error() {}, warn() {} },
   ...evaluate(read('model/BackupRestoreActivity.ets'), {}),
   console: { info() {}, warn() {}, error() {} },
+  ...enums('model/ComicModels.ets'),
   ...enums('remote/KomgaModels.ets'),
   ...enums('remote/WebDavModels.ets'),
   ...enums('remote/OpdsModels.ets'),
 }
 const withoutImports = source => source.replace(/import[\s\S]*?from '[^']+'\n/g, '')
+Object.assign(globals, evaluate(read('remote/LocalNameQuery.ets'), globals))
+Object.assign(globals, evaluate(withoutImports(read('remote/LocalNameRequest.ets')), globals))
 Object.assign(globals, evaluate(read('remote/PrivateLibraryRequest.ets'), globals))
 Object.assign(globals, evaluate(withoutImports(read('remote/SuwayomiModels.ets')), globals))
 Object.assign(globals, evaluate(withoutImports(read('remote/SuwayomiClient.ets')), globals))

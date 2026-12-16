@@ -1,3 +1,6 @@
+import { SuwayomiWork } from '../model/SuwayomiWork'
+import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
+import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
 import { komaHdsMaterial, komaBlurDisabled, komaTitleBarStyle } from '../theme/KomaMaterial'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ReadButtonBounds, ReaderCardBounds, ReaderCardEntry, ReaderEntrySurface, readerCardBounds } from '../state/ReaderEntrySurface'
@@ -36,7 +39,7 @@ import { TextStyleMode } from '@kit.UIDesignKit'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
 import { SourceCatalogHeaderActionsParams } from '../components/SourceCatalogHeaderActions'
 import { BrowseCatalogTitleBottomBuilder, BrowseCatalogTitleBottomParams } from '../components/BrowseCatalogTitleBottom'
-import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
+import { appSourceCatalogFilters, serverFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { appSourcePackageLocalImport, SourcePackageLocalImport } from '../sourceRuntime/SourcePackageLocalImport'
 import { requireSourceUseNotice, showSourceUseNotice } from '../components/ui/SourceUseNotice'
 import { connectReaderDisplayPreview, ReaderDisplayPreviewState } from '../state/ReaderDisplayPreviewState'
@@ -44,6 +47,7 @@ import { ReaderBrightnessController } from '../model/ReaderBrightnessController'
 import { ReaderDisplaySettings } from '../model/ReaderDisplaySettings'
 import { applyBackgroundLibraryResults, synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import { SuwayomiSync } from '../model/SuwayomiSync'
+import { mergeSuwayomiChapter } from '../model/SuwayomiProgress'
 import { resolveSuwayomiPages } from '../model/SuwayomiReading'
 import { bindRemoteProgressLibrary } from '../model/RemoteProgressBootstrapSync'
 import { SourcePackageManagerCache, appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
@@ -119,7 +123,7 @@ import { ReadingSessionRecorder, ReadingSessionRecord } from '../model/ReadingSt
 import { TrackerPreferencesStore } from '../model/TrackerModels'
 import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from '../model/RemoteReaderSession'
 import { SearchPage } from './SearchPage'
-import { SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
+import { CatalogSearchTitleFieldContentBuilder, SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
 import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { appMembership, MembershipService } from '../membership/MembershipService'
@@ -184,12 +188,13 @@ import { SOURCE_BROWSE_TITLE_BOTTOM_HEIGHT, SourceBrowseTitleFieldContentBuilder
 import { KomgaSeriesPage, KomgaSeriesRouteParam } from './KomgaSeriesPage'
 import { SuwayomiBrowsePage } from './SuwayomiBrowsePage'
 import { SuwayomiServerPage } from './SuwayomiServerPage'
-import { suwayomiComicId } from '../remote/SuwayomiModels'
-import { SuwayomiRoute, SuwayomiVisibility } from '../state/SuwayomiNavigation'
+import { SuwayomiChapter, SuwayomiManga, suwayomiComicId, suwayomiDownloadedComic, SuwayomiDownloadIdentity } from '../remote/SuwayomiModels'
+import { SuwayomiRoute, SuwayomiScreen, SuwayomiVisibility } from '../state/SuwayomiNavigation'
 import { KavitaBrowsePage, KavitaBrowseRouteParam } from './KavitaBrowsePage'
 import { OpdsBrowsePage, OpdsBrowseRouteParam } from './OpdsBrowsePage'
 import { WebDavBrowsePage, WebDavBrowseRouteParam } from './WebDavBrowsePage'
-import { LibraryCategoryManagementChrome, LibraryCategoryManagementPage } from './LibraryCategoryManagementPage'
+import { LibraryCategoryManagementChrome } from '../model/HostedCategories'
+import { LibraryCategoryManagementPage } from './LibraryCategoryManagementPage'
 import { KomgaServerPage } from './KomgaServerPage'
 import { KavitaServerPage } from './KavitaServerPage'
 import { OpdsServerPage } from './OpdsServerPage'
@@ -351,6 +356,7 @@ import { SourceBrowseRouteChromeState, SourceSearchRouteChromeState } from '../s
 import { SourceBrowseLayout, SourceBrowseLayoutPreferences } from '../model/SourceBrowseLayoutPreferences'
 import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
 import { AppForegroundState, connectAppForegroundState } from '../state/AppForegroundState'
+import { SecondaryShelfChrome } from '../state/SecondaryShelfChrome'
 import { RootNavigationState } from '../state/RootNavigationState'
 import { shouldSuppressKomaDeviceVerificationBackgroundSideEffects } from '../state/KomaDeviceVerificationIsolation'
 import { LibraryUpdateState, connectLibraryUpdateState } from '../state/LibraryUpdateState'
@@ -414,16 +420,6 @@ interface SettingsModalDestination {
   name: string
   param: Object
   scroller: Scroller
-}
-
-@ObservedV2
-class PrivateShelfChrome {
-  readonly scroller: ListScroller = new ListScroller()
-  readonly navigation: RootNavigationState = new RootNavigationState()
-  readonly header: LibraryModernHeaderState = new LibraryModernHeaderState()
-  @Trace titleBar: LibraryTitleBarPresentation = {
-    selectionMode: false, batchDownloadBusy: false, selectedCount: 0, menuItems: [], cancelSelection: () => {},
-  }
 }
 
 interface ReaderResumeSnapshot {
@@ -705,13 +701,15 @@ struct Index {
     return param.chrome
   }
 
-  private sourceManagerTitleBarOptions(param?: SourcePackageManagerRouteParam, stack: NavPathStack = this.appPathStack): Record<string, Object> {
+  private sourceManagerTitleBarOptions(param?: SourcePackageManagerRouteParam, stack: NavPathStack = this.appPathStack,
+    server?: SuwayomiRoute): Record<string, Object> {
     // Flat actions use HDS's native overflow; only Filter remains exposed.
-    const chrome = this.sourceManagerChrome(param)
+    const host = server?.visibility
+    const chrome = host?.catalog ?? this.sourceManagerChrome(param)
     const recovery = (param?.recoverySourceId?.length ?? 0) > 0
     const options = this.navDestTitleBarOpts(chrome.selecting
       ? AppStrings.format('source_pkg_selected_count', chrome.selectedSourceIds.size)
-      : AppStrings.get('route_source_package_manager_title'))
+      : chrome.tabs?.title ?? AppStrings.get('route_source_package_manager_title'))
     if ((param?.settingsSourceId.length ?? 0) > 0) return options
     const content = options['content'] as Record<string, Object>
     // HDS retains a previously supplied custom back icon unless it is reset.
@@ -724,12 +722,17 @@ struct Index {
       return options
     }
     const filter: Record<string, Object> = { 'label': AppStrings.get('common_filter'), 'icon': $r('sys.symbol.funnel'),
-      'action': (): void => { chrome.request('filters') } }
+      'action': (): void => { if (host) host.request('filters'); else chrome.request('filters') } }
     const local: Record<string, Object> = { 'label': AppStrings.get('source_pkg_local_import'), 'icon': $r('sys.symbol.folder'),
       'isEnabled': !this.localSourceImport.busy, 'action': (): void => { chrome.request('import') } }
-    const subscriptions: Record<string, Object> = { 'label': AppStrings.get('source_pkg_index_url_heading'), 'icon': $r('sys.symbol.link'),
-      'action': (): void => { stack.pushPath({ name: RouteName.SOURCE_SUBSCRIPTIONS, param: new SourceCatalogPageChrome() }) } }
+    const subscriptions: Record<string, Object> = { 'label': AppStrings.get(host ? 'suwayomi_stores' : 'source_pkg_index_url_heading'), 'icon': $r('sys.symbol.link'),
+      'action': (): void => {
+        if (host) {
+          this.pushSuwayomi({ screen: 'stores', title: AppStrings.get('suwayomi_stores'), expectedServerId: server?.expectedServerId })
+        } else stack.pushPath({ name: RouteName.SOURCE_SUBSCRIPTIONS, param: new SourceCatalogPageChrome() })
+      } }
     const filterItem: Record<string, Object> = { 'content': filter }
+    if (host?.filterCount) filterItem['badge'] = { 'count': host.filterCount } as Record<string, Object>
     const localItem: Record<string, Object> = { 'content': local }
     const subscriptionsItem: Record<string, Object> = { 'content': subscriptions }
     const search: Record<string, Object> = { 'label': AppStrings.get(chrome.searchExpanded ?
@@ -751,17 +754,18 @@ struct Index {
     }
     const items: Record<string, Object>[] = recovery ?
       [filterItem, localItem, subscriptionsItem] : [{ 'content': search }, filterItem, localItem, subscriptionsItem]
+    if (host) items.splice(items.indexOf(localItem), 1)
     if (!recovery) {
       const select: Record<string, Object> = { 'label': AppStrings.get('common_select'),
         'icon': $r('sys.symbol.checkmark_square'), 'action': (): void => { chrome.request('select') } }
       items.splice(2, 0, { 'content': select })
-      if (this.sourcePackageBatch.result !== undefined) {
-        const result: Record<string, Object> = { 'label': AppStrings.get('source_pkg_batch_result'),
+      if (host ? host.hasBatchResult : this.sourcePackageBatch.result !== undefined) {
+        const result: Record<string, Object> = { 'label': AppStrings.get(host ? 'suwayomi_extension_result' : 'source_pkg_batch_result'),
           'action': (): void => { chrome.request('batchResult') } }
         items.push({ 'content': result })
       }
     }
-    items.push({ 'content': {
+    if (!host) items.push({ 'content': {
       'label': AppStrings.get('source_use_notice_title'),
       'action': (): void => { void showSourceUseNotice(this.getUIContext()) },
     } as Record<string, Object> })
@@ -791,11 +795,11 @@ struct Index {
     return options
   }
 
-  private libraryCategoryTitleBarOptions(chrome: LibraryCategoryManagementChrome): Record<string, Object> {
-    const options = this.navDestTitleBarOpts(AppStrings.get('route_library_categories_title'))
+  private libraryCategoryTitleBarOptions(chrome: LibraryCategoryManagementChrome, title?: string): Record<string, Object> {
+    const options = this.navDestTitleBarOpts(title || AppStrings.get('route_library_categories_title'))
     const content = options['content'] as Record<string, Object>
     const add: Record<string, Object> = { 'label': AppStrings.get('library_category_create_section'),
-      'icon': $r('sys.symbol.plus'), 'componentId': 'library-category-create',
+      'icon': $r('sys.symbol.plus'), 'componentId': 'library-category-create', 'isEnabled': !chrome.busy,
       'action': (): void => { chrome.createRequest++ } }
     const items: Record<string, Object>[] = [{ 'content': add }]
     content['menu'] = { 'value': items, 'maxCount': 1 } as Record<string, Object>
@@ -1330,6 +1334,9 @@ struct Index {
   }
 
   private readerChapterIdForComic(comic: Comic): string | undefined {
+    // The last read server chapter can be newer than the saved phone
+    // catalogue. Let openReader resolve the ID instead of replacing it here.
+    if (comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) return this.readerChapterIdForOpen(comic)
     const progress = this.readerSessionStore.getComicProgress(comic)
     if (progress !== undefined && comic.chapters.some((chapter: Chapter): boolean => chapter.id === progress.chapterId)) {
       return progress.chapterId
@@ -1701,26 +1708,28 @@ struct Index {
     }
   }
 
-  private libraryUpdatesTitleBarOptions(chrome: LibraryUpdatesChrome): Record<string, Object> {
+  private libraryUpdatesTitleBarOptions(chrome: LibraryUpdatesChrome, server?: SuwayomiVisibility): Record<string, Object> {
+    const canCancel = !chrome.busy || !!server?.selectionProgress
     const options = this.navDestTitleBarOpts(chrome.selecting
-      ? AppStrings.get('chapter_list_selected_count').replace('%s', `${chrome.selectedKeys.size}`)
-      : AppStrings.get('library_updates_title'))
+      ? (server?.selectionProgress || AppStrings.get('chapter_list_selected_count').replace('%s', `${chrome.selectedKeys.size}`))
+      : AppStrings.get(server ? 'suwayomi_updates' : 'library_updates_title'))
     const content = options['content'] as Record<string, Object>
     // Clearing the override restores the system back button after selection.
     const close: Record<string, Object> = {
-      'label': AppStrings.get('common_cancel'), 'icon': $r('sys.symbol.xmark'), 'isEnabled': !chrome.busy,
-      'action': (): void => { if (!chrome.busy) chrome.exitSelection(this.getUIContext()) },
+      'label': AppStrings.get('common_cancel'), 'icon': $r('sys.symbol.xmark'), 'isEnabled': canCancel,
+      'action': (): void => { if (canCancel) chrome.exitSelection(this.getUIContext()) },
     }
     content['backIcon'] = chrome.selecting ? close : {} as Record<string, Object>
+    const canChange = !chrome.busy && !server?.busy
     if (chrome.selecting) {
       const select: Record<string, Object> = {
         'label': AppStrings.get(chrome.allSelected ? 'chapter_list_menu_deselect_all_filtered' :
           'chapter_list_menu_select_all_filtered'),
         'icon': chrome.allSelected ? $r('sys.symbol.square') : $r('sys.symbol.checkmark_square'),
-        'isEnabled': !chrome.busy, 'action': (): void => { chrome.request('toggleAll') },
+        'isEnabled': canChange, 'action': (): void => { chrome.request('toggleAll') },
       }
-      const enabled = chrome.selectedKeys.size > 0 && !chrome.busy
-      const download: Record<string, Object> = { 'label': AppStrings.get('manga_detail_action_download_chapter'),
+      const enabled = chrome.selectedKeys.size > 0 && canChange
+      const download: Record<string, Object> = { 'label': AppStrings.get(server ? 'suwayomi_server_download' : 'manga_detail_action_download_chapter'),
         'isEnabled': enabled, 'action': (): void => { chrome.request('download') } }
       const mark: Record<string, Object> = { 'label': AppStrings.get('chapter_list_menu_mark_read'),
         'isEnabled': enabled, 'action': (): void => { chrome.request('markRead') } }
@@ -1734,12 +1743,32 @@ struct Index {
         .fontColor([ThemeConstants.BRAND_PRIMARY])
       : $r('sys.symbol.envelope')
     const visibility: Record<string, Object> = { 'label': AppStrings.get(chrome.unreadOnly ?
-      'library_updates_show_all' : 'library_updates_unread_only'), 'icon': visibilityIcon,
+      'library_updates_show_all' : 'library_updates_unread_only'), 'icon': visibilityIcon, 'isEnabled': !server || canChange,
       'action': (): void => {
+        if (server) {
+          // Keep the old filter and its rows until the server confirms
+          // the new scope. A timeout must not announce a successful switch.
+          if (canChange) server.request('toggleUnread')
+          return
+        }
         chrome.unreadOnly = !chrome.unreadOnly
         this.showLibraryUpdateToast(AppStrings.get(chrome.unreadOnly ?
           'library_updates_showing_unread' : 'library_updates_showing_all'))
       } }
+    if (server) {
+      const run: Record<string, Object> = { 'label': AppStrings.get(server.running ? 'suwayomi_stop' : 'suwayomi_update_all'),
+        'icon': server.running ? $r('sys.symbol.square_fill') : $r('sys.symbol.arrow_clockwise'),
+        'isEnabled': canChange && server.updateStateKnown, 'action': (): void => { server.request('start') } }
+      const items: Record<string, Object>[] = [{ 'content': visibility }, { 'content': run }]
+      if (!server.running && server.updateStateKnown && server.hasUpdateCategories) {
+        const choose: Record<string, Object> = { 'label': AppStrings.get('suwayomi_update_category'),
+          'icon': $r('sys.symbol.folder'), 'isEnabled': canChange,
+          'action': (): void => { server.request('selectCategory') } }
+        items.push({ 'content': choose })
+      }
+      content['menu'] = { 'value': items, 'maxCount': 2 } as Record<string, Object>
+      return options
+    }
     const check: Record<string, Object> = { 'label': AppStrings.get('source_pkg_check_updates'),
       'icon': $r('sys.symbol.arrow_clockwise'), 'isEnabled': !this.libraryUpdateState.busy,
       'action': (): void => { this.libraryUpdatesRefreshController.triggerTopRefresh() } }
@@ -1781,6 +1810,7 @@ struct Index {
     }
     const progress = this.readerSessionStore.getProgress(comic.id)
     if (progress !== undefined && (comic.chapters.some((chapter: Chapter): boolean => chapter.id === progress.chapterId) ||
+      comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ||
       (comic.sourceRuntimeId !== undefined && comic.sourceRuntimeId.trim().length > 0))) {
       return progress.chapterId
     }
@@ -1925,6 +1955,25 @@ struct Index {
     }
   }
 
+  // The page plan can be the first server response after an import, or
+  // contain a newer page than the detail screen. Apply it only to this
+  // validated session. An unacknowledged phone page has priority.
+  private prepareSuwayomiResume(config: ReaderSessionConfig, comic: Comic, chapter?: SuwayomiChapter): void {
+    if (!chapter || !comic.remoteServerId || !this.persistentReaderSessionStore) return
+    const local = this.readerSessionStore.chapterReadingState(comic.id, config.chapterId)
+    const position = mergeSuwayomiChapter(comic.id, config.chapterId, chapter, local)?.position
+    if (!position || (local?.position && position.updatedAt <= local.position.updatedAt)) return
+    try {
+      const edits = this.persistentReaderSessionStore.pendingSuwayomi(comic.remoteServerId, comic.id)
+      if (!edits.some((edit): boolean => edit.chapterId === config.chapterId && edit.page !== undefined)) {
+        config.suwayomiResume = position
+      }
+    } catch (_error) {
+      // If the journal is temporarily unavailable, preserve the phone's
+      // last known position and still allow reading the validated pages.
+    }
+  }
+
   // A shelf chapter can advertise its page count before get_pages succeeds.
   // Match the adapter's catalog contract so metadata alone cannot hide a source error.
   private hasReaderPagePlan(config: ReaderSessionConfig): boolean {
@@ -1971,14 +2020,17 @@ struct Index {
     let sourcePagesReady = true
     let sourceFailureReason: string | undefined = undefined
     let sourceFailure: SourceFailureDetails | undefined = undefined
+    let planChapter: SuwayomiChapter | undefined = undefined
+    let suwayomiFailure: PrivateLibraryRequestError | undefined = undefined
     let remotePages: Page[] | undefined = undefined
     if (!offlineReaderPagesReady && originalComic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
       this.readerEntryStage = 'source'
       try {
         const key = chapterId || createReaderSessionConfigFromComic(originalComic).chapterId
         remotePages = await resolveSuwayomiPages(this.getUIContext().getHostContext() as common.UIAbilityContext,
-          originalComic, key)
-      } catch (_error) {
+          originalComic, key, (chapter: SuwayomiChapter): void => { planChapter = chapter })
+      } catch (error) {
+        if (error instanceof PrivateLibraryRequestError) suwayomiFailure = error
         sourcePagesReady = false
       }
     } else if (!offlineReaderPagesReady && this.chapterNeedsReaderSourcePages(originalComic, chapterId)) {
@@ -1993,8 +2045,10 @@ struct Index {
     }
     this.readerEntryStage = 'chapter'
     let nextSessionConfig = createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(comic, chapterId, remotePages), validation)
+    this.prepareSuwayomiResume(nextSessionConfig, originalComic, planChapter)
     if (!sourcePagesReady && !this.hasReaderPagePlan(nextSessionConfig)) {
       nextSessionConfig = this.createSourceUnavailableReaderSessionConfig(comic, chapterId, nextSessionConfig, sourceFailureReason, sourceFailure)
+      nextSessionConfig.suwayomiFailure = suwayomiFailure
     }
     this.readerSessionConfig = nextSessionConfig
     this.readerPageIndex = this.openPageIndexForSession(nextSessionConfig, this.readerOpenIntent, true)
@@ -2304,10 +2358,14 @@ struct Index {
       return createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(original, target.unit), validation)
     }
     if (original.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+      let chapter: SuwayomiChapter | undefined = undefined
       const pages = validation?.status === OfflineDownloadedChapterStatus.PARTIAL ? undefined :
-        await resolveSuwayomiPages(this.getUIContext().getHostContext() as common.UIAbilityContext, original, target.unit)
+        await resolveSuwayomiPages(this.getUIContext().getHostContext() as common.UIAbilityContext, original, target.unit,
+          (remote: SuwayomiChapter): void => { chapter = remote })
       cancellation.check()
-      return createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(original, target.unit, pages), validation)
+      const session = createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(original, target.unit, pages), validation)
+      this.prepareSuwayomiResume(session, original, chapter)
+      return session
     }
     if (original.sourceRuntimeId !== undefined &&
       !original.chapters.some((chapter: Chapter): boolean => chapter.id === target.unit)) {
@@ -2420,7 +2478,7 @@ struct Index {
           const prepared = this.readerSessionConfig
           initialFailurePending = false
           if (prepared.pageUris.includes('source-placeholder://chapter')) {
-            throw KomaReaderFailure.sourceError(prepared.sourceFailureReason, prepared.sourceFailure)
+            throw prepared.suwayomiFailure ?? KomaReaderFailure.sourceError(prepared.sourceFailureReason, prepared.sourceFailure)
           }
           const ready = this.readerLabInitialConfig(target.work, target.unit)
           if (ready !== null) return ready
@@ -2428,7 +2486,7 @@ struct Index {
         const consumeInitialFailure = initialFailurePending &&
           target.work === initialWork && target.unit === initialUnit
         initialFailurePending = false
-        if (consumeInitialFailure) throw KomaReaderFailure.sourceError(initialConfig.sourceFailureReason, initialConfig.sourceFailure)
+        if (consumeInitialFailure) throw initialConfig.suwayomiFailure ?? KomaReaderFailure.sourceError(initialConfig.sourceFailureReason, initialConfig.sourceFailure)
         return this.prepareReaderLabCatalog(target, cancellation, false, interactive)
       },
       (target: ReaderUnitKey, config: ReaderSessionConfig): void => this.commitReaderLabCatalog(target, config),
@@ -2481,15 +2539,9 @@ struct Index {
   }
 
   private beginShelfReadingSync(comic: Comic | undefined, chapter: string): void {
-    if (comic?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE && comic.remoteServerId && comic.remoteResourceId &&
-      chapter && !this.privateContinuationSession(comic.id)) {
-      if (this.readerSessionStore.getRemoteHistory(comic.id)?.chapterId !== chapter) {
-        this.readerSessionStore.saveRemoteHistory({ kind: 'suwayomi', comicId: comic.id, chapterId: chapter,
-          serverId: comic.remoteServerId, resourceId: comic.remoteResourceId, title: comic.title,
-          chapterTitle: comic.chapters.find((row: Chapter): boolean => row.id === chapter)?.title })
-      }
-      return
-    }
+    // A reader request may still fail before displaying a single page.
+    // Suwayomi history follows the accepted page position below.
+    if (comic?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) return
     if (comic?.sourceRuntimeId === undefined || comic.remoteResourceId === undefined) return
     if (this.incognito.isSourceEnabled(comic.sourceRuntimeId) || this.privateContinuationSession(comic.id)) return
     appDeviceSync.beginReadingChapter({ comicId: comic.id, sourceId: comic.sourceRuntimeId,
@@ -2499,10 +2551,11 @@ struct Index {
   }
 
   private async openDownloadedChapter(comicId: ComicId, chapterId: string,
-    validatedDownload?: OfflineDownloadManifestValidation): Promise<void> {
+    validatedDownload?: OfflineDownloadManifestValidation, entry?: ReaderEntrySurface): Promise<void> {
+    if (!this.canOpenLibraryComic(comicId)) return
     const comic = this.libraryStore.getComic(comicId)
     if (comic?.chapters.some((chapter: Chapter): boolean => chapter.id === chapterId)) {
-      void this.openReader(comicId, chapterId, 'resume', undefined, validatedDownload)
+      await this.openReader(comicId, chapterId, 'resume', undefined, validatedDownload, undefined, entry)
       return
     }
     // Finished downloads own their local bytes and labels even after unfavoriting.
@@ -2514,6 +2567,11 @@ struct Index {
     const manifest = validation?.manifest
     if (validation === undefined || manifest === undefined || validation.status !== OfflineDownloadedChapterStatus.DOWNLOADED) {
       this.showToast(AppStrings.get('downloads_toast_entry_unavailable'))
+      return
+    }
+    const serverWork = suwayomiDownloadedComic(comicId, [manifest])
+    if (serverWork && serverWork.chapters[0].id === chapterId) {
+      await this.openReader(comicId, chapterId, 'resume', serverWork, validation, undefined, entry)
       return
     }
     const title = comic?.title ?? manifest.comicTitle ?? AppStrings.get('downloads_local_section')
@@ -2529,7 +2587,7 @@ struct Index {
       chapters: [chapter], chapterCount: 1, pageCount: manifest.pageCount,
       createdAt: manifest.updatedAt, updatedAt: manifest.updatedAt, lastImportedAt: manifest.updatedAt,
     }
-    void this.openReader(comicId, chapterId, 'resume', snapshot, validation)
+    await this.openReader(comicId, chapterId, 'resume', snapshot, validation, undefined, entry)
   }
 
   private privateContinuationSession(comicId: string): boolean {
@@ -2590,6 +2648,35 @@ struct Index {
     else if (this.activeReaderComicSnapshot?.id !== comicId) this.activeReaderComicSnapshot = undefined
     let comic = this.readerComicForOpen(comicId)
     let targetChapterId = comic === undefined ? chapterId : this.readerChapterIdForOpen(comic, chapterId)
+    if (comic?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE && comic.remoteServerId && targetChapterId &&
+      !validatedDownload && !comic.chapters.some((row: Chapter): boolean => row.id === targetChapterId)) {
+      // Never let a stale phone catalogue turn the saved ID into chapter 1.
+      // A locally retained download already has its own usable catalogue.
+      const generation = ++this.sourceReaderOpenRequest
+      const current = (): boolean => generation === this.sourceReaderOpenRequest && isCurrent() &&
+        this.appForegroundState.active && this.canOpenLibraryComic(comicId)
+      const timer = this.startHistoryResumeLoading(current)
+      try {
+        const retained = await this.readOfflineReaderChapter(comicId, targetChapterId)
+        if (!current()) return
+        const localWork = retained?.status === OfflineDownloadedChapterStatus.DOWNLOADED && retained.manifest ?
+          suwayomiDownloadedComic(comicId, [retained.manifest]) : undefined
+        if (localWork) validatedDownload = retained
+        const updated = localWork ?? await this.readerServerCatalogue(comic.remoteServerId, comicId)
+        if (!current()) return
+        if (!updated?.chapters.some((row: Chapter): boolean => row.id === targetChapterId)) {
+          this.showToast(AppStrings.get('suwayomi_missing_chapter'))
+          return
+        }
+        this.activeReaderComicSnapshot = updated
+        comic = updated
+      } catch (error) {
+        if (current()) this.showToast(privateLibraryFailureMessage(error as Error, 'Suwayomi'))
+        return
+      } finally {
+        if (this.historyResumeLoadingTimer === timer) this.closeHistoryResumeLoading()
+      }
+    }
     if (continuationPageIndex !== undefined && targetChapterId !== undefined) {
       this.continuationTargetPage = { comicId, chapterId: targetChapterId, pageIndex: continuationPageIndex }
     }
@@ -3000,22 +3087,93 @@ struct Index {
   }
 
   private pushSuwayomi(target: SuwayomiRoute = {}): void {
+    if (target.screen === 'source' && (!target.expectedServerId || !target.source ||
+      !serverFilters(target.expectedServerId).canOpenCatalog(target.source.contentWarning))) return
     // Every entry uses the same detail, including unshelved search results.
     // Only remote catalogue and administration levels own private routes.
     if (target.screen === 'manga') {
       if (target.expectedServerId && target.mangaId) {
-        RouterHelper.pushMangaDetail({ mangaId: suwayomiComicId(target.expectedServerId, target.mangaId), suwayomi: target })
+        // A public server result can have a private phone copy with notes.
+        // Gate the common detail before its first frame reads local data.
+        const mangaId = suwayomiComicId(target.expectedServerId, target.mangaId)
+        if (!this.canOpenLibraryComic(mangaId)) return
+        RouterHelper.pushMangaDetail({ mangaId, suwayomi: target })
       }
       return
     }
-    target.visibility = new SuwayomiVisibility()
-    this.pushPrivateLibrary(RouteName.SUWAYOMI_BROWSE, target)
+    target.visibility = new SuwayomiVisibility(target)
+    this.appPathStack.pushPath({ name: RouteName.SUWAYOMI_BROWSE, param: target })
+  }
+
+  // Use the very same HDS components as Browse, Source management and
+  // the source result page. A library route never mounts its own search row.
+  private suwayomiTitle(param: SuwayomiRoute): Record<string, Object> {
+    const route = param.visibility!
+    const chrome = route.catalog
+    const screen = param.screen ?? 'home'
+    if (route.shelf) return this.secondaryShelfTitleBarOptions(route.shelf,
+      param.title || AppStrings.get('route_suwayomi_title'), true)
+    if (screen === 'categories') return this.libraryCategoryTitleBarOptions(route.categories, param.title)
+    const sources = screen === 'sources'
+    if (screen === 'extensions') return this.sourceManagerTitleBarOptions(undefined, this.appPathStack, param)
+    const options = this.navDestTitleBarOpts(param.title || AppStrings.get('route_suwayomi_title'))
+    const content = options['content'] as Record<string, Object>
+    const items: Record<string, Object>[] = []
+    const add = (key: string, icon: Resource, run: () => void, enabled: boolean = true, count: number = 0): void => {
+      const action: Record<string, Object> = { 'label': AppStrings.get(key) + (count ? ' · ' + count : ''),
+        'icon': icon, 'isEnabled': enabled, 'action': run }
+      const item: Record<string, Object> = { 'content': action }
+      if (count > 0) item['badge'] = { 'count': count } as Record<string, Object>
+      items.push(item)
+    }
+    const visit = (screen: SuwayomiScreen, title: string): void => {
+      this.pushSuwayomi({ screen, title: AppStrings.get(title), expectedServerId: param.expectedServerId })
+    }
+    if (sources) {
+      if (chrome.searchExpanded) {
+        content['bottomBuilder'] = { 'builderComponent': this.searchFieldContent(chrome.search, true),
+          'height': SEARCH_TITLE_BOTTOM_HEIGHT, 'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
+      }
+      add(chrome.searchExpanded ? 'source_catalog_search_close' : 'tab_search',
+        chrome.searchExpanded ? $r('sys.symbol.xmark') : $r('sys.symbol.magnifyingglass'),
+        (): void => { this.setCatalogSearch(chrome, !chrome.searchExpanded) })
+      add('suwayomi_extensions', $r('sys.symbol.plus'), (): void => { visit('extensions', 'suwayomi_extensions') })
+    } else if (screen === 'source') {
+      content['bottomBuilder'] = { 'builderComponent': this.browseFieldContent(route.browse),
+        'height': SOURCE_BROWSE_TITLE_BOTTOM_HEIGHT, 'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
+    }
+    if (sources) {
+      add('common_filter', $r('sys.symbol.funnel'), (): void => { route.request('filters') }, true, route.filterCount)
+    }
+    if (screen === 'source') {
+      add('common_filter', $r('sys.symbol.funnel'), (): void => { route.browse.requestFilters() }, true, route.browse.filterCount)
+      items.push(this.sourceBrowseOverflow(route.browse, []))
+      content['menu'] = { 'value': items, 'maxCount': SOURCE_ROUTE_TITLE_MENU_MAX_COUNT } as Record<string, Object>
+      return this.sourceRouteTitleBarOpts(content)
+    }
+    if (screen === 'stores') {
+      add('suwayomi_store_add',
+        $r('sys.symbol.plus'), (): void => { route.request('create') }, !route.busy)
+    } else if (screen === 'downloads' && route.hasQueue) {
+      add(route.running ? 'downloads_action_pause_queue' : 'downloads_action_start_queue',
+        route.running ? $r('sys.symbol.pause') : $r('sys.symbol.play'),
+        (): void => { route.request('start') }, !route.busy)
+      add('suwayomi_clear', $r('sys.symbol.trash'), (): void => { route.request('clear') }, !route.busy)
+    }
+    content['menu'] = { 'value': items, 'maxCount': 3 } as Record<string, Object>
+    return options
   }
 
   private privateLibraryTitle(title: string, display?: PrivateLibraryDisplay): Record<string, Object> {
     const options = this.navDestTitleBarOpts(title)
     if (!display?.canSwitch) return options
     const content = options['content'] as Record<string, Object>
+    const item = this.privateLibraryLayoutAction(display)
+    content['menu'] = { 'value': [item], 'maxCount': 1 } as Record<string, Object>
+    return options
+  }
+
+  private privateLibraryLayoutAction(display: PrivateLibraryDisplay): Record<string, Object> {
     const toGrid = display.layout === 'list'
     const layout: Record<string, Object> = {
       'label': AppStrings.get(toGrid ? 'library_view_mode_grid' : 'library_view_mode_list'),
@@ -3027,9 +3185,7 @@ struct Index {
         })
       },
     }
-    const item: Record<string, Object> = { 'content': layout }
-    content['menu'] = { 'value': [item], 'maxCount': 1 } as Record<string, Object>
-    return options
+    return { 'content': layout }
   }
 
   private openRemoteHistory(entry: RemoteReadHistoryEntry, resume: boolean = true): void {
@@ -3738,6 +3894,15 @@ struct Index {
     // Incognito writes progress into its memory overlay so resume works, but
     // cross-device sync and tracker observation stay suppressed.
     this.readerSessionStore.saveProgress(progress, config.chapterTitle)
+    if (!this.incognito.enabled && progress.comicId.startsWith('suwayomi:') &&
+      this.readerSessionStore.getRemoteHistory(progress.comicId)?.chapterId !== progress.chapterId) {
+      const work = this.readerComicForOpen(progress.comicId)
+      if (work?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE && work.remoteServerId && work.remoteResourceId) {
+        this.readerSessionStore.saveRemoteHistory({ kind: 'suwayomi', comicId: progress.comicId, chapterId: progress.chapterId,
+          serverId: work.remoteServerId, resourceId: work.remoteResourceId, title: work.title,
+          chapterTitle: config.chapterTitle })
+      }
+    }
     if (!this.incognito.enabled) {
       appDeviceSync.observeReading(progress)
       if (this.readerOpen) this.observeReaderTrackerProgress(progress)
@@ -5122,7 +5287,7 @@ struct Index {
           persistenceService.restoreForLaunch(category, prepared)
           bindRemoteProgressLibrary((): LibraryStore => this.libraryStore)
           this.suwayomiSync = new SuwayomiSync(context)
-          this.suwayomiSync.bind()
+          this.suwayomiSync.bind(!shouldSuppressKomaDeviceVerificationBackgroundSideEffects())
           void activateLocalLibraryFolderAccessForComics(this.libraryStore.listComicSummariesByKind([ComicSourceKind.LOCAL_FOLDER]))
             .then((summary) => {
               console.info('[LocalFolderAccess] step=restore_activate roots=' + summary.rootCount +
@@ -5481,6 +5646,7 @@ struct Index {
         this.PrivateRouteLock(param)
       } else {
         SearchPage({
+          serverShelf: param.serverShelf,
           privateShelfAccess: param.privateShelf === true ? (): boolean => this.privateShelfSearchAllowed() : undefined,
           chrome: RouterHelper.ensureSearchRouteChrome(param),
           initialLibrarySource: param.librarySource,
@@ -5492,12 +5658,23 @@ struct Index {
           automaticallyOpenWebChallenge: param.automaticallyOpenWebChallenge ?? true,
           onOpenLibraryResult: (comicId: string) => {
             if (param.privateShelf === true && (!this.isTopSearchRoute(param) || !this.allowPrivateShelfWork(comicId))) return
-            this.openLibraryMangaDetail(comicId)
+            if (param.serverShelf) {
+              const selected = param.serverShelf.frame?.store.getComicSummary(comicId)
+              if (selected && this.isTopSearchRoute(param)) {
+                this.pushSuwayomi({ screen: 'manga', expectedServerId: selected.remoteServerId,
+                  mangaId: Number(selected.remoteResourceId),
+                  onMangaChanged: (row: SuwayomiManga): void => {
+                    void param.serverShelf?.acceptDetail(row).catch((): void => {
+                      DiagnosticLogger.warn('suwayomi', 'shelf_recheck_failed', 'refresh on shelf return')
+                    })
+                  } })
+              }
+            } else this.openLibraryMangaDetail(comicId)
           },
-          libraryStore: this.libraryStore,
+          libraryStore: param.serverShelf?.frame?.store ?? this.libraryStore,
           libraryPageUpdates: this.libraryPageUpdates,
-          libraryRevision: this.libraryRevision,
-          libraryPersistenceService: this.ensureLibraryPersistenceService(),
+          libraryRevision: param.serverShelf?.revision ?? this.libraryRevision,
+          libraryPersistenceService: param.serverShelf ? undefined : this.ensureLibraryPersistenceService(),
           onLibraryChanged: () => {
             this.refreshLibrarySnapshot()
           },
@@ -5866,15 +6043,51 @@ struct Index {
       }
       .titleBar(this.privateLibraryTitle((param as KavitaBrowseRouteParam)?.seriesTitle || (param as KavitaBrowseRouteParam)?.libraryName ||
         AppStrings.get('route_kavita_title'), (param as KavitaBrowseRouteParam)?.display))
+    } else if (name === RouteName.SUWAYOMI_BROWSE && (param as SuwayomiRoute).screen === 'updates') {
+      this.ServerUpdatesDestination(param as SuwayomiRoute, (param as SuwayomiRoute).visibility!)
+    } else if (name === RouteName.SUWAYOMI_BROWSE && (param as SuwayomiRoute).screen === 'source') {
+      this.ServerSourceDestination(param as SuwayomiRoute, (param as SuwayomiRoute).visibility!)
     } else if (name === RouteName.SUWAYOMI_BROWSE) {
       HdsNavDestination() {
-        SuwayomiBrowsePage({
-          params: param as SuwayomiRoute, routeVisibility: (param as SuwayomiRoute).visibility,
-          onNavigate: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
-        })
+        if ((param as SuwayomiRoute).visibility?.shelf) {
+          this.ServerShelfBody(param as SuwayomiRoute, (param as SuwayomiRoute).visibility!.shelf!)
+        } else {
+          this.SuwayomiContent(param as SuwayomiRoute)
+        }
       }
-      .titleBar(this.privateLibraryTitle((param as SuwayomiRoute).title || AppStrings.get('route_suwayomi_title'),
-        (param as SuwayomiRoute).display))
+      .backgroundColor(ThemeConstants.BG_SUB)
+      .titleBar(this.suwayomiTitle(param as SuwayomiRoute))
+      .hideTitleBar((param as SuwayomiRoute).visibility?.shelf?.header.enabled === true &&
+        !(param as SuwayomiRoute).visibility?.shelf?.titleBar.selectionMode)
+      .dynamicHideTitleBar({
+        hideTitleArea: (param as SuwayomiRoute).screen === 'extensions' &&
+          (param as SuwayomiRoute).visibility?.catalog.hideManagerTitle === true,
+        hideBottomBuilder: false, hideStatusBar: false, mode: HideMode.SCROLL_UP,
+      })
+      .bindToScrollable(this.suwayomiScrollers(param as SuwayomiRoute))
+      .onBackPressed((): boolean => {
+        const route = (param as SuwayomiRoute).visibility
+        if (route?.shelf?.titleBar.selectionMode) {
+          route.shelf.titleBar.cancelSelection()
+          return true
+        }
+        const chrome = route?.catalog
+        if (chrome?.selecting && !chrome.searchExpanded) {
+          chrome.exitSourceSelection()
+          return true
+        }
+        if (!chrome?.searchExpanded) return false
+        this.toggleManagerCatalogSearch(chrome)
+        return true
+      })
+      .onDisAppear((): void => {
+        const route = (param as SuwayomiRoute).visibility
+        if (route?.catalog.tabs) this.disposeSourceManagerSection(route.catalog)
+        if (route) {
+          this.disposeSearchFieldContent(route.catalog.search)
+          this.disposeSourceBrowseFieldContent(route.browse)
+        }
+      })
       .onShown((): void => { (param as SuwayomiRoute).visibility?.show() })
       .onHidden((): void => { (param as SuwayomiRoute).visibility?.hide() })
     } else if (name === RouteName.OPDS_BROWSE) {
@@ -5935,10 +6148,13 @@ struct Index {
       })
       .onHidden((): void => { (param as LibraryUpdatesChrome).covered = true })
     } else if (name === RouteName.PRIVATE_SHELF) {
-      this.PrivateShelfDestination(param as PrivateShelfChrome)
+      this.PrivateShelfDestination(param as SecondaryShelfChrome)
     } else if (name === RouteName.DOWNLOADS) {
       HdsNavDestination() {
         DownloadsPage({ chrome: param as DownloadsChrome, libraryStore: this.libraryStore,
+          onOpenServerWork: (identity: SuwayomiDownloadIdentity, title?: string): void => {
+            this.pushSuwayomi({ screen: 'manga', mangaId: identity.mangaId, expectedServerId: identity.serverId, title })
+          },
           onOpenReader: (comicId: ComicId, chapterId: string, validation?: OfflineDownloadManifestValidation): void => {
             void this.openDownloadedChapter(comicId, chapterId, validation)
           } })
@@ -6114,14 +6330,12 @@ struct Index {
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.sourceManagerTitleBarOptions(param as SourcePackageManagerRouteParam | undefined, stack)))
       .dynamicHideTitleBar({
-        hideTitleArea: this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).searchExpanded &&
-          !this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).selecting,
+        hideTitleArea: this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).hideManagerTitle,
         hideBottomBuilder: false,
         hideStatusBar: false,
         mode: HideMode.SCROLL_UP,
       })
-      .bindToScrollable([this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).scroller,
-        this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).availableScroller])
+      .bindToScrollable(this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).managerScrollers)
       .onBackPressed((): boolean => {
         const chrome = this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined)
         if (chrome.selecting) { chrome.exitSourceSelection(); return true }
@@ -6753,11 +6967,11 @@ struct Index {
     }
   }
 
-  private topPrivateShelf(): PrivateShelfChrome | undefined {
+  private topPrivateShelf(): SecondaryShelfChrome | undefined {
     const names = this.appPathStack.getAllPathName()
     const top = names.length - 1
     return names[top] === RouteName.PRIVATE_SHELF ?
-      this.appPathStack.getParamByIndex(top) as PrivateShelfChrome : undefined
+      this.appPathStack.getParamByIndex(top) as SecondaryShelfChrome : undefined
   }
 
   private privateShelfSearchAllowed(): boolean {
@@ -6784,7 +6998,7 @@ struct Index {
     RouterHelper.openSearch({ privateShelf })
   }
 
-  private async openPrivateShelf(shelf?: PrivateShelfChrome): Promise<void> {
+  private async openPrivateShelf(shelf?: SecondaryShelfChrome): Promise<void> {
     // An empty shelf owns a route but no grant. After the first private category is
     // added, authenticate on that same route and never grant access to a later visit.
     const isCurrent = (): boolean => shelf === undefined ? this.isShelfForeground() && this.appPathStack.size() === 0 :
@@ -6805,22 +7019,22 @@ struct Index {
       }
     }
     if (shelf === undefined) {
-      this.appPathStack.pushPath({ name: RouteName.PRIVATE_SHELF, param: new PrivateShelfChrome() })
+      this.appPathStack.pushPath({ name: RouteName.PRIVATE_SHELF, param: new SecondaryShelfChrome() })
     }
   }
 
-  private privateShelfTitleBarOptions(chrome: PrivateShelfChrome): Record<string, Object> {
-    const selecting = this.libraryPrivacy.independentShelfVisible && chrome.titleBar.selectionMode
-    const title = selecting ? AppStrings.format('chapter_list_selected_count', chrome.titleBar.selectedCount) :
-      AppStrings.get('library_private_shelf')
+  private secondaryShelfTitleBarOptions(chrome: SecondaryShelfChrome, name: string, visible: boolean): Record<string, Object> {
+    const selecting = visible && chrome.titleBar.selectionMode
+    const title = selecting ? (chrome.titleBar.batchProgress ||
+      AppStrings.format('library_selected_count', chrome.titleBar.selectedCount)) : name
     const options = this.navDestTitleBarOpts(title)
     // Like the ordinary shelf, keep heading clearance inside the scrolling
     // content so covers can pass under the native title's gradient blur.
     const content = options['content'] as Record<string, Object>
     // HDS retains the previous native controls when their options are omitted.
-    const titleOwnsActions = this.libraryPrivacy.independentShelfVisible && (!chrome.header.enabled || selecting)
+    const titleOwnsActions = visible && (!chrome.header.enabled || selecting)
     content['menu'] = { 'value': titleOwnsActions ? chrome.titleBar.menuItems : [],
-      'maxCount': selecting ? 3 : 2 } as Record<string, Object>
+      'maxCount': selecting || chrome.titleBar.openUpdates ? 3 : 2 } as Record<string, Object>
     content['backIcon'] = selecting ? {
       'label': AppStrings.get('common_cancel'), 'icon': $r('sys.symbol.xmark'),
       'action': (): void => { chrome.titleBar.cancelSelection() },
@@ -6829,26 +7043,163 @@ struct Index {
   }
 
   @Builder
-  private PrivateShelfDestination(chrome: PrivateShelfChrome) {
+  private SecondaryShelfHeader(chrome: SecondaryShelfChrome, name: string) {
+    if (chrome.header.enabled) {
+      LibraryModernHeader({
+        state: chrome.header,
+        shelfScroller: chrome.header.shelfScroller ?? chrome.scroller,
+        title: name,
+        topInset: this.layoutSafeArea.topAvoidHeight,
+        selecting: chrome.titleBar.selectionMode,
+        showBackButton: true,
+        destinationUpdates: chrome.titleBar.openUpdates !== undefined,
+        onUpdates: (): void => { chrome.titleBar.openUpdates?.() },
+        onClose: (): void => { this.appPathStack.pop() },
+        onSearch: (): void => { chrome.titleBar.menuItems[0]?.content?.action?.() },
+        onMore: (): void => {
+          chrome.titleBar.menuItems.find((item) => item.content?.componentId === PRIVATE_SHELF_MORE_BUTTON)?.content?.action?.()
+        },
+      })
+    }
+  }
+
+  // A release opened from the updates page can be newer than the phone
+  // shelf's last accepted catalogue. Recover its complete chapter sequence
+  // without marking the phone shelf as updated or adding an unshelved book.
+  /** @throws 显示本次打开失败，保留手机目录与原阅读进度。 */
+  private async readerServerCatalogue(server: string, comicId: string): Promise<Comic | undefined> {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const work = new SuwayomiWork(context, server, comicId)
+    try {
+      return await work.load(false, () => this.libraryStore.getComic(comicId), (): Set<string> | undefined => {
+        try {
+          const queue = new OfflineDownloadQueueStore(komaContentStorageBase(context), komaRuntimeStorageKey(context))
+          return new Set(queue.loadComicSnapshot(comicId).entries.map((row): string => row.chapterId))
+        } catch (_error) {
+          return undefined
+        }
+      })
+    } finally {
+      work.dispose()
+    }
+  }
+
+  private async readServerUpdate(param: SuwayomiRoute, route: SuwayomiVisibility,
+    comicId: string, chapterId: string, entry: ReaderCardEntry): Promise<void> {
+    if (!route.shown || !param.expectedServerId || route.updates.busy || !this.canOpenLibraryComic(comicId)) return
+    const visit = route.visits
+    route.updates.busy = true
+    try {
+      const retained = await this.readOfflineReaderChapter(comicId, chapterId)
+      if (!route.shown || route.visits !== visit || !this.canOpenLibraryComic(comicId)) return
+      if (retained?.status === OfflineDownloadedChapterStatus.DOWNLOADED) {
+        await this.openDownloadedChapter(comicId, chapterId, retained, entry)
+        return
+      }
+      const comic = await this.readerServerCatalogue(param.expectedServerId, comicId)
+      if (!route.shown || route.visits !== visit || !comic) return
+      if (comic.chapters.some((row: Chapter): boolean => row.id === chapterId)) {
+        await this.openReader(comicId, chapterId, 'resume', comic, undefined, undefined, entry)
+      } else this.showToast(AppStrings.get('suwayomi_missing_chapter'))
+    } catch (error) {
+      if (route.shown && route.visits === visit) this.showToast(privateLibraryFailureMessage(error as Error, 'Suwayomi'))
+    } finally {
+      route.updates.busy = false
+    }
+  }
+
+  @Builder
+  private ServerUpdatesDestination(param: SuwayomiRoute, route: SuwayomiVisibility) {
+    HdsNavDestination() {
+      ReaderSourceSurface({ entry: this.readerBackdrop(route.updates), detailSurfaceId: route.updates.transitionSurfaceId }) {
+        SuwayomiBrowsePage({ params: param, routeVisibility: route,
+          onNavigate: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
+          onRead: (comic: string, chapter: string, entry: ReaderCardEntry): void => {
+            void this.readServerUpdate(param, route, comic, chapter, entry)
+          },
+        })
+      }
+    }
+    .id(route.updates.transitionSurfaceId)
+    .titleBar(this.libraryUpdatesTitleBarOptions(route.updates, route))
+    .onBackPressed((): boolean => {
+      if (!route.updates.selecting) return false
+      if (!route.updates.busy || route.selectionProgress) route.updates.exitSelection(this.getUIContext())
+      return true
+    })
+    .onShown((): void => { route.show() })
+    .onHidden((): void => { route.hide() })
+  }
+
+  @Builder
+  private ServerSourceDestination(param: SuwayomiRoute, route: SuwayomiVisibility) {
+    HdsNavDestination() {
+      this.SuwayomiContent(param)
+    }
+    .id(route.browse.transitionSurfaceId)
+    .onBackPressed((): boolean => {
+      if (!route.browse.query.length && !route.browse.filterCount) return false
+      route.browse.clearListingSearch()
+      return true
+    })
+    .onDisAppear((): void => { this.disposeSourceBrowseFieldContent(route.browse) })
+    .onShown((): void => {
+      route.show()
+      route.browse.resume()
+    })
+    .onHidden((reason: VisibilityChangeReason): void => {
+      route.hide()
+      route.browse.hide(reason === VisibilityChangeReason.CONTENT_COVER)
+      this.sourceBrowseMenu.close()
+    })
+    .titleBar(this.suwayomiTitle(param))
+    .dynamicHideTitleBar({
+      hideTitleArea: true, hideBottomBuilder: false, hideStatusBar: false, mode: HideMode.SCROLL_UP,
+    })
+    .bindToScrollable([route.browse.scroller])
+  }
+
+  @Builder
+  private ServerShelfBody(param: SuwayomiRoute, chrome: SecondaryShelfChrome) {
+    ReaderSourceSurface({ entry: this.readerBackdrop(chrome) }) {
+      this.SuwayomiContent(param)
+      this.SecondaryShelfHeader(chrome, param.title || AppStrings.get('route_suwayomi_title'))
+    }
+  }
+
+  @Builder
+  private SuwayomiContent(param: SuwayomiRoute) {
+    SuwayomiBrowsePage({
+      params: param, routeVisibility: param.visibility,
+      onRepair: (): void => {
+        if (param.visibility?.shown && param.visibility.shelf) {
+          this.appPathStack.replacePath({ name: RouteName.SUWAYOMI_SERVER })
+        }
+      },
+      onNavigate: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
+    })
+  }
+
+  private suwayomiScrollers(param: SuwayomiRoute): Scroller[] {
+    const route = param.visibility
+    if (!route) return []
+    if (param.screen === 'extensions') return route.catalog.managerScrollers
+    if (param.screen === 'categories') return [route.categories.scroller]
+    if (param.screen === 'sources' || param.screen === 'downloads' || param.screen === 'stores') {
+      return [route.catalog.scroller]
+    }
+    const chrome = route.shelf
+    if (!chrome || chrome.header.enabled && !chrome.titleBar.selectionMode) return []
+    return [chrome.header.shelfScroller ?? chrome.scroller]
+  }
+
+  @Builder
+  private PrivateShelfDestination(chrome: SecondaryShelfChrome) {
     HdsNavDestination() {
       if (this.libraryPrivacy.independentShelfVisible) {
         ReaderSourceSurface({ entry: this.readerBackdrop(chrome) }) {
           this.ShelfContent(chrome)
-          if (chrome.header.enabled) {
-            LibraryModernHeader({
-              state: chrome.header,
-              shelfScroller: chrome.header.shelfScroller ?? chrome.scroller,
-              title: AppStrings.get('library_private_shelf'),
-              topInset: this.layoutSafeArea.topAvoidHeight,
-              selecting: chrome.titleBar.selectionMode,
-              showBackButton: true,
-              onClose: (): void => { this.appPathStack.pop() },
-              onSearch: (): void => { this.openShelfSearch(true) },
-              onMore: (): void => {
-                chrome.titleBar.menuItems.find((item) => item.content?.componentId === PRIVATE_SHELF_MORE_BUTTON)?.content?.action?.()
-              },
-            })
-          }
+          this.SecondaryShelfHeader(chrome, AppStrings.get('library_private_shelf'))
         }
       } else {
         Column() {
@@ -6874,7 +7225,7 @@ struct Index {
       }
     }
     .backgroundColor(ThemeConstants.BG_SUB)
-    .titleBar(this.privateShelfTitleBarOptions(chrome))
+    .titleBar(this.secondaryShelfTitleBarOptions(chrome, AppStrings.get('library_private_shelf'), this.libraryPrivacy.independentShelfVisible))
     .hideTitleBar(this.libraryPrivacy.independentShelfVisible && chrome.header.enabled && !chrome.titleBar.selectionMode)
     .bindToScrollable(chrome.header.enabled && !chrome.titleBar.selectionMode ?
       [] : [chrome.header.shelfScroller ?? chrome.scroller])
@@ -6892,7 +7243,7 @@ struct Index {
   }
 
   @Builder
-  private ShelfContent(privateChrome?: PrivateShelfChrome) {
+  private ShelfContent(privateChrome?: SecondaryShelfChrome) {
     LibraryPage({
       libraryScroller: privateChrome?.scroller ?? this.libraryScroller,
       onRootScroll: (offset: number, state: ScrollState): void => {
@@ -7502,7 +7853,7 @@ struct Index {
     }
   }
 
-  private searchFieldContent(chrome: SearchRouteChromeState): ComponentContent<SearchRouteChromeState> {
+  private searchFieldContent(chrome: SearchRouteChromeState, catalog: boolean = false): ComponentContent<SearchRouteChromeState> {
     const existing = this.searchFieldContents.get(chrome)
     if (existing !== undefined && !existing.isDisposed()) {
       return existing
@@ -7512,7 +7863,8 @@ struct Index {
     }
     const content = new ComponentContent<SearchRouteChromeState>(
       this.getUIContext(),
-      wrapBuilder<[SearchRouteChromeState]>(SearchTitleFieldContentBuilder),
+      catalog ? wrapBuilder<[SearchRouteChromeState]>(CatalogSearchTitleFieldContentBuilder) :
+        wrapBuilder<[SearchRouteChromeState]>(SearchTitleFieldContentBuilder),
       chrome,
     )
     this.searchFieldContents.set(chrome, content)
@@ -7584,7 +7936,7 @@ struct Index {
     const content: Record<string, Object> = {}
     content['title'] = title
     content['bottomBuilder'] = bottomBuilder
-    if (!migration && param.privateShelf !== true) content['menu'] = menu
+    if (!migration && !param.serverShelf && param.privateShelf !== true) content['menu'] = menu
     return this.sourceRouteTitleBarOpts(content)
   }
 
@@ -7979,7 +8331,10 @@ struct Index {
         MangaDetailTitleAction.DOWNLOAD_SELECTED_CHAPTERS,
         hasSelection && chrome.selectedChapterDownloadEnabled, chrome.suwayomi ? undefined : count)
       if (chrome.suwayomi?.downloaded) {
-        add(items, 'suwayomi_server_download', MangaDetailTitleAction.SERVER_DOWNLOAD_SELECTED, hasSelection && !chrome.suwayomi.busy)
+        const remote = chrome.suwayomi.downloaded
+        const eligible = Array.from(chrome.chapterPresentation.selectedChapterIds)
+          .some((id: string): boolean => remote.get(id) === false)
+        add(items, 'suwayomi_server_download', MangaDetailTitleAction.SERVER_DOWNLOAD_SELECTED, eligible && !chrome.suwayomi.busy)
       }
       add(items, 'chapter_list_menu_mark_read', MangaDetailTitleAction.MARK_SELECTED_CHAPTERS_READ, hasSelection)
       add(items, 'chapter_list_menu_mark_unread', MangaDetailTitleAction.MARK_SELECTED_CHAPTERS_UNREAD, hasSelection)

@@ -1,3 +1,4 @@
+import type { ReaderSessionStore } from './ReaderSessionStore'
 import { taskpool } from '@kit.ArkTS'
 import { normalizedTitleMatchQuality, normalizeSearchText } from './CrossSearchText'
 import { matchWebDavTitles, WebDavTitleMatch } from './WebDavSearchTask'
@@ -82,6 +83,7 @@ export interface CrossSearchResultItem {
   kavitaLibraryId?: number
   kavitaSeriesId?: string
   suwayomiMangaId?: number
+  suwayomiSourceName?: string
   opdsFeedUrl?: string
   opdsSearchQuery?: string
   opdsPublicationId?: string
@@ -141,12 +143,14 @@ export class CrossSearchService {
   private remoteStore: RemoteServerStore
   private sourceViewModel: BrowseViewModel
   private libraryStore: LibraryStore
+  private shelfReader?: ReaderSessionStore
   private pagedSearchRuns: PagedSearchRun[] = []
   private webChallengeGates: Map<string, SourceWebChallengeGate> = new Map<string, SourceWebChallengeGate>()
   private webChallengeHandles: Map<string, string> = new Map<string, string>()
   private webDavSearchRun?: WebDavSearchRun = undefined
 
-  constructor(context: common.UIAbilityContext, libraryStore: LibraryStore) {
+  constructor(context: common.UIAbilityContext, libraryStore: LibraryStore, shelfReader?: ReaderSessionStore) {
+    this.shelfReader = shelfReader
     this.context = context
     this.libraryStore = libraryStore
     this.remoteStore = new RemoteServerStore(context)
@@ -430,7 +434,7 @@ export class CrossSearchService {
     const libraryStore = this.libraryStore
     const startedAt = Date.now()
     const privateIds = privateLibraryCategoryIds(libraryStore.listCustomCategories())
-    const label = AppStrings.get(privateShelfAccess === undefined ? 'tab_library' : 'library_private_shelf')
+    const label = AppStrings.get(this.shelfReader ? 'suwayomi_library' : privateShelfAccess === undefined ? 'tab_library' : 'library_private_shelf')
     if (privateShelfAccess !== undefined && !privateShelfAccess()) {
       return { section: this.section('local', label, 'local', []) }
     }
@@ -454,14 +458,16 @@ export class CrossSearchService {
       pageCount: comic.pageCount, chapterTitles: comic.chapters.map((chapter: Chapter): string => chapter.title),
       // A deferred archive's zero is a placeholder. Searching never opens
       // the document or hydrates a catalog to compute a display count.
-      pagesPending: comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && comic.chapterCount > 0 &&
-        comic.localImportOrigin?.kind !== 'images' &&
-        (comic.pageCount === 0 || comic.chapters.some(isDeferredFolderArchiveChapter)),
+      pagesPending: comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE
+        ? comic.chapterCatalogDeferred === true && comic.pageCount === 0
+        : comic.sourceKind === ComicSourceKind.LOCAL_FOLDER && comic.chapterCount > 0 &&
+          comic.localImportOrigin?.kind !== 'images' &&
+          (comic.pageCount === 0 || comic.chapters.some(isDeferredFolderArchiveChapter)),
       sourceKey: comicSmartSourceKey(comic),
       sourceNames: [comic.sourceMetadata?.sourceName ?? '', comic.sourceRuntimeId === undefined ? '' :
         sourceDisplayName(comic.sourceRuntimeId, comic.sourceMetadata?.sourceName ?? '')],
       artist: comic.sourceMetadata?.artist, tags: comic.sourceMetadata?.tags, notes: comic.personalNotes,
-      unreadCount: needsReadState ? appReaderSessionStore(this.context.filesDir).unreadChapterCount(comic) : undefined,
+      unreadCount: needsReadState ? (this.shelfReader ?? appReaderSessionStore(this.context.filesDir)).unreadChapterCount(comic) : undefined,
     }))
     DiagnosticLogger.info('search', 'local_prepared', `durationMs=${Date.now() - startedAt} comics=${documents.length}`)
     const matches = await taskpool.execute(searchLocalLibraryTask, documents, query,
@@ -564,7 +570,8 @@ export class CrossSearchService {
           seen.add(row.id)
           matches.push({ id: suwayomiComicId(client.serverId, row.id), title: row.title,
             subtitle: row.author || row.artist || label, sourceKind: 'suwayomi', sourceLabel: label,
-            remoteServerId: client.serverId, coverUri: suwayomiCover(row.id), suwayomiMangaId: row.id })
+            remoteServerId: client.serverId, coverUri: suwayomiCover(row.id), suwayomiMangaId: row.id,
+            suwayomiSourceName: row.source?.name })
         }
         if (!result.hasNextPage) break
         if (seen.size === size) throw new Error('pagination')
@@ -962,6 +969,7 @@ export class CrossSearchService {
       kavitaLibraryId: item.kavitaLibraryId,
       kavitaSeriesId: item.kavitaSeriesId,
       suwayomiMangaId: item.suwayomiMangaId,
+      suwayomiSourceName: item.suwayomiSourceName,
       opdsFeedUrl: item.opdsFeedUrl,
       opdsSearchQuery: item.opdsSearchQuery,
       opdsPublicationId: item.opdsPublicationId,

@@ -9,14 +9,16 @@ export class SourceBrowseLayoutPreferences {
   constructor(context: common.Context) { this.context = context }
 
   /** @throws 布局偏好读取失败时交由浏览页保留默认布局。 */
-  load(sourceId: string): SourceBrowseLayout {
-    return sourceBrowseLayoutRecords.prepared(this.context.filesDir)?.get(sourceId) === '"list"' ? 'list' : 'grid'
+  load(sourceId: string, previousId?: string): SourceBrowseLayout {
+    const records = sourceBrowseLayoutRecords.prepared(this.context.filesDir)
+    const stored = records?.get(sourceId) ?? (previousId ? records?.get(previousId) : undefined)
+    return stored === '"list"' ? 'list' : 'grid'
   }
 
   /** @throws 布局偏好读取或保存失败时交由界面操作流程处理。 */
   async save(sourceId: string, layout: SourceBrowseLayout): Promise<void> {
     const records = await sourceBrowseLayoutRecords.prepare(this.context)
     const current = records.get(sourceId) === '"list"' ? 'list' : 'grid'
-    if (layout !== current) records.put(sourceId, JSON.stringify(layout))
+    if (layout !== current || records.get(sourceId) === undefined) records.put(sourceId, JSON.stringify(layout))
   }
 }

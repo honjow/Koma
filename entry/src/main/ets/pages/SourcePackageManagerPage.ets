@@ -1,14 +1,15 @@
+import { SourcePackageInfoSection } from '../components/SourcePackageInfoSection'
 import { sourceSettingsDescriptorsCurrent } from '../sourceRuntime/SourceSettingsStore'
 import { SourceCatalogFiltersContent } from '../components/SourceCatalogFiltersContent'
 import { SourcePackageChangelog } from '../components/SourcePackageChangelog'
 import { SourceHealthCheckContent } from '../components/SourceHealthCheckContent'
 import { appSourceHealthBatch, prepareSourceHealth, SourceHealthBatch, sourceHealthCheck } from '../model/SourceHealthCheck'
 import { hasSourceReleaseNotes } from '../sourceRuntime/SourceReleaseChangelog'
-import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { appSourceCatalogFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
-import { SourceCatalogListRow } from '../model/SourceCatalogListData'
+import { SourceManagerCard, SourceManagerCardParams, SourceManagerList, SourceManagerRow,
+  appendCatalogSection, managerSourceKeys } from '../components/SourceManagerList'
 import { SourceCatalogRows, SourceCatalogStyle } from '../state/SourceCatalogMotion'
 import { connectSourcePackageBatch, SourcePackageBatchAction, SourcePackageBatchFailure,
   SourcePackageBatchState } from '../state/SourcePackageBatchState'
@@ -35,14 +36,15 @@ import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 import { systemShare } from '@kit.ShareKit'
 import { canShareInstalledSourcePackage, prepareInstalledSourcePackageShare } from '../sourceRuntime/SourcePackageShare'
 import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit'
-import { KomaModalContent, KomaModalScaffold, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
+import { packageBatchToast, SourcePackageBatchSheet } from '../components/SourcePackageBatchSheet'
+import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from '../components/KomaModalScaffold'
 import { KomaModalNavigation, KomaModalNavigationScaffold } from '../components/KomaModalNavigation'
 import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
 import { SourcePackageListItem } from '../components/SourcePackageListItem'
 import { ConciseListRow, SourceIdentityIconState } from '../components/ui/ConciseListRow'
-import { GroupedListRowSurface, GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
+import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { ListDisclosureContent, ListDisclosureMotion } from '../components/ui/ListDisclosureContent'
-import { WIDE_PAIR_SIZE, WidePairDivider, WidePairRow, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
+import { WIDE_PAIR_SIZE, usesWideTwoColumnLayout } from '../components/ui/WideTwoColumn'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from '../components/ui/KomaSelectionToolbar'
@@ -115,38 +117,6 @@ type SourceManagerPendingAction = 'none' | 'open_browse' | 'open_search' | 'open
 interface SourcePackageListGroups {
   updates: SourcePackageUpdateCandidate[]
   installed: InstalledSourcePackage[]
-}
-
-interface SourceManagerCard {
-  id: string
-  installed?: InstalledSourcePackage
-  update?: SourcePackageUpdateCandidate
-  offer?: SourceIndexEntry
-}
-
-interface SourceManagerCardParams {
-  card: SourceManagerCard
-  disclosureSection?: string
-}
-
-interface SourceManagerRow {
-  key: string
-  title?: string
-  updateHeader?: boolean
-  language?: string
-  section: string
-  count: number
-  index: number
-  cards: SourceManagerCard[]
-  leadingSpace: number
-  first: boolean
-  last: boolean
-  disclosureRows?: SourceManagerRow[]
-  sourceIds?: string[]
-}
-
-function managerSourceKeys(row: SourceManagerRow): string[] {
-  return row.cards.map((card: SourceManagerCard): string => card.id)
 }
 
 interface SourceSettingsValidationStatus {
@@ -1083,24 +1053,8 @@ export struct SourcePackageManagerPage {
 
   private appendManagerRows(rows: SourceManagerRow[], section: string, cards: SourceManagerCard[],
     title: string, updateHeader: boolean = false, language?: string, available: boolean = false): void {
-    if (cards.length === 0) return
-    const sectionSpace = rows.length === 0 ? 0 : ThemeConstants.SPACE_MD
-    const disclosureRows: SourceManagerRow[] | undefined = this.languageMotion.section === section ? [] : undefined
-    rows.push({ key: section + ':header', section, title, updateHeader, language,
-      count: cards.length, index: 0, cards: [], leadingSpace: sectionSpace, first: false, last: false, disclosureRows,
-      sourceIds: language === undefined ? undefined : cards.map((card: SourceManagerCard): string => card.id) })
-    const cardRows = disclosureRows ?? rows
-    const count = Math.ceil(cards.length / WIDE_PAIR_SIZE)
-    const visibleCount = language === undefined ? count : this.languageMotion.rowLimit(section,
-      this.managerLanguageExpanded(language, available) !== false, count)
-    for (let index = 0; index < visibleCount; index++) {
-      const pair = cards.slice(index * WIDE_PAIR_SIZE, (index + 1) * WIDE_PAIR_SIZE)
-      const first = index === 0
-      cardRows.push({ key: section + ':' + pair.map((card: SourceManagerCard): string => card.id).join('|'),
-        section, language, count: cards.length, index,
-        cards: pair, first, last: index + 1 >= count,
-        leadingSpace: first ? ThemeConstants.SPACE_XS : 0 })
-    }
+    appendCatalogSection(rows, section, cards, title, this.languageMotion,
+      language === undefined ? undefined : this.managerLanguageExpanded(language, available), language, updateHeader)
   }
 
   @Computed
@@ -1133,39 +1087,22 @@ export struct SourcePackageManagerPage {
 
   @Monitor('selectableSourceIds', 'chrome.selecting', 'chrome.selectedSourceIds')
   private reconcileSourceSelection(): void {
-    if (!this.chrome.selecting) return
-    const ids = this.selectableSourceIds
-    const selected = this.chrome.selectedSourceIds
-    const kept = ids.filter((id: string): boolean => selected.has(id))
-    if (kept.length !== selected.size) this.chrome.selectedSourceIds = new Set(kept)
-    this.chrome.allSourcesSelected = kept.length > 0 && kept.length === ids.length
+    this.chrome.keepVisibleSelection(this.selectableSourceIds)
   }
 
   private beginSourceSelection(id?: string): void {
     if (this.recoverySourceId.length > 0 || this.initialSettingsSourceId.length > 0 ||
-      this.chrome.section === 'plugins' || this.batch.action !== undefined) return
-    if (!this.chrome.selecting) {
-      this.chrome.selecting = true
-      if (id !== undefined) {
-        this.chrome.selectedSourceIds = new Set([id])
-        playLongPressHaptic()
-      }
-    }
+      this.chrome.section === 'plugins' || this.batch.action !== undefined || this.chrome.selecting) return
+    this.chrome.enterSourceSelection(id)
+    if (id !== undefined) playLongPressHaptic()
   }
 
   private allSourceIdsSelected(ids: string[]): boolean {
-    return ids.length > 0 && ids.every((id: string): boolean => this.chrome.selectedSourceIds.has(id))
+    return this.chrome.allSelected(ids)
   }
 
   private toggleSourceSelection(ids: string[]): void {
-    if (!this.chrome.selecting || this.batch.action !== undefined || ids.length === 0) return
-    const selected = new Set(this.chrome.selectedSourceIds)
-    const clear = this.allSourceIdsSelected(ids)
-    ids.forEach((id: string): void => {
-      if (clear) selected.delete(id)
-      else selected.add(id)
-    })
-    this.chrome.selectedSourceIds = selected
+    if (this.batch.action === undefined) this.chrome.toggleSelection(ids)
   }
 
   private isBatchEligible(card: SourceManagerCard, action: SourcePackageBatchAction): boolean {
@@ -1230,12 +1167,9 @@ export struct SourcePackageManagerPage {
   private presentBatchResult(): void {
     const result = this.batch.result
     if (result === undefined) return
-    if (result.failures.length > 0 || result.refreshFailed) {
-      this.batchResultSheet.open()
-      return
-    }
-    const message = tf('source_pkg_batch_success_' + result.action, result.succeeded)
-    this.showToast(result.skipped > 0 ? message + ' · ' + tf('source_pkg_batch_skipped', result.skipped) : message)
+    const message = packageBatchToast(result)
+    if (message) this.showToast(message)
+    else this.batchResultSheet.open()
   }
 
   private retrySourceBatch(): void {
@@ -2793,35 +2727,20 @@ export struct SourcePackageManagerPage {
   @Builder
   private CatalogSourceInfoFields(params: CatalogSourceInfoParams) {
     ListItem() {
-      GroupedListSection({ inModal: true, title: t('source_pkg_information_section') }) {
-        this.SourceDescription(this.packageListDescription(params.entry), 2147483647,
-          this.indexIconStates[params.entry.id], (): void => { void this.loadCatalogSourceIcon(params.entry, true) },
-          (): void => { void this.loadCatalogSourceIcon(params.entry, false) })
-        ListDivider()
-        if (this.packagePresentationText(params.entry, 'author', params.entry.author).trim().length > 0) {
-          ConciseListRow({
-            title: t('source_pkg_author'),
-            subtitle: this.packagePresentationText(params.entry, 'author', params.entry.author),
-            showChevron: false,
-          })
-          ListDivider()
-        }
-        ConciseListRow({
-          title: t('source_pkg_content_rating'),
-          subtitle: this.sourceContentRatingLabel(params.entry),
-          showChevron: false,
-        })
-        if (params.entry.minAppVersion.length > 0) {
-          ListDivider()
-          ConciseListRow({
-            title: t('source_pkg_min_app_version'),
-            subtitle: params.entry.minAppVersion,
-            showChevron: false,
-          })
-        }
-        this.SourceChangelogEntry(this.catalogSourceNavigation,
-          this.changelogCandidate(params.entry, this.sourceIndexUrl), true)
-      }
+      SourcePackageInfoSection({
+        rating: this.sourceContentRatingLabel(params.entry),
+        author: this.packagePresentationText(params.entry, 'author', params.entry.author),
+        minVersion: params.entry.minAppVersion,
+        identity: (): void => {
+          this.SourceDescription(this.packageListDescription(params.entry), 2147483647,
+            this.indexIconStates[params.entry.id], (): void => { void this.loadCatalogSourceIcon(params.entry, true) },
+            (): void => { void this.loadCatalogSourceIcon(params.entry, false) })
+        },
+        additional: (): void => {
+          this.SourceChangelogEntry(this.catalogSourceNavigation,
+            this.changelogCandidate(params.entry, this.sourceIndexUrl), true)
+        },
+      })
     }
   }
 
@@ -3463,100 +3382,6 @@ export struct SourcePackageManagerPage {
     }))
   }
 
-  @Builder
-  private ManagerCardSurface(row: RepeatItem<SourceManagerRow> | SourceCatalogListRow<SourceManagerRow>, slot: number = 0) {
-    Column() {
-      GroupedListRowSurface({ first: row.item.first, last: row.item.last,
-        movingCells: this.managerList(row.item.cards[0].offer !== undefined).motion.movingItems(),
-        surfaceColor: this.inModal || this.modalGroupedCards ? komaModalCardSurface() : ThemeConstants.CARD }) {
-        WidePairRow({
-          twoColumns: this.usesWideSourceRows,
-          topAligned: this.catalogStyle.detailed,
-          firstInFront: this.managerList(row.item.cards[0].offer !== undefined).firstInFront(row.item),
-          singleDivider: row.item.cards.length > 1,
-          trailingCellSurface: this.inModal || this.modalGroupedCards ||
-            this.managerList(row.item.cards[0].offer !== undefined).motion.movingItems() ? Color.Transparent : ThemeConstants.CARD,
-          first: () => { this.ManagerCard({ card: row.item.cards[0], disclosureSection: row.item.section }, slot) },
-          second: () => {
-            if (row.item.cards.length > 1) this.ManagerCard({ card: row.item.cards[1], disclosureSection: row.item.section }, slot)
-          },
-        })
-        if (!row.item.last) { WidePairDivider({ twoColumns: this.usesWideSourceRows }) }
-      }
-    }
-    .width('100%')
-    .padding({ top: row.item.leadingSpace })
-    .transition(TransitionEffect.OPACITY)
-    .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
-      if (row.item.language !== undefined) {
-        this.languageMotion.rememberHeight(row.item.section, row.item.index, Number(size.height))
-      }
-    })
-  }
-
-  @Builder
-  private ManagerDisclosureRows(row: SourceCatalogListRow<SourceManagerRow>) {
-    Repeat<SourceManagerRow>(row.item.disclosureRows ?? [])
-      .each((card: RepeatItem<SourceManagerRow>) => { this.ManagerCardSurface(card) })
-      .key((card: SourceManagerRow): string => card.key)
-  }
-
-  @Builder
-  private ManagerListRow(row: SourceCatalogListRow<SourceManagerRow>, available: boolean) {
-    ListItem() {
-      if (row.item.title !== undefined) {
-        Column() {
-          Row() {
-            SectionHeader({ title: `${row.item.title!} (${row.item.count})`,
-              actionLabel: row.item.updateHeader && !this.chrome.selecting ? t('source_pkg_update_all') : undefined,
-              action: (): void => { void this.updateAllAvailablePackages() },
-              expanded: row.item.language === undefined ? undefined : this.managerLanguageExpanded(row.item.language, available),
-              onToggle: (bottom?: number): void => {
-                const language = row.item.language
-                if (language !== undefined) this.toggleManagerLanguage(row.item.section, language, available, row.item.count, bottom)
-              } })
-              .layoutWeight(1)
-            if (this.chrome.selecting && row.item.sourceIds !== undefined) {
-              Checkbox()
-                .select(this.allSourceIdsSelected(row.item.sourceIds!))
-                .selectedColor(ThemeConstants.BRAND_PRIMARY)
-                .accessibilityText(row.item.title!)
-                // ArkUI also emits onChange for declarative select updates.
-                // Only user input may toggle the group, including after select-all.
-                .onClick((): void => { this.toggleSourceSelection(row.item.sourceIds!) })
-            }
-          }
-          .width('100%')
-          // Grow the existing header item. Inserting virtual rows up front can
-          // evict following groups before the first card has been revealed.
-          if (row.item.disclosureRows !== undefined) {
-            ListDisclosureContent({ progress: this.languageMotion.progress, heightBudget: this.languageMotion.heightBudget,
-              content: () => { this.ManagerDisclosureRows(row) } })
-            .width('100%')
-            .clip(true)
-          }
-        }
-        .width('100%')
-        .padding({ top: row.item.leadingSpace })
-        .id(this.managerList(available).id(row.slot, row.key))
-        .attributeModifier(this.managerList(available).cell(row.key))
-      } else {
-        this.ManagerCardSurface(row, row.slot)
-      }
-    }
-    .transition(TransitionEffect.OPACITY)
-    .zIndex(this.managerList(available).priority(row.item))
-  }
-
-  @Builder
-  private ManagerRows(available: boolean) {
-    // The outer List keeps the layout cache for each tab. A ListItemGroup here
-    // repeatedly rebuilds the same offscreen rows during predicted layout.
-    LazyForEach(this.managerList(available).data,
-      (row: SourceCatalogListRow<SourceManagerRow>) => { this.ManagerListRow(row, available) },
-      (row: SourceCatalogListRow<SourceManagerRow>): string => String(row.slot))
-  }
-
   @Computed
   private get recoveryEntries(): SourceIndexEntry[] {
     if (this.recoverySourceId.length === 0) return []
@@ -3628,31 +3453,32 @@ export struct SourcePackageManagerPage {
 
   @Builder
   private SourcePackageList(available: boolean) {
-    PullRefreshListScaffold({
-      horizontalPadding: this.inModal ? 0 : ThemeConstants.SPACE_MD,
-      reserveTitleBar: !this.inModal,
-      reserveSystemSafeArea: !this.inModal,
-      surfaceColor: this.inModal ? Color.Transparent : ThemeConstants.BG_SUB,
+    SourceManagerList({
+      list: this.managerList(available), languageMotion: this.languageMotion,
       scroller: available ? this.chrome.availableScroller : this.chrome.scroller,
-      retainLayoutRows: this.catalogStyle.retaining && this.chrome.section === (available ? 'available' : 'sources'),
-      onScrollIndex: (start: number): void => { this.managerList(available).firstVisible = start },
-      onListAreaChange: (area: Area): void => {
-        if (this.chrome.section === (available ? 'available' : 'sources')) this.languageMotion.setViewport(area)
-      },
+      visible: this.chrome.section === (available ? 'available' : 'sources'),
+      inModal: this.inModal, modalGroupedCards: this.modalGroupedCards, selecting: this.chrome.selecting,
+      twoColumns: this.usesWideSourceRows, styleState: this.catalogStyle,
       pinnedOverlayHeight: this.initialSettingsSourceId.length === 0 && !this.chrome.inlineSections ? SOURCE_MANAGER_SECTIONS_HEIGHT : 0,
-      listSpace: 0,
-      contentBoundarySpacing: ThemeConstants.SPACE_MD,
       bottomPadding: ThemeConstants.SPACE_XL + (this.showsBatchBar() ? SELECTION_TOOLBAR_CLEARANCE : 0),
-      onRefresh: async (): Promise<void> => { await this.checkInstalledUpdates() },
-    }) {
-      if (this.recoverySourceId.length > 0) {
-        this.RecoverySourceGroup()
-      } else if (!this.managerList(available).empty) {
-        this.ManagerRows(available)
-      } else {
-        this.EmptyPackageList(available)
-      }
-    }
+      onRefresh: (): Promise<void> => this.checkInstalledUpdates(),
+      expanded: (language: string): boolean | undefined => this.managerLanguageExpanded(language, available),
+      toggle: (section: string, language: string, count: number, bottom?: number): void => {
+        this.toggleManagerLanguage(section, language, available, count, bottom)
+      },
+      updateAll: (): void => { void this.updateAllAvailablePackages() },
+      selected: (ids: string[]): boolean => this.allSourceIdsSelected(ids),
+      select: (ids: string[]): void => { this.toggleSourceSelection(ids) },
+      card: (params: SourceManagerCardParams, slot: number): void => { this.ManagerCard(params, slot) },
+      recovery: this.recoverySourceId.length > 0,
+      fallback: (): void => {
+        if (this.recoverySourceId.length > 0) {
+          this.RecoverySourceGroup()
+        } else {
+          this.EmptyPackageList(available)
+        }
+      },
+    })
   }
 
   private showsBatchBar(): boolean {
@@ -3704,42 +3530,6 @@ export struct SourcePackageManagerPage {
       this.batch.completed, this.batch.total)
   }
 
-  @Builder
-  private BatchResultSheet() {
-    if (this.batch.result !== undefined) {
-      KomaModalScaffold({
-        title: t('source_pkg_batch_result'),
-        subtitle: tf('source_pkg_batch_summary', this.batch.result!.succeeded,
-          this.batch.result!.failures.length, this.batch.result!.skipped),
-        onClose: (): void => { this.batchResultSheet.requestClose() },
-      }) {
-        if (this.batch.result!.refreshFailed) {
-          ListItem() {
-            Text(t('source_pkg_committed_refresh_failed'))
-              .fontSize(ThemeConstants.FONT_SIZE_BODY)
-              .fontColor(ThemeConstants.TEXT_SECONDARY)
-          }
-        }
-        if (this.batch.result!.failures.length > 0) {
-          ListItem() {
-            Button(t('source_pkg_batch_retry_failed'))
-              .enabled(this.batch.action === undefined)
-              .onClick((): void => {
-                if (!this.batchResultSheet.isOpen) return
-                this.retryBatchAfterDismiss = true
-                this.batchResultSheet.requestClose()
-              })
-          }
-          ForEach(this.batch.result!.failures, (failure: SourcePackageBatchFailure) => {
-            ListItem() {
-              ConciseListRow({ title: failure.name, subtitle: failure.reason, showChevron: false })
-            }
-          }, (failure: SourcePackageBatchFailure): string => failure.id)
-        }
-      }
-    }
-  }
-
   build() {
     if (this.languageState.effectiveLocale.length >= 0) {
       Stack({ alignContent: Alignment.Bottom }) {
@@ -3770,7 +3560,12 @@ export struct SourcePackageManagerPage {
             this.retryBatchAfterDismiss = false
             if (retry && this.settingsRouteActive) this.retrySourceBatch()
           } }) {
-          this.BatchResultSheet()
+          SourcePackageBatchSheet({ batch: this.batch, close: (): void => { this.batchResultSheet.requestClose() },
+            retry: (): void => {
+              if (!this.batchResultSheet.isOpen) return
+              this.retryBatchAfterDismiss = true
+              this.batchResultSheet.requestClose()
+            } })
         }
         Column() {
         }

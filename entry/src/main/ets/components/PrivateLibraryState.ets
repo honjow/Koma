@@ -55,7 +55,12 @@ export class PrivateLibraryStatus {
 export struct PrivateLibraryState {
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Param loading: boolean = false
+  @Param icon?: Resource = undefined
+  @Param emptyActionLabel: string = ''
+  @Event onEmptyAction?: () => void
   @Param inline: boolean = false
+  @Param pageFooter: boolean = false
+  private retryHeight: number = 0
   @Param title: string = ''
   @Param message: string = ''
   @Param failure?: PrivateLibraryFailure = undefined
@@ -70,13 +75,15 @@ export struct PrivateLibraryState {
         .color(ThemeConstants.BRAND_PRIMARY)
     } else {
       KomaEmptyState({
+        icon: this.icon,
         title: this.failure ? AppStrings.get(this.failure.titleKey) : this.title,
         message: this.failure?.message ?? this.message,
         centered: true,
-        actionLabel: AppStrings.get('common_retry'),
-        showAction: this.failure !== undefined,
+        actionLabel: this.failure ? AppStrings.get('common_retry') : this.emptyActionLabel,
+        showAction: this.failure !== undefined || (this.emptyActionLabel.length > 0 && !!this.onEmptyAction),
         action: () => {
-          if (this.onRetry) this.onRetry()
+          if (!this.failure) this.onEmptyAction?.()
+          else if (this.onRetry) this.onRetry()
           else void this.failure?.retry()
         },
       })
@@ -89,7 +96,15 @@ export struct PrivateLibraryState {
         this.Content()
       }
       .width('100%')
+      // Replacing a multi-line error at the end of a list with just a
+      // spinner clamps the scroll offset before the new page can arrive.
+      // Keep the measured height only for that retry, including large fonts.
+      .constraintSize({ minHeight: this.pageFooter && this.loading ? this.retryHeight : 0 })
+      .justifyContent(this.pageFooter ? FlexAlign.Center : FlexAlign.Start)
       .padding(ThemeConstants.SPACE_MD)
+      .onSizeChange((_before: SizeOptions, now: SizeOptions): void => {
+        if (this.pageFooter && !this.loading && this.failure?.nextPage) this.retryHeight = Number(now.height)
+      })
     } else {
       Scroll() {
         this.Content()

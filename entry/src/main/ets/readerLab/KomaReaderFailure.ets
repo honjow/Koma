@@ -1,3 +1,5 @@
+import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
+import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ReaderAssetFailure } from '@reader-kit/core'
 import { AppStrings } from '../i18n/AppStrings'
@@ -21,6 +23,7 @@ export class KomaReaderFailure {
   }
 
   static catalogMessage(error: Error): string {
+    if (error instanceof PrivateLibraryRequestError) return privateLibraryFailureMessage(error as Error, 'Suwayomi')
     if (error.message === 'linked_archive_unavailable' || error.message === 'linked_archive_changed' ||
       error.message === 'local_folder_unavailable' || error.message === 'local_copy_missing') return AppStrings.get(error.message)
     if (error instanceof SourceRuntimeError) return error.userTextFor(AppStrings.get('reader_page_load_failed'))

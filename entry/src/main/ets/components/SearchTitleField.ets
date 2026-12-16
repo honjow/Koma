@@ -49,6 +49,7 @@ export struct SearchTitleField {
         value: this.fieldText,
         placeholder: this.placeholder,
         autoFocus: this.chrome.autoFocus || this.focusOnShow,
+        focusChange: (id: string, focused: boolean): void => { if (focused) this.chrome.searchFieldId = id },
         showSearchButton: true,
         searchButtonText: s('tab_search'),
         useSystemMaterial: true,
@@ -78,6 +79,11 @@ export struct SearchTitleField {
 @Builder
 export function SearchTitleFieldContentBuilder(chrome: SearchRouteChromeState) {
   SearchTitleField({ chrome: chrome })
+}
+
+@Builder
+export function CatalogSearchTitleFieldContentBuilder(chrome: SearchRouteChromeState) {
+  SearchTitleField({ chrome, placeholder: s('source_catalog_search_placeholder'), focusOnShow: true })
 }
 
 @Builder

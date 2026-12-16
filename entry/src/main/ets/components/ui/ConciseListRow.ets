@@ -1259,6 +1259,10 @@ export struct ConciseListRow {
         // Pins and update buttons keep their independent actions. Selection uses the entire card.
         HdsListItemCard(conciseCardOptions({
           textItem: { customBuilder: () => { this.CatalogSourceSummary() } },
+          // A remote install has no byte progress. Use the standard HDS
+          // action, since tapping ProgressButtonV2 toggles 0% before consent.
+          suffixItem: !this.selecting && this.actionButtonText !== '' && this.actionButtonProgress === undefined ?
+            this.suffixItem() : undefined,
           enable: this.isEnabled,
           onClick: (): void => { this.action?.() },
         }, this.resolvedSurfaceRadius()))

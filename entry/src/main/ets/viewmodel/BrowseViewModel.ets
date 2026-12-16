@@ -484,6 +484,13 @@ export class BrowseViewModel {
   @Trace browseErrorIntent: BrowseLoadIntent = BrowseLoadIntent.NONE
   @Trace searchQuery: string = ''
   @Trace private filterOnlySearch: boolean = false
+  // An empty keyword with submitted filters is a search, including while
+  // presenting an error or retrying the next page.
+  setSearchScope(query: string, filterOnly: boolean): void {
+    this.searchQuery = query
+    this.filterOnlySearch = filterOnly
+  }
+
   get hasActiveSearch(): boolean {
     return this.filterOnlySearch || this.searchQuery.trim().length > 0
   }

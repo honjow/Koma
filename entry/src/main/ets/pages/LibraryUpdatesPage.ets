@@ -1,3 +1,4 @@
+import { CachedCoverImage } from '../components/CachedCoverImage'
 import { common } from '@kit.AbilityKit'
 import { AnimatorResult, ColorMetrics, UIUtils } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
@@ -14,7 +15,7 @@ import { connectMangaDetailTransition, MangaDetailTransitionState } from '../sta
 import { comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
 import { ReaderCardEntry } from '../state/ReaderEntrySurface'
 import { appMotion } from '../state/AppMotion'
-import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
+import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
 import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotion'
 import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { LibraryChapterSelectionCheck, LibraryChapterTargets, LibraryChapterUpdate, LibraryChapterUpdateList, LibraryChapterUpdateRow as ChapterUpdateRow,
@@ -33,7 +34,7 @@ import { groupedListRowRadius, GroupedListRowSurface, GroupedListSection, ListDi
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
-import { CachedCoverImage } from '../components/CachedCoverImage'
+import { UpdateChapterCover } from '../components/UpdateChapterCover'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -61,6 +62,129 @@ function noticeTransition(): TransitionEffect {
     TransitionEffect.opacity(0).animation({ duration: 85, curve: Curve.EaseOut }))
 }
 
+export interface UpdateReportCardParams {
+  title: string
+  subtitle: string
+  open?: () => void
+}
+
+// The modal's List owns spacing between independent work cards. A
+// partially rounded row would only be valid inside a contiguous group.
+@Builder
+export function updateReportCard($$: UpdateReportCardParams) {
+  GroupedListSection({ inModal: true }) {
+    ConciseListRow({ title: $$.title, subtitle: $$.subtitle, showChevron: $$.open !== undefined, action: $$.open })
+  }
+}
+
+// Selection and action counts differ when chapters are already read,
+// downloaded or queued. The title names the destination; this message
+// refers only to the chapters the confirmed command will affect.
+export function confirmUpdateChapters(ui: UIContext, title: string, download: boolean, count: number,
+  confirm: () => void, serverSelection: number = 0): void {
+  // A rechecked server selection can contain completed, queued or read
+  // chapters. Distinguish the selection in the title from the actionable subset.
+  const message = serverSelection > count ?
+    AppStrings.format(download ? 'suwayomi_download_subset' : 'suwayomi_read_subset', serverSelection, count) :
+    AppStrings.format(download ? 'downloads_confirm_chapters' : 'manga_detail_mark_selected_read_confirm', String(count))
+  ui.showAlertDialog(komaAlertOptions({ autoCancel: true, title, message,
+    primaryButton: { value: AppStrings.get('common_cancel'), action: () => {} },
+    secondaryButton: { value: AppStrings.get('common_confirm'), action: confirm },
+  }))
+}
+
+// The two providers submit rows and the actual number of preceding notices.
+// Sharing the item identities, retained cells and reordering code keeps a deep
+// position anchored to a chapter when the unread filter or badges change.
+@ObservedV2
+export class ChapterUpdateViewport {
+  readonly scroller: ListScroller = new ListScroller()
+  readonly motion: LibraryGridMotion = new LibraryGridMotion()
+  firstVisible: number = 0
+  @Trace rows: ChapterDisplayRow[] = []
+
+  publish(ui: UIContext, next: ChapterDisplayRow[], first: number, animate: boolean,
+    published?: () => void): void {
+    const replace = (): number => {
+      this.rows = next
+      published?.()
+      return first + next.length
+    }
+    if (!animate) {
+      this.motion.cancelReorder()
+      replace()
+      return
+    }
+    this.motion.reorder(ui, {
+      scroller: this.scroller,
+      itemCount: this.rows.length === 0 ? 0 : first + this.rows.length,
+      motion: connectLibraryCoverLayout().layoutMotion,
+      comicIdAt: (index: number): string | undefined => this.rows[index - first]?.key,
+      removeRetained: removeRetainedKeys(next, (item: ChapterDisplayRow): string => item.key, first),
+    }, Math.max(first, this.firstVisible), replace)
+  }
+}
+
+@ComponentV2
+export struct ChapterUpdateList {
+  @Require @Param chrome: LibraryUpdatesChrome
+  @Require @Param viewport: ChapterUpdateViewport
+  @Require @Param rowStart: number
+  @Param controller: PullRefreshController = new PullRefreshController()
+  @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
+  @Event onRefresh: () => Promise<void> = async () => {}
+  @Event onReachEnd: () => void = () => {}
+  @Event onOpen: (line: ChapterDisplayRow, cover: boolean) => void = () => {}
+  @Event onSelect: (row: ChapterUpdateRow) => void = () => {}
+  @BuilderParam @Require notices: () => void
+  @BuilderParam @Require empty: () => void
+  @BuilderParam footer?: () => void
+
+  build() {
+    PullRefreshListScaffold({ controller: this.controller, onRefresh: (): Promise<void> => this.onRefresh(),
+      scroller: this.viewport.scroller,
+      onScrollIndex: (start: number): void => { this.viewport.firstVisible = start },
+      onReachEnd: (): void => { this.onReachEnd() },
+      listSpace: 0, contentBoundarySpacing: UPDATE_SECTION_SPACE,
+      bottomPadding: ThemeConstants.SPACE_XL }) {
+      this.notices()
+      if (this.viewport.rows.length === 0) {
+        this.empty()
+      } else {
+        Repeat<ChapterDisplayRow>(this.viewport.rows)
+          .each((item: RepeatItem<ChapterDisplayRow>) => {
+            ListItem() {
+              if (item.item.heading !== undefined) {
+                SectionHeader({ title: item.item.heading })
+                  .padding({ top: item.index > 0 ? UPDATE_SECTION_SPACE : 0, bottom: ThemeConstants.SPACE_XS })
+              } else if (item.item.row !== undefined) {
+                GroupedListRowSurface({ first: item.item.first === true, last: item.item.last === true }) {
+                  // Adjacent ListItems can overlap by a physical pixel
+                  // after rounding. Draw the divider on the later surface.
+                  if (!item.item.first) { ListDivider() }
+                  ChapterUpdateCard({
+                    row: item.item.row!, read: item.item.read === true, chrome: this.chrome,
+                    coverId: recordCardId(this.chrome.transitionSurfaceId, item.item.key) + '-cover',
+                    onOpen: (cover: boolean): void => { this.onOpen(item.item, cover) },
+                    toggleSelection: (row: ChapterUpdateRow): void => { this.onSelect(row) },
+                  })
+                }
+              }
+            }
+            .id(recordCardId(this.chrome.transitionSurfaceId, item.item.key))
+            .opacity(this.detailTransition.hidesSource(recordCardId(this.chrome.transitionSurfaceId,
+              item.item.key)) ? 0 : 1)
+            .attributeModifier(this.viewport.motion.item(this.viewport.scroller, this.rowStart + item.index))
+            .zIndex(this.viewport.motion.itemZIndex(this.viewport.scroller, this.rowStart + item.index))
+          })
+          .key((item: ChapterDisplayRow): string => item.key)
+          .virtualScroll({ reusable: false })
+      }
+      if (this.footer) { this.footer() }
+    }
+  }
+}
+
 @ComponentV2
 export struct LibraryUpdatesPage {
   @Param @Require libraryStore: LibraryStore
@@ -70,7 +194,6 @@ export struct LibraryUpdatesPage {
   @Param readerProgressRevision: number = 0
   @Event onOpenReader: (comicId: string, chapterId: string, entry: ReaderCardEntry) => void = () => {}
   @Event onOpenComic: (comicId: string) => void = () => {}
-  @Local private detailTransition: MangaDetailTransitionState = connectMangaDetailTransition()
   @Event onRefresh: () => Promise<void> = async () => {}
   @Event onReadingStateChanged: (comicIds: string[]) => void = () => {}
   @Param refreshController: PullRefreshController = new PullRefreshController()
@@ -90,13 +213,9 @@ export struct LibraryUpdatesPage {
   @Local private pageRevision: number = 0
   @Local private listRetry: number = 0
   private readonly groups = new ChapterUpdateGroups()
-  private readonly scroller: ListScroller = new ListScroller()
-  private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
-  @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
-  private firstVisible: number = 0
+  @Local private viewport: ChapterUpdateViewport = new ChapterUpdateViewport()
   private renderedList?: LibraryChapterUpdateList
   private renderedRevision: number = -1
-  @Local private renderedRows: ChapterDisplayRow[] = []
   private pageTimer: number = -1
   private failedPage?: LibraryChapterUpdateList
   private loadRevision: number = 0
@@ -112,7 +231,7 @@ export struct LibraryUpdatesPage {
     this.displayPage()
   }
   aboutToDisappear(): void {
-    this.rowMotion.reset()
+    this.viewport.motion.reset()
     this.loadRevision += 1
     this.cancelPage()
     this.cancelSelectionCheck()
@@ -214,38 +333,18 @@ export struct LibraryUpdatesPage {
     const list = this.updateList
     const next = UIUtils.getTarget(this.displayRows)
     const first = this.rowStart
-    const publish = (): number => {
-      this.renderedRows = next
-      this.renderedList = list
-      this.renderedRevision = this.libraryRevision
-      return first + next.length
-    }
-    // A new shelf revision may restrict visibility. Publish it immediately,
-    // as well as initial load, a retry or an extension of the same cursor.
-    if (this.renderedRevision !== this.libraryRevision || this.renderedList === list ||
-      this.loading || this.loadFailed) {
-      this.rowMotion.cancelReorder()
-      publish()
-      return
-    }
+    const replace = this.renderedRevision !== this.libraryRevision || this.renderedList === list ||
+      this.loading || this.loadFailed
     // Don't collapse a deep list into its first preparation slice while
     // changing filters or rebuilding the badges after a read.
-    if (this.visiblePage?.pending) {
-      this.rowMotion.cancelReorder()
+    if (!replace && this.visiblePage?.pending) {
+      this.viewport.motion.cancelReorder()
       return
     }
-    if (this.chrome.covered) {
-      this.rowMotion.cancelReorder()
-      publish()
-      return
-    }
-    this.rowMotion.reorder(this.getUIContext(), {
-      scroller: this.scroller,
-      itemCount: this.renderedRows.length === 0 ? 0 : first + this.renderedRows.length,
-      motion: this.coverLayout.layoutMotion,
-      comicIdAt: (index: number): string | undefined => this.renderedRows[index - first]?.key,
-      removeRetained: removeRetainedKeys(next, (item: ChapterDisplayRow): string => item.key, first),
-    }, Math.max(first, this.firstVisible), publish)
+    this.viewport.publish(this.getUIContext(), next, first, !replace && !this.chrome.covered, (): void => {
+      this.renderedList = list
+      this.renderedRevision = this.libraryRevision
+    })
   }
 
   @Computed
@@ -526,16 +625,12 @@ export struct LibraryUpdatesPage {
       this.toast(downloading ? 'manga_detail_no_matching_chapters' : 'manga_detail_no_markable_chapters')
       return
     }
-    this.getUIContext().showAlertDialog(komaAlertOptions({ autoCancel: true,
-      title: AppStrings.get(downloading ? 'manga_detail_action_download_chapter' : 'chapter_list_menu_mark_read'),
-      message: AppStrings.get(downloading ? 'downloads_confirm_chapters' : 'manga_detail_mark_selected_read_confirm')
-        .replace('%s', `${targets.length}`),
-      primaryButton: { value: AppStrings.get('common_cancel'), action: () => {} },
-      secondaryButton: { value: AppStrings.get('common_confirm'), action: () => {
+    confirmUpdateChapters(this.getUIContext(),
+      AppStrings.get(downloading ? 'manga_detail_action_download_chapter' : 'chapter_list_menu_mark_read'),
+      downloading, targets.length, (): void => {
         if (downloading) void this.downloadSelected(targets)
         else void this.markSelectedRead(targets)
-      } },
-    }))
+      })
   }
 
   private toast(key: string, count?: number): void {
@@ -640,9 +735,8 @@ export struct LibraryUpdatesPage {
 
   @Builder
   private UpdateReportRow(comic: Comic | undefined, message: string) {
-    ConciseListRow({ title: libraryUpdateComicTitle(comic),
-      subtitle: libraryUpdateRowSubtitle(comic, this.showingSkipped ? message : libraryUpdateFailureText(message)),
-      showChevron: false })
+    updateReportCard({ title: libraryUpdateComicTitle(comic),
+      subtitle: libraryUpdateRowSubtitle(comic, this.showingSkipped ? message : libraryUpdateFailureText(message)) })
   }
 
   private async clearNotice(): Promise<void> {
@@ -686,9 +780,7 @@ export struct LibraryUpdatesPage {
         Repeat<LibraryUpdateComicResult>(this.visibleOpenedResults)
           .each((row: RepeatItem<LibraryUpdateComicResult>) => {
             ListItem() {
-              GroupedListSection({ inModal: true }) {
-                this.UpdateReportRow(this.libraryStore.getComicSummary(row.item.comicId), row.item.message)
-              }
+              this.UpdateReportRow(this.libraryStore.getComicSummary(row.item.comicId), row.item.message)
             }
           })
           .key((row: LibraryUpdateComicResult): string => row.comicId)
@@ -697,100 +789,79 @@ export struct LibraryUpdatesPage {
     }
   }
 
+  @Builder
+  private Notices() {
+    if (this.updateState.busy && !this.refreshing) {
+      ListItem() {
+        Row({ space: ThemeConstants.SPACE_SM }) {
+          Text(AppStrings.get('library_updates_checking')).fontColor(ThemeConstants.TEXT_SECONDARY)
+        }.padding(ThemeConstants.SPACE_MD)
+      }.margin({ bottom: UPDATE_SECTION_SPACE })
+    }
+    // Keep the reports in the list when selection changes so the pressed row stays in place.
+    if (this.showFailureNotice) {
+      ListItem() {
+        GroupedListSection() {
+          ConciseListRow({ title: this.visibleFailures.length > 0
+              ? AppStrings.format('library_update_failures_count', this.visibleFailures.length)
+              : AppStrings.get('library_updates_check_failed'),
+            action: (): void => {
+              this.showingSkipped = false
+              this.openedFailures = this.failures
+              this.failuresShown = true
+            } })
+        }
+      }.margin({ bottom: UPDATE_SECTION_SPACE }).transition(noticeTransition())
+    }
+    if (this.showSkippedNotice) {
+      ListItem() {
+        GroupedListSection() {
+          ConciseListRow({ title: AppStrings.format('library_update_skipped_count', this.visibleSkipped.length),
+            action: (): void => {
+              this.showingSkipped = true
+              this.openedFailures = { reportAt: this.failures.reportAt, results: this.visibleSkipped }
+              this.failuresShown = true
+            } })
+        }
+      }.margin({ bottom: UPDATE_SECTION_SPACE }).transition(noticeTransition())
+    }
+    // Refresh updates the saved snapshot in the background. Its activity
+    // must not replace either existing rows or the confirmed empty state.
+  }
+
+  @Builder
+  private Empty() {
+    ListItem() {
+      if (this.loading || this.visiblePage?.pending) {
+        LoadingProgress().width(32).height(32).color(ThemeConstants.BRAND_PRIMARY)
+          .visibility(this.refreshing ? Visibility.Hidden : Visibility.Visible)
+      }
+      else {
+        KomaEmptyState({ icon: $r('sys.symbol.bell'),
+          title: AppStrings.get(this.loadFailed ? 'library_updates_load_failed' :
+            this.chrome.unreadOnly ? 'library_updates_unread_empty' : 'library_updates_empty'),
+          message: this.chrome.unreadOnly && !this.loadFailed ? '' : AppStrings.get('library_updates_empty_hint'),
+          showAction: this.loadFailed, actionLabel: AppStrings.get('common_retry'),
+          action: (): void => { this.listRetry++; this.reload() } })
+      }
+    }
+  }
+
   build() {
     if (this.language.effectiveLocale.length > 0 && this.readerProgressRevision >= 0) {
       Column() {
-        PullRefreshListScaffold({ controller: this.refreshController, onRefresh: async (): Promise<void> => {
-          this.refreshing = true
-          try { await this.onRefresh(); this.reload() } finally { this.refreshing = false }
-        },
-          scroller: this.scroller,
-          onScrollIndex: (start: number): void => { this.firstVisible = start },
+        ChapterUpdateList({
+          chrome: this.chrome, viewport: this.viewport, rowStart: this.rowStart, controller: this.refreshController,
+          onRefresh: async (): Promise<void> => {
+            this.refreshing = true
+            try { await this.onRefresh(); this.reload() } finally { this.refreshing = false }
+          },
           onReachEnd: (): void => { this.extendList() },
-          listSpace: 0, contentBoundarySpacing: UPDATE_SECTION_SPACE,
-          bottomPadding: ThemeConstants.SPACE_XL }) {
-          if (this.updateState.busy && !this.refreshing) {
-            ListItem() {
-              Row({ space: ThemeConstants.SPACE_SM }) {
-                Text(AppStrings.get('library_updates_checking')).fontColor(ThemeConstants.TEXT_SECONDARY)
-              }.padding(ThemeConstants.SPACE_MD)
-            }.margin({ bottom: UPDATE_SECTION_SPACE })
-          }
-          // Keep the reports in the list when selection changes so the pressed row stays in place.
-          if (this.showFailureNotice) {
-            ListItem() {
-              GroupedListSection() {
-                ConciseListRow({ title: this.visibleFailures.length > 0
-                    ? AppStrings.format('library_update_failures_count', this.visibleFailures.length)
-                    : AppStrings.get('library_updates_check_failed'),
-                  action: (): void => {
-                    this.showingSkipped = false
-                    this.openedFailures = this.failures
-                    this.failuresShown = true
-                  } })
-              }
-            }.margin({ bottom: UPDATE_SECTION_SPACE }).transition(noticeTransition())
-          }
-          if (this.showSkippedNotice) {
-            ListItem() {
-              GroupedListSection() {
-                ConciseListRow({ title: AppStrings.format('library_update_skipped_count', this.visibleSkipped.length),
-                  action: (): void => {
-                    this.showingSkipped = true
-                    this.openedFailures = { reportAt: this.failures.reportAt, results: this.visibleSkipped }
-                    this.failuresShown = true
-                  } })
-              }
-            }.margin({ bottom: UPDATE_SECTION_SPACE }).transition(noticeTransition())
-          }
-          // Refresh updates the saved snapshot in the background. Its activity
-          // must not replace either existing rows or the confirmed empty state.
-          if (this.renderedRows.length === 0) {
-            ListItem() {
-              if (this.loading || this.visiblePage?.pending) {
-                LoadingProgress().width(32).height(32).color(ThemeConstants.BRAND_PRIMARY)
-                  .visibility(this.refreshing ? Visibility.Hidden : Visibility.Visible)
-              }
-              else {
-                KomaEmptyState({ icon: $r('sys.symbol.bell'),
-                  title: AppStrings.get(this.loadFailed ? 'library_updates_load_failed' :
-                    this.chrome.unreadOnly ? 'library_updates_unread_empty' : 'library_updates_empty'),
-                  message: this.chrome.unreadOnly && !this.loadFailed ? '' : AppStrings.get('library_updates_empty_hint'),
-                  showAction: this.loadFailed, actionLabel: AppStrings.get('common_retry'),
-                  action: (): void => { this.listRetry++; this.reload() } })
-              }
-            }
-          } else {
-            Repeat<ChapterDisplayRow>(this.renderedRows)
-              .each((item: RepeatItem<ChapterDisplayRow>) => {
-                ListItem() {
-                  if (item.item.heading !== undefined) {
-                    SectionHeader({ title: item.item.heading })
-                      .padding({ top: item.index > 0 ? UPDATE_SECTION_SPACE : 0, bottom: ThemeConstants.SPACE_XS })
-                  } else if (item.item.row !== undefined) {
-                    GroupedListRowSurface({ first: item.item.first === true, last: item.item.last === true }) {
-                      // Adjacent ListItems can overlap by a physical pixel
-                      // after rounding. Draw the divider on the later surface.
-                      if (!item.item.first) { ListDivider() }
-                      ChapterUpdateCard({
-                        row: item.item.row!, read: item.item.read === true, chrome: this.chrome,
-                        coverId: recordCardId(this.chrome.transitionSurfaceId, item.item.key) + '-cover',
-                        onOpen: (cover: boolean): void => { this.openRecord(item.item, cover) },
-                        toggleSelection: (row: ChapterUpdateRow): void => { this.toggleSelection(row) },
-                      })
-                    }
-                  }
-                }
-                .id(recordCardId(this.chrome.transitionSurfaceId, item.item.key))
-                .opacity(this.detailTransition.hidesSource(recordCardId(this.chrome.transitionSurfaceId,
-                  item.item.key)) ? 0 : 1)
-                .attributeModifier(this.rowMotion.item(this.scroller, this.rowStart + item.index))
-                .zIndex(this.rowMotion.itemZIndex(this.scroller, this.rowStart + item.index))
-              })
-              .key((item: ChapterDisplayRow): string => item.key)
-              .virtualScroll({ reusable: false })
-          }
-        }
+          onOpen: (line: ChapterDisplayRow, cover: boolean): void => { this.openRecord(line, cover) },
+          onSelect: (row: ChapterUpdateRow): void => { this.toggleSelection(row) },
+          notices: (): void => { this.Notices() },
+          empty: (): void => { this.Empty() },
+        })
       }
       .width('100%')
       .height('100%')
@@ -865,20 +936,13 @@ struct ChapterUpdateCard {
 
   @Builder
   private Cover() {
-    Button({ type: ButtonType.Normal }) {
-      CachedCoverImage({ uri: this.row.comic.coverUri ?? '', sourceRuntimeId: this.row.comic.sourceRuntimeId ?? '',
-        sourceImageId: this.row.comic.remoteResourceId ?? this.row.comic.id, sourceMangaUrl: this.row.comic.sourcePath,
-        sourceKind: this.row.comic.sourceKind, remoteServerId: this.row.comic.remoteServerId ?? '' })
-        .width(44).height(60).borderRadius(ThemeConstants.RADIUS_COVER).clip(true)
-    }.backgroundColor(Color.Transparent)
-      .id(this.coverId)
-      // Match the grouped card's 12vp cover inset on both axes: the group
-      // supplies 4vp, and the native row prefix already supplies 8vp at left.
-      .margin({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-      .onClick(() => {
+    UpdateChapterCover({ uri: this.row.comic.coverUri ?? '', runtimeId: this.row.comic.sourceRuntimeId ?? '',
+      imageId: this.row.comic.remoteResourceId ?? this.row.comic.id, path: this.row.comic.sourcePath,
+      kind: this.row.comic.sourceKind, serverId: this.row.comic.remoteServerId ?? '', coverId: this.coverId,
+      onOpen: (): void => {
         if (this.chrome.selecting) this.toggleSelection(this.row)
         else this.onOpen(true)
-      })
+      } })
   }
 
   build() {

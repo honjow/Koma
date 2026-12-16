@@ -1,10 +1,15 @@
+import { restoreCatalogCell } from '../state/SourceCatalogMotion'
+import { SuwayomiSourceFeed } from '../viewmodel/SuwayomiSourceFeed'
+import { SuwayomiFilters } from './SuwayomiFilters'
+import { SuwayomiFilterChange } from '../remote/SuwayomiModels'
+import { SourceListingSelector } from '../components/SourceListingSelector'
 import { ResultEntrance } from '../state/ResultEntrance'
 import { connectMangaDetailTransition, MangaDetailTransitionState } from '../state/MangaDetailTransitionState'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { SourceSearchPresetSheetHost } from '../components/SourceSearchPresetSheetHost'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
-import { komaMenuOptions, komaSheetOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
+import { komaSheetOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
 import { SourceSettingsSheetHost } from '../components/SourceSettingsSheetHost'
 import { MangaWebRouteParam } from '../common/RouterHelper'
 import { SourceWebSessionSheet, sourceWebSessionSheetOptions } from '../components/SourceWebSessionSheet'
@@ -17,7 +22,7 @@ import { SOURCE_BROWSE_TITLE_BOTTOM_HEIGHT } from '../components/SourceBrowseTit
 import { SourcePaginationFooter } from '../components/SourcePaginationFooter'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
-import { MangaGridItem } from '../components/MangaGridItem'
+import { MangaGridItem, MangaGridCoverOptions } from '../components/MangaGridItem'
 import { gridFallbackContainerWidth } from '../utils/GridColumns'
 import { libraryCoverGridColumnCount, libraryCoverGridGap } from '../utils/LibraryCoverLayout'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
@@ -51,7 +56,7 @@ import { LibraryStore } from '../model/LibraryStore'
 import { SourceBrowsePreferencesStore } from '../model/SourceBrowsePreferencesStore'
 import { connectSourceBrowseState, SourceBrowseState } from '../state/SourceBrowseState'
 import { projectSourceLibrary, sourceLibraryKeys, sourceLibraryKey, SourceLibraryItem } from '../model/SourceLibraryProjection'
-import { Comic, comicDisplayCover } from '../model/ComicModels'
+import { Comic, ComicSourceKind, comicDisplayCover } from '../model/ComicModels'
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -95,6 +100,7 @@ export struct SourceBrowsePage {
 
   @Computed
   private get shelvedKeys(): Set<string> {
+    if (this.feed) return this.feed.shelved
     void this.libraryRevision
     return sourceLibraryKeys(this.libraryStore?.listSourceComicSummaries(this.source.sourceId) ?? [])
   }
@@ -113,6 +119,7 @@ export struct SourceBrowsePage {
     return covers
   }
 
+  @Param feed?: SuwayomiSourceFeed = undefined
   @Param viewModel: BrowseViewModel = new BrowseViewModel()
   @Param chrome: SourceBrowseRouteChromeState = new SourceBrowseRouteChromeState()
   private readonly entrance: ResultEntrance = new ResultEntrance()
@@ -211,6 +218,10 @@ export struct SourceBrowsePage {
   private handleSourceSessionReturn(): void {
     if (this.chrome.refreshRequestSeq <= this.handledRefreshRequestSeq) return
     this.handledRefreshRequestSeq = this.chrome.refreshRequestSeq
+    if (this.feed) {
+      void this.feed.load(false)
+      return
+    }
     if (this.isSearchActive()) void this.viewModel.runSearch(this.currentSource(), this.viewModel.searchQuery)
     else if (this.viewModel.browseErrorIntent !== BrowseLoadIntent.NONE) this.retryBrowseError()
     else void this.refreshBrowse()
@@ -218,7 +229,7 @@ export struct SourceBrowsePage {
 
   @Monitor('languageState.revision', 'chrome.visible')
   private refreshSourceLanguage(): void {
-    if (this.chrome.visible) void this.viewModel.refreshSourceLanguage()
+    if (!this.feed && this.chrome.visible) void this.viewModel.refreshSourceLanguage()
   }
 
   @Local private authentication: SourceAuthenticationRequest | null = null
@@ -288,7 +299,8 @@ export struct SourceBrowsePage {
   private switchBrowseDestination(listing?: SourceListingDescriptor): void {
     if ((listing?.id ?? '') === this.viewModel.selectedListingId) return
     this.chrome.scroller.scrollTo({ xOffset: 0, yOffset: 0 })
-    if (listing === undefined) void this.viewModel.selectBrowseHome()
+    if (this.feed && listing) this.feed.changeListing(listing)
+    else if (listing === undefined) void this.viewModel.selectBrowseHome()
     else void this.viewModel.selectBrowseListing(listing)
   }
 
@@ -304,7 +316,7 @@ export struct SourceBrowsePage {
   }
 
   private isSearchActive(): boolean {
-    return this.viewModel.hasActiveSearch
+    return this.feed?.searching ?? this.viewModel.hasActiveSearch
   }
 
   private clearPendingSearchTimer(): void {
@@ -317,11 +329,14 @@ export struct SourceBrowsePage {
   private scheduleBrowseSearch(value: string): void {
     this.clearPendingSearchTimer()
     if (value.trim().length === 0) {
-      this.viewModel.clearSearch(this.currentSource())
+      if (this.feed) this.feed.search('')
+      else this.viewModel.clearSearch(this.currentSource())
       return
     }
+    this.feed?.editing()
     this.searchTimer = setTimeout(() => {
-      void this.viewModel.runSearch(this.currentSource(), value)
+      if (this.feed) this.feed.search(value)
+      else void this.viewModel.runSearch(this.currentSource(), value)
       this.searchTimer = 0
     }, 300)
   }
@@ -329,10 +344,12 @@ export struct SourceBrowsePage {
   private submitBrowseSearch(value: string): void {
     this.clearPendingSearchTimer()
     if (value.trim().length === 0) {
-      this.viewModel.clearSearch(this.currentSource())
+      if (this.feed) this.feed.search('')
+      else this.viewModel.clearSearch(this.currentSource())
       return
     }
-    void this.viewModel.submitSearch(this.currentSource(), value)
+    if (this.feed) this.feed.search(value)
+    else void this.viewModel.submitSearch(this.currentSource(), value)
   }
 
   @Monitor('chrome.queryChangeSeq')
@@ -357,7 +374,23 @@ export struct SourceBrowsePage {
     this.syncTitleActions()
   }
 
+  @Monitor('chrome.clearListingRevision')
+  private leaveListingSearch(): void {
+    this.clearPendingSearchTimer()
+    this.feed?.search('', [])
+  }
+
+  @Monitor('chrome.listingOffsetRevision')
+  private restoreListingPosition(): void {
+    const feed = this.feed
+    if (!feed) return
+    const ticket = this.chrome.listingOffsetRevision
+    restoreCatalogCell(this.getUIContext(), this.chrome.scroller, feed.restoredIndex, feed.restoredY,
+      (): boolean => this.chrome.visible && ticket === this.chrome.listingOffsetRevision)
+  }
+
   aboutToDisappear(): void {
+    this.feed?.dispose()
     this.chrome.onLayoutSelected = undefined
     this.gridMotion.reset()
     this.viewModel.cancelFilterDataLoad()
@@ -450,6 +483,7 @@ export struct SourceBrowsePage {
   }
 
   private shouldOfferSearchFromEmptyState(): boolean {
+    if (this.feed) return false
     const source = this.currentSource()
     return !this.viewModel.sourceCanBrowse(source) && this.viewModel.sourceCanSearch(source)
   }
@@ -459,6 +493,11 @@ export struct SourceBrowsePage {
   }
 
   private openFilters(): void {
+    if (this.feed) {
+      this.getUIContext().getFocusController().clearFocus()
+      this.filtersShown = true
+      return
+    }
     if (!this.hasRuntimeFilters() && !this.canOpenSearchPresets()) return
     if (this.viewModel.useSearchForFilters) void this.viewModel.ensureSearchFilters(this.currentSource())
     this.filtersShown = true
@@ -491,6 +530,10 @@ export struct SourceBrowsePage {
   }
 
   private syncTitleActions(): void {
+    if (this.feed) {
+      this.chrome.filtersAvailable = true
+      return
+    }
     const source = this.currentSource()
     this.chrome.authenticationAvailable = source.enabled && source.authentication !== undefined
     this.chrome.webLoginAvailable = source.enabled && source.authentication?.kind === 'web'
@@ -565,53 +608,14 @@ export struct SourceBrowsePage {
 
   @Builder
   private ListingSelector() {
-    Row() {
-      if (this.listingChoiceCount() > 1) {
-        Button({ type: ButtonType.Normal, stateEffect: true }) {
-          Row({ space: ThemeConstants.SPACE_XS }) {
-            Text(this.selectedListingName())
-              .fontSize(ThemeConstants.FONT_SIZE_H3)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(ThemeConstants.TEXT_PRIMARY)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            SymbolGlyph($r('sys.symbol.arrowtriangle_down_fill'))
-              .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-              .fontColor([ThemeConstants.TEXT_TERTIARY])
-          }
-          .alignItems(VerticalAlign.Center)
-        }
-        .backgroundColor(Color.Transparent)
-        .padding(0)
-        .borderRadius(0)
-        .bindMenu(this.listingMenuOpen, this.ListingMenu(), komaMenuOptions({
-          placement: Placement.BottomLeft,
-          onDisappear: () => {
-            this.listingMenuOpen = false
-          },
-        }))
-        .accessibilityText(this.selectedListingName())
-        .onClick(() => {
-          this.openListingMenu()
-        })
-      } else {
-        Text(this.selectedListingName())
-          .fontSize(ThemeConstants.FONT_SIZE_H3)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      Blank()
-      // A pageable listing's loaded cards do not represent its total size.
-      if (this.viewModel.selectedListingId.length > 0 && this.viewModel.browsePage === 1 &&
-        !this.viewModel.hasMoreBrowse && this.viewModel.browseContentState === BrowseContentState.CONTENT) {
-        Text(s('library_count_books').replace('%s', `${this.viewModel.popularManga.length}`))
-          .fontSize(ThemeConstants.FONT_SIZE_META)
-          .fontColor(ThemeConstants.TEXT_SECONDARY)
-      }
-    }
-    .width('100%')
+    SourceListingSelector({
+      label: this.selectedListingName(), selectable: this.listingChoiceCount() > 1,
+      opened: this.listingMenuOpen, menu: (): void => { this.ListingMenu() },
+      open: (): void => { this.openListingMenu() }, dismiss: (): void => { this.listingMenuOpen = false },
+      count: this.viewModel.selectedListingId.length > 0 && this.viewModel.browsePage === 1 &&
+        !this.viewModel.hasMoreBrowse && this.viewModel.browseContentState === BrowseContentState.CONTENT ?
+        this.viewModel.popularManga.length : undefined,
+    })
   }
 
   @Builder
@@ -678,7 +682,8 @@ export struct SourceBrowsePage {
   @Monitor('viewModel.homeSections', 'viewModel.browseSections', 'viewModel.searchResults')
   private onNewResults(): void {
     const search = this.isSearchActive()
-    if ((search ? this.viewModel.searchPage : this.viewModel.browsePage) !== 1) return
+    if ((search ? this.viewModel.searchPage : this.viewModel.browsePage) !== 1 ||
+      this.feed && !this.feed.animateResults) return
     const loading = search ? this.viewModel.loadingSearch : this.viewModel.loadingBrowse
     this.entrance.grid(this.getUIContext(), this.gridProjection.rows, this.chrome.visible && !loading)
   }
@@ -687,7 +692,7 @@ export struct SourceBrowsePage {
   private get gridProjection(): SourceBrowseGridProjection {
     const rows: SourceBrowseGridRow[] = []
     if (this.isSearchActive()) {
-      if (this.viewModel.loadingSearch && this.viewModel.searchResults.length === 0) {
+      if (this.viewModel.loadingSearch && !this.feed?.emptySearchRefreshing && this.viewModel.searchResults.length === 0) {
         rows.push({ key: 'search-loading', kind: 'loading', bottomPadding: ThemeConstants.SPACE_MD })
       } else if (this.viewModel.searchResults.length === 0 && this.viewModel.searchErrorMessage.length > 0) {
         rows.push({ key: 'search-error', kind: 'error', bottomPadding: ThemeConstants.SPACE_MD })
@@ -765,12 +770,19 @@ export struct SourceBrowsePage {
     return row.bottomPadding
   }
 
+  private coverOptions(manga: SourceManga): MangaGridCoverOptions | undefined {
+    if (!this.feed) return undefined
+    return { nativeImage: false, sourceKind: ComicSourceKind.SUWAYOMI_REMOTE,
+      remoteServerId: this.feed.client.serverId, imageId: manga.id }
+  }
+
   @Builder
   private GridRowContent(row: RepeatItem<SourceBrowseGridRow>) {
     if (row.item.kind === 'manga') {
       MangaGridItem({ arriving: this.entrance.entering(row.item.key), detailTransitionScope: this.chrome.transitionSurfaceId,
         layoutMotion: this.gridMotion,
         layoutCoverId: this.chrome.transitionSurfaceId + ':' + row.item.key,
+        coverOptions: this.coverOptions(row.item.manga!),
         coverUriOverride: this.shelvedCovers.get(sourceLibraryKey(row.item.manga!.sourceId, row.item.manga!.id)),
         transitionSourceIsCurrent: (): boolean => this.chrome.visible, manga: row.item.manga!, inLibrary: row.item.inLibrary === true, listLayout: this.chrome.layout === 'list', deferOffscreenCover: true,
         onMangaTap: (selected: SourceManga) => { this.onMangaTap(selected) } })
@@ -799,7 +811,8 @@ export struct SourceBrowsePage {
         errorMessage: this.isSearchActive() && this.viewModel.searchErrorMessage.length > 0
           ? `${this.viewModel.searchErrorMessage} · ${s('common_retry')}` : '',
         onRetry: () => {
-          if (this.isSearchActive()) void this.viewModel.retrySearchPage()
+          if (this.feed) this.feed.retry()
+          else if (this.isSearchActive()) void this.viewModel.retrySearchPage()
           else void this.viewModel.retryBrowseFailure()
         },
       })
@@ -841,7 +854,8 @@ export struct SourceBrowsePage {
         this.canVerifySource() ? s('source_web_open') : s('common_retry'),
       showAction: true,
       action: () => {
-        if (this.canAuthenticateSource()) this.authenticateSource()
+        if (this.feed) this.feed.retry()
+        else if (this.canAuthenticateSource()) this.authenticateSource()
         else if (this.canVerifySource()) this.verifySource()
         else if (this.isSearchActive()) void this.viewModel.retrySearchPage()
         else this.retryBrowseError()
@@ -851,6 +865,23 @@ export struct SourceBrowsePage {
 
   @Builder
   private SourceFiltersSheet() {
+    if (this.feed) {
+      SuwayomiFilters({
+        client: this.feed.client, sourceId: this.feed.source.id, initial: this.feed.filters,
+        onClose: (): void => { this.closeFilters() },
+        onApply: (changes: SuwayomiFilterChange[]): void => {
+          this.closeFilters()
+          this.clearPendingSearchTimer()
+          this.feed?.search(this.chrome.query, changes)
+        },
+      })
+    } else {
+      this.NativeFiltersSheet()
+    }
+  }
+
+  @Builder
+  private NativeFiltersSheet() {
     SourceFiltersSheetScaffold({
       title: s('common_filter'),
       additionalActions: this.presetActions(),
@@ -931,14 +962,20 @@ export struct SourceBrowsePage {
         this.changeGridLayout(size.width / 2, size.height / 2, (): void => { this.chrome.layout = layout }, true)
       }))
     }
-    this.viewModel.beginBrowseHealthObservation = (sourceId: string): (() => void) | undefined =>
-      beginSourceHealthObservation(sourceId, 'browse')
     try {
-      this.chrome.layout = new SourceBrowseLayoutPreferences(context).load(this.source.sourceId)
+      this.chrome.layout = new SourceBrowseLayoutPreferences(context).load(this.feed ? this.chrome.sourceId : this.source.sourceId,
+        this.feed ? 'private-library:' + this.feed.client.serverId : undefined)
     } catch (_error) {
       // A failed local preference read keeps the route's default grid.
     }
     void new SourceBrowsePreferencesStore(context).load().catch(() => {})
+    if (this.feed) {
+      this.syncTitleActions()
+      this.feed.attach()
+      return
+    }
+    this.viewModel.beginBrowseHealthObservation = (sourceId: string): (() => void) | undefined =>
+      beginSourceHealthObservation(sourceId, 'browse')
     // Startup validates the packages. Install, remove and restore publish their
     // changes to the same registry before notifying this destination.
     this.syncTitleActions()
@@ -949,6 +986,7 @@ export struct SourceBrowsePage {
 
   @Monitor('sourceRuntimeState.revision')
   private refreshCurrentSourceSummary(): void {
+    if (this.feed) return
     if (this.viewModel.loadingBrowse) {
       this.pendingSourceRuntimeRevision = this.sourceRuntimeState.revision
       return
@@ -962,33 +1000,35 @@ export struct SourceBrowsePage {
   build() {
     if (this.languageState.effectiveLocale.length >= 0) {
       Stack() {
-        SourceSearchPresetSheetHost({
-          sourceId: this.source.sourceId, query: this.chrome.query, active: this.chrome.visible,
-          requestSeq: this.presetRequestSeq, viewModel: this.viewModel,
-          onApply: (query: string): void => {
-            this.chrome.query = query
-            this.submitFilterSearch()
-            this.syncTitleActions()
-          },
-        })
-        SourceAuthenticationSheetHost({ request: this.authentication, active: this.chrome.formRouteActive })
-        SourceSettingsSheetHost({
-          sourceId: this.source.sourceId,
-          sourceName: this.source.displayName,
-          requestSeq: this.chrome.settingsRequestSeq,
-          active: this.chrome.formRouteActive,
-          deferAvailability: this.isSearchActive() ? this.viewModel.loadingSearch : this.isBlockingBrowseLoading(),
-          onAvailabilityChanged: (available: boolean) => { this.chrome.settingsAvailable = available },
-          onSettingsSaved: () => {
-            this.chrome.markRefreshNeeded()
-            this.chrome.resume()
-          },
-        })
-        Column() {}
-          .width(0)
-          .height(0)
-          .bindSheet($$this.webChallengeShown, this.WebChallengeSheet,
-            sourceWebSessionSheetOptions(() => { this.finishWebChallengeDismiss() }))
+        if (!this.feed) {
+          SourceSearchPresetSheetHost({
+            sourceId: this.source.sourceId, query: this.chrome.query, active: this.chrome.visible,
+            requestSeq: this.presetRequestSeq, viewModel: this.viewModel,
+            onApply: (query: string): void => {
+              this.chrome.query = query
+              this.submitFilterSearch()
+              this.syncTitleActions()
+            },
+          })
+          SourceAuthenticationSheetHost({ request: this.authentication, active: this.chrome.formRouteActive })
+          SourceSettingsSheetHost({
+            sourceId: this.source.sourceId,
+            sourceName: this.source.displayName,
+            requestSeq: this.chrome.settingsRequestSeq,
+            active: this.chrome.formRouteActive,
+            deferAvailability: this.isSearchActive() ? this.viewModel.loadingSearch : this.isBlockingBrowseLoading(),
+            onAvailabilityChanged: (available: boolean) => { this.chrome.settingsAvailable = available },
+            onSettingsSaved: () => {
+              this.chrome.markRefreshNeeded()
+              this.chrome.resume()
+            },
+          })
+          Column() {}
+            .width(0)
+            .height(0)
+            .bindSheet($$this.webChallengeShown, this.WebChallengeSheet,
+              sourceWebSessionSheetOptions(() => { this.finishWebChallengeDismiss() }))
+        }
         SourceMangaGrid({
           scroller: this.chrome.scroller,
           layoutMotion: this.gridMotion,
@@ -1001,13 +1041,18 @@ export struct SourceBrowsePage {
           pinnedOverlayHeight: SOURCE_BROWSE_TITLE_BOTTOM_HEIGHT,
           withPullRefresh: true,
           paginationItemIndex: this.paginationItemIndex,
+          onFirstVisible: (index: number): void => {
+            if (this.feed) this.feed.firstVisible = Math.max(0, index)
+          },
           onRefresh: async () => {
-            if (this.isSearchActive()) await this.viewModel.runSearch(this.currentSource(), this.viewModel.searchQuery)
+            if (this.feed) await this.feed.load(false)
+            else if (this.isSearchActive()) await this.viewModel.runSearch(this.currentSource(), this.viewModel.searchQuery)
             else await this.refreshBrowse()
           },
           onPaginationRequested: () => {
             if (this.paginationItemIndex < 0) return
-            if (this.isSearchActive()) void this.viewModel.loadMoreSearch()
+            if (this.feed) void this.feed.load(true)
+            else if (this.isSearchActive()) void this.viewModel.loadMoreSearch()
             else void this.viewModel.loadMoreBrowse()
           },
         }) {

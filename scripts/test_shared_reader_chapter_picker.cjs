@@ -923,7 +923,8 @@ test('declared source chronology picks earliest unread without sorting tied or u
 
 test('ordinary first-read owners keep explicit chapter and resume before earliest-unread policy',()=>{
  const {firstReaderChapter}=chapterSequence()
- const globals={firstReaderChapter,sourceChapterOrderFor:()=> 'newest_first',
+ const {ComicSourceKind}=loadHostModel('ComicModels')
+ const globals={firstReaderChapter,ComicSourceKind,sourceChapterOrderFor:()=> 'newest_first',
   Computed:()=>{},chapterReadingSortFor:()=>undefined,chapterReadingChaptersFor:(_id,rows)=>rows,
   filterChapterMetadata:chapterSequence().filterChapterMetadata,
   ChapterBatchDownloadMode:{NOT_DOWNLOADED:'not_downloaded',FAILED_ONLY:'failed_only'}}
@@ -940,6 +941,11 @@ test('ordinary first-read owners keep explicit chapter and resume before earlies
  progress={chapterId:'down'};assert.equal(index.readerChapterIdForOpen(comic),'down')
  progress=undefined;read.add('up');assert.equal(index.readerChapterIdForOpen(comic),'down')
  assert.equal(index.readerChapterIdForComic(comic),'down')
+ const phone={...comic,sourceRuntimeId:undefined,sourceKind:ComicSourceKind.SUWAYOMI_REMOTE}
+ progress={chapterId:'newer-than-shelf'}
+ assert.equal(index.readerChapterIdForComic(phone),'newer-than-shelf')
+ assert.equal(index.readerChapterIdForOpen(phone,'up'),'up')
+ progress=undefined
  const Detail=subject('../pages/MangaDetailPage.ets','MangaDetailPage',
   ['downloadUnreadChapterIds','batchDownloadChapterIds','readingChaptersValue','firstUnreadChapterValue','firstUnreadChapterId',
    'primaryReadChapterValue','primaryReadChapterId'],globals)

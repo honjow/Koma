@@ -22,6 +22,14 @@ export class SourceBrowseRouteChromeState {
   onLayoutSelected?: (layout: SourceBrowseLayout) => void
   @Trace visible: boolean = false
   @Trace formRouteActive: boolean = false
+  @Trace filterCount: number = 0
+  @Trace listingOffsetRevision: number = 0
+  @Trace clearListingRevision: number = 0
+
+  clearListingSearch(): void {
+    this.query = ''
+    this.clearListingRevision++
+  }
   @Trace filtersAvailable: boolean = false
   @Trace webSessionAvailable: boolean = false
   @Trace webLoginAvailable: boolean = false

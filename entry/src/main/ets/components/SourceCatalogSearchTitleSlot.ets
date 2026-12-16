@@ -21,6 +21,7 @@ export struct SourceCatalogSearchTitleSlot {
   @Require @Param slotHeight: number
   @Require @Param labels: string[]
   @Param manager: boolean = false
+  @Param managerTitle: string = ''
   @BuilderParam actions: () => void = this.emptyActions
   @Local private layout: LayoutSafeAreaState = connectLayoutSafeArea()
   private barWidth: number = 0
@@ -80,7 +81,7 @@ export struct SourceCatalogSearchTitleSlot {
   @Builder
   private emptyActions() {}
 
-  @Monitor('labels', 'chrome.selecting', 'chrome.selectedSourceIds', 'layout.topCutout')
+  @Monitor('labels', 'managerTitle', 'chrome.selecting', 'chrome.selectedSourceIds', 'layout.topCutout')
   private refreshLayout(): void {
     if (this.barWidth > 0) this.place(this.barWidth)
   }
@@ -92,7 +93,7 @@ export struct SourceCatalogSearchTitleSlot {
     }).width))
     const inset = width >= 800 ? ThemeConstants.SPACE_XXL : width >= 600 ? ThemeConstants.SPACE_XL : ThemeConstants.SPACE_LG
     const title = this.chrome.selecting ? AppStrings.format('source_pkg_selected_count', this.chrome.selectedSourceIds.size)
-      : AppStrings.get('route_source_package_manager_title')
+      : this.managerTitle || AppStrings.get('route_source_package_manager_title')
     // Reserve equal sides so the control stays centered even with asymmetric actions.
     const left = this.manager ? BACK_WIDTH + measure(title, 20) : measure(AppStrings.get('tab_browse'), 26)
     const actionLabel = this.manager ? 'source_pkg_index_url_heading' : 'route_source_package_manager_title'

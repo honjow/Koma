@@ -7,18 +7,25 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaModalScaffold } from './KomaModalScaffold'
 import { ConciseListRow } from './ui/ConciseListRow'
 
+export interface OrderedSource {
+  sourceId: string
+  displayName: string
+  icon?: string
+}
+
 @ComponentV2
 export struct PinnedSourceOrderSheet {
   @Param sources: SourceRuntimeRegistryInstalledSourceSummary[] = []
+  @Param remoteSources?: OrderedSource[] = undefined
   @Event onSave: (order: string[]) => Promise<void> = (_order: string[]): Promise<void> => Promise.resolve()
   @Event onClose: () => void = () => {}
-  @Local private rows: SourceRuntimeRegistryInstalledSourceSummary[] = []
+  @Local private rows: OrderedSource[] = []
   @Local private saving: boolean = false
   @Local private saveFailed: boolean = false
   private layout: LayoutSafeAreaState = connectLayoutSafeArea()
 
   aboutToAppear(): void {
-    this.rows = this.sources.slice()
+    this.rows = this.remoteSources?.slice() ?? this.sources.slice()
   }
 
   private move(from: number, to: number): void {
@@ -35,7 +42,7 @@ export struct PinnedSourceOrderSheet {
     this.saving = true
     this.saveFailed = false
     try {
-      await this.onSave(this.rows.map((source: SourceRuntimeRegistryInstalledSourceSummary): string => source.sourceId))
+      await this.onSave(this.rows.map((source: OrderedSource): string => source.sourceId))
       this.onClose()
     } catch (_error) {
       this.saveFailed = true
@@ -69,10 +76,10 @@ export struct PinnedSourceOrderSheet {
             .fontColor(ThemeConstants.DANGER)
         }
         List({ space: ThemeConstants.SPACE_XS }) {
-          ForEach(this.rows, (source: SourceRuntimeRegistryInstalledSourceSummary) => {
+          ForEach(this.rows, (source: OrderedSource) => {
             ListItem() {
               ConciseListRow({
-                title: sourceDisplayName(source.sourceId, source.displayName),
+                title: this.remoteSources ? source.displayName : sourceDisplayName(source.sourceId, source.displayName),
                 hasSourceIdentityPrefix: true,
                 sourceIdentityIconUri: source.icon ?? '',
                 showChevron: false,
@@ -83,7 +90,7 @@ export struct PinnedSourceOrderSheet {
             }
             .backgroundColor(komaModalCardSurface())
             .borderRadius(ThemeConstants.RADIUS_CARD)
-          }, (source: SourceRuntimeRegistryInstalledSourceSummary): string => source.sourceId)
+          }, (source: OrderedSource): string => source.sourceId)
             .onMove((from: number, to: number): void => { this.move(from, to) })
         }
         .width('100%')

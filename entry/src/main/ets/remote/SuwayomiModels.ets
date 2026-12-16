@@ -27,8 +27,12 @@ export interface SuwayomiCategory {
   id: number
   name: string
   isDefaultCategory: boolean
+  order?: number
+  mangas?: SuwayomiCount
 }
+export interface SuwayomiCount { totalCount: number }
 export interface SuwayomiManga {
+  source?: SuwayomiSource
   id: number
   title: string
   inLibrary: boolean
@@ -39,6 +43,33 @@ export interface SuwayomiManga {
   thumbnailUrl?: string
   status?: string
   categories?: SuwayomiNodes<SuwayomiCategory>
+}
+// Shelf summaries are not complete catalogues. A missing lastReadChapter or
+// source is legal after a server-side purge or removal of an extension.
+export interface SuwayomiShelfPosition {
+  id: number
+  name: string
+  lastPageRead: number
+  pageCount: number
+  lastReadAt: string
+  isRead: boolean
+}
+export interface SuwayomiShelfDate {
+  uploadDate?: string
+  fetchedAt?: string
+}
+export interface SuwayomiShelfWork extends SuwayomiManga {
+  sourceId: string
+  inLibraryAt: string
+  chapters: SuwayomiCount
+  downloadCount: number
+  unreadCount: number
+  latestUploadedChapter?: SuwayomiShelfDate
+  latestFetchedChapter?: SuwayomiShelfDate
+  lastReadChapter?: SuwayomiShelfPosition
+}
+export interface SuwayomiShelfBatch extends SuwayomiNodes<SuwayomiShelfWork> {
+  totalCount: number
 }
 export interface SuwayomiChapter {
   id: number
@@ -115,6 +146,21 @@ export interface SuwayomiFilterChange {
   sortState?: SuwayomiSort
   groupChange?: SuwayomiFilterChange
 }
+// Suwayomi resolves a legacy index.min.json to repo.json when the
+// repository supplies that descriptor. Protobuf indices and signed query
+// strings are separate identities. A common origin alone is never enough.
+export function sameSuwayomiStore(left: string, right: string): boolean {
+  if (left === right) return true
+  const legacy = '/index.min.json'
+  if (left.endsWith(legacy)) return left.slice(0, -legacy.length) + '/repo.json' === right
+  return right.endsWith(legacy) && right.slice(0, -legacy.length) + '/repo.json' === left
+}
+
+export interface SuwayomiExtensionStore {
+  indexUrl: string
+  name: string
+}
+
 export interface SuwayomiExtension {
   pkgName: string
   name: string
@@ -125,7 +171,10 @@ export interface SuwayomiExtension {
   hasUpdate: boolean
   isObsolete: boolean
   versionName: string
+  versionCodeLong: string
   storeIndexUrl?: string
+  source?: SuwayomiNodes<SuwayomiSource>
+  extensionStore?: SuwayomiExtensionStore
 }
 export type SuwayomiExtensionAction = 'install' | 'update' | 'uninstall'
 export interface SuwayomiDownload {
@@ -136,11 +185,13 @@ export interface SuwayomiDownload {
   chapter: SuwayomiDownloadChapter
   manga: SuwayomiDownloadManga
 }
-interface SuwayomiDownloadChapter {
+export interface SuwayomiDownloadChapter {
   id: number
   name: string
 }
-interface SuwayomiDownloadManga {
+interface SuwayomiReleaseSource { name: string }
+export interface SuwayomiDownloadManga {
+  source?: SuwayomiReleaseSource
   id: number
   title: string
 }
@@ -148,6 +199,37 @@ export interface SuwayomiQueue {
   state: string
   queue: SuwayomiDownload[]
 }
+export interface SuwayomiCompletedPage {
+  rows: SuwayomiDownload[]
+  before?: number
+}
+export interface SuwayomiRelease {
+  id: number
+  name: string
+  fetchedAt: string
+  isRead: boolean
+  manga: SuwayomiDownloadManga
+}
+export interface SuwayomiReleasePage extends SuwayomiNodes<SuwayomiRelease> {
+  totalCount: number
+}
+export interface SuwayomiReleaseKey {
+  id: number
+  isDownloaded: boolean
+  mangaId: number
+  fetchedAt: string
+  isRead: boolean
+}
+
+export interface SuwayomiReleaseKeys extends SuwayomiNodes<SuwayomiReleaseKey> {
+  totalCount: number
+}
+
+export interface SuwayomiCategoryUpdate {
+  category: SuwayomiCategory
+  status: string
+}
+
 export interface SuwayomiJobs {
   isRunning: boolean
   finishedJobs: number
@@ -156,6 +238,7 @@ export interface SuwayomiJobs {
 }
 export interface SuwayomiUpdates {
   jobsInfo: SuwayomiJobs
+  categoryUpdates: SuwayomiCategoryUpdate[]
   mangaUpdates: SuwayomiMangaUpdate[]
 }
 export interface SuwayomiMangaUpdate {
@@ -195,6 +278,55 @@ export function suwayomiCover(id: number): string {
   return `api/v1/manga/${id}/thumbnail`
 }
 
+export interface SuwayomiDownloadIdentity {
+  serverId: string
+  mangaId: number
+}
+
+// Both identifiers survive removal from the phone shelf. Never infer the
+// origin from the connection currently selected or from a chapter index.
+export function suwayomiDownloadIdentity(comicId: string, chapterId: string): SuwayomiDownloadIdentity | undefined {
+  const match = /^suwayomi:(suwayomi-[a-zA-Z0-9-]+):manga:([1-9]\d*)$/.exec(comicId)
+  if (!match || !Number.isSafeInteger(Number(match[2]))) return undefined
+  const prefix = 'suwayomi:' + match[1] + ':chapter:'
+  const suffix = chapterId.slice(prefix.length)
+  if (!chapterId.startsWith(prefix) || !/^[1-9]\d*$/.test(suffix) || !Number.isSafeInteger(Number(suffix))) return undefined
+  return { serverId: match[1], mangaId: Number(match[2]) }
+}
+
+interface SuwayomiPhoneChapter {
+  comicId: string
+  comicTitle?: string
+  chapterId: string
+  chapterTitle?: string
+  pageCount: number
+  updatedAt: number
+  sourceName?: string
+}
+
+// Download metadata is only a local subset. Do not declare it a complete
+// server catalogue, infer a membership, or insert it into either shelf.
+export function suwayomiDownloadedComic(id: string, entries: SuwayomiPhoneChapter[]): Comic | undefined {
+  const rows = entries.filter((row: SuwayomiPhoneChapter): boolean =>
+    row.comicId === id && row.pageCount > 0 && !!suwayomiDownloadIdentity(id, row.chapterId))
+  const first = rows[0]
+  if (!first) return undefined
+  const identity = suwayomiDownloadIdentity(id, first.chapterId)
+  if (!identity) return undefined
+  const title = first.comicTitle?.trim() || 'Suwayomi'
+  const chapters = rows.map((row: SuwayomiPhoneChapter, index: number): Chapter => {
+    return { comicId: id, id: row.chapterId, title: row.chapterTitle?.trim() || row.chapterId, index,
+      sourcePath: row.chapterId, sortKey: '', pages: [], pageCount: row.pageCount,
+      createdAt: row.updatedAt, updatedAt: row.updatedAt }
+  })
+  return { id, title, sortTitle: title, sourceKind: ComicSourceKind.SUWAYOMI_REMOTE,
+    remoteServerId: identity.serverId, remoteResourceId: String(identity.mangaId), sourcePath: id,
+    coverUri: suwayomiCover(identity.mangaId), sourceMetadata: { sourceName: first.sourceName || 'Suwayomi' },
+    preferredDirection: ReadingDirection.RIGHT_TO_LEFT, chapters, chapterCount: chapters.length,
+    pageCount: chapters.reduce((sum: number, chapter: Chapter): number => sum + chapter.pageCount, 0),
+    createdAt: first.updatedAt, updatedAt: first.updatedAt, lastImportedAt: first.updatedAt }
+}
+
 export function suwayomiComic(server: string, details: SuwayomiDetails, saved?: Comic): Comic {
   const manga = details.manga
   const comicId = suwayomiComicId(server, manga.id)
@@ -216,7 +348,7 @@ export function suwayomiComic(server: string, details: SuwayomiDetails, saved?: 
     author: manga.author || manga.artist || undefined, subtitle: manga.description || undefined,
     sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: server, remoteResourceId: String(manga.id),
     sourcePath: comicId, coverUri: suwayomiCover(manga.id), categoryIds: saved?.categoryIds?.slice(),
-    sourceMetadata: { sourceName: 'Suwayomi', artist: manga.artist || undefined, tags: manga.genre,
+    sourceMetadata: { sourceName: manga.source?.name || 'Suwayomi', artist: manga.artist || undefined, tags: manga.genre,
       status: manga.status === 'ON_HIATUS' ? 'hiatus' : manga.status?.toLowerCase() },
     preferredDirection: saved?.preferredDirection ?? ReadingDirection.RIGHT_TO_LEFT,
     chapters, chapterCount: chapters.length, updateSchedule: saved?.updateSchedule,
@@ -279,9 +411,14 @@ export function suwayomiPages(comic: Comic, key: string, plan: SuwayomiPagePlan)
     !Array.isArray(plan.pages) || !plan.pages.length || plan.pages.length !== plan.chapter.pageCount) {
     throw new PrivateLibraryRequestError('response')
   }
+  // A source can reorder chapters. The REST index is stable only within
+  // this page plan, and cannot be compared to the GraphQL chapter ID.
+  let chapterIndex: string | undefined = undefined
   return plan.pages.map((path: string, index: number): Page => {
     const match = /^\/api\/v1\/manga\/(\d+)\/chapter\/(\d+)\/page\/(\d+)$/.exec(path)
-    if (!match || Number(match[1]) !== id || Number(match[3]) !== index) throw new PrivateLibraryRequestError('response')
+    if (!match || Number(match[1]) !== id || Number(match[3]) !== index ||
+      (chapterIndex !== undefined && match[2] !== chapterIndex)) throw new PrivateLibraryRequestError('response')
+    chapterIndex = match[2]
     return { comicId: comic.id, chapterId: key, id: `${key}:page:${index}`, uri: path.slice(1),
       fileName: String(index + 1), sortKey: String(index), index }
   })

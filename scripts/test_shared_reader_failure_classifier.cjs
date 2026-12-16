@@ -18,6 +18,7 @@ new Function('exports', 'require', ts.transpileModule(
   fs.readFileSync(path.join(root, 'model/SourceRuntimeError.ets'), 'utf8'), { compilerOptions: {
     target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
   } }).outputText)(errorExports, () => ({ AppStrings: strings }))
+const { globals: remote } = require('./remote_server_fixture.cjs')
 const exported = {}
 const logEvents = []
 const redactorExports = {}
@@ -29,12 +30,20 @@ new Function('exports', 'require', output)(exported, function (name) {
   if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { warn: (...args) => logEvents.push(args), errorSummary: error => redactor.errorSummary(error) } }
   if (name === '../i18n/AppStrings') return { AppStrings: strings }
   if (name === '../model/SourceRuntimeError') return errorExports
+  if (name === '../remote/PrivateLibraryRequest' || name === '../model/PrivateLibraryFeedback') return remote
   if (name === '@reader-kit/core') return { ReaderAssetFailure: class {
     constructor(code, title, hint) { Object.assign(this, { code: code, title: title || '', hint: hint || '' }) }
   } }
   throw new Error('Unexpected import: ' + name)
 })
 const KomaReaderFailure = exported.KomaReaderFailure
+for (const [kind, code, expected] of [
+  ['http', 401, 'HTTP 401 · server_hint_credentials'],
+  ['network', 2300006, 'server_hint_dns (2300006)'],
+  ['response', 0, 'server_hint_response'],
+]) {
+  assert.equal(KomaReaderFailure.catalogMessage(new remote.PrivateLibraryRequestError(kind, code)), expected)
+}
 const failure = KomaReaderFailure.from(new Error('missing_chapter_page'))
 assert.equal(failure.code, 'pageUnavailable')
 assert.equal(failure.title, 'Koma page failed')

@@ -1,3 +1,4 @@
+import type { ShelfPreferences } from '../model/HostedShelf'
 import { common } from '@kit.AbilityKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { AppStrings } from '../i18n/AppStrings'
@@ -67,11 +68,11 @@ export class LibraryCoverGridAdjustment {
     }
   }
 
-  endPinch(ui: UIContext): void {
+  endPinch(ui: UIContext, preferences?: ShelfPreferences): void {
     if (!this.pinching) return
     this.pinching = false
     this.columnTransition = undefined
-    if (this.changed) this.save(ui, this.draftWidth)
+    if (this.changed) this.save(ui, this.draftWidth, preferences)
   }
 
   cancelPinch(): void {
@@ -85,7 +86,7 @@ export class LibraryCoverGridAdjustment {
     else if (this.changed) this.preview(0)
   }
 
-  save(ui: UIContext, width: number): void {
+  save(ui: UIContext, width: number, preferences?: ShelfPreferences): void {
     const context = ui.getHostContext() as common.UIAbilityContext | undefined
     if (context === undefined) {
       this.preview(0)
@@ -93,7 +94,7 @@ export class LibraryCoverGridAdjustment {
     }
     this.preview(width)
     const revision = this.revision
-    void new LibraryFilterStore(context).update({ gridColumnWidth: width }).catch((error: Error): void => {
+    void (preferences ?? new LibraryFilterStore(context)).update({ gridColumnWidth: width }).catch((error: Error): void => {
       DiagnosticLogger.exception('library', 'grid_column_width_save_failed', error)
       if (this.revision === revision) {
         try {

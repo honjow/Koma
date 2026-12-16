@@ -3,13 +3,23 @@ import type { ChapterReadingState } from './ReaderSessionStore'
 import type { SuwayomiPending } from './ReaderRdbStorage'
 import type { SuwayomiChapter, SuwayomiChapterPatch } from '../remote/SuwayomiModels'
 
+// A Mihon restore can import the last page and timestamp before Suwayomi
+// fetches the total. Use the reader's existing unknown-total convention (0)
+// and resolve/clamp the saved index only against this chapter's page list.
+export function hasSuwayomiPosition(timestamp: number, index: number, pages: number): boolean {
+  return Number.isSafeInteger(timestamp) && timestamp > 0 && Number.isSafeInteger(index) && index >= 0 &&
+    Number.isSafeInteger(pages) && (pages <= 0 || index < pages)
+}
+
 // Suwayomi lastReadAt is in whole seconds and tracks page turns only.
 // A newer remote page wins a delayed offline write. Explicit read / bookmark
 // edits have no such timestamp and are merged independently, including false.
 export function suwayomiPatch(change: SuwayomiPending, remote: SuwayomiChapter): SuwayomiChapterPatch {
   const patch: SuwayomiChapterPatch = {}
+  const remoteTime = Number(remote.lastReadAt) * 1000
+  const previousTurn = change.acknowledgedPage === remote.lastPageRead && change.acknowledgedTime === remoteTime
   if (change.page !== undefined && change.page !== remote.lastPageRead &&
-    Number(remote.lastReadAt) * 1000 <= (change.pageTime ?? 0) &&
+    (previousTurn || remoteTime <= (change.pageTime ?? 0)) &&
     (remote.pageCount <= 0 || change.page < remote.pageCount)) patch.lastPageRead = change.page
   if (change.read !== undefined && change.read !== remote.isRead) patch.isRead = change.read
   if (change.bookmarked !== undefined && change.bookmarked !== remote.isBookmarked) patch.isBookmarked = change.bookmarked
@@ -23,13 +33,14 @@ export function mergeSuwayomiChapter(comicId: string, chapterId: string, remote:
   const saved = old?.position
   let position = saved
   const timestamp = Number(remote.lastReadAt) * 1000
-  if (pending?.page === undefined && Number.isSafeInteger(timestamp) && timestamp > 0 &&
-    remote.pageCount > 0 && remote.lastPageRead < remote.pageCount &&
+  if (pending?.page === undefined && hasSuwayomiPosition(timestamp, remote.lastPageRead, remote.pageCount) &&
     (!saved || timestamp >= Math.floor(saved.updatedAt / 1000) * 1000)) {
     const index = remote.lastPageRead
-    if (!saved || saved.pageIndex !== index || saved.totalPages !== remote.pageCount || timestamp > saved.updatedAt) {
-      position = { comicId, chapterId, pageId: chapterId + ':page:' + index, pageIndex: index, totalPages: remote.pageCount,
-        progressRatio: (index + 1) / remote.pageCount, completed: isRead, updatedAt: timestamp, columnMode: saved?.columnMode }
+    const pages = remote.pageCount > 0 ? remote.pageCount :
+      saved && saved.totalPages > index ? saved.totalPages : 0
+    if (!saved || saved.pageIndex !== index || saved.totalPages !== pages || timestamp > saved.updatedAt) {
+      position = { comicId, chapterId, pageId: chapterId + ':page:' + index, pageIndex: index, totalPages: pages,
+        progressRatio: pages > 0 ? (index + 1) / pages : 0, completed: isRead, updatedAt: timestamp, columnMode: saved?.columnMode }
     }
   }
   if (position && position.completed !== isRead) position = withCompletion(position, isRead)

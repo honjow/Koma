@@ -9,6 +9,7 @@ let searchRouteSequence: number = 0
 @ObservedV2
 export class SearchRouteChromeState {
   readonly autoFocus: boolean
+  searchFieldId: string = ''
   readonly filterAnchorId: string
   readonly resultModeAnchorId: string
   @Trace resultsOnly: boolean = false

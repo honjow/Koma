@@ -12,6 +12,7 @@ import { coverMainColor } from '../model/CoverMainColor'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
+import { LibraryGridFrame } from '../state/LibraryGridMotion'
 import { KomaRollingNumber } from './ui/KomaRollingNumber'
 import { CachedCoverImage, cachedCoverFailureKey } from './CachedCoverImage'
 import { komaTitleMoreIcon } from './ui/KomaMenuController'
@@ -88,6 +89,7 @@ export class LibraryModernHeaderState {
   @Trace pullOffset: number = 0
   @Trace heroExitOffset: number = 0
   @Trace centerRevision: number = 0
+  revealRetainedCategory: boolean = false
   chooseCategory: (id: string) => void = (_id: string) => {}
   moveFeed: (delta: number) => void = (_delta: number) => {}
   onCategorySelected: (id: string) => void = (_id: string) => {}
@@ -181,6 +183,7 @@ export struct LibraryModernHeader {
   @Param topInset: number = 0
   @Param selecting: boolean = false
   @Param showBackButton: boolean = false
+  @Param destinationUpdates: boolean = false
   @Event onClose: () => void = () => {}
   @Param updatesUnseen: boolean = false
   @Event onSearch: () => void = () => {}
@@ -210,6 +213,7 @@ export struct LibraryModernHeader {
   }
 
   aboutToDisappear(): void {
+    this.revealTicket++
     this.state.onCategorySelected = (_id: string): void => {}
   }
 
@@ -305,6 +309,19 @@ export struct LibraryModernHeader {
     }
     this.updateRailFit()
     this.updateChipAppearances(this.chipRailOffset())
+    // A server edit can insert or reorder categories without changing the
+    // selection. Recheck after Repeat has measured the new rail. Leave an
+    // already visible chip, an ordinary refresh, or a user scroll alone.
+    if (!this.state.revealRetainedCategory || !this.centeredInitially || this.railScrolling) return
+    const id = this.state.categoryId
+    const ticket = ++this.revealTicket
+    this.getUIContext().postFrameCallback(new LibraryGridFrame((): void => {
+      if (ticket !== this.revealTicket || id !== this.state.categoryId || this.railViewportWidth <= 0) return
+      const index = this.state.categories.findIndex((category: LibraryModernCategory): boolean => category.id === id)
+      if (index < 0) return
+      const rect = this.scroller.getItemRect(index + 1)
+      if (rect.width <= 0 || rect.x < 0 || rect.x + rect.width > this.railViewportWidth) this.center()
+    }))
   }
 
   private chipRailOffset(): number {
@@ -442,6 +459,11 @@ export struct LibraryModernHeader {
     .edgeEffect(EdgeEffect.None) // Preserve Scroll's original edge behavior.
     .scrollBar(BarState.Off)
     .fadingEdge(this.state.edgeProgress > 0, { fadingEdgeLength: LengthMetrics.vp(EDGE_FADE * this.state.edgeProgress) })
+    .onScrollStart((): void => {
+      this.railScrolling = true
+      this.revealTicket++
+    })
+    .onScrollStop((): void => { this.railScrolling = false })
     .onWillScroll((xOffset: number): void => {
       if (xOffset !== 0 && !this.chipRailMirrored) this.updateChipAppearances(this.chipRailOffset() + xOffset)
     })
@@ -659,6 +681,8 @@ export struct LibraryModernHeader {
   }
 
   private centeredInitially: boolean = false
+  private revealTicket: number = 0
+  private railScrolling: boolean = false
 
   private centerIfInitial(): void {
     if (this.centeredInitially || this.railViewportWidth <= 0 || this.widths.size === 0) return
@@ -696,7 +720,9 @@ export struct LibraryModernHeader {
   }
 
   private expandedMenu(): HdsNavigationMenuItemOptions[] {
-    if (this.showBackButton) return [this.expandedSearchAction, this.destinationMoreAction]
+    if (this.showBackButton) return this.destinationUpdates ?
+      [this.expandedSearchAction, this.updateAction, this.destinationMoreAction] :
+      [this.expandedSearchAction, this.destinationMoreAction]
     const updates: HdsNavigationMenuItemOptions = this.updatesUnseen ?
       { content: this.updateAction.content, badge: { value: '' } } : this.updateAction
     return [this.expandedSearchAction, updates, this.moreAction]
@@ -729,7 +755,7 @@ export struct LibraryModernHeader {
           avoidLayoutSafeArea: true, enableComponentSafeArea: false,
           content: { title: { mainTitle: '' }, menu: {
             value: expanded ? this.expandedMenu() : [this.dockedSearchAction],
-            maxCount: expanded ? (this.showBackButton ? 2 : 3) : 1 } },
+            maxCount: expanded ? (this.showBackButton && !this.destinationUpdates ? 2 : 3) : 1 } },
           style: komaTitleActionsStyle(),
         })
         .backgroundColor(Color.Transparent)

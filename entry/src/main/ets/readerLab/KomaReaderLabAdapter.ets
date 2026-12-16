@@ -959,7 +959,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       source.uri === 'source-placeholder://chapter' ||
       (source.kind !== ReaderPageRenderKind.SOURCE_TEXT_REQUEST && source.imageUri.length === 0)) {
       const config = this.configs.get(this.unitId(page.unit))
-      const error = KomaReaderFailure.sourceError(config?.sourceFailureReason, config?.sourceFailure)
+      const error = config?.suwayomiFailure ?? KomaReaderFailure.sourceError(config?.sourceFailureReason, config?.sourceFailure)
       const notice = this.authenticationNotice(error, page, kind, cancellation, true)
       if (notice !== null) return notice
       throw error

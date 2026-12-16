@@ -621,6 +621,8 @@ test('failed explicit refresh preserves the existing metadata, artwork and insta
   assert.equal(manager.packages, packages)
 })
 
+const rowLayout = { ThemeConstants: { SPACE_MD: 12, SPACE_XS: 4 }, WIDE_PAIR_SIZE: 2 }
+const catalogSections = productionModule('components/SourceManagerList.ets', rowLayout, ['appendCatalogSection'])
 function packageManager(packages, indexEntries, packageUpdateStatuses = []) {
   const manager = subject('pages/SourcePackageManagerPage.ets', 'SourcePackageManagerPage', [
     'installedPackage', 'compareVersion', 'entryDeclaresPackageIcon',
@@ -629,8 +631,7 @@ function packageManager(packages, indexEntries, packageUpdateStatuses = []) {
     'managerLanguageExpanded',
   ], { ...globals, compareSourceNames: (left, _id, right) => left.localeCompare(right),
     resolveSourceLocalizedName: name => name, t: key => key,
-    sourceLanguageName: language => language, ThemeConstants: { SPACE_MD: 12, SPACE_XS: 4 },
-    WIDE_PAIR_SIZE: 2,
+    sourceLanguageName: language => language, ...rowLayout, ...catalogSections,
     tf: (_key, local, remote) => `local ${local} / remote ${remote}` })
   Object.assign(manager, { packages, indexEntries: indexEntries.map(item => ({ lang: 'zh', ...item })), packageUpdateStatuses,
     chrome: new SourceCatalogPageChrome(), managerSafeArea: { windowWidthVp: 400 },

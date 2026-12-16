@@ -1,3 +1,5 @@
+import { withLocalNameFallback } from '../remote/LocalNameRequest'
+import { requestSourceRcpHop, sourceRcpResponseText } from '../sourceRuntime/SourceRcpTransport'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { normalizeSuwayomiUrl, validSuwayomiUrl, SuwayomiAuth, SuwayomiCredential, SuwayomiRecord, SuwayomiServer } from '../remote/SuwayomiModels'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
@@ -329,16 +331,22 @@ class SuwayomiLoginStop implements http.HttpInterceptor {
   }
 }
 
-// Jetty returns one session on the login form and rotates it on the 303.
-// NetworkKit can expose Set-Cookie in header as an array while cookies is
-// empty or contains a cookie jar. Prefer this exact response over the jar.
-function suwayomiResponseCookies(header: Object, cookies: string): string {
+function suwayomiHeader(header: Object, field: string): string {
   const fields = header as Record<string, Object>
-  const key = Object.keys(fields).find((name: string): boolean => name.toLowerCase() === 'set-cookie')
+  const key = Object.keys(fields).find((name: string): boolean => name.toLowerCase() === field)
   const raw = key === undefined ? undefined : fields[key]
-  if (typeof raw === 'string' && raw.length) return raw
-  if (Array.isArray(raw) && raw.length) return (raw as string[]).join('\n')
-  return cookies ?? ''
+  return typeof raw === 'string' ? raw : Array.isArray(raw) ? (raw as string[]).join('\n') : ''
+}
+
+// r2373 challenges a wrong Basic login with HTTP 404. A missing API route
+// also returns 404, without a challenge. Only the former means bad credentials.
+// Jetty rotates the session on the 303. Prefer this response's Set-Cookie
+// (including an array from NetworkKit) over any pre-existing cookie jar.
+function suwayomiResponseCookies(status: number, header: Object, cookies: string): string {
+  if (status === 404 && /^\s*Basic(?:\s|$)/im.test(suwayomiHeader(header, 'www-authenticate'))) {
+    throw new PrivateLibraryRequestError('credentials')
+  }
+  return suwayomiHeader(header, 'set-cookie') || cookies || ''
 }
 
 export class HarmonyHttpAdapter implements KomgaHttpAdapter {
@@ -357,26 +365,42 @@ export class HarmonyHttpAdapter implements KomgaHttpAdapter {
           throw new PrivateLibraryRequestError('network')
         }
       }
-      const response = await httpRequest.request(request.url, {
-        method: request.method === 'POST' ? http.RequestMethod.POST : http.RequestMethod.GET,
-        // A GraphQL login POST contains a password. Never replay it after a redirect.
-        maxRedirects: this.provider === 'Suwayomi' && !formPost ? 0 : undefined,
-        customMethod: request.method === 'PATCH' ? 'PATCH' : undefined,
-        extraData: request.body,
-        expectDataType: http.HttpDataType.STRING,
-        usingCache: false,
-        header: komgaHeadersToHttpHeaderObject(request.headers),
-        readTimeout: REMOTE_SERVER_READ_TIMEOUT_MS,
-        connectTimeout: REMOTE_SERVER_CONNECT_TIMEOUT_MS,
-      })
-      const body = typeof response.result === 'string' ? response.result : JSON.stringify(response.result)
-      console.info(`[${this.provider}] step=http status=${response.responseCode} elapsed=${Date.now() - startedAt}`)
-      return {
-        status: response.responseCode,
-        cookies: this.provider === 'Suwayomi' ? suwayomiResponseCookies(response.header, response.cookies) : undefined,
-        body,
+      const headers = komgaHeadersToHttpHeaderObject(request.headers)
+      const ordinary = async (): Promise<KomgaHttpResponse> => {
+        const response = await httpRequest.request(request.url, {
+          method: request.method === 'POST' ? http.RequestMethod.POST : http.RequestMethod.GET,
+          // A GraphQL login POST contains a password. Never replay it after a redirect.
+          maxRedirects: this.provider === 'Suwayomi' && !formPost ? 0 : undefined,
+          customMethod: request.method === 'PATCH' ? 'PATCH' : undefined,
+          extraData: request.body,
+          expectDataType: http.HttpDataType.STRING,
+          usingCache: false,
+          header: headers,
+          readTimeout: REMOTE_SERVER_READ_TIMEOUT_MS,
+          connectTimeout: REMOTE_SERVER_CONNECT_TIMEOUT_MS,
+        })
+        const body = typeof response.result === 'string' ? response.result : JSON.stringify(response.result)
+        console.info(`[${this.provider}] step=http status=${response.responseCode} elapsed=${Date.now() - startedAt}`)
+        return {
+          status: response.responseCode,
+          cookies: this.provider === 'Suwayomi' ?
+            suwayomiResponseCookies(response.responseCode, response.header, response.cookies) : undefined,
+          body,
+        }
       }
+      if (this.provider !== 'Suwayomi') return await ordinary()
+      return await withLocalNameFallback<KomgaHttpResponse>(request.url, ordinary, async (ip: string): Promise<KomgaHttpResponse> => {
+        const response = await requestSourceRcpHop(request.url, request.method, headers as Record<string, string>,
+          request.body ?? '', REMOTE_SERVER_READ_TIMEOUT_MS, (): boolean => true, { ip, maxBytes: 100 * 1024 * 1024 })
+        const cookies = suwayomiResponseCookies(response.status, response.headers, '')
+        try {
+          return { status: response.status, cookies, body: sourceRcpResponseText(response.bytes) }
+        } catch (_error) {
+          throw new PrivateLibraryRequestError('response')
+        }
+      })
     } catch (error) {
+      if (error instanceof PrivateLibraryRequestError) throw error
       const e = error as BusinessError
       DiagnosticLogger.error('remote_server_store', 'http_error', `[${this.provider}] step=http_error code=${e.code}`)
       throw new PrivateLibraryRequestError('network', e.code)
@@ -690,6 +714,11 @@ export class RemoteServerStore {
   private static suwayomiSession?: SuwayomiClient
   private static suwayomiSessionKey: string = ''
 
+  static currentSuwayomiSession(expectedId?: string): SuwayomiClient | undefined {
+    const client = RemoteServerStore.suwayomiSession
+    return expectedId && client?.serverId !== expectedId ? undefined : client
+  }
+
   static closeSuwayomiSession(): void {
     RemoteServerStore.suwayomiSession?.close()
     RemoteServerStore.suwayomiSession = undefined
@@ -723,14 +752,22 @@ export class RemoteServerStore {
     return this.ordered(async (): Promise<SuwayomiRecord> => {
       const baseUrl = normalizeSuwayomiUrl(base)
       if (!validSuwayomiUrl(baseUrl)) throw new RemoteServerDraftError('suwayomi_invalid_url')
-      let username = user.trim()
-      if (authKind !== 'none' && !username && !password) {
+      const username = user.trim()
+      if (authKind === 'none') {
+        const saved = await this.readSuwayomi()
+        if (saved?.server.authKind === 'none' && saved.server.baseUrl === baseUrl) {
+          RemoteServerStore.closeSuwayomiSession()
+          return saved
+        }
+      } else if (!username && !password) {
         const saved = await this.readSuwayomi()
         if (!saved?.credential || saved.server.baseUrl !== baseUrl || saved.server.authKind !== authKind) {
           throw new RemoteServerDraftError('server_error_reenter_credentials')
         }
-        username = saved.credential.username
-        password = saved.credential.password
+        // Re-test the stored login against the server without rewriting
+        // secrets, reassigning identities or notifying configuration observers.
+        RemoteServerStore.closeSuwayomiSession()
+        return saved
       }
       if (authKind !== 'none' && (!username || !password || (authKind === 'basic' && username.includes(':')))) {
         throw new RemoteServerDraftError('server_error_missing_username_password')

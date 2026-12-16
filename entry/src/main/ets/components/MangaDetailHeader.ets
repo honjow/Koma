@@ -91,6 +91,7 @@ export struct MangaDetailHeader {
   @Param sourceKind: ComicSourceKind | undefined = undefined
   @Param remoteServerId: string = ''
   @Param sourceUnavailable: boolean = false
+  @Param hasRemoteSource: boolean = false
   @Event onSourceClick: () => void = () => {}
   @Event onTitleClick?: () => void
   @Event onCreatorClick: (name: string) => void = (_name: string) => {}
@@ -226,7 +227,7 @@ export struct MangaDetailHeader {
             .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD, top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS })
             .borderRadius(ThemeConstants.RADIUS_ROUND)
             .backgroundColor(ThemeConstants.SOFT_TINT)
-            .onClick((): void => { if (this.manga.sourceId) this.onSourceClick() })
+            .onClick((): void => { if (this.manga.sourceId || this.hasRemoteSource) this.onSourceClick() })
         }
       }
       .width('100%')

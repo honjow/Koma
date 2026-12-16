@@ -20,9 +20,17 @@ export struct SuwayomiSourceRow {
   @Require @Param icon: string
   @Require @Param title: string
   @Require @Param subtitle: string
+  @Param selectionChecked?: boolean = undefined
+  @Param identityOnly: boolean = false
   @Param adult: boolean = false
   @Param button: string = ''
   @Param busy: boolean = false
+  @Param pending: boolean = false
+  @Param detailed: boolean = true
+  @Param description: string = ''
+  @Param pinned?: boolean = undefined
+  @Event pin: () => void = () => {}
+  @Event open: () => void = () => {}
   @Event action: () => void = () => {}
   @Local private artwork: string = ''
   private requested: string = ''
@@ -54,12 +62,26 @@ export struct SuwayomiSourceRow {
   }
 
   build() {
-    ConciseListRow({ title: this.title, subtitle: this.subtitle, wrapTitle: true, subtitleContentRating: this.adult,
-      hasSourceIdentityPrefix: true, sourceIdentityIconUri: this.artwork, decodeSourceIdentityLocally: true,
-      onSourceIdentityIconNeeded: (): void => { void this.load() },
-      prefixPaddingLeft: ThemeConstants.SPACE_MD, prefixPaddingRight: ThemeConstants.SPACE_SM,
-      showChevron: !this.button, actionButtonEnabled: !this.busy, actionButtonText: this.button,
-      actionButtonAction: (): void => { this.action() },
-      action: (): void => { if (!this.button) this.action() } })
+    if (this.identityOnly) {
+      ConciseListRow({
+        title: this.title, subtitle: this.subtitle, subtitleMaxLines: 2147483647, showChevron: false,
+        hasSourceIdentityPrefix: true, sourceIdentityIconUri: this.artwork, decodeSourceIdentityLocally: true,
+        sourceIdentityIconSize: 48, showSourceIdentityPlaceholderWhileLoading: true,
+        onSourceIdentityIconNeeded: (): void => { void this.load() },
+      })
+    } else {
+      ConciseListRow({ selectionChecked: this.selectionChecked, title: this.title, subtitle: this.subtitle, subtitleContentRating: this.adult,
+        hasSourceIdentityPrefix: true, sourceIdentityIconUri: this.artwork, decodeSourceIdentityLocally: true,
+        onSourceIdentityIconNeeded: (): void => { void this.load() },
+        prefixPaddingLeft: ThemeConstants.SPACE_MD, prefixPaddingRight: ThemeConstants.SPACE_SM,
+        fullWidthSourceSummary: this.detailed, description: this.detailed ? this.description : '',
+        trailingIcon: this.pinned !== undefined ? (this.pinned ? $r('sys.symbol.pin_fill') : $r('sys.symbol.pin')) : undefined,
+        trailingIconAction: this.pin, trailingIconWithChevron: this.pinned !== undefined,
+        trailingIconLabel: AppStrings.get(this.pinned ? 'browse_source_unpin' : 'browse_source_pin'),
+        trailingIconColor: ThemeConstants.BRAND_PRIMARY,
+        showChevron: !this.button, actionButtonEnabled: !this.busy, actionButtonBusy: this.pending, actionButtonText: this.button,
+        actionButtonAction: (): void => { this.action() },
+        action: this.open })
+    }
   }
 }
