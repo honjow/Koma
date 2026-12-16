@@ -11,7 +11,8 @@ import {
   BADGE_INSET, LIBRARY_UNREAD_BADGE_FROSTING_ENABLED, libraryUnreadBadgeBackdrop, libraryUnreadBadgeOptions,
 } from '../components/LibraryUnreadBadge'
 import { LibrarySortMenuItems, librarySortGroups, librarySortLabel, librarySortSummary } from '../components/LibrarySortMenu'
-import { LIBRARY_CHIP_ROW_HEIGHT, LIBRARY_COUNT_DURATION, LIBRARY_RAIL_HEIGHT, LibraryModernCategory, LibraryModernHeaderState,
+import { LIBRARY_COUNT_DURATION } from '../components/ui/KomaRollingNumber'
+import { LIBRARY_CHIP_ROW_HEIGHT, LIBRARY_RAIL_HEIGHT, LibraryModernCategory, LibraryModernHeaderState,
   LibraryModernResumeCarousel, PRIVATE_SHELF_MODERN_MORE_BUTTON, PRIVATE_SHELF_MORE_BUTTON, ShelfTool } from '../components/LibraryModernHeader'
 import { cachedLibraryChapterUpdateTimes } from '../model/LibraryChapterUpdates'
 import { createLibraryListDetails, LibraryListDetails } from '../model/LibraryListPresentation'

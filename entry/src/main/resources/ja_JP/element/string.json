@@ -3134,10 +3134,6 @@
       "value": "スマートフォン"
     },
     {
-      "name": "footprint_remove",
-      "value": "この足あとを削除しますか？"
-    },
-    {
       "name": "footprint_clear",
       "value": "足あとを消去"
     },
@@ -3167,7 +3163,7 @@
     },
     {
       "name": "device_sync_group_footprints_detail",
-      "value": "ソース作品の閲覧と読書時間を WebDAV で同期"
+      "value": "ソース作品の閲覧履歴と読書時間"
     },
     {
       "name": "history_erase_message",

@@ -8,14 +8,18 @@ import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { KomaMenuAction, KomaMenuGroup } from '../components/ui/KomaMenuController'
 import { KomaMenuChip } from '../components/ui/KomaMenuChip'
 import { appDeviceSync, DeviceSyncViewState } from '../deviceSync/DeviceSyncRuntime'
+import { appHuaweiCloudSync } from '../deviceSync/HuaweiCloudSync'
 import { AppStrings } from '../i18n/AppStrings'
 import { FootprintStore, FOOTPRINT_LATEST } from '../model/FootprintStore'
-import { FootprintColumn, FootprintDay, FootprintSource, FootprintVisit, FootprintWeek, FootprintWork,
+import { FootprintDay, FootprintSource, FootprintVisit, FootprintWeek, FootprintWork,
   footprintDayStart, footprintWeek } from '../model/FootprintTimeline'
 import { AppForegroundState, connectAppForegroundState } from '../state/AppForegroundState'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
-import { LibraryGridMotion } from '../state/LibraryGridMotion'
+import { appMotion } from '../state/AppMotion'
+import { LibraryContentMotion } from '../state/LibraryMotion'
+import { KomaRollingNumber, LIBRARY_COUNT_DURATION } from '../components/ui/KomaRollingNumber'
+import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotion'
 import { komaAlertOptions, komaMenuOptions, komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
@@ -55,6 +59,11 @@ interface TimelineRow {
 }
 
 const FIRST_ROW: number = 2
+// A small thumbnail determines the nested radii. Reducing the gutter should
+// never turn the 54 vp cover into a capsule.
+const COVER_INSET: number = 6
+const VISIT_RADIUS: number = ThemeConstants.RADIUS_COVER + COVER_INSET
+const COVER_HEIGHT: number = 78
 
 function duration(ms: number): string {
   const minutes = Math.floor(ms / 60000)
@@ -81,6 +90,78 @@ function dayLabel(date: number): string {
     two(day.getMonth() + 1) + '.' + two(day.getDate())
 }
 
+// List motion commits row geometry without an implicit animation. Give only
+// the displayed totals their own transaction, after the row has been reused.
+@ComponentV2
+struct FootprintTotals {
+  @Require @Param books: number
+  @Require @Param elapsed: number
+  @Param date: number = 0
+  @Local private count: number = 0
+  @Local private time: number = 0
+  private currentDate: number = 0
+  private motion: LibraryContentMotion = new LibraryContentMotion()
+
+  aboutToAppear(): void { this.publish() }
+  aboutToDisappear(): void { this.motion.cancel() }
+
+  private publish(): void {
+    this.currentDate = this.date
+    this.count = this.books
+    this.time = this.elapsed
+  }
+
+  @Monitor('books', 'elapsed', 'date')
+  private update(): void {
+    this.motion.update(this.getUIContext(), LIBRARY_COUNT_DURATION,
+      (): boolean => this.currentDate === this.date, (): void => { this.publish() })
+  }
+
+  @Builder
+  private Count(size: number, color: ResourceColor, weight: FontWeight) {
+    Row() {
+      KomaRollingNumber({ digits: String(this.count), color, digitSize: size, weight })
+      Text(AppStrings.format('library_count_works', ''))
+        .fontSize(size).fontColor(color).fontWeight(weight)
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+    }.accessibilityGroup(true).accessibilityText(AppStrings.format('library_count_works', this.count))
+  }
+
+  @Builder
+  private Time(size: number) {
+    Stack({ alignContent: this.date === 0 ? Alignment.Start : Alignment.End }) {
+      // Fade the real label and let its parent recentre the count in the
+      // same layout transaction. A browse does not reserve a phantom line.
+      ForEach(this.time > 0 ? [duration(this.time)] : [], (label: string) => {
+        Row({ space: 10 }) {
+          if (this.date !== 0) {
+            SymbolGlyph($r('sys.symbol.clock')).fontSize(13).fontColor([ThemeConstants.TEXT_SECONDARY])
+          }
+          Text(label).fontSize(size).fontColor(ThemeConstants.TEXT_SECONDARY)
+            .maxLines(this.date === 0 ? 2 : 1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+        }.padding({ top: this.date === 0 ? 3 : 0 }).transition(TransitionEffect.OPACITY)
+      }, (label: string): string => label)
+    }
+  }
+
+  build() {
+    if (this.date === 0) {
+      Column() {
+        this.Count(ThemeConstants.FONT_SIZE_H1, ThemeConstants.TEXT_PRIMARY, FontWeight.Bold)
+        this.Time(ThemeConstants.FONT_SIZE_CAPTION)
+      }.alignItems(HorizontalAlign.Start).width('100%')
+    } else {
+      Row({ space: 10 }) {
+        Text(dayLabel(this.date))
+          .fontSize(ThemeConstants.FONT_SIZE_HEADING).fontColor(ThemeConstants.TEXT_PRIMARY).fontWeight(FontWeight.Bold)
+        this.Count(ThemeConstants.FONT_SIZE_META, ThemeConstants.TEXT_SECONDARY, FontWeight.Normal)
+        Blank()
+        this.Time(ThemeConstants.FONT_SIZE_META)
+      }.width('100%').padding({ top: 16, bottom: 12, left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+    }
+  }
+}
+
 @ComponentV2
 export struct FootprintsPage {
   @Require @Param chrome: FootprintChrome
@@ -100,9 +181,10 @@ export struct FootprintsPage {
   @Local private foreground: AppForegroundState = connectAppForegroundState()
   @Local private language: LanguageState = connectLanguageState()
   @Local private layout: LibraryCoverLayoutState = connectLibraryCoverLayout()
-  private scroller: Scroller = new Scroller()
+  private scroller: ListScroller = new ListScroller()
   private motion: LibraryGridMotion = new LibraryGridMotion()
   private firstVisible: number = FIRST_ROW
+  private requestedSource?: string
   private before: number = FOOTPRINT_LATEST
   private more: boolean = false
   private epoch: number = 0
@@ -116,6 +198,7 @@ export struct FootprintsPage {
   aboutToAppear(): void {
     this.mounted = true
     this.refresh()
+    appDeviceSync.footprintsOpened()
   }
 
   aboutToDisappear(): void {
@@ -158,7 +241,8 @@ export struct FootprintsPage {
   private async load(append: boolean): Promise<void> {
     if (!this.visible() || (append && (this.loading || !this.more))) return
     const token = ++this.epoch
-    const scope = this.sourceId
+    const scope = this.requestedSource
+    const switching = scope !== this.sourceId
     this.loading = true
     this.failed = false
     try {
@@ -179,24 +263,34 @@ export struct FootprintsPage {
             rows.push({ key: visit.key, visit, last: index === day.visits.length - 1 })
           })
         }
-        if (append || !page.more || page.before <= this.before) break
+        if (append || switching || !page.more || page.before <= this.before) break
         page = (await store.load(scope, page.before)).page
         if (token !== this.epoch) return
       }
-      if (!append) {
-        this.sources = snapshot.sources
-        this.week = footprintWeek(snapshot.page.days, Date.now())
-      }
-      this.origin = snapshot.device.origin
-      this.paused = snapshot.device.paused
-      this.chrome.ready = true
-      this.chrome.paused = this.paused
-      this.chrome.hasRows = rows.length > 0
-      this.before = page.before
-      this.more = page.more
+      // Keep the previous filter, chart and real rows together until the new
+      // snapshot can be published. The motion owner needs their painted bounds.
       const publish = (): number => {
-        if (token === this.epoch) this.rows = rows
-        return FIRST_ROW + this.rows.length
+        if (token !== this.epoch) return FIRST_ROW + this.rows.length
+        if (!append) {
+          this.sourceId = scope
+          this.sources = snapshot.sources
+          const week = footprintWeek(snapshot.page.days, Date.now())
+          // Selecting a source must not rescale every day or collapse the date
+          // rail when all its visits predate this week.
+          if (scope !== undefined) week.peak = Math.max(week.peak, snapshot.weekPeak)
+          this.week = week
+        }
+        this.origin = snapshot.device.origin
+        this.paused = snapshot.device.paused
+        this.chrome.ready = true
+        this.chrome.paused = this.paused
+        this.chrome.hasRows = rows.length > 0
+        this.before = page.before
+        this.more = page.more
+        this.rows = rows
+        this.loading = false
+        if (switching && this.scroller.currentOffset().yOffset > 0) this.scroller.scrollToIndex(0)
+        return FIRST_ROW + rows.length
       }
       if (append || !this.rows.length || !rows.length) {
         this.motion.cancelReorder()
@@ -205,26 +299,28 @@ export struct FootprintsPage {
         this.motion.reorder(this.getUIContext(), {
           scroller: this.scroller, itemCount: FIRST_ROW + this.rows.length, motion: this.layout.layoutMotion,
           comicIdAt: (index: number): string | undefined => this.rows[index - FIRST_ROW]?.key,
+          removeRetained: removeRetainedKeys<TimelineRow>(rows, (row: TimelineRow): string => row.key, FIRST_ROW),
         }, Math.max(FIRST_ROW, this.firstVisible), publish)
       }
     } catch (_error) {
-      if (token === this.epoch) this.failed = true
-    } finally {
-      if (token === this.epoch) this.loading = false
+      if (token !== this.epoch) return
+      this.loading = false
+      if (switching) {
+        this.requestedSource = this.sourceId
+        this.error()
+      } else this.failed = true
     }
   }
 
   private select(id?: string): void {
-    if (this.sourceId === id) return
+    if (this.requestedSource === id) return
     this.invalidate()
-    this.sourceId = id
-    this.rows = []
-    this.week = footprintWeek([], Date.now())
-    this.more = false
-    this.before = FOOTPRINT_LATEST
-    this.firstVisible = FIRST_ROW
-    this.chrome.hasRows = false
-    this.scroller.scrollToIndex(0)
+    try {
+      this.scroller.closeAllSwipeActions()
+    } catch (_error) {
+      // The last visible source may have disappeared before List attached.
+    }
+    this.requestedSource = id
     void this.load(false)
   }
 
@@ -249,7 +345,7 @@ export struct FootprintsPage {
     try {
       if (clear) {
         const ids = await this.store().keys(this.sourceId)
-        if (token === this.epoch && ids.length > 0) this.confirmRemoval(ids)
+        if (token === this.epoch && ids.length > 0) this.confirmClear(ids)
       } else {
         await this.store().setPaused(!this.paused)
         await this.load(false)
@@ -261,12 +357,12 @@ export struct FootprintsPage {
     }
   }
 
-  private confirmRemoval(ids: string[], target?: string): void {
-    const title = target !== undefined ? s('footprint_remove') : this.sourceId === undefined ?
+  private confirmClear(ids: string[]): void {
+    const title = this.sourceId === undefined ?
       s('footprint_clear_title') : AppStrings.format('footprint_clear_source', this.filterName())
-    const sync = this.sync.connected && this.sync.selected.includes('footprints')
+    const sync = (this.sync.connected || appHuaweiCloudSync.view.enabled) && this.sync.selected.includes('footprints')
     this.getUIContext().showAlertDialog(komaAlertOptions({
-      title, message: [target || '', sync ? s('footprint_clear_sync') : ''].filter((part: string): boolean => !!part).join('\n'),
+      title, message: sync ? s('footprint_clear_sync') : '',
       primaryButton: { value: s('common_cancel'), action: () => {} },
       secondaryButton: { value: s('common_delete'), fontColor: ThemeConstants.DANGER,
         action: (): void => { void this.remove(ids) } },
@@ -320,33 +416,28 @@ export struct FootprintsPage {
   @Builder
   private WeekChart() {
     Row() {
-      Column({ space: 3 }) {
-        Text(AppStrings.format('library_count_works', this.week.books))
-          .fontSize(ThemeConstants.FONT_SIZE_H1).fontWeight(FontWeight.Bold)
-          .fontColor(ThemeConstants.TEXT_PRIMARY).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (this.week.duration > 0) {
-          Text(duration(this.week.duration)).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-            .fontColor(ThemeConstants.TEXT_SECONDARY).maxLines(2)
-        }
-      }.alignItems(HorizontalAlign.Start).layoutWeight(2)
+      Column() {
+        FootprintTotals({ books: this.week.books, elapsed: this.week.duration })
+      }.layoutWeight(2)
       Row() {
-        ForEach(this.week.dates, (item: FootprintColumn, index: number) => {
+        ForEach([0, 1, 2, 3, 4, 5, 6], (index: number) => {
           Column({ space: 5 }) {
             Stack({ alignContent: Alignment.Bottom }) {
               Row().width(10).height(36).borderRadius(5).backgroundColor(ThemeConstants.BG_SUB)
-              if (item.books > 0) {
-                Row().width(10).height(Math.max(6, Math.round(item.books * 36 / this.week.peak)))
-                  .borderRadius(5).backgroundColor(ThemeConstants.BRAND_PRIMARY).opacity(index === 6 ? 1 : 0.56)
-              }
+              Row().width(10)
+                .height(this.week.dates[index].books > 0 ? Math.max(6, Math.round(this.week.dates[index].books * 36 / this.week.peak)) : 0)
+                .borderRadius(5).backgroundColor(ThemeConstants.BRAND_PRIMARY).opacity(index === 6 ? 1 : 0.56)
+                .animation(this.layout.layoutMotion === 'off' ? undefined :
+                  { duration: appMotion().duration(220), curve: Curve.EaseInOut })
             }
-            Text(String(new Date(item.date).getDate()))
+            Text(String(new Date(this.week.dates[index].date).getDate()))
               .fontSize(ThemeConstants.FONT_SIZE_TAG)
               .fontColor(index === 6 ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_SECONDARY)
               .fontWeight(index === 6 ? FontWeight.Bold : FontWeight.Normal)
-          }.layoutWeight(1).enabled(item.books > 0)
-          .accessibilityText(dayLabel(item.date) + ' ' + AppStrings.format('library_count_works', item.books))
-          .onClick(() => { this.jumpToDate(item.date) })
-        }, (item: FootprintColumn): string => String(item.date) + ':' + item.books + ':' + this.week.peak)
+          }.layoutWeight(1).enabled(this.week.dates[index].books > 0)
+          .accessibilityText(dayLabel(this.week.dates[index].date) + ' ' + AppStrings.format('library_count_works', this.week.dates[index].books))
+          .onClick(() => { this.jumpToDate(this.week.dates[index].date) })
+        }, (index: number): string => String(index))
       }.layoutWeight(4).constraintSize({ maxWidth: 360 })
     }.width('100%').justifyContent(FlexAlign.SpaceBetween)
   }
@@ -355,7 +446,7 @@ export struct FootprintsPage {
   private Filters() {
     Column({ space: 10 }) {
       Row({ space: 6 }) {
-        if (this.week.books > 0) {
+        if (this.week.peak > 0) {
           Text(s('history_group_last_7_days')).fontSize(ThemeConstants.FONT_SIZE_BODY)
             .fontWeight(FontWeight.Medium).fontColor(ThemeConstants.TEXT_PRIMARY)
         }
@@ -364,7 +455,7 @@ export struct FootprintsPage {
           .id('footprints-source')
           .bindMenu(this.SourceMenu(), komaMenuOptions({ placement: Placement.BottomRight }))
       }.width('100%')
-      if (this.week.books > 0) this.WeekChart()
+      if (this.week.peak > 0) this.WeekChart()
       if (this.paused) {
         Button(s('footprint_paused'))
           .fontSize(ThemeConstants.FONT_SIZE_META)
@@ -382,20 +473,7 @@ export struct FootprintsPage {
 
   @Builder
   private Day(row: RepeatItem<TimelineRow>) {
-    Row({ space: 10 }) {
-      Text(dayLabel(row.item.date!.date))
-        .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-        .fontColor(ThemeConstants.TEXT_PRIMARY)
-        .fontWeight(FontWeight.Bold)
-      Text(AppStrings.format('library_count_works', row.item.date!.books))
-        .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
-      Blank()
-      if (row.item.date!.duration > 0) {
-        SymbolGlyph($r('sys.symbol.clock')).fontSize(13).fontColor([ThemeConstants.TEXT_SECONDARY])
-        Text(duration(row.item.date!.duration))
-          .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
-      }
-    }.width('100%').padding({ top: 16, bottom: 12 })
+    FootprintTotals({ date: row.item.date!.date, books: row.item.date!.books, elapsed: row.item.date!.duration })
   }
 
   @Builder
@@ -409,11 +487,26 @@ export struct FootprintsPage {
           objectFit: ImageFit.Cover,
           sourceRuntimeId: row.item.visit!.event.sourceId,
           sourceImageId: row.item.visit!.event.mangaId,
-          decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), 78, 192),
+          decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), COVER_HEIGHT, 192),
         })
       }
-    }.width(54).height(78).borderRadius(ThemeConstants.RADIUS_THUMB).clip(true)
+    }.width(54).height(COVER_HEIGHT)
+    .borderRadius(ThemeConstants.RADIUS_COVER).clip(true)
     .backgroundColor(ThemeConstants.BG_SUB)
+  }
+
+  private deleteVisit(row: RepeatItem<TimelineRow>): void {
+    // The native action can finish after a filter change or a cloud refresh.
+    const visit = this.rows[row.index]?.visit
+    if (visit && visit.key === row.item.key) void this.remove(visit.ids)
+  }
+
+  @Builder
+  private SwipeDelete(row: RepeatItem<TimelineRow>) {
+    Row() {
+      KomaIconButton({ icon: $r('sys.symbol.trash'), iconSize: 20, controlSize: 44, kind: 'danger',
+        accessibilityLabel: s('common_delete'), action: (): void => { this.deleteVisit(row) } })
+    }.padding({ left: 4, right: ThemeConstants.SPACE_MD, bottom: 8 })
   }
 
   @Builder
@@ -429,12 +522,12 @@ export struct FootprintsPage {
         if (!row.item.last) {
           Row().width(1).layoutWeight(1).backgroundColor(ThemeConstants.DIVIDER)
         }
-      }.width(42).height(106).padding({ top: 5 })
+      }.width(42).height(COVER_HEIGHT + 2 * COVER_INSET + 8).padding({ top: 5 })
       Row({ space: 10 }) {
         this.Cover(row)
         Column({ space: 5 }) {
           Text(row.item.visit!.event.title)
-            .fontSize(ThemeConstants.FONT_SIZE_TITLE).fontWeight(FontWeight.Medium).fontColor(ThemeConstants.TEXT_PRIMARY)
+            .fontSize(ThemeConstants.FONT_SIZE_BODY).fontWeight(FontWeight.Medium).fontColor(ThemeConstants.TEXT_PRIMARY)
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(this.sourceLine(row.item.visit!))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -453,33 +546,29 @@ export struct FootprintsPage {
             }
           }.width('100%')
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-        KomaIconButton({ icon: $r('sys.symbol.trash'), iconSize: 16, controlSize: 34,
-          accessibilityLabel: s('common_delete'), accentColor: ThemeConstants.TEXT_TERTIARY,
-          action: (): void => {
-            const visit = this.rows[row.index]?.visit
-            if (visit && visit.key === row.item.key) this.confirmRemoval(visit.ids, clock(visit.first) + ' · ' + visit.event.title)
-          } })
       }
-      .padding({ top: 10, bottom: 10, left: 10, right: 4 })
-      .backgroundColor(ThemeConstants.CARD).borderRadius(ThemeConstants.RADIUS_CARD)
+      .padding({ top: COVER_INSET, bottom: COVER_INSET, left: COVER_INSET, right: ThemeConstants.SPACE_MD })
+      .backgroundColor(ThemeConstants.CARD).borderRadius(VISIT_RADIUS)
       .layoutWeight(1)
       .onClick(() => {
         const visit = this.rows[row.index]?.visit
         if (visit && visit.key === row.item.key) this.onOpen(visit.event)
       })
-    }.width('100%').alignItems(VerticalAlign.Top).padding({ bottom: 4 })
+    }.width('100%').alignItems(VerticalAlign.Top)
+    .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD, bottom: 4 })
   }
 
   build() {
     SecondaryListScaffold({
-      scroller: this.scroller, listSpace: 0, alwaysEnableEdgeSpring: false,
+      // Keep the gutter inside the content so the swiping ListItem reaches both edges.
+      scroller: this.scroller, horizontalPadding: 0, listSpace: 0,
       onVisibleContentChange: (start: VisibleListContentInfo): void => { this.firstVisible = start.index },
       onReachEnd: (): void => { if (!this.failed) void this.load(true) },
     }) {
       if (this.sources.length > 0) {
         ListItem() {
           this.Filters()
-        }
+        }.padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
       }
       Repeat<TimelineRow>(this.rows)
         .each((row: RepeatItem<TimelineRow>) => {
@@ -490,6 +579,12 @@ export struct FootprintsPage {
               this.Visit(row)
             }
           }
+          .swipeAction(row.item.visit ? {
+            end: {
+              builder: () => { this.SwipeDelete(row) },
+              onAction: (): void => { this.deleteVisit(row) },
+            },
+          } : {})
           .attributeModifier(this.motion.item(this.scroller, FIRST_ROW + row.index))
           .zIndex(this.motion.itemZIndex(this.scroller, FIRST_ROW + row.index))
         })

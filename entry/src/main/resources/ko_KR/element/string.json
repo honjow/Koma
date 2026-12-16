@@ -3134,10 +3134,6 @@
       "value": "휴대전화"
     },
     {
-      "name": "footprint_remove",
-      "value": "이 발자취를 삭제할까요?"
-    },
-    {
       "name": "footprint_clear",
       "value": "발자취 모두 지우기"
     },
@@ -3167,7 +3163,7 @@
     },
     {
       "name": "device_sync_group_footprints_detail",
-      "value": "WebDAV로 소스 작품의 방문 기록과 독서 시간 동기화"
+      "value": "소스 작품의 방문 기록과 독서 시간"
     },
     {
       "name": "history_erase_message",

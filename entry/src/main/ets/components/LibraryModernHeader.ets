@@ -12,8 +12,7 @@ import { coverMainColor } from '../model/CoverMainColor'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
-import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
-import { appMotion } from '../state/AppMotion'
+import { KomaRollingNumber } from './ui/KomaRollingNumber'
 import { CachedCoverImage, cachedCoverFailureKey } from './CachedCoverImage'
 import { komaTitleMoreIcon } from './ui/KomaMenuController'
 import { categoryRailInset, INITIAL_CATEGORY_RAIL_INSET } from './ui/CategoryRailInset'
@@ -55,7 +54,6 @@ export interface LibraryModernCategory {
   locked: boolean
 }
 
-export const LIBRARY_COUNT_DURATION = 440
 export type ShelfTool = 'layout' | 'sort' | 'filters'
 
 interface ShelfToolLabels {
@@ -192,9 +190,6 @@ export struct LibraryModernHeader {
   @Local private railFitInset: number | undefined = undefined
   @Local private backReserve: number = INITIAL_CATEGORY_RAIL_INSET
   @Local private languageState: LanguageState = connectLanguageState()
-  @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
-  private readonly digitRoll = TransitionEffect.asymmetric(
-    TransitionEffect.translate({ y: '-100%' }), TransitionEffect.translate({ y: '100%' }))
   private readonly scroller: Scroller = new Scroller()
   private readonly widths: Map<string, number> = new Map()
   private readonly chipAppearances = new Map<string, LibraryCategoryChipAppearance>()
@@ -520,45 +515,10 @@ export struct LibraryModernHeader {
       .accessibilityLevel('no')
   }
 
-  private countPlaces(total: boolean): number[] {
-    const value = total ? this.state.categoryCount : this.state.matchCount
-    return Array.from(value, (_digit: string, index: number): number => value.length - index - 1)
-  }
-
-  private countDigit(total: boolean, place: number): string {
-    const value = total ? this.state.categoryCount : this.state.matchCount
-    return value.charAt(value.length - place - 1)
-  }
-
-  private leadingDigitTransition(): TransitionEffect {
-    if (this.coverLayout.layoutMotion === 'off') return TransitionEffect.IDENTITY
-    // Leading digits leave while their space is still available and enter
-    // once the other digits have made room. Never squash or crop a glyph.
-    const half = appMotion().duration(LIBRARY_COUNT_DURATION / 2)
-    return TransitionEffect.asymmetric(
-      TransitionEffect.OPACITY.animation({ duration: half, delay: half, curve: Curve.EaseIn }),
-      TransitionEffect.OPACITY.animation({ duration: half, curve: Curve.EaseOut }))
-  }
-
   @Builder
   private CountNumber(total: boolean) {
-    // Decimal places survive a width change (119 → 19 keeps both digits).
-    // Replace only the changed glyph in the capsule's layout transaction.
-    // NumericTextTransition uses its own faster clock on device.
-    Row() {
-      ForEach(this.countPlaces(total), (place: number) => {
-        Stack() {
-          ForEach([this.countDigit(total, place)], (digit: string) => {
-            Text(digit)
-              .minFontSize(11).maxFontSize(this.toolLabels.compactCount ? 11 : 14)
-              .fontColor(this.toolForeground()).maxLines(1)
-              .transition(this.coverLayout.layoutMotion === 'off' ? TransitionEffect.IDENTITY : this.digitRoll)
-          }, (digit: string): string => digit)
-        }
-        .clip(true)
-        .transition(this.leadingDigitTransition())
-      }, (place: number): string => place.toString())
-    }
+    KomaRollingNumber({ digits: total ? this.state.categoryCount : this.state.matchCount,
+      minSize: 11, digitSize: this.toolLabels.compactCount ? 11 : 14, color: this.toolForeground() })
   }
 
   @Builder
