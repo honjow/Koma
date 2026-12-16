@@ -65,7 +65,9 @@ export interface SyncDataset {
 }
 
 export function syncUtf8(text: string): Uint8Array {
-  return new util.TextEncoder().encodeInto(text)
+  // TextEncoder.encodeInto('') can return undefined on HarmonyOS. Only a
+  // genuinely empty string is a valid empty payload, never mask encoding failures.
+  return text === '' ? new Uint8Array(0) : new util.TextEncoder().encodeInto(text)
 }
 
 export function syncDigest(text: string): string {

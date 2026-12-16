@@ -79,11 +79,21 @@ const metrics = compile('DeviceSyncMetrics', {
 })
 const wire = compile('DeviceSyncWire', {
   './DeviceSyncFacts': facts,
-  '@kit.ArkTS': { util: { generateRandomUUID: randomUUID, TextEncoder: class { encodeInto(text) { return Buffer.from(text) } } } },
+  '@kit.ArkTS': { util: { generateRandomUUID: randomUUID,
+    // On device 103 an empty string produces no byte buffer.
+    TextEncoder: class { encodeInto(text) { return text === '' ? undefined : Buffer.from(text) } },
+  } },
   '@kit.CryptoArchitectureKit': {
     cryptoFramework: { createMd: () => {
       const digest = createHash('sha256')
-      return { updateSync: ({ data }) => digest.update(data), digestSync: () => ({ data: digest.digest() }) }
+      return {
+        updateSync({ data }) {
+          // Never pass missing or empty input to the native update.
+          if (data.byteLength === 0) throw new Error('invalid parameters.')
+          digest.update(data)
+        },
+        digestSync: () => ({ data: digest.digest() }),
+      }
     } },
   },
 })

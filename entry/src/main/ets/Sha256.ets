@@ -24,7 +24,10 @@ export function digestHex(bytes: Uint8Array): string {
  * @throws 摘要失败时向调用方传播。 */
 export function sha256Hex(bytes: Uint8Array): string {
   const md = createSha256()
-  md.updateSync({ data: bytes })
+  // ArkData snapshots can legitimately be empty (first sync or last visit removed).
+  // HarmonyOS rejects an empty update. Finalize the unmodified SHA-256 state
+  // so the empty input still has its standard digest and native failures propagate.
+  if (bytes.byteLength > 0) md.updateSync({ data: bytes })
   const result = md.digestSync().data
   if (result.length !== 32) throw new Error('invalid_digest_length')
   return digestHex(result)
