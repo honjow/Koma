@@ -1,7 +1,7 @@
 const fs = require('node:fs'), assert = require('node:assert/strict');
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript');
 const root = require('node:path').resolve(__dirname, '..') + '/';
-const { createRdbPort } = require('./user_data_rdb_fixture.cjs');
+const { createRdbPort, createRdbModelLoader } = require('./user_data_rdb_fixture.cjs');
 const rdb = createRdbPort();
 const data = new Map(), published = [], appearance = { colorMode: -1 };
 const model = 'entry/src/main/ets/model/';
@@ -25,9 +25,10 @@ arkdata.relationalStore = rdb.relationalStore;
 const keyed = evaluate(model+'UserKeyedRecords.ets',{});
 const localRows = evaluate(model+'LocalDataRows.ets',{});
 const readerColumns = evaluate(model+'ReaderPreferenceColumns.ets',{'./LocalDataRows':localRows,'./ReaderDisplaySettings':display});
-const sharedShelfRows = evaluate(model+'ShelfSharedRows.ets',{'./LocalDataRows':localRows,'../deviceSync/DeviceSyncData':{}});
-const openDatabaseModule = () => evaluate(model+'UserDataDatabase.ets',{'@kit.ArkData':arkdata,'@kit.CoreFileKit':{fileIo:fs},
- './ReaderPreferenceColumns':readerColumns,'./ShelfSharedRows':sharedShelfRows});
+// A cold reopen needs a new module cache while retaining the same SQLite files.
+const openDatabaseModule = () => createRdbModelLoader(ts, {
+ '@kit.ArkData':arkdata, '@kit.CoreFileKit':{fileIo:fs}, '@kit.ArkTS':{}, '@kit.CryptoArchitectureKit':{},
+})('model/UserDataDatabase');
 const database = openDatabaseModule();
 const updateReports = evaluate(model+'LibraryUpdateReportRows.ets',{'./LocalDataRows':localRows});
 const preferenceRows = evaluate(model+'PreferenceColumnRows.ets',{'./UserDataDatabase':database,'./UserKeyedRecords':keyed,

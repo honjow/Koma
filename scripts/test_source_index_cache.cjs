@@ -5,7 +5,7 @@ const vm=require('node:vm')
 const ts=require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const sourcePath=require('node:path').join(__dirname,'../entry/src/main/ets/sourceRuntime/SourceIndexService.ets')
 const cacheKey='cache/source-index-metadata.v1.json'
-const {createRdbPort}=require('./user_data_rdb_fixture.cjs')
+const {createRdbPort,createRdbModelLoader}=require('./user_data_rdb_fixture.cjs')
 const item=(id='A',extra={})=>({id,name:id,pkg:`${id}.koma`,icon:`${id}.png`,version:'1',nsfw:true,...extra})
 const tick=()=>new Promise(setImmediate)
 function homepageGuard(){
@@ -25,9 +25,12 @@ function harness(store=new Map(), installedOrigin, cacheFiles=new Map(), rdb=cre
   .map(file=>fs.readFileSync(sourcePath.replace('SourceIndexService.ets',file),'utf8')).join('\n')
  const activitySource=fs.readFileSync(sourcePath.replace('sourceRuntime/SourceIndexService.ets','model/BackupRestoreActivity.ets'),'utf8')
  const signalsSource=fs.readFileSync(sourcePath.replace('sourceRuntime/SourceIndexService.ets','deviceSync/DeviceSyncSignals.ets'),'utf8')
+ const database=createRdbModelLoader(ts,{
+  '@kit.ArkData':{relationalStore:rdb.relationalStore},'@kit.CoreFileKit':{fileIo:fs},
+  '@kit.ArkTS':{},'@kit.CryptoArchitectureKit':{},
+ })('model/UserDataDatabase')
  const sqliteSource=[
-  'model/LocalDataRows.ets','model/ReaderDisplaySettings.ets','model/ReaderPreferenceColumns.ets','model/ShelfSharedRows.ets',
-  'model/UserDataDatabase.ets','model/UserKeyedRecords.ets','sourceRuntime/SourceSubscriptionStorage.ets',
+  'model/UserKeyedRecords.ets','sourceRuntime/SourceSubscriptionStorage.ets',
   'model/SourceIndexIconCache.ets',
  ].map(file=>fs.readFileSync(sourcePath.replace('sourceRuntime/SourceIndexService.ets',file),'utf8')).join('\n')
  const data=fs.readFileSync(sourcePath.replace('sourceRuntime/SourceIndexService.ets','deviceSync/DeviceSyncData.ets'),'utf8')
@@ -36,6 +39,8 @@ function harness(store=new Map(), installedOrigin, cacheFiles=new Map(), rdb=cre
   ['checkText','syncCatalogAddress','syncPublicLabel'].includes(node.name?.text)).map(node=>node.getText(dataTree)).join('\n')
  const source=(publicFields+'\n'+sqliteSource+'\n'+activitySource+'\n'+signalsSource+'\n'+workerSource+'\n'+serviceSource).replace(/^import[\s\S]*?from '[^']+'\n/gm,'').replace(/^export \{[^\n]+\} from '[^']+'\n/gm,'').replace(/@Concurrent/g,'').replace(/@ObservedV2/g,'').replace(/@Trace /g,'')
  const globals={exports,Map,Date,JSON,Array,Number,Promise,console,ArrayBuffer,Uint8Array,setTimeout,clearTimeout,
+  openUserDataDatabase:database.openUserDataDatabase,hasUserDataMigration:database.hasUserDataMigration,
+  markUserDataMigration:database.markUserDataMigration,
   relationalStore:rdb.relationalStore,
   preferences:{getPreferences:async()=>pref},
   fs:{access:async p=>cacheFiles.has(p),readText:async p=>{if(failRead)throw Error('read');return cacheFiles.get(p)}},
