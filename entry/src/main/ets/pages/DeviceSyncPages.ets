@@ -251,7 +251,7 @@ export struct DeviceSyncOverviewPage {
           if (this.cloud.available) {
             ListDivider()
             ConciseListRow({ title: t('device_sync_cloud_title'), leadingIcon: $r('sys.symbol.cloud'),
-              subtitle: cloudOverviewStatus(this.cloud, this.state.selected.some((group: SyncGroup): boolean => group !== 'footprints')),
+              subtitle: cloudOverviewStatus(this.cloud, this.state.selected.length > 0),
               action: (): void => { this.onOpenHuaweiCloud() } })
           }
         }

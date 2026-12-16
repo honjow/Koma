@@ -3,6 +3,7 @@ import { relationalStore } from '@kit.ArkData'
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
+import { prepareCloudFootprints } from '../model/FootprintScope'
 import { LibraryRdbStorage, LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
 import { readerPositions } from '../model/ReaderDataRows'
 import { appReaderSessionStore, publishLiveCloudReading } from '../model/ReaderSessionStore'
@@ -78,9 +79,7 @@ class HuaweiCloudSync {
     this.verificationRun = komaCloudVerificationRun()
     this.readingVerificationWork = komaCloudReadingVerificationWork()
     this.view.verificationOnly = this.verificationRun !== '' || this.readingVerificationWork !== ''
-    this.selection = this.readingVerificationWork === '' ?
-      (): SyncGroup[] => selection().filter((group: SyncGroup): boolean => group !== 'footprints') :
-      (): SyncGroup[] => ['reading']
+    this.selection = this.readingVerificationWork === '' ? selection : (): SyncGroup[] => ['reading']
     const active = storage.load().active
     this.view.enabled = active?.enabled === true && !this.view.verificationOnly
     this.view.lastSuccess = !this.view.verificationOnly && active?.endpointIdentity === 'huawei-cloud-rdb' ?
@@ -334,6 +333,13 @@ class HuaweiCloudSync {
     // restore gate tied to the platform task's completion or confirmed stop.
     return BackupRestoreActivity.runWrite(async (): Promise<void> => {
       if (generation !== this.generation) throw new Error('sync_local_busy')
+      // A shelf transfer can just have changed privacy. Recheck the committed
+      // membership under the same restore gate as the native footprint task.
+      if (tables.includes('work_footprints')) {
+        await prepareCloudFootprints(store)
+        if (generation !== this.generation || this.restoring || !this.view.enabled ||
+          !this.verificationContextMatches()) throw new Error('sync_local_busy')
+      }
       await this.startNativeTransfer(store, tables, predicate)
     })
   }
@@ -530,12 +536,17 @@ class HuaweiCloudSync {
           this.nativeEnabled = true
           guard()
         }
+        const ordinary = tables.filter((name: string): boolean => name !== 'work_footprints')
         if (selected.includes('shelf')) {
           await this.transfer(store, SHELF_PARENT_TABLES)
           guard()
           // Smart categories need their rule rows before publication.
-          await this.transfer(store, tables.filter(table => !SHELF_PARENT_TABLES.includes(table)))
-        } else await this.transfer(store, tables)
+          await this.transfer(store, ordinary.filter(table => !SHELF_PARENT_TABLES.includes(table)))
+        } else if (ordinary.length > 0) await this.transfer(store, ordinary)
+        if (selected.includes('footprints')) {
+          guard()
+          await this.transfer(store, cloudTablesForGroups(['footprints']))
+        }
       }
     } catch (error) {
       failure = error as Error

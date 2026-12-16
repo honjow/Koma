@@ -1,6 +1,6 @@
 # Koma 华为云同步表
 
-AGC 开发环境容器为 `koma_user_data`，本地数据库名称填 `Koma`，对应端侧唯一业务库 `Koma.db`。2026-11-22 在 Edge 保存并读回下列 13 张表，生产环境待实施。201 上 CloudKit 拒绝了容器名 `Koma`，所以原位改用平台曾成功连接的容器名，保留表和本地库名。业务路径按作品或业务键读写，本地字段无需经过云端。
+AGC 开发环境容器为 `koma_user_data`，本地数据库名称填 `Koma`，对应端侧唯一业务库 `Koma.db`。201 上 CloudKit 拒绝了容器名 `Koma`，所以沿用平台曾成功连接的容器名。2026-12-16 在原 13 张表的基础上增加作品足迹。开发环境和包内配置共 14 张表、92 个字段，包内版本为 30。按用户决定，**作品足迹只保留在开发环境**。生产环境沿用原 13 张表。正式发布前需单独确认这项兼容性新增，开发包的收发结果不能代表生产环境。
 
 | 范围 | AGC 数据类型 | `Koma.db` 表名 | 端侧去重主键 |
 | --- | --- | --- | --- |
@@ -17,12 +17,19 @@ AGC 开发环境容器为 `koma_user_data`，本地数据库名称填 `Koma`，�
 | 按书阅读设置 | `BookReaderModes` | `book_reader_modes` | `comic_id` |
 | 书源订阅 | `SourceSubscriptions` | `source_subscriptions` | `url` |
 | 搜索历史 | `SearchHistory` | `search_history` | `entry_key` |
+| 作品足迹（仅开发环境） | `WorkFootprints` | `work_footprints` | `event_id` |
 
 字段、类型和主键的客户端定义见[包内云配置](../../../entry/src/main/resources/rawfile/arkdata/cloud/cloud_schema.json)。迁移重放读取实际 SQLite 表来核对字段、类型、空值约束和主键。作品章节图片、本机路径、设备阅读参数、凭据和会话各由原有本地存储负责。端侧表和旧数据映射见[本地数据治理](local-data-governance.md)。
 
 分类创建时生成一次 UUID。本地分类、作品归属、WebDAV 和华为云使用这个 ID。分类改名保留 ID。升级旧库时，已有的共享 UUID 直接作为分类 ID，旧本机 ID 的引用与分类放在同一事务里改写。同名分类合并归属，保留隐私设置、智能规则、显示策略和导入关联。旧 ID 的对应关系只供兼容旧 WebDAV 状态和处理晚到的归属。
 
-## 本次开发环境验证
+## 作品足迹开发环境验证（#507）
+
+两项服务沿用[公共同步选择](webdav-sync-redesign-proposal.md#哪些数据能走)。同一次访问可能有多段阅读，必须按事件主键去重。只登记公开表的 13 个字段。设备来源仅有本机生成的随机标识及类别，个人设备名、机型、本地封面和路径不进入云表。隐私归属与本地列的处理见[本地数据治理](local-data-governance.md)。阅读、收藏和分类表先完成传输，再在同一恢复保护下复核归属，单独同步足迹。只选择足迹时不启动空的常规表传输。
+
+201 与 103 使用同签开发包的独立临时库，仅注册该表。新建表后系统服务报 `can not find schema record type:WorkFootprints` 和 `-1108`，即使 201 收到失败回执，控制台仍能按事件编号查到首次写入。先查云端编号再判断是否补发，防止重复创建。两台在用户授权下重启，使用同一个包复验。103 收到 201 的浏览事件，随后回传一段 31 秒的阅读，201 对本批读出两次访问、31 秒，接收端均未携带本机封面路径。201 按本批两个事件主键清理后，控制台只读核对原有 30 个事件编号全部保留，两个测试编号均不存在。两端临时库已移除。实测记录见 #507。无需将重启设为使用条件。
+
+## 原 13 张表的开发环境验证
 
 - 201 已覆盖升级并注册全部 13 张表。ArkData 拒绝 `CHECK` 约束，已在迁移中更正。手动单作品 `cloudSyncEx` 需要关闭 `autoSync` 和 `autoSyncSwitch`。云表版本变化时，注册还会清除同步游标。ArkData 的 `UPGRADE_SCHEMA` 事件直接触发应用级同步，绕过手动请求的作品条件。201 复测在该路径查询了书架及分类等表，查询返回空，日志中未见对应上传。[OpenHarmony 注册表实现](https://github.com/openharmony/distributeddatamgr_datamgr_service/blob/master/services/distributeddataservice/service/rdb/rdb_general_store.cpp) · [升级事件实现](https://github.com/openharmony/distributeddatamgr_datamgr_service/blob/master/services/distributeddataservice/service/cloud/cloud_service_impl.cpp)
 - 调测查询确认 `ReaderCurrentPositions` 只有《遇强则强，我的修为无上限》的第 2 话第 88 页，`ReaderChapterStates` 和 `ReaderSourceHistory` 暂无记录。包内两处 schema 版本已从 `13` 对齐云端实际版本 `29`。原账号复测已直接使用 `29`，云端返回 1 条续读记录，但 201 仍报 `can not find schema record type:ReaderCurrentPositions`。103 已重连并通过 HDC 应答，在启用同步前退出。保留测试数据，双机续读未通过。

@@ -1,13 +1,13 @@
 {
   "metaVersion": 65537,
-  "version": 29,
+  "version": 30,
   "bundleName": "com.honjow.koma",
   "e2eeEnable": false,
   "databases": [{
     "name": "Koma",
       "alias": "koma_user_data",
     "bundleName": "com.honjow.koma",
-      "version": 29,
+      "version": 30,
     "autoSyncType": 0,
     "tables": [
       {"name": "shelf_works", "alias": "ShelfWorks", "fields": [
@@ -114,6 +114,21 @@
         {"colName": "entry_key", "alias": "entry_key", "type": 3, "primary": true, "nullable": true, "dupCheckCol": true},
         {"colName": "query", "alias": "query", "type": 3, "primary": false, "nullable": true, "dupCheckCol": false},
         {"colName": "updated_at", "alias": "updated_at", "type": 1, "primary": false, "nullable": true, "dupCheckCol": false}
+      ]},
+      {"name": "work_footprints", "alias": "WorkFootprints", "fields": [
+        {"colName": "event_id", "alias": "event_id", "type": 3, "primary": true, "nullable": false, "dupCheckCol": true},
+        {"colName": "visit_id", "alias": "visit_id", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "origin", "alias": "origin", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "form", "alias": "form", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "comic_id", "alias": "comic_id", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "source_id", "alias": "source_id", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "manga_id", "alias": "manga_id", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "title", "alias": "title", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "source_name", "alias": "source_name", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "cover_uri", "alias": "cover_uri", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "chapter", "alias": "chapter", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "started_at", "alias": "started_at", "type": 1, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "ended_at", "alias": "ended_at", "type": 1, "primary": false, "nullable": false, "dupCheckCol": false}
       ]}
     ]
   }]
