@@ -403,6 +403,20 @@ enum SourceDetailContentState {
   LOCAL = 'local',
 }
 
+// Keep button teardown out of the detail page's own render pass. Its
+// position and motion are shared with the page and the reader handoff.
+@ComponentV2
+struct DetailReadActionSlot {
+  @Require @Param shown: boolean
+  @BuilderParam content: () => void
+
+  build() {
+    if (this.shown) {
+      this.content()
+    }
+  }
+}
+
 @ComponentV2
 export struct MangaDetailPage {
   @Param transitionCoverId: string = ''
@@ -5238,7 +5252,7 @@ export struct MangaDetailPage {
 
   @Builder
   private FloatingReadAction() {
-    if (this.showsFloatingReadAction()) {
+    DetailReadActionSlot({ shown: this.showsFloatingReadAction() }) {
       MangaDetailReadButton({
         chrome: this.chrome,
         motionState: this.readMotion,
