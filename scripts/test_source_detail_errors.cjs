@@ -408,6 +408,20 @@ test('retry during a pending detail keeps its successful content and ends pendin
   assert.equal(f.page.sourceDetailContentState, 'ready')
   assert.match(f.page.feedbackText, /source_failure_network/)
 })
+test('a missing source keeps the chip as the sole hint only when the saved catalog is readable', async () => {
+  for (const readable of [true, false]) {
+    const { page } = fixture()
+    const chapters = readable ? [{ title: 'Saved chapter' }] : []
+    Object.assign(page, { manga: { title: 'Saved work' }, chapters, sourceDetailDataResolved: true,
+      sourceChaptersResolved: readable, sourceDetailContentState: 'ready',
+      sourceRegistry: { lookup: () => ({ ok: false }) }, missingSourceDisplayName: () => 'Test' })
+    await page.loadSourceMangaDetail('source.test', 'work', true)
+    assert.equal(page.missingSourceName, 'Test')
+    assert.equal(page.feedbackText, readable ? '' : 'device_sync_missing_source')
+    assert.equal(page.sourceDetailContentState, readable ? 'ready' : 'error')
+    assert.deepEqual(page.chapters, chapters)
+  }
+})
 test('force reload honors a successful empty remote directory instead of keeping stale rows', async () => {
   const f = fixture()
   Object.assign(f.page, { manga: { title: 'Old' }, chapters: [{ title: 'Old chapter' }],

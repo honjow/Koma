@@ -1947,9 +1947,9 @@ export struct MangaDetailPage {
         this.sourceDetailDataResolved = true
         this.sourceChaptersResolved = retainedChaptersResolved
         this.sourceDetailContentState = waitingForChapters ? SourceDetailContentState.ERROR : retainedState
-        // A readable cached detail keeps its content. The source chip warning
-        // icon is the only inline hint; starting a chapter owns the blocking prompt.
-        this.feedbackText = waitingForChapters ? failureText : ''
+        // Only a missing source has a warning on the source chip (#271).
+        // A failed explicit refresh still needs feedback beside a retained catalog.
+        this.feedbackText = sourceUnavailable && !waitingForChapters ? '' : failureText
         return
       }
       const fallbackDetail = this.sourceDetailFromInitialRouteManga(sourceId, mangaId)
