@@ -61,6 +61,7 @@ export interface SourcePackageManagerRouteParam {
   settingsSourceId: string
   recoverySourceId?: string
   recoverySourceName?: string
+  onSourceRecovered?: () => Promise<void>
   onSettingsSaved?: () => void
   chrome?: SourceCatalogPageChrome
 }
@@ -316,20 +317,21 @@ export class RouterHelper {
     stack.pushPath({ name: RouteName.SEARCH, param: param })
   }
 
-  static openMissingSourceRecovery(sourceId: string, name: string): void {
+  static openMissingSourceRecovery(sourceId: string, name: string, onSourceRecovered?: () => Promise<void>): void {
     const recovery: SourcePackageManagerRouteParam = {
-      settingsSourceId: '', recoverySourceId: sourceId, recoverySourceName: name, chrome: new SourceCatalogPageChrome(),
+      settingsSourceId: '', recoverySourceId: sourceId, recoverySourceName: name, onSourceRecovered, chrome: new SourceCatalogPageChrome(),
     }
     RouterHelper.appPathStack?.pushPath({ name: RouteName.SOURCE_PACKAGE_MANAGER, param: recovery })
   }
 
-  static promptMissingSourceRecovery(context: UIContext, sourceId: string, name: string, hasSavedLocation: boolean): void {
+  static promptMissingSourceRecovery(context: UIContext, sourceId: string, name: string, hasSavedLocation: boolean,
+    onSourceRecovered?: () => Promise<void>): void {
     context.showAlertDialog(komaAlertOptions({
       title: AppStrings.get('device_sync_missing_source').replace('%s', name),
       message: hasSavedLocation ? AppStrings.get('device_sync_saved_location') : '',
       primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => {} },
       secondaryButton: { value: AppStrings.get('device_sync_find_source'), action: (): void => {
-        RouterHelper.openMissingSourceRecovery(sourceId, name)
+        RouterHelper.openMissingSourceRecovery(sourceId, name, onSourceRecovered)
       } },
     }))
   }

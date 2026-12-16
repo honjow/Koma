@@ -50,6 +50,7 @@ export interface SourceIndexEntry {
   repositoryUrl?: string
   id: string
   name: string
+  mihonSourceIds?: string[]
   localizedNames?: Record<string, string>
   presentation?: SourcePresentation
   version: string
@@ -333,6 +334,10 @@ export function parseIndexEntry(raw: Object): SourceIndexEntry | undefined {
   if (isInvalidSourceLocalizedNames(record['localizedNames'])) {
     return undefined
   }
+  // Never round a Mihon int64 through a JSON number.
+  const ids = record['mihonSourceIds']
+  const mihonSourceIds = Array.isArray(ids) && ids.length > 0 &&
+    ids.every((id: Object): boolean => typeof id === 'string' && /^-?\d{1,19}$/.test(id)) ? ids as string[] : undefined
   const rawMinAppVersion = record['minAppVersion']
   if (rawMinAppVersion !== undefined && typeof rawMinAppVersion !== 'string') {
     return undefined
@@ -344,6 +349,7 @@ export function parseIndexEntry(raw: Object): SourceIndexEntry | undefined {
   return {
     id,
     name,
+    mihonSourceIds,
     localizedNames: normalizeSourceLocalizedNames(record['localizedNames']),
     presentation: normalizeSourcePresentation(record['presentation']),
     version: safeString(record['version']),
@@ -367,6 +373,7 @@ export function entryWithCachedIcon(entry: SourceIndexEntry, iconUri: string): S
     id: entry.id,
     repositoryUrl: entry.repositoryUrl,
     name: entry.name,
+    mihonSourceIds: entry.mihonSourceIds,
     localizedNames: entry.localizedNames,
     presentation: entry.presentation,
     version: entry.version,

@@ -14,6 +14,50 @@ import { AppStrings } from '../i18n/AppStrings'
 import { MihonSourceIdentity, mihonChapterPathIdentity, mihonPathIdentity,
   mihonTargetChapterId } from '../sourceRuntime/MihonSourceIdentity'
 import { ComicTrackerMapping, TrackerProviderId } from './TrackerModels'
+import { SourceIndexEntry } from '../sourceRuntime/SourceIndexMetadata'
+import { SourceRuntimeRegistryEntry } from '../sourceRuntime/SourceRuntimeRegistry'
+
+export interface MihonSourceCandidate {
+  id: string
+  name: string
+  enabled: boolean
+}
+
+// Discovery can offer a package, never supply a work ID or migrate progress.
+// Prefer installed declarations. An older catalog can only suggest a unique name.
+export function mihonSourceCandidate(record: MihonImportIdentity, installed: SourceRuntimeRegistryEntry[],
+  catalog: SourceIndexEntry[]): MihonSourceCandidate | undefined {
+  const original = record.work.sourceId
+  const linked = record.linkedWork?.sourceId
+  const declared = installed.filter((item: SourceRuntimeRegistryEntry): boolean =>
+    item.mihonImport?.sourceIds.includes(original) === true)
+  if (!linked && declared.length > 1) return undefined
+  const local = linked ? installed.find((item: SourceRuntimeRegistryEntry): boolean => item.sourceId === linked) : declared[0]
+  if (local !== undefined) {
+    return { id: local.sourceId, name: local.manifestName, enabled: local.enabled && !local.packageManifestUnavailable }
+  }
+  const exact = catalog.filter((item: SourceIndexEntry): boolean => item.mihonSourceIds?.includes(original) === true)
+  if (!linked && exact.length > 1) return undefined
+  const known = linked || exact[0]?.id || record.matchedSourceId
+  if (known) {
+    const current = installed.find((item: SourceRuntimeRegistryEntry): boolean => item.sourceId === known)
+    const remote = catalog.find((item: SourceIndexEntry): boolean => item.id === known)
+    return { id: known, name: current?.manifestName || remote?.name || record.sourceName || known,
+      enabled: current?.enabled === true && !current.packageManifestUnavailable }
+  }
+  const name = mihonMatchText(record.sourceName)
+  if (!name) return undefined
+  const named = catalog.filter((item: SourceIndexEntry): boolean => {
+    if (item.mihonSourceIds !== undefined) return false
+    const translations = item.localizedNames
+    return mihonMatchText(item.name) === name || translations !== undefined &&
+      Object.keys(translations).some((key: string): boolean => mihonMatchText(translations[key]) === name)
+  })
+  if (named.length !== 1 || installed.some((item: SourceRuntimeRegistryEntry): boolean => item.sourceId === named[0].id)) {
+    return undefined
+  }
+  return { id: named[0].id, name: named[0].name, enabled: false }
+}
 
 export interface MihonMatchingSource {
   sourceId: string

@@ -483,6 +483,17 @@ test('Mihon import merges an existing edition and keeps a newer local reading po
    bookmarked: true, pageIndex: 4, fetchedAt: 0, uploadedAt: 0, sourceOrder: 1, modifiedAt: 50 }],
   history: [{ chapterUrl: '/work/17/chapter/6', readAt: 50, readDuration: 1 }],
  }
+ const pending = { work, sourceName: 'Book source' }
+ const offer = { id: 'original', name: 'Original', mihonSourceIds: [work.sourceId] }
+ const legacy = { id: 'legacy', name: pending.sourceName }
+ const source = { sourceId: offer.id, manifestName: offer.name, mihonImport: { sourceIds: [work.sourceId] } }
+ assert.equal(planning.mihonSourceCandidate(pending, [], [legacy, offer]).id, offer.id)
+ assert.equal(planning.mihonSourceCandidate(pending, [], [offer, { ...offer, id: 'copy' }]), undefined)
+ assert.equal(planning.mihonSourceCandidate(pending, [], [legacy]).id, legacy.id)
+ assert.equal(planning.mihonSourceCandidate(pending, [], [{ ...legacy, mihonSourceIds: ['123'] }]), undefined)
+ for (const enabled of [false, true]) {
+  assert.equal(planning.mihonSourceCandidate(pending, [{ ...source, enabled }], []).enabled, enabled)
+ }
  const library = new InMemoryLibraryStore()
  const category = library.createCustomCategory('Local category')
  const existing = planning.mihonPlaceholder({ id: 'retained-id', work, categoryIds: [category.id], sourceName: 'Book source' })

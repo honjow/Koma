@@ -326,9 +326,11 @@ test('updates use the selected enabled subscription without requiring the old ad
 })
 test('successful metadata persists across service/runtime recreation, normalized URL isolated, iconUri discarded',async()=>{
  const h=harness(),s=h.make()
- const r=await fetched(h,s,' HTTPS://Example.COM/repo/ ',[item('A',{iconUri:'file://expired'})]);assert.equal(r.ok,true)
+ const r=await fetched(h,s,' HTTPS://Example.COM/repo/ ',[item('A',{iconUri:'file://expired',mihonSourceIds:['6286738698187452081']}),item('B',{mihonSourceIds:[6286738698187452081]})]);assert.equal(r.ok,true)
  const fresh=harness(h.store, undefined, h.cacheFiles, h.rdb).make()
  const entries=await fresh.loadCachedIndex('https://example.com/repo/index.json')
+ assert.equal(entries[0].mihonSourceIds[0],'6286738698187452081')
+ assert.equal(entries[1].mihonSourceIds,undefined)
  assert.equal(entries[0].id,'A');assert.equal(entries[0].nsfw,true);assert.equal(entries[0].iconUri,undefined)
  assert.equal(await fresh.loadCachedIndex('https://other.test/repo/'),undefined)
  assert.equal(await fresh.loadCachedIndex('invalid'),undefined)

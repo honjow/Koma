@@ -171,6 +171,7 @@ import { SourceSearchPage } from './SourceSearchPage'
 import { SourceMangaGrid } from '../components/SourceMangaGrid'
 import { MangaGridItem } from '../components/MangaGridItem'
 import { MangaMigrationPage } from './MangaMigrationPage'
+import { mihonSourceCandidate } from '../model/MihonImportPlanning'
 import { MihonImportService } from '../model/MihonImportService'
 import { LibraryFilterStore } from '../model/LibraryFilterStore'
 import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
@@ -3805,6 +3806,26 @@ struct Index {
     const firstLoad = !this.mihonSourceVersionsLoaded
     this.mihonSourceVersionsLoaded = true
     this.mihonSourceVersions = versions
+    // Only the recovery route that requested this installation may resume it.
+    const routes = this.appPathStack.getAllPathName()
+    const top = routes.length - 1
+    if (routes[top] === RouteName.SOURCE_PACKAGE_MANAGER) {
+      const recovery = this.appPathStack.getParamByIndex(top) as SourcePackageManagerRouteParam
+      const recovered = recovery?.onSourceRecovered
+      if (recovered !== undefined && changed.includes(recovery.recoverySourceId ?? '')) {
+        recovery.onSourceRecovered = undefined
+        // Resolve declared paths first. A background title scan can take
+        // minutes on a large import and must not delay the requested book.
+        this.queueMihonMatching(changed, true)
+        this.mihonMatching = this.mihonMatching.then(async (): Promise<void> => {
+          if (this.appPathStack.getAllPathName().length !== routes.length ||
+            this.appPathStack.getParamByIndex(top) !== recovery ||
+            !sourceRuntimeEntryEnabled(this.sourceRegistry.lookup(recovery.recoverySourceId ?? '').entry)) return
+          this.appPathStack.pop(false)
+          await recovered()
+        }).catch((error: Error): void => { DiagnosticLogger.exception('backup', 'mihon_recovery_failed', error) })
+      }
+    }
     if (changed.length > 0) this.queueMihonMatching(changed, firstLoad)
     const pending = this.pendingContinuationAfterSourceInstall
     if (pending !== undefined) {
@@ -4226,10 +4247,45 @@ struct Index {
     entry?: ReaderCardEntry): Promise<boolean> {
     let imported = this.libraryStore.getMihonImportWork(comicId)
     if (imported === undefined) return false
+    let retryInstalled = false
+    if (!imported.targetComicId) {
+      const cache = this.sourcePackageManagerCache
+      let source = mihonSourceCandidate(imported, this.sourceRegistry.list(), cache.indexEntries)
+      if (source === undefined && cache.indexEntries.length === 0) {
+        const request = ++this.sourceReaderOpenRequest
+        const tab = this.selectedTab
+        const path = this.appPathStack.getAllPathName().join('/')
+        try {
+          await cache.prepareMihonCatalog(this.getUIContext().getHostContext() as common.UIAbilityContext,
+            this.languageState.effectiveLocale)
+        } catch (error) {
+          DiagnosticLogger.exception('backup', 'mihon_catalog_unavailable', error as Error)
+        }
+        if (request !== this.sourceReaderOpenRequest || tab !== this.selectedTab ||
+          path !== this.appPathStack.getAllPathName().join('/') || !this.appForegroundState.active) return true
+        imported = this.libraryStore.getMihonImportWork(comicId)
+        if (imported === undefined) return true
+        source = mihonSourceCandidate(imported, this.sourceRegistry.list(), cache.indexEntries)
+      }
+      if (!imported.targetComicId && source !== undefined && !source.enabled) {
+        if (!resume) RouterHelper.pushMangaDetail({ mangaId: comicId }, true)
+        RouterHelper.promptMissingSourceRecovery(this.getUIContext(), source.id, source.name, true, async (): Promise<void> => {
+          if (!resume) {
+            const top = this.appPathStack.getAllPathName().length - 1
+            const detail = this.appPathStack.getParamByIndex(top) as MangaDetailRouteParam | undefined
+            if (detail?.mangaId !== comicId) return
+            this.appPathStack.pop(false)
+          }
+          await this.openMihonImportedWork(comicId, resume, fromHistory, entry)
+        })
+        return true
+      }
+      retryInstalled = source?.enabled === true && !imported.matchedSourceId && !imported.linkedWork
+    }
     // An exact edition can show its detail immediately. Its successful catalog
     // load resolves the original progress with the same response.
-    if (!imported.targetComicId && (resume ? fromHistory || imported.linkedWork !== undefined ||
-      imported.matchedSourceId !== undefined : imported.linkedWork === undefined && imported.matchedSourceId !== undefined)) {
+    if (!imported.targetComicId && (retryInstalled || (resume ? fromHistory || imported.linkedWork !== undefined ||
+      imported.matchedSourceId !== undefined : imported.linkedWork === undefined && imported.matchedSourceId !== undefined))) {
       this.closeHistoryResumeLoading()
       const generation = ++this.sourceReaderOpenRequest
       const tab = this.selectedTab

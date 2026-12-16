@@ -47,6 +47,7 @@ function sameSourceIndexEntry(left: SourceIndexEntry, right: SourceIndexEntry): 
     left.name === right.name && left.lang === right.lang && left.nsfw === right.nsfw &&
     left.homepage === right.homepage && left.author === right.author &&
     left.description === right.description && left.contentRating === right.contentRating &&
+    left.mihonSourceIds?.join(',') === right.mihonSourceIds?.join(',') &&
     sameSourceTranslations(left.localizedNames, right.localizedNames) &&
     sameSourcePresentation(left.presentation, right.presentation)
   )
@@ -386,6 +387,14 @@ export class SourcePackageManagerCache {
           const icon = this.indexIconStates[entry.id]
           if (icon !== undefined) icon.uri = entry.iconUri ?? ''
         }, (): boolean => revision === this.indexLoadRevision && entries === this.indexEntries)
+    }
+  }
+
+  async prepareMihonCatalog(context: common.UIAbilityContext, locale: string): Promise<void> {
+    await this.prepare(context, locale)
+    if (this.indexEntries.length === 0 && this.sourceIndexUrlsForUpdate(this.sourceIndexUrl).length > 0) {
+      this.revalidateInBackground(context)
+      await this.pendingCheck
     }
   }
 

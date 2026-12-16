@@ -5907,11 +5907,11 @@
       "reportedAt": null,
       "reportedDate": "2026-11-15",
       "reportedAtSource": "用户提供真实 .tachibk，要求保留分类、章页、历史与追踪，合并已有作品。未关联时在实际阅读该作品时再说明。",
-      "updatedAt": "2026-11-23T03:02:20+08:00",
-      "status": "197 首次取目录和阅读器退出的全量写入回归已修复",
-      "stage": "首开及单本关联使用作品范围内的 RDB 事务，阅读时长增量追加",
-      "result": "197 大书架有 1,064 本。旧包首次取回 81 章后，合并入后台前的主线程回调占用 4.27 秒。修复包首次取回另两本的 61、21 章，目录发布分别 13.7、14.0 ms。后一部实际续读到原章第 6 页，同章同页退出时回调 1,553.5→39.2 ms。最终包另从历史首次关联单章作品并续读第 6/195 页。两部书架样本的分类、目录及页位冷启动读回，无关书架、目录、分类与阅读行逐行一致。保留测试包和数据，恢复超时并释租。",
-      "remaining": "历史首次续读样本有 126.5 ms 帧，其间根页面和历史重新渲染。已缓存详情进场及切分类长帧仍开放。哔咔另一本原第 5 页正文请求 HTTP 403。未匹配原记录保留，大备份没有追踪记录。",
+      "updatedAt": "2026-12-17T00:31:21+08:00",
+      "status": "197 打开未关联作品及续读均可定位原书源安装卡",
+      "stage": "按订阅编号查找安装项，安装后先处理当前作品。首开及单本关联使用作品范围内的 RDB 事务，阅读时长增量追加",
+      "result": "197 在订阅旧索引上确认禁漫天堂与拷贝漫画分别定位，取消后仍可查看原作品。197 大书架有 1,064 本。旧包首次取回 81 章后，合并入后台前的主线程回调占用 4.27 秒。修复包首次取回另两本的 61、21 章，目录发布分别 13.7、14.0 ms。后一部实际续读到原章第 6 页，同章同页退出时回调 1,553.5→39.2 ms。最终包另从历史首次关联单章作品并续读第 6/195 页。两部书架样本的分类、目录及页位冷启动读回，无关书架、目录、分类与阅读行逐行一致。保留测试包和数据，恢复超时并释租。",
+      "remaining": "安装后回到原作品已隔离验证，未在 197 改写真实书库验证安装后实读。历史首次续读样本有 126.5 ms 帧，其间根页面和历史重新渲染。已缓存详情进场及切分类长帧仍开放。哔咔另一本原第 5 页正文请求 HTTP 403。未匹配原记录保留，大备份没有追踪记录。",
       "evidence": [
         ".hvigor/outputs/mihon-large-mapping-audit/rdb-first-catalog-20261123/summary.json",
         ".hvigor/outputs/mihon-large-mapping-audit/detail-longframe-probe.db",
@@ -15598,6 +15598,24 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "mihon-missing-source-197-1217",
+      "at": "2026-12-17T00:31:21+08:00",
+      "itemId": "MIHON_BACKUP_IMPORT",
+      "kind": "validation",
+      "title": "Mihon 恢复后先查找缺失的原书源",
+      "detail": "197 原第 4 话续读只显示四个已装源。修复后打开详情和取消后再续读均可查找禁漫天堂，拷贝漫画另指向自己的安装卡。保留原书五章和续读位置。设备未安装这两个书源。以实际包规则和模拟安装验证当前作品先于后台搜索打开，离开管理页不跳转。",
+      "evidence": [
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/before/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/finaldetail/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/finalresume/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/finalcard/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/finalcopycard/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/returned/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/flow.log",
+        ".hvigor/outputs/mihon-197-1217/tests-final.log"
+      ]
+    },
     {
       "id": "source-reader-shelf-quota-1217",
       "at": "2026-12-17T00:02:17+08:00",
