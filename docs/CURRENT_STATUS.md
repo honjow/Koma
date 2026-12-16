@@ -15599,6 +15599,19 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "source-reader-shelf-quota-1217",
+      "at": "2026-12-17T00:02:17+08:00",
+      "itemId": "SOURCE_FAILURE_USER_COPY",
+      "kind": "verification",
+      "title": "书架章节预先标有页数时保留书源返回的失败原因",
+      "detail": "199 从足迹进入花火漫画《彻夜之歌》，开始阅读和重试均收到 429 与 image_quota_exhausted。原版单凭页数接受空页表，显示页面目录加载失败。改为核对图片地址数量后，两次独立请求均显示今日图片阅读额度已用完。只验证了该额度场景。",
+      "evidence": [
+        "../koma-sources/.hermes-artifacts/hanabi1216/user-flow-audit/device199__ACO-AL00/unfolded/portrait-1320x2232/hanabi1216/nightread/screen.png",
+        "../koma-sources/.hermes-artifacts/hanabi1216/user-flow-audit/device199__ACO-AL00/unfolded/portrait-1320x2232/hanabi1216/fixednight/screen.png",
+        "../koma-sources/.hermes-artifacts/hanabi1216/user-flow-audit/device199__ACO-AL00/unfolded/portrait-1320x2232/hanabi1216/fixedretry/hilog.txt"
+      ]
+    },
+    {
       "id": "download-pause-1216-508-callback",
       "at": "2026-12-16T19:43:36+08:00",
       "itemId": "DOWNLOAD_BACKGROUND_CANCEL_PAUSES_QUEUE",

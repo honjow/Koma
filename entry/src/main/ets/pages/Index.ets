@@ -1924,6 +1924,12 @@ struct Index {
     }
   }
 
+  // A shelf chapter can advertise its page count before get_pages succeeds.
+  // Match the adapter's catalog contract so metadata alone cannot hide a source error.
+  private hasReaderPagePlan(config: ReaderSessionConfig): boolean {
+    return config.totalPages > 0 && config.pageUris.length === config.totalPages
+  }
+
   private async prepareReaderSession(
     comicId: ComicId,
     chapterId: string | undefined,
@@ -1986,7 +1992,7 @@ struct Index {
     }
     this.readerEntryStage = 'chapter'
     let nextSessionConfig = createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(comic, chapterId, remotePages), validation)
-    if (!sourcePagesReady && nextSessionConfig.totalPages <= 0) {
+    if (!sourcePagesReady && !this.hasReaderPagePlan(nextSessionConfig)) {
       nextSessionConfig = this.createSourceUnavailableReaderSessionConfig(comic, chapterId, nextSessionConfig, sourceFailureReason, sourceFailure)
     }
     this.readerSessionConfig = nextSessionConfig
@@ -2230,7 +2236,7 @@ struct Index {
     const comic = this.readerComicForOpen(work)
     if (comic === undefined || isLinkedArchive(comic)) return null
     const config = createReaderSessionConfigFromComic(comic, unit)
-    return config.chapterId === unit && config.totalPages > 0 ? config : null
+    return config.chapterId === unit && this.hasReaderPagePlan(config) ? config : null
   }
 
   /** @throws 目录页表加载或校验失败时拒绝切章，让当前章节保持可读。 */
@@ -2324,7 +2330,7 @@ struct Index {
     const comic = this.readerComicForOpen(target.work) ?? original
     cancellation.check()
     const config = createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(comic, target.unit), validation)
-    if (config.totalPages > 0) return config
+    if (this.hasReaderPagePlan(config)) return config
     if (this.chapterNeedsReaderSourcePages(comic, target.unit)) {
       throw KomaReaderFailure.sourceError(sourceFailureReason, sourceFailure)
     }
