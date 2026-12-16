@@ -9,7 +9,7 @@ import { Comic } from './ComicModels'
 import { InMemoryLibraryStore } from './LibraryStore'
 import { AppFilesLibraryStorePersistenceAdapter, LibraryStorePersistenceService, prepareLiveLibraryStorage } from './LibraryPersistence'
 import { appReaderSessionStore, prepareLiveReaderStorage } from './ReaderSessionStore'
-import { offlineDownloadQueuePath, prepareOfflineQueueDatabase, readOfflineQueueDatabaseSnapshot, readableOfflineDownloadQueuePath,
+import { PUBLIC_CONTENT_QUEUE_PRIVATE_PATH, prepareOfflineQueueDatabase, readOfflineQueueDatabaseSnapshot, readableOfflineDownloadQueuePath,
   usesOfflineQueueDatabase } from './OfflineDownloadQueueStore'
 import { KOMA_BUNDLE_NAME } from '../common/Constants'
 import { automationEpoch, currentAutomationEpoch } from './AutomationStateEpoch'
@@ -27,7 +27,7 @@ import { BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION } from './BackupEncryptionServi
 import { exportBackupSensitiveData } from './BackupSensitiveData'
 import { writeIndexedBackup } from './BackupIndexedFile'
 import { writeAppTextFile } from './AppFileTextPersistence'
-import { ensureKomaBackgroundContentStorageBase, hasKomaPublicContentStorage } from './KomaContentStorage'
+import { komaContentStorageBase } from './KomaContentStorage'
 import { automaticLocalBackupFileName, checkLocalBackupDirectoryWritable, migrateLocalBackups,
   pruneLocalBackupHistory } from './BackupLocalStorage'
 import { LEGACY_BACKUP_CLOUD_DIRECTORY, publishCloudBackup } from './BackupCloudStorage'
@@ -79,7 +79,7 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     DiagnosticLogger.info('maintenance', 'foreground_skip', '')
     return
   }
-  const contentBase = await ensureKomaBackgroundContentStorageBase(context)
+  const contentBase = komaContentStorageBase(context)
   // A maintenance launch only reads the selected storage. The UI owns migration and recovery.
   await prepareLiveLibraryStorage(context, false)
   await prepareLiveReaderStorage(context, false)
@@ -102,7 +102,7 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       const readingSnapshot = needsReadingSnapshot(document.parts) ? exportReaderBackup(context.filesDir) : undefined
       if (readingSnapshot !== undefined) document.readingProgress = readingSnapshot
       if (document.downloadQueue !== undefined) {
-        const relativeQueue = offlineDownloadQueuePath(contentBase, context.filesDir).substring(context.filesDir.length + 1)
+        const relativeQueue = PUBLIC_CONTENT_QUEUE_PRIVATE_PATH
         if (usesOfflineQueueDatabase(context.filesDir, relativeQueue)) {
           const queue = readOfflineQueueDatabaseSnapshot(context.filesDir, relativeQueue)
           if (queue !== undefined) document.downloadQueue = normalizeBackupDownloadQueuePayload(queue)
@@ -126,7 +126,7 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       const legacyCloud = config.backup.directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY
       const externalDirectory = legacyCloud ? '' : config.backup.directoryUri
       if (!externalDirectory) {
-        if (contentBase === context.filesDir && hasKomaPublicContentStorage(context)) {
+        if (contentBase === context.filesDir) {
           throw new Error('backup_public_storage_unavailable')
         }
         await checkLocalBackupDirectoryWritable(`${contentBase}/backups`)

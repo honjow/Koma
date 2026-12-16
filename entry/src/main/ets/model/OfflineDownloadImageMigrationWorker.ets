@@ -4,7 +4,7 @@ import { writeAppTextFile } from './AppFileTextPersistence'
 import { loadOrScanDownloadDirectoryIndex } from './DownloadDirectoryIndex'
 import { hasPreparedOfflineDownloadLayout, normalizeDownloadLayout, offlineDownloadLayoutCompletionPath } from './DownloadLayoutMigration'
 import { migrateOfflineChapterImageSuffixes } from './OfflineDownloadImageMigration'
-import { OfflineDownloadStore, OFFLINE_DOWNLOAD_ROOT_DIR_NAME, offlineDownloadIndexDirectory } from './OfflineDownloadStore'
+import { createOfflineDownloadStableHash, OfflineDownloadStore, OFFLINE_DOWNLOAD_ROOT_DIR_NAME, offlineDownloadIndexDirectory } from './OfflineDownloadStore'
 
 /** Files and their paths must settle before the destination is used by readers.
  * @throws 布局或索引迁移失败时交由调用方记录，保留恢复日志以供下次重试。 */
@@ -31,6 +31,8 @@ export function prepareOfflineDownloadLayout(storageBase: string, appFilesDir: s
       }
     }
   }
-  if (layoutComplete && failures === 0) writeAppTextFile(offlineDownloadLayoutCompletionPath(appFilesDir), storageBase)
+  if (layoutComplete && failures === 0) {
+    writeAppTextFile(offlineDownloadLayoutCompletionPath(appFilesDir), createOfflineDownloadStableHash(storageBase))
+  }
   return `chapters=${chapters} pages=${pages} failures=${failures} layout_complete=${layoutComplete}`
 }

@@ -45,7 +45,7 @@ export function synchronizeBackgroundMaintenance(context: common.UIAbilityContex
     const updates = await new LibraryUpdatePreferencesStore(context).load(true)
     const policy = await new LibraryAutomationPreferencesStore(context).load()
     const backupService = new BackupService(context)
-    const backup = await backupService.loadAutomaticPreferences()
+    const backup = await backupService.loadAutomaticPreferences(true)
     let servers = readConfiguration(context)?.servers ?? {} as BackgroundServerSnapshot
     if (captureData && updates.autoCheckEnabled && !updates.foregroundOnly && appMembership.hasProAccess()) {
       const source = new RemoteServerStore(context)

@@ -290,8 +290,7 @@ function load(overrides = {}) {
   name === './LegacyBackupPreviewWorker' ? evaluate('LegacyBackupPreviewWorker', () => backupPreviewReader()) :
   name === '../diagnostics/DiagnosticLogger' ? { DiagnosticLogger: { exception() {} } } :
   name === './KomaContentStorage' ? { ensureKomaContentStorageBase: async context => context.publicBase,
-   hasKomaPublicContentStorage: context => context.publicExpected === true,
-   activateKomaPublicStorageGrant: async () => {}, komaContentStorageUri: () => 'file://test' } : {}
+   komaContentStorageBase: context => context.publicBase } : {}
  return evaluate('BackupLocalStorage', requireMock)
 }
 test('shared automatic retention rotates scheduled encrypted backups and protects manual and unreadable backups', async t => {
@@ -1006,7 +1005,7 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  })[name])
  const src = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/BackupService.ets'), 'utf8')
  const between = (start, end) => src.slice(src.indexOf(start), src.indexOf(end, src.indexOf(start)))
- const methods = between('  async export(content?', '  async loadAutomaticPreferences()') +
+ const methods = between('  async export(content?', '  async loadAutomaticPreferences(') +
   between('  async exportToPicker(', '  async exportLocalCopyToPicker(') +
   between('  async exportEncryptedToPicker(', '  async importFromPicker(')
  const js = ts.transpileModule('class BackupExport { ' + methods + ' }', {
@@ -1236,7 +1235,7 @@ test('background app-managed backup writes an encrypted file and fails closed wh
     offlineDownloadQueuePath: () => path.join(priv, 'queue.json'),
     prepareOfflineQueueDatabase: async () => {}, usesOfflineQueueDatabase: () => false,
   },
-  './KomaContentStorage': { ensureKomaBackgroundContentStorageBase: async () => pub, hasKomaPublicContentStorage: () => true }, './BackupLocalStorage': load(),
+  './KomaContentStorage': { komaContentStorageBase: () => pub }, './BackupLocalStorage': load(),
   '../common/Constants': { KOMA_BUNDLE_NAME: 'com.honjow.koma' }, './AutomationStateEpoch': { automationEpoch: () => ({ restoring: false, generation: 1 }), currentAutomationEpoch: () => true },
   './BackupAutomaticDirectory': { async writeAutomaticBackupToDirectory(uri, payload) {
    assert.equal(uri, 'fixture-local-folder')
@@ -1387,6 +1386,7 @@ test('automatic directory selection releases only newly acquired grants when a l
    revokePermission: async ([policy]) => { revoked.push(policy.operationMode); grants &= ~policy.operationMode },
   }
   const automatic = evaluate('BackupAutomaticDirectory', name => ({
+  './KomaContentStorage': { komaContentStorageUri: () => 'file://docs/storage/Users/currentUser/Download/com.honjow.koma' },
    '@kit.CoreFileKit': { fileIo: {}, fileShare, fileUri: {}, picker: {
     DocumentViewPicker: class { async select() { return ['directory-uri'] } },
     DocumentSelectMode: { FOLDER: 1 },
@@ -1410,6 +1410,7 @@ test('automatic directory selection keeps successful grants and releases new one
    activatePermission: async () => { if (failed) throw new Error('activate failed') },
   }
   const automatic = evaluate('BackupAutomaticDirectory', name => ({
+  './KomaContentStorage': { komaContentStorageUri: () => 'file://docs/storage/Users/currentUser/Download/com.honjow.koma' },
    '@kit.CoreFileKit': { fileIo: { access: async () => { throw new Error('probe failed') } }, fileShare,
     fileUri: { FileUri: class { constructor(uri) { this.path = uri } } }, picker: {
      DocumentViewPicker: class { async select() { return ['directory-uri'] } },
@@ -1441,6 +1442,7 @@ test('automatic directory selection releases new grants when permission readback
   revokePermission: async ([policy]) => { revoked.push(policy.operationMode); grants &= ~policy.operationMode },
  }
  const automatic = evaluate('BackupAutomaticDirectory', name => ({
+  './KomaContentStorage': { komaContentStorageUri: () => 'file://docs/storage/Users/currentUser/Download/com.honjow.koma' },
   '@kit.CoreFileKit': { fileIo: {}, fileShare, fileUri: {}, picker: {
    DocumentViewPicker: class { async select() { return ['directory-uri'] } },
    DocumentSelectMode: { FOLDER: 1 },
@@ -1453,7 +1455,7 @@ test('automatic directory selection releases new grants when permission readback
  assert.deepEqual(revoked, [1, 2])
 })
 test('moving the optional automatic copy keeps write access to the public content root', async () => {
- const contentRoot = 'file://docs/storage/Users/currentUser/Download/Koma'
+ const contentRoot = 'file://docs/storage/Users/currentUser/Download/com.honjow.koma'
  const external = 'file://docs/storage/Users/currentUser/Documents/Other'
  const grants = new Map([[contentRoot + '/', 3], [external, 3]])
  const fileShare = { OperationMode: { READ_MODE: 1, WRITE_MODE: 2 },
@@ -1462,10 +1464,16 @@ test('moving the optional automatic copy keeps write access to the public conten
  }
  const automatic = evaluate('BackupAutomaticDirectory', name => ({
   '@kit.CoreFileKit': { fileShare }, './BackupFileFormat': format,
+  './KomaContentStorage': { komaContentStorageUri: () => contentRoot },
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {} } },
  })[name] ?? {})
- await automatic.releaseAutomaticBackupDirectory(contentRoot + '/', 3, [], contentRoot)
- await automatic.releaseAutomaticBackupDirectory(external, 3, [external + '/comics'], contentRoot)
+ const setting = automatic.automaticBackupDirectorySetting(contentRoot + '/')
+ assert.ok(setting && !setting.includes(contentRoot))
+ assert.equal(automatic.automaticBackupDirectoryUri(setting), contentRoot)
+ assert.equal(automatic.automaticBackupDirectoryUri(automatic.automaticBackupDirectorySetting('')), '')
+ assert.equal(automatic.automaticBackupDirectoryUri(automatic.automaticBackupDirectorySetting(external)), external)
+ await automatic.releaseAutomaticBackupDirectory(contentRoot + '/', 3, [])
+ await automatic.releaseAutomaticBackupDirectory(external, 3, [external + '/comics'])
  assert.equal(grants.get(contentRoot + '/'), 3)
  assert.equal(grants.get(external), 1)
 })
@@ -1484,6 +1492,7 @@ test('automatic directory retains one mixed-format history and leaves other file
  fs.writeFileSync(path.join(directory, oldCompressed), Buffer.from(bytes))
  fs.writeFileSync(path.join(directory, unrelated), plain)
  const automatic = evaluate('BackupAutomaticDirectory', name => ({
+  './KomaContentStorage': { komaContentStorageUri: () => 'file://docs/storage/Users/currentUser/Download/com.honjow.koma' },
   '@kit.CoreFileKit': {
    fileIo: { access: fs.existsSync, mkdir: fs.promises.mkdir, listFile: fs.promises.readdir, unlink: fs.promises.unlink },
    fileShare: { activatePermission: async () => {}, OperationMode: { READ_MODE: 1, WRITE_MODE: 2 } },
@@ -1498,6 +1507,6 @@ test('automatic directory retains one mixed-format history and leaves other file
  assert.equal(await format.decodeBackupFile(exactBytes(fs.readFileSync(saved))), plain)
 })
 test('a previously used public root cannot silently become an empty private backup list', async () => {
- const service = load(); const context = { filesDir: '/private-root', publicBase: '/private-root', publicExpected: true }
+ const service = load(); const context = { filesDir: '/private-root', publicBase: '/private-root' }
  await assert.rejects(service.ensureLocalBackupDirectory(context), /backup_public_storage_unavailable/)
 })

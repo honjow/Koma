@@ -1,4 +1,6 @@
 import { fileIo as fs } from '@kit.CoreFileKit'
+import { writeAppTextFile } from './AppFileTextPersistence'
+import { createOfflineDownloadStableHash } from './OfflineDownloadStore'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import {
   DownloadDirectoryIndexFile,
@@ -23,21 +25,23 @@ export function offlineDownloadLayoutCompletionPath(appFilesDir: string): string
   return appFilesDir + '/.koma-download-image-suffix-v2'
 }
 
-// Previous releases wrote this after directory normalization and the suffix
-// pass. Reuse it for the same root without reopening the chapter index.
+// Only a completion stamp is needed. A previous version wrote the directory
+// itself. Compact that stamp without treating it as a locator or rescanning.
 export function hasPreparedOfflineDownloadLayout(storageBase: string, appFilesDir: string): boolean {
   const marker = offlineDownloadLayoutCompletionPath(appFilesDir)
   try {
-    return fs.accessSync(marker) && fs.readTextSync(marker, { encoding: 'utf-8' }) === storageBase
+    if (!fs.accessSync(marker)) return false
+    const stamp = fs.readTextSync(marker, { encoding: 'utf-8' })
+    const expected = createOfflineDownloadStableHash(storageBase)
+    if (stamp === expected) return true
+    if (stamp !== storageBase) return false
+    try { writeAppTextFile(marker, expected) } catch (error) {
+      DiagnosticLogger.exception('downloads', 'layout_stamp_update_failed', error as Error)
+    }
+    return true
   } catch (_error) {
     return false
   }
-}
-
-/** @throws 清理布局标记失败时向调用者传播。 */
-export function invalidatePreparedOfflineDownloadLayout(appFilesDir: string): void {
-  const marker = offlineDownloadLayoutCompletionPath(appFilesDir)
-  if (fs.accessSync(marker)) fs.unlinkSync(marker)
 }
 
 interface LayoutManifestPage {

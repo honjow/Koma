@@ -1,14 +1,12 @@
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
 import { fileIo as fs, hash } from '@kit.CoreFileKit'
-import { activateKomaPublicStorageGrant, ensureKomaContentStorageBase, hasKomaPublicContentStorage,
-  komaContentStorageUri } from './KomaContentStorage'
+import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
 import { BACKUP_FILE_EXTENSION, BACKUP_FILE_HEADER_BYTES, backupFileExtension, readBackupBytes, readBackupFileHeader } from './BackupFileFormat'
 import { readLegacyBackupPreviewTask } from './LegacyBackupPreviewWorker'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
-const activeDirectories = new Map<string, string>()
-const pendingDirectories = new Map<string, Promise<string>>()
+const backupImports = new Map<string, Promise<void>>()
 interface MigratedBackup { path: string; digest: string }
 
 function backupName(name: string): boolean {
@@ -111,30 +109,25 @@ export async function migrateLocalBackups(privateBase: string, publicBase: strin
   return target
 }
 
-/** Use the system-provided public app root. A failed migration never switches
- * the backup list to a partial destination. */
-export function ensureLocalBackupDirectory(context: common.UIAbilityContext): Promise<string> {
+// The local backup archive is separate from downloaded chapters. Only
+// the backup importer handles backup files left by previous app releases.
+export async function ensureLocalBackupDirectory(context: common.UIAbilityContext): Promise<string> {
   const key = context.filesDir
-  const active = activeDirectories.get(key)
-  if (active !== undefined) return Promise.resolve(active)
-  const pending = pendingDirectories.get(key)
-  if (pending !== undefined) return pending
-  const operation = (async (): Promise<string> => {
-    const base = await ensureKomaContentStorageBase(context)
-    // Do not mistake a temporary loss of the migrated public root for an empty backup list.
-    if (base === key && hasKomaPublicContentStorage(context)) throw new Error('backup_public_storage_unavailable')
-    if (base !== key) await activateKomaPublicStorageGrant(komaContentStorageUri())
-    const directory = await migrateLocalBackups(key, base)
-    activeDirectories.set(key, directory)
-    return directory
-  })()
-  pendingDirectories.set(key, operation)
-  void operation.finally((): void => { pendingDirectories.delete(key) }).catch((): void => {})
-  return operation
+  let prepared = backupImports.get(key)
+  if (prepared === undefined) {
+    prepared = ensureKomaContentStorageBase(context).then(async (base: string): Promise<void> => {
+      if (base === key) throw new Error('backup_public_storage_unavailable')
+      await migrateLocalBackups(key, base)
+    })
+    backupImports.set(key, prepared)
+    void prepared.catch((): void => { backupImports.delete(key) })
+  }
+  await prepared
+  return resolvedLocalBackupDirectory(context)
 }
 
 export function resolvedLocalBackupDirectory(context: common.Context): string {
-  return activeDirectories.get(context.filesDir) ?? `${context.filesDir}/backups`
+  return `${komaContentStorageBase(context)}/backups`
 }
 
 /** A readable existing directory can lose write access independently. Keep its

@@ -16,7 +16,9 @@ import { localLibraryFolderRootUrisFromComics } from './LocalLibraryFolderContra
 import { InMemoryLibraryStore } from './LibraryStore'
 import { hydrateLibraryStoreFromJson } from './LibraryPersistence'
 import {
-  activateBackupDirectory,
+  automaticBackupDirectorySetting,
+  automaticBackupDirectoryUri,
+  SYSTEM_BACKUP_DIRECTORY,
   releaseAutomaticBackupDirectory,
   writeAutomaticBackupToDirectory,
 } from './BackupAutomaticDirectory'
@@ -96,7 +98,7 @@ import {
 } from './BackupEncryptionService'
 import { OfflineDownloadQueueStore } from './OfflineDownloadQueueStore'
 import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
-import { ensureKomaContentStorageBase, komaContentStorageBase, komaPublicContentStorageGrantUri } from './KomaContentStorage'
+import { ensureKomaContentStorageBase, komaContentStorageBase } from './KomaContentStorage'
 import { automaticLocalBackupFileName, checkLocalBackupDirectoryWritable, ensureLocalBackupDirectory,
   pruneLocalBackupHistory, resolvedLocalBackupDirectory } from './BackupLocalStorage'
 import { LEGACY_BACKUP_CLOUD_DIRECTORY, cloudBackupPath, publishCloudBackup } from './BackupCloudStorage'
@@ -581,7 +583,8 @@ function normalizeBackupAutomaticPreferences(value: BackupAutomaticPreferences):
   const directoryUri = value.directoryUri?.trim() ?? ''
   const legacyCloud = directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY
   return {
-    directoryOwnedModes: legacyCloud ? 0 : value.directoryOwnedModes ?? 0,
+    directoryOwnedModes: legacyCloud || automaticBackupDirectorySetting(directoryUri) === SYSTEM_BACKUP_DIRECTORY ?
+      0 : value.directoryOwnedModes ?? 0,
     directoryUri: legacyCloud ? '' : directoryUri,
     cloudEnabled: value.cloudEnabled ?? legacyCloud,
     backgroundEnabled: value.backgroundEnabled === true,
@@ -805,24 +808,23 @@ export class BackupService {
     configureSourceFilterPreferencesStore(context)
   }
 
-  /** Apply the public Download app folder once for automatic backups. Explicit later choices win. */
-  async ensureDefaultAutomaticBackupDirectory(uri: string): Promise<boolean> {
-    if (uri.trim().length === 0) return false
+  /** Apply the original default once. An explicit local or external choice always wins. */
+  async ensureDefaultAutomaticBackupDirectory(): Promise<boolean> {
     return queueBackupPreferences(async (): Promise<boolean> => {
       if (BackupRestoreActivity.isRestoring()) return false
       const store = await this.automaticPreferences()
       const applied = await store.get(BACKUP_AUTOMATIC_DEFAULT_PATH_APPLIED_KEY, false) as boolean
-      if (applied) return false
       const current = (await store.get(BACKUP_AUTOMATIC_DIRECTORY_KEY, '') as string).trim()
-      if (current.length === 0) {
-        await activateBackupDirectory(uri)
-        await store.put(BACKUP_AUTOMATIC_DIRECTORY_KEY, uri)
+      const useDefault = !applied && current.length === 0
+      const setting = automaticBackupDirectorySetting(current)
+      if (applied && setting === current) return false
+      if (useDefault || setting === SYSTEM_BACKUP_DIRECTORY) {
+        await store.put(BACKUP_AUTOMATIC_DIRECTORY_KEY, SYSTEM_BACKUP_DIRECTORY)
         await store.put(BACKUP_AUTOMATIC_DIRECTORY_MODES_KEY, 0)
       }
-      await store.put(BACKUP_AUTOMATIC_DEFAULT_PATH_APPLIED_KEY, true)
+      if (!applied) await store.put(BACKUP_AUTOMATIC_DEFAULT_PATH_APPLIED_KEY, true)
       await store.flush()
-      DiagnosticLogger.info('backup', 'automatic_default_directory', `applied=${current.length === 0}`)
-      return current.length === 0
+      return useDefault
     })
   }
 
@@ -865,11 +867,14 @@ export class BackupService {
     return record
   }
 
-  async loadAutomaticPreferences(): Promise<BackupAutomaticPreferences> {
+  async loadAutomaticPreferences(forBackground: boolean = false): Promise<BackupAutomaticPreferences> {
     return queueBackupPreferences(async (): Promise<BackupAutomaticPreferences> => {
       const value = await this.readAutomaticPreferences()
       if (!BackupRestoreActivity.isRestoring()) this.managementState().automaticPreferences = value
-      return value
+      if (!forBackground) return value
+      const schedule = normalizeBackupAutomaticPreferences(value)
+      schedule.directoryUri = automaticBackupDirectorySetting(value.directoryUri ?? '')
+      return schedule
     })
   }
 
@@ -896,7 +901,7 @@ export class BackupService {
       lastRunAt = Math.max(lastRunAt, background.lastRunAt)
     }
     const directoryOwnedModes = await store.get(BACKUP_AUTOMATIC_DIRECTORY_MODES_KEY, 0) as number
-    const directoryUri = await store.get(BACKUP_AUTOMATIC_DIRECTORY_KEY, '') as string
+    const directoryUri = automaticBackupDirectoryUri(await store.get(BACKUP_AUTOMATIC_DIRECTORY_KEY, '') as string)
     const cloudEnabled = await store.get(BACKUP_AUTOMATIC_CLOUD_KEY, directoryUri === LEGACY_BACKUP_CLOUD_DIRECTORY) as boolean
     const backgroundEnabled = await store.get(BACKUP_AUTOMATIC_BACKGROUND_KEY,
       DEFAULT_BACKUP_AUTOMATIC_PREFERENCES.backgroundEnabled === true) as boolean
@@ -947,8 +952,7 @@ export class BackupService {
 
   /** @throws 目录权限释放或核验失败时向偏好保存流程传播。 */
   private async releaseOwnedBackupDirectory(uri: string, ownedModes: number): Promise<void> {
-    await releaseAutomaticBackupDirectory(uri, ownedModes, liveLocalFolderRoots(this.context.filesDir),
-      komaPublicContentStorageGrantUri(this.context))
+    await releaseAutomaticBackupDirectory(uri, ownedModes, liveLocalFolderRoots(this.context.filesDir))
   }
 
   /** @throws 保存或回滚自动备份偏好失败时向调用者传播。 */
@@ -958,7 +962,8 @@ export class BackupService {
     const keys: string[] = [BACKUP_AUTOMATIC_DIRECTORY_MODES_KEY, BACKUP_AUTOMATIC_DIRECTORY_KEY, BACKUP_AUTOMATIC_CLOUD_KEY,
       BACKUP_AUTOMATIC_BACKGROUND_KEY, BACKUP_AUTOMATIC_ENABLED_KEY, BACKUP_AUTOMATIC_INTERVAL_HOURS_KEY,
       BACKUP_AUTOMATIC_RETENTION_COUNT_KEY, BACKUP_AUTOMATIC_LAST_RUN_AT_KEY, BACKUP_AUTOMATIC_LAST_FAILURE_CODE_KEY]
-    const values: preferences.ValueType[] = [normalized.directoryOwnedModes ?? 0, normalized.directoryUri ?? '', normalized.cloudEnabled === true,
+    const values: preferences.ValueType[] = [normalized.directoryOwnedModes ?? 0,
+      automaticBackupDirectorySetting(normalized.directoryUri ?? ''), normalized.cloudEnabled === true,
       normalized.backgroundEnabled === true, normalized.enabled, normalized.intervalHours,
       normalized.retentionCount, normalized.lastRunAt, normalized.lastFailureCode]
     try {

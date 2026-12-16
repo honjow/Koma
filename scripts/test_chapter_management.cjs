@@ -68,7 +68,7 @@ async function main() {
     const entry = (comicId, chapterId) => ({ comicId, chapterId, status: 'queued', pageCount: 1, downloadedPageCount: 0, updatedAt: 1 })
     const publicRoot = path.join(dir, 'public-download')
     const appRoot = path.join(dir, 'app-files')
-    const oldQueue = new queues.OfflineDownloadQueueStore(publicRoot)
+    const oldQueue = new queues.OfflineDownloadQueueStore(path.join(dir, 'queue-fixture'))
     oldQueue.addNewEntries([entry('a', '1'), entry('a', '2')])
     oldQueue.move('a', '2', true)
     oldQueue.setTasksPaused([entry('a', '2')], true)
@@ -76,8 +76,16 @@ async function main() {
     oldQueue.setWifiOnly(true)
     oldQueue.upsert({ ...entry('b', 'done'), status: 'downloaded' })
     const oldSnapshot = oldQueue.loadSnapshot()
-    const oldPath = queues.offlineDownloadQueuePath(publicRoot, publicRoot)
-    const privatePath = queues.offlineDownloadQueuePath(publicRoot, appRoot)
+    // Build a previously published queue independently of current routing.
+    // Its records belong to DOWNLOAD, never to filesDir/downloads.
+    const oldPath = path.join(publicRoot, 'downloads/queue.v1.json')
+    const privatePath = path.join(appRoot, queues.PUBLIC_CONTENT_QUEUE_PRIVATE_PATH)
+    const serialized = oldQueue.exportSnapshotText()
+    fs.mkdirSync(path.dirname(oldPath), { recursive: true })
+    fs.writeFileSync(oldPath, serialized)
+    fs.mkdirSync(path.join(appRoot, 'downloads'), { recursive: true })
+    fs.writeFileSync(path.join(appRoot, 'downloads/queue.v1.json'), 'must never be opened')
+    assert.deepEqual(new queues.OfflineDownloadQueueStore(appRoot).load(), [])
     assert.equal(queues.readableOfflineDownloadQueuePath(publicRoot, appRoot), oldPath,
       'A background backup before the first app launch still sees the old queue')
     const relocated = new queues.OfflineDownloadQueueStore(publicRoot, appRoot)
@@ -85,7 +93,7 @@ async function main() {
     fs.mkdirSync(path.dirname(privatePath), { recursive: true })
     fs.mkdirSync(privatePath + '.tmp')
     assert.throws(() => relocated.loadSnapshot())
-    assert.deepEqual(oldQueue.loadSnapshot(), oldSnapshot)
+    assert.equal(fs.readFileSync(oldPath, 'utf8'), serialized)
     assert.equal(fs.existsSync(privatePath), false)
     fs.rmdirSync(privatePath + '.tmp')
     assert.deepEqual(relocated.loadSnapshot(), oldSnapshot)
@@ -250,6 +258,7 @@ async function main() {
       sourceId: 'source-c', pages: [],
     }))
     const layout = load('DownloadLayoutMigration', {
+      './OfflineDownloadStore': downloads, './AppFileTextPersistence': persistence,
       '@kit.CoreFileKit': { fileIo: io },
       '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { exception() {}, info() {} } },
       './DownloadDirectoryIndex': directoryIndex,

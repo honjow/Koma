@@ -18,7 +18,7 @@ import { SOURCE_FILTERS_PATH, SOURCE_SETTINGS_PATH } from '../sourceRuntime/Sour
 import { SOURCE_REGISTRY_PATH } from '../sourceRuntime/SourceRegistryDatabase'
 import { IMAGE_RULE_LEGACY_PATH, readImageRuleDatabaseCheckpoint, restoreImageRuleDatabaseCheckpoint,
   usesImageRuleDatabase } from './ImageRuleDatabase'
-import { PUBLIC_CONTENT_QUEUE_PRIVATE_PATH, SANDBOX_CONTENT_QUEUE_PATH, readOfflineQueueDatabaseSnapshot,
+import { PUBLIC_CONTENT_QUEUE_PRIVATE_PATH, readOfflineQueueDatabaseSnapshot,
   restoreOfflineQueueDatabaseSnapshot, usesOfflineQueueDatabase } from './OfflineDownloadQueueStore'
 
 const CHECKPOINT_FILE: string = 'backup-restore-checkpoint.v1.json'
@@ -26,12 +26,15 @@ const CHECKPOINT_FILES: string = 'backup-restore-checkpoint-files'
 const FILE_CHECKPOINT_VERSION: number = 7
 const DATABASE_CHECKPOINT_VERSION: number = 8
 const DATABASE_IMAGE: string = 'business.rdb'
+// Slot 4 is part of the released checkpoint wire format. Preserve the slot
+// so later file indices never shift, but never copy or restore a sandbox queue.
+const RETIRED_QUEUE_SLOT: string = 'downloads/queue.v1.json'
 const RESTORE_FILES_V2: string[] = [
   'library-store.v1.json',
   'reader-sessions.v1.json',
   SOURCE_SETTINGS_PATH,
   SOURCE_FILTERS_PATH,
-  SANDBOX_CONTENT_QUEUE_PATH,
+  RETIRED_QUEUE_SLOT,
   SOURCE_REGISTRY_PATH,
 ]
 const RESTORE_FILES_V3: string[] = RESTORE_FILES_V2.concat(['source-runtime/source-setting-observations.json'])
@@ -218,7 +221,7 @@ export class BackupRestoreCheckpoint {
     const files: RestoreFileImage[] = []
     for (let index = 0; index < RESTORE_FILES.length; index += 1) {
       const path = RESTORE_FILES[index]
-      if (isDatabaseImage(filesDir, path)) {
+      if (path === RETIRED_QUEUE_SLOT || isDatabaseImage(filesDir, path)) {
         files.push({ path, exists: false, byteSize: 0 })
         continue
       }
@@ -274,7 +277,7 @@ export class BackupRestoreCheckpoint {
       // Check every backup before replacing any live document.
       for (let index = 0; index < this.document.files.length; index += 1) {
         const image = this.document.files[index]
-        if (image.exists && fs.statSync(`${copies}/${index}`).size !== image.byteSize) {
+        if (image.path !== RETIRED_QUEUE_SLOT && image.exists && fs.statSync(`${copies}/${index}`).size !== image.byteSize) {
           throw new Error('backup_checkpoint_incomplete_copy')
         }
       }
@@ -286,6 +289,7 @@ export class BackupRestoreCheckpoint {
     }
     for (let index = 0; index < this.document.files.length; index += 1) {
       const image = this.document.files[index]
+      if (image.path === RETIRED_QUEUE_SLOT) continue
       if (this.document.schemaVersion === DATABASE_CHECKPOINT_VERSION && isDatabaseImage(filesDir, image.path)) continue
       const path = `${filesDir}/${image.path}`
       if (isDatabaseImage(filesDir, image.path)) {

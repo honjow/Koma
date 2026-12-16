@@ -12,7 +12,6 @@ export const ARCHIVE_MIGRATION_PLAN: string = '.background-archive-migration.jso
 export const ARCHIVE_MIGRATION_DONE: string = '.background-archive-migration.done'
 
 export interface BackgroundArchiveMigrationPlan {
-  root: string
   generation: number
   convertLoose: boolean
 }

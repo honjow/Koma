@@ -288,7 +288,6 @@ import {
 import {
   ensureKomaContentStorageBase,
   komaContentStorageBase,
-  komaContentStorageUri,
   komaRuntimeStorageKey,
 } from '../model/KomaContentStorage'
 import {
@@ -4873,7 +4872,7 @@ struct Index {
     }
     this.automaticBackupPending = true
     const service = new BackupService(context)
-    void service.ensureDefaultAutomaticBackupDirectory(komaContentStorageUri())
+    void service.ensureDefaultAutomaticBackupDirectory()
       .catch((error: Error): void => {
         DiagnosticLogger.exception('backup', 'automatic_default_directory_failed', error)
       })
@@ -4966,7 +4965,6 @@ struct Index {
     })
     RouterHelper.consumePendingLaunchRoute()
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    if (komaContentStorageBase(context) === context.filesDir) this.retryPublicContentStorage(0)
     if (!this.readerSessionPersistenceReady) {
       this.reloadReaderSessionStore('app_appear')
     }
@@ -5061,30 +5059,6 @@ struct Index {
     ui.postFrameCallback(new LibraryGridFrame((): void => {
       ui.postFrameCallback(new LibraryGridFrame(work))
     }))
-  }
-
-  /** The DOWNLOAD picker needs a foreground UI ability; retry after the first page is present. */
-  private retryPublicContentStorage(attempt: number): void {
-    setTimeout(() => {
-      const hostContext = this.getUIContext().getHostContext() as common.UIAbilityContext
-      void ensureKomaContentStorageBase(hostContext).then((storageBase: string) => {
-        if (storageBase !== hostContext.filesDir) {
-          DiagnosticLogger.info('storage', 'content_storage_activated', 'root=public')
-          void new BackupService(hostContext).ensureDefaultAutomaticBackupDirectory(komaContentStorageUri())
-            .catch((error: Error): void => {
-              DiagnosticLogger.exception('backup', 'automatic_default_directory_failed', error)
-            })
-          this.refreshLibrarySnapshot()
-          this.resumeAutomaticDownloadQueue()
-          this.refreshReadingPresentation()
-          this.runLegacyZipImportMigration()
-          return
-        }
-        if (attempt < 2) this.retryPublicContentStorage(attempt + 1)
-      }).catch((error: Error): void => {
-        DiagnosticLogger.exception('storage', 'content_storage_retry_failed', error)
-      })
-    }, attempt === 0 ? 800 : 2500)
   }
 
   private catalogUpdateCount(): number {

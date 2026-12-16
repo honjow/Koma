@@ -34,7 +34,6 @@ import {
 export const OFFLINE_DOWNLOAD_SCHEMA_VERSION: number = 1
 export const OFFLINE_DOWNLOAD_ROOT_DIR_NAME: string = 'downloads'
 export const OFFLINE_DOWNLOAD_MANIFEST_NAME: string = 'manifest.json'
-export const OFFLINE_DOWNLOAD_LEGACY_MANIFEST_NAME: string = 'manifest.v1.json'
 
 export enum OfflineDownloadStatus {
   QUEUED = 'queued',

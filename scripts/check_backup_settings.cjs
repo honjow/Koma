@@ -238,8 +238,9 @@ async function verifyRoundTrip() {
     } } },
     './BackupRestoreActivity': { BackupRestoreActivity: { isRestoring: () => restoring } },
     './KomaContentStorage': {
-      ensureKomaContentStorageBase: async context => context.filesDir,
-      komaContentStorageBase: context => context.filesDir,
+      komaContentStorageUri: () => 'file://docs/storage/Users/currentUser/Download/com.honjow.koma',
+      ensureKomaContentStorageBase: async () => '/test-download/com.honjow.koma',
+      komaContentStorageBase: () => '/test-download/com.honjow.koma',
       komaRuntimeStorageKey: context => context.filesDir,
     },
     './OfflineDownloadQueueStore': { OfflineDownloadQueueStore: class {
@@ -491,7 +492,7 @@ async function verifyCheckpoint(ports, applicationSettings, stores) {
     './BackupRestoreActivity': activity,
     './ApplicationSettingsBackup': applicationSettings,
     './OfflineDownloadQueueStore': { PUBLIC_CONTENT_QUEUE_PRIVATE_PATH: 'download-queue/queue.v1.json',
-      SANDBOX_CONTENT_QUEUE_PATH: 'downloads/queue.v1.json', usesOfflineQueueDatabase: () => false },
+      usesOfflineQueueDatabase: () => false },
     '../sourceRuntime/SourcePreferencePersistence': { SOURCE_SETTINGS_PATH: 'source-runtime/source-settings.json',
       SOURCE_FILTERS_PATH: 'source-runtime/source-filter-preferences.json' },
     '../sourceRuntime/SourceRegistryDatabase': { SOURCE_REGISTRY_PATH: 'source-runtime/source-runtime-registry.json' },
@@ -705,7 +706,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     './BackupDocumentJson': backupDocumentJson,
     './BackupIndexedFile': evaluate(read('model/BackupIndexedFile.ets'), {}),
     './BackupAutomaticEncryption': { readAutomaticBackupPassphrase: async () => undefined },
-    './BackupAutomaticDirectory': { async writeAutomaticBackupToDirectory(uri, bytes) { backupCopies.push([uri, bytes]) } },
+    './BackupAutomaticDirectory': { ...evaluate(read('model/BackupAutomaticDirectory.ets'), ports),
+      async writeAutomaticBackupToDirectory(uri, bytes) { backupCopies.push([uri, bytes]) } },
     './BackupCloudStorage': {
       LEGACY_BACKUP_CLOUD_DIRECTORY: 'koma:cloud-backups',
       async publishCloudBackup(_context, path, _date, _encrypted, _retention, allowed) {
@@ -717,7 +719,6 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
       automaticLocalBackupFileName: () => 'fixture.komabk' },
     './BackupRestoreAttachments': evaluate(read('model/BackupRestoreAttachments.ets'), {}),
     './BackupExportWorker': snapshotWorker,
-    './KomaContentStorage': { ...ports['./KomaContentStorage'], komaContentStorageBase: ctx => ctx.filesDir },
     '@kit.ArkTS': { ...ports['@kit.ArkTS'], util: { generateRandomUUID: require('node:crypto').randomUUID }, taskpool: {
       Task: class {
         constructor(worker, ...args) { this.worker = worker; this.args = args }
@@ -928,6 +929,20 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   assert.deepEqual(JSON.parse(await service.exportBackgroundTemplate()).applicationSettings, document.applicationSettings)
 
   const automaticStore = 'koma_backup_automatic_v1'
+  // Upgrading the old default must drop its locator and ownership, including
+  // from the worker snapshot. Explicitly clearing the directory still wins.
+  const defaultUri = ports['./KomaContentStorage'].komaContentStorageUri()
+  const oldDefault = { 'backup.automatic.defaultPathApplied': true,
+    'backup.automatic.directoryUri': defaultUri + '/', 'backup.automatic.directoryOwnedModes': 3 }
+  stores.set(automaticStore, oldDefault)
+  await service.ensureDefaultAutomaticBackupDirectory()
+  assert.equal(oldDefault['backup.automatic.directoryUri'], 'DOWNLOAD')
+  assert.equal(oldDefault['backup.automatic.directoryOwnedModes'], 0)
+  assert.equal((await service.loadAutomaticPreferences()).directoryUri, defaultUri)
+  assert.equal((await service.loadAutomaticPreferences(true)).directoryUri, 'DOWNLOAD')
+  await service.saveAutomaticPreferences({ directoryUri: '' })
+  await service.ensureDefaultAutomaticBackupDirectory()
+  assert.equal((await service.loadAutomaticPreferences(true)).directoryUri, '')
   stores.set(automaticStore, {})
   const defaults = await service.loadAutomaticPreferences()
   assert.equal(defaults.enabled, true)

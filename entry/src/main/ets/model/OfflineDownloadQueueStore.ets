@@ -29,7 +29,6 @@ import {
 export const OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION: number = 1
 const OFFLINE_DOWNLOAD_QUEUE_FILE_NAME: string = 'queue.v1.json'
 export const PUBLIC_CONTENT_QUEUE_PRIVATE_PATH: string = 'download-queue/queue.v1.json'
-export const SANDBOX_CONTENT_QUEUE_PATH: string = 'downloads/queue.v1.json'
 export const OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MIN: number = 1
 export const OFFLINE_DOWNLOAD_SOURCE_CONCURRENCY_MAX: number = 10
 export const DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES: OfflineDownloadQueuePreferences = {
@@ -544,12 +543,10 @@ class OfflineQueueRdbStorage {
 /** @throws 打开或迁移下载队列失败时向调用者传播。 */
 export async function prepareOfflineQueueDatabase(context: common.Context): Promise<void> {
   const database = await openUserDataDatabase(context)
-  for (const path of [SANDBOX_CONTENT_QUEUE_PATH, PUBLIC_CONTENT_QUEUE_PRIVATE_PATH]) {
-    const absolute = context.filesDir + '/' + path
-    const queue = sqliteQueues.get(absolute) ?? new OfflineQueueRdbStorage(database, path)
-    if (!queue.isMigrated() && queue.usesPreviousDatabase()) queue.migrate(undefined)
-    sqliteQueues.set(absolute, queue)
-  }
+  const absolute = joinPath(context.filesDir, PUBLIC_CONTENT_QUEUE_PRIVATE_PATH)
+  const queue = sqliteQueues.get(absolute) ?? new OfflineQueueRdbStorage(database, PUBLIC_CONTENT_QUEUE_PRIVATE_PATH)
+  if (!queue.isMigrated() && queue.usesPreviousDatabase()) queue.migrate(undefined)
+  sqliteQueues.set(absolute, queue)
 }
 
 /** @throws 检查迁移标记失败时向调用者传播。 */
@@ -567,8 +564,7 @@ export function readOfflineQueueDatabaseSnapshot(filesDir: string, path: string)
 /** @throws 导出队列查询失败时向调用者传播，不把失败视为空快照。 */
 export function exportOfflineQueueSnapshot(database: relationalStore.RdbStore, reader: LocalDataReader,
   filesDir: string, contentBase: string): string | undefined {
-  const relativePath = offlineDownloadQueuePath(contentBase, filesDir).substring(filesDir.length + 1)
-  const queue = new OfflineQueueRdbStorage(database, relativePath)
+  const queue = new OfflineQueueRdbStorage(database, PUBLIC_CONTENT_QUEUE_PRIVATE_PATH)
   if (queue.isMigrated(reader)) {
     const document = queue.read(reader)
     return document === undefined ? undefined : JSON.stringify(document)
@@ -611,19 +607,14 @@ function legacyDownloadQueuePath(contentBase: string): string {
   return joinPath(joinPath(contentBase, OFFLINE_DOWNLOAD_ROOT_DIR_NAME), OFFLINE_DOWNLOAD_QUEUE_FILE_NAME)
 }
 
-// There is one system-provided public content directory. Its queue is durable
-// app data, separate from the sandbox download fallback and the chapter index.
-export function offlineDownloadQueuePath(contentBase: string, appFilesDir: string): string {
-  return trimTrailingSlash(contentBase) === trimTrailingSlash(appFilesDir) ? legacyDownloadQueuePath(appFilesDir) :
-    joinPath(appFilesDir, PUBLIC_CONTENT_QUEUE_PRIVATE_PATH)
-}
-
-/** @throws 队列路径检查失败时向备份或迁移流程传播，不按缺失处理。 */
+// There is one queue in app data. The only earlier file that can supply it
+// is the queue beside real chapters in DOWNLOAD, before its first RDB import.
+/** @throws 队列目录不可读时传播错误，不能以空队列覆盖。 */
 export function readableOfflineDownloadQueuePath(contentBase: string, appFilesDir: string): string {
-  const privatePath = offlineDownloadQueuePath(contentBase, appFilesDir)
-  return fs.accessSync(privatePath) ? privatePath : legacyDownloadQueuePath(contentBase)
+  const privatePath = joinPath(appFilesDir, PUBLIC_CONTENT_QUEUE_PRIVATE_PATH)
+  if (trimTrailingSlash(contentBase) === trimTrailingSlash(appFilesDir) || fs.accessSync(privatePath)) return privatePath
+  return legacyDownloadQueuePath(contentBase)
 }
-
 
 /** @throws 队列目录检查或创建失败时向调用者传播。 */
 function ensureDirSync(path: string): void {
@@ -856,7 +847,7 @@ export class OfflineDownloadQueueStore {
     this.filesDir = trimTrailingSlash(filesDir)
     this.runtimeKeyValue = trimTrailingSlash(runtimeKey ?? filesDir)
     this.legacyQueuePath = legacyDownloadQueuePath(this.filesDir)
-    this.queuePath = offlineDownloadQueuePath(this.filesDir, this.runtimeKeyValue)
+    this.queuePath = joinPath(this.runtimeKeyValue, PUBLIC_CONTENT_QUEUE_PRIVATE_PATH)
     assertSafeOfflineDownloadRoot(this.filesDir, this.legacyQueuePath)
   }
 
@@ -1015,30 +1006,6 @@ export class OfflineDownloadQueueStore {
       return next
     })
     return changed ? JSON.stringify(document) : undefined
-  }
-
-  /** Merge the old sandbox queue without allowing an older legacy row to replace current progress.
-   * @throws 队列读取或写入失败时向调用者传播。 */
-  mergeFromLegacy(legacy: OfflineDownloadQueueStore): void {
-    const current = this.loadDocument()
-    const storage = this.database()
-    const currentExists = storage !== undefined ? storage.read() !== undefined : fs.accessSync(this.queuePath)
-    const previous = legacy.loadDocument()
-    const entries = current.entries.slice()
-    previous.entries.forEach((entry: OfflineDownloadQueueEntry): void => {
-      const index = entries.findIndex((item: OfflineDownloadQueueEntry): boolean =>
-        item.comicId === entry.comicId && item.chapterId === entry.chapterId)
-      if (index < 0) {
-        entries.push(entry)
-      } else if (entry.updatedAt > entries[index].updatedAt) {
-        entries[index] = entry
-      }
-    })
-    this.saveDocument({
-      schemaVersion: OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION,
-      preferences: currentExists ? current.preferences : previous.preferences,
-      entries,
-    })
   }
 
   /** @throws 队列读取或已下载文件检查失败时向调用者传播。 */
@@ -1348,7 +1315,7 @@ export class OfflineDownloadQueueStore {
 
   /** @throws 旧队列检查、读取或迁移失败时向调用者传播；旧文件清理失败单独记录。 */
   migratePublicQueue(): void {
-    if (this.queuePath === this.legacyQueuePath || !fs.accessSync(this.legacyQueuePath)) return
+    if (this.filesDir === this.runtimeKeyValue || !fs.accessSync(this.legacyQueuePath)) return
     const storage = this.database()
     if (storage !== undefined) {
       // Selection and commit are complete before deleting the old public copy.

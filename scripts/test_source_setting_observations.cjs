@@ -221,8 +221,7 @@ test('checkpoint recovery reads existing v1/v2 files and rolls back the added ob
       './LibraryPersistence': { AppFilesLibraryStorePersistenceAdapter: Adapter,
         LIBRARY_STORE_PERSISTENCE_FILE_NAME: 'library-store.v1.json', usesLibraryDatabase: () => false },
       './ReaderSessionStore': { READER_PROGRESS_PERSISTENCE_FILE_NAME: 'reader-sessions.v1.json', usesReaderDatabase: () => false },
-      './OfflineDownloadQueueStore': { SANDBOX_CONTENT_QUEUE_PATH: 'downloads/queue.v1.json',
-        PUBLIC_CONTENT_QUEUE_PRIVATE_PATH: 'download-queue/queue.v1.json', usesOfflineQueueDatabase: () => false },
+      './OfflineDownloadQueueStore': { PUBLIC_CONTENT_QUEUE_PRIVATE_PATH: 'download-queue/queue.v1.json', usesOfflineQueueDatabase: () => false },
       '../sourceRuntime/SourcePreferencePersistence': load('sourceRuntime/SourcePreferencePersistence.ets'),
       '../sourceRuntime/SourceRegistryDatabase': { SOURCE_REGISTRY_PATH: 'source-runtime/source-runtime-registry.json' },
       '../sourceRuntime/SourceConfigurationDatabases': { usesSourceConfigurationDatabase: () => false },
@@ -241,6 +240,9 @@ test('checkpoint recovery reads existing v1/v2 files and rolls back the added ob
         'koma_library_update_preferences_v1', 'koma_reader_remote_image_cache_v1', 'koma_backup_automatic_v1', 'koma_backup_content_v1')
       const image = { schemaVersion: version, phase: 'prepared', files: files.map(relative => {
         const observation = relative === 'source-runtime/source-setting-observations.json'
+        // Keep the historical slot, but restoring it must never recreate a
+        // second queue in the former sandbox download directory.
+        if (relative === 'downloads/queue.v1.json') return { path: relative, exists: true, content: 'retired queue' }
         return { path: relative, exists: observation, content: observation ? 'original public metadata' : '' }
       }), preferences: stores.map(name => ({ name, values: {} })) }
       fs.writeFileSync(checkpointFile, JSON.stringify(image))
@@ -248,6 +250,7 @@ test('checkpoint recovery reads existing v1/v2 files and rolls back the added ob
       await Checkpoint.recoverBeforeStartup({ filesDir: f.directory })
       assert.equal(fs.readFileSync(f.file, 'utf8'), version === 3 ? 'original public metadata' : 'new public metadata')
       assert.equal(fs.existsSync(checkpointFile), false)
+      assert.equal(fs.existsSync(path.join(f.directory, 'downloads/queue.v1.json')), false)
     }
   } finally { f.cleanup() }
 })

@@ -34,7 +34,7 @@ import {
 import { RouterHelper } from '../common/RouterHelper'
 import { ReaderPreferencesStore, bindReaderThemeWindow, unbindReaderThemeWindow } from '../model/ReaderPreferencesStore'
 import { requestRemoteProgressBootstrapSync } from '../model/RemoteProgressBootstrapSync'
-import { bootstrapSourceRuntimeAppRegistryForStartup } from '../sourceRuntime/SourceRuntimeAppRegistry'
+import { appSourceRuntimeRegistry, bootstrapSourceRuntimeAppRegistryForStartup, sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { maybeRunSourceRuntimeDeviceSmoke } from '../sourceRuntime/SourceRuntimeDeviceSmoke'
 import { configureSourceRuntimeHttpTransport } from '../sourceRuntime/SourceRuntimeHttpTransport'
 import { SourceBodyHost } from '../sourceRuntime/SourceBodyHost'
@@ -59,7 +59,12 @@ import { TRACKER_APP_CALLBACK_URI } from '../model/TrackerModels'
 import { TrackerOAuthCompletionService } from '../model/TrackerOAuthCompletionService'
 import { connectTrackerBrowserAuthorization } from '../state/TrackerBrowserAuthorizationState'
 import { automationEpoch, finishAutomationRestore, resetGeneratedAutomationWork } from '../model/AutomationStateEpoch'
-import { komaContentStorageBase, komaContentStorageUri, restoreKomaContentStorageForLaunch } from '../model/KomaContentStorage'
+import { discardObsoleteStorageLocator, ensureKomaContentStorageBase, komaContentStorageBase } from '../model/KomaContentStorage'
+import { taskpool } from '@kit.ArkTS'
+import { fileIo as fs } from '@kit.CoreFileKit'
+import { OFFLINE_DOWNLOAD_ROOT_DIR_NAME } from '../model/OfflineDownloadStore'
+import { hasPreparedOfflineDownloadLayout } from '../model/DownloadLayoutMigration'
+import { prepareOfflineDownloadLayout } from '../model/OfflineDownloadImageMigrationWorker'
 import { BackupService } from '../model/BackupService'
 import { prepareLiveLibraryStorage } from '../model/LibraryPersistence'
 import { importStartupReading, importStartupShelf } from '../model/StartupDataMigration'
@@ -351,7 +356,8 @@ export default class EntryAbility extends UIAbility {
       this.configureAvoidAreas(windowStage)
       this.bindLayoutWindow(windowStage.getMainWindowSync())
       appReaderContinuation.setRestoreGateOpen(true)
-      void new BackupService(this.context).ensureDefaultAutomaticBackupDirectory(komaContentStorageUri())
+      void ensureKomaContentStorageBase(this.context)
+        .then(() => new BackupService(this.context).ensureDefaultAutomaticBackupDirectory())
         .catch((error: Error): void => {
           DiagnosticLogger.exception('backup', 'automatic_default_directory_failed', error)
         })
@@ -376,17 +382,20 @@ export default class EntryAbility extends UIAbility {
 
   private async prepareEntryContentStorage(): Promise<void> {
     try {
-      await restoreKomaContentStorageForLaunch(this.context)
-      // The public queue can only be resolved after the owning content root.
-      for (const base of new Set([this.context.filesDir, komaContentStorageBase(this.context)])) {
-        try {
-          const queue = new OfflineDownloadQueueStore(base, this.context.filesDir)
-          queue.prepareDatabase()
-          queue.migratePublicQueue()
-        } catch (error) {
-          DiagnosticLogger.exception('persistence', 'offline_queue_migration_failed', error as Error)
-        }
-      }
+      discardObsoleteStorageLocator(this.context)
+      const base = komaContentStorageBase(this.context)
+      const queue = new OfflineDownloadQueueStore(base, this.context.filesDir)
+      queue.prepareDatabase()
+      queue.migratePublicQueue()
+      // This is the in-place file extension repair inside DOWNLOAD. Never
+      // import from a different root or scan a directory already completed.
+      if (hasPreparedOfflineDownloadLayout(base, this.context.filesDir) ||
+        !fs.accessSync(base + '/' + OFFLINE_DOWNLOAD_ROOT_DIR_NAME)) return
+      const names: Record<string, string> = {}
+      for (const entry of appSourceRuntimeRegistry.list()) names[entry.sourceId] = sourceDisplayName(entry.sourceId)
+      const summary = await taskpool.execute(prepareOfflineDownloadLayout, base, this.context.filesDir,
+        JSON.stringify(names)) as string
+      DiagnosticLogger.info('storage', 'download_image_suffix_migration', summary)
     } catch (error) {
       DiagnosticLogger.exception('storage', 'startup_content_storage_failed', error as Error)
     }

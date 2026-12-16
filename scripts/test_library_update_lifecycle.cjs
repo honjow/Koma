@@ -65,7 +65,6 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
     appDeviceSync: { view: { busy: false }, attachPublisher() {} },
     bindRemoteProgressLibrary() {},
     ComicSourceKind: { LOCAL_FOLDER: "local_folder", KOMGA_REMOTE: "komga_remote", KAVITA_REMOTE: "kavita_remote" },
-    komaContentStorageBase: context => context.filesDir,
     applyBackgroundLibraryResults: async () => {},
     appSourceWebSessionStore: { configure() {} },
     appSourcePackageManagerCache: { prepare: async () => {}, revalidateInBackground() {} },
@@ -104,7 +103,7 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
     savedShelfCategory() { return "all" } afterTwoFrames(action) { action() }
     resumeMiniBarParams() {} tryStartPendingContinuationTask() {} scheduleAutomaticSourceHealth() {}
     runLegacyZipImportMigration() {}
-    retryPublicContentStorage() {} retryMihonAfterSourceChange() {}
+    retryMihonAfterSourceChange() {}
     isReaderRouteVisible() { return false } publishDeferredReaderBackgroundPresentation() {}
     handleReaderLabLaunch() {} openExternalReaderSession() {} reloadReaderSessionStore() {}
     triggerAutomaticBackup() {} triggerPendingTrackerProgressSync() {} runForegroundAutomaticBackup() {}

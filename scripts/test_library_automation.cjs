@@ -269,7 +269,7 @@ async function main() {
     './ReaderSessionStore': { prepareLiveReaderStorage: async () => prepared.add('reader') },
     './OfflineDownloadQueueStore': {
       prepareOfflineQueueDatabase: async () => prepared.add('queue'),
-      offlineDownloadQueuePath: () => path.join(publicRoot, 'downloads/queue.v1.json'),
+      PUBLIC_CONTENT_QUEUE_PRIVATE_PATH: 'download-queue/queue.v1.json',
       usesOfflineQueueDatabase: () => true,
       readOfflineQueueDatabaseSnapshot: filesDir => {
         assert.ok(prepared.has('queue'))
@@ -277,7 +277,7 @@ async function main() {
         return liveQueue
       },
     },
-    './KomaContentStorage': { ensureKomaBackgroundContentStorageBase: async () => publicRoot },
+    './KomaContentStorage': { komaContentStorageBase: () => publicRoot },
     './BackupLocalStorage': { migrateLocalBackups: async (_privateRoot, publicBase) => path.join(publicBase, 'backups') },
     '../common/Constants': { KOMA_BUNDLE_NAME: 'com.honjow.koma' },
     './AutomationStateEpoch': epoch,

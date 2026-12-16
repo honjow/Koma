@@ -23,7 +23,7 @@ const io = {
   unlinkSync: fs.unlinkSync, statSync: p => typeof p === 'number' ? fs.fstatSync(p) : fs.statSync(p), listFileSync: fs.readdirSync,
   readSync: (fd, array) => fs.readSync(fd, Buffer.from(array), 0, array.byteLength, null),
 }
-const logger = { exception() {}, info() {} }
+const logger = { exception() {}, info() {}, warn() {} }
 const persistence = load('AppFileTextPersistence', { '@kit.CoreFileKit': { fileIo: io }, '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger } })
 const index = load('DownloadDirectoryIndex', { '@kit.CoreFileKit': { fileIo: io }, './AppFileTextPersistence': persistence })
 const overlays = load('SourceTextOverlay')
@@ -39,6 +39,7 @@ const migration = load('OfflineDownloadImageMigration', { '@kit.CoreFileKit': { 
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger }, './AppFileTextPersistence': persistence,
   './DownloadImageFormat': format, './DownloadDirectoryIndex': index, './OfflineDownloadStore': storeModule })
 const layout = load('DownloadLayoutMigration', { '@kit.CoreFileKit': { fileIo: io },
+  './OfflineDownloadStore': storeModule, './AppFileTextPersistence': persistence,
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger }, './DownloadDirectoryIndex': index })
 const worker = load('OfflineDownloadImageMigrationWorker', { '@kit.CoreFileKit': { fileIo: io },
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger }, './AppFileTextPersistence': persistence,
@@ -101,29 +102,66 @@ async function main() {
   // any chapter or page filesystem operation during launch fails this check.
   const prepared = worker.prepareOfflineDownloadLayout(storage, app, '{}')
   assert.match(prepared, /layout_complete=true/)
+  const marker = layout.offlineDownloadLayoutCompletionPath(app)
+  assert.ok(!fs.readFileSync(marker, 'utf8').includes(storage))
+  fs.writeFileSync(marker, storage) // prior completion marker, already repaired
+  assert.equal(layout.hasPreparedOfflineDownloadLayout(storage, app), true)
+  assert.ok(!fs.readFileSync(marker, 'utf8').includes(storage))
+  // The transfer to DOWNLOAD is complete. A stale locator must never direct
+  // I/O, even when it points at another readable directory.
   const statePath = path.join(app, '.koma-content-storage.v1.json')
+  const unrelated = fs.mkdtempSync(path.join(tmp, 'unrelated-'))
   fs.writeFileSync(statePath, JSON.stringify({
-    schemaVersion: 1, rootPath: storage, rootUri: 'file://public', migrationComplete: true,
+    schemaVersion: 1, rootPath: unrelated, rootUri: 'file://' + unrelated, migrationComplete: true,
   }))
+  fs.writeFileSync(statePath + '.tmp', 'unfinished')
   const calls = []
   for (const method of ['accessSync', 'readTextSync', 'statSync', 'listFileSync']) {
     const operate = io[method]
-    io[method] = file => { calls.push(file); return operate(file) }
+    io[method] = file => { calls.push([method, file]); return operate(file) }
   }
+  const downloadUri = 'file://docs/storage/Users/currentUser/Download/com.honjow.koma'
+  let pickCount = 0
   const content = load('KomaContentStorage', {
-    '@kit.CoreFileKit': { fileIo: io },
-    '@kit.ArkTS': { taskpool: { execute: () => { throw Error('unexpected migration worker') } } },
-    './AppFileTextPersistence': persistence, '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger },
-    './OfflineDownloadStore': storeModule, './OfflineDownloadQueueStore': {}, './DownloadDirectoryIndex': index,
-    './DownloadLayoutMigration': layout, './OfflineDownloadImageMigrationWorker': worker,
-    '../sourceRuntime/SourceRuntimeAppRegistry': {},
+    '@kit.CoreFileKit': {
+      fileIo: io,
+      picker: {
+        DocumentSaveOptions: class {}, DocumentPickerMode: { DOWNLOAD: 1 },
+        DocumentViewPicker: class {
+          async save(options) {
+            assert.equal(options.pickerMode, 1)
+            if (++pickCount === 1) throw Object.assign(new Error('unavailable'), { code: 13900012 })
+            return [pickCount === 2 ? 'file://' + unrelated : downloadUri]
+          }
+        },
+      },
+      fileUri: { FileUri: class {
+        constructor(uri) { this.path = uri === downloadUri ? storage : uri.slice('file://'.length) }
+      } },
+    },
+    '../common/Constants': { KOMA_BUNDLE_NAME: 'com.honjow.koma' },
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger },
   })
-  await content.restoreKomaContentStorageForLaunch({ filesDir: app })
-  assert.equal(content.komaContentStorageBase({ filesDir: app }), storage)
-  assert.ok(calls.every(file => !file.startsWith(storage + '/') && !file.endsWith('index.v1.json')), calls.join('\n'))
+  const context = { filesDir: app }
+  assert.equal(content.komaContentStorageBase(context), storage)
+  assert.equal(content.komaContentStorageUri(), downloadUri)
+  assert.equal(pickCount, 0)
+  content.discardObsoleteStorageLocator(context)
+  assert.equal(fs.existsSync(statePath) || fs.existsSync(statePath + '.tmp'), false)
+  for (let i = 1; i <= 3; i++) {
+    const roots = await Promise.all([content.ensureKomaContentStorageBase(context), content.ensureKomaContentStorageBase(context)])
+    assert.deepEqual(roots, [storage, storage])
+    assert.equal(pickCount, i)
+  }
+  assert.equal(await content.ensureKomaContentStorageBase(context), storage)
+  assert.equal(pickCount, 3)
+  assert.deepEqual(fs.readdirSync(unrelated), [])
+  assert.ok(calls.every(([method, file]) => !file.startsWith(storage + '/') &&
+    !file.startsWith(unrelated) && !file.startsWith(path.join(app, 'downloads')) &&
+    !(method === 'readTextSync' && file.startsWith(statePath)) && !file.endsWith('index.v1.json')), JSON.stringify(calls))
   assert.equal(worker.prepareOfflineDownloadLayout(storage, app, '{}'), 'already_complete')
   assert.equal(layout.hasPreparedOfflineDownloadLayout(storage + '/other', app), false)
-  layout.invalidatePreparedOfflineDownloadLayout(app)
+  fs.unlinkSync(marker)
   assert.equal(layout.hasPreparedOfflineDownloadLayout(storage, app), false)
   const flat = chapter('flat chapter')
   const visible = store.chapterDir('book', flat.chapterId)

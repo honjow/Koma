@@ -402,6 +402,15 @@ async function verifyOtherDomains(old, env, store) {
     const queue = load('model/OfflineDownloadQueueStore')
     await queue.prepareOfflineQueueDatabase(context)
     for (const domain of queues) {
+      const relative = domain.slice('offline-queue/'.length)
+      // The downloads were already moved. Requiring the sandbox snapshot
+      // to match would require activating a second, retired queue (#506).
+      if (relative === 'downloads/queue.v1.json') {
+        assert.equal(queue.usesOfflineQueueDatabase(context.filesDir, relative), false, domain)
+        assertSame(queue.readOfflineQueueDatabaseSnapshot(context.filesDir, relative), undefined, domain)
+        verified.push(domain)
+        continue
+      }
       const legacy = checkpointRows(old, domain)
       const expected = legacy === undefined ? undefined : {
         schemaVersion: 1,
@@ -409,7 +418,7 @@ async function verifyOtherDomains(old, env, store) {
         entries: [...legacy.entries()].filter(([key]) => key.startsWith('chapter/')).map(([, value]) => JSON.parse(value))
           .sort((left, right) => left.order - right.order).map(row => row.entry),
       }
-      const raw = queue.readOfflineQueueDatabaseSnapshot(context.filesDir, domain.slice('offline-queue/'.length))
+      const raw = queue.readOfflineQueueDatabaseSnapshot(context.filesDir, relative)
       assertSame(raw === undefined ? undefined : JSON.parse(raw), expected, domain)
       verified.push(domain)
     }

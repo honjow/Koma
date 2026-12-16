@@ -8,7 +8,7 @@ import { archiveMigrationHasLiveOwner, tryArchiveMigrationWriter, tryArchivePrep
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { currentAutomationEpoch } from './AutomationStateEpoch'
 import { ARCHIVE_MIGRATION_DONE, ARCHIVE_MIGRATION_PLAN, BackgroundArchiveMigrationPlan } from './BackgroundMaintenanceContract'
-import { ensureKomaBackgroundContentStorageBase } from './KomaContentStorage'
+import { komaContentStorageBase } from './KomaContentStorage'
 import { AppFilesLibraryStorePersistenceAdapter, LibraryStorePersistenceService, prepareLiveLibraryStorage } from './LibraryPersistence'
 import { InMemoryLibraryStore } from './LibraryStore'
 import { listFlatCbzMigrationWork, migrateDownloadedChapterToFlatCbz, prepareBackgroundDownloadCbz } from './OfflineDownloadCbz'
@@ -55,10 +55,14 @@ export async function runBackgroundArchiveMigration(context: common.Context, can
   const plan = JSON.parse(payload) as BackgroundArchiveMigrationPlan
   const stopped = (): boolean => cancelled() || Date.now() >= deadline ||
     !currentAutomationEpoch(context, plan.generation) || fs.readTextSync(path) !== payload
-  const root = await ensureKomaBackgroundContentStorageBase(context)
-  if (root !== plan.root || stopped()) return false
+  const root = komaContentStorageBase(context)
+  if (stopped()) return false
   const donePath = `${context.filesDir}/${ARCHIVE_MIGRATION_DONE}`
-  if (fs.accessSync(donePath) && fs.readTextSync(donePath) === payload) return true
+  const completed = JSON.stringify({ generation: plan.generation, convertLoose: plan.convertLoose })
+  if (fs.accessSync(donePath)) {
+    const stamp = fs.readTextSync(donePath)
+    if (stamp === completed || stamp === payload) return true
+  }
 
   const writer = tryArchiveMigrationWriter(context.filesDir)
   if (writer === undefined) {
@@ -75,9 +79,9 @@ export async function runBackgroundArchiveMigration(context: common.Context, can
       const importsComplete = await runImportMigration(context, root,
         (): boolean => !stopped() && Date.now() < deadline - SLICE_MS / 2, space)
       if (stopped()) return false
-      const downloadsComplete = await runDownloadMigration(context, plan, (): boolean => !stopped(), space)
+      const downloadsComplete = await runDownloadMigration(context, root, plan, (): boolean => !stopped(), space)
       if (!importsComplete || !downloadsComplete || stopped()) return false
-      writeAppTextFile(donePath, payload)
+      writeAppTextFile(donePath, completed)
       return true
     } finally {
       fs.closeSync(preparation)
@@ -90,8 +94,8 @@ export async function runBackgroundArchiveMigration(context: common.Context, can
     const importsComplete = await runImportMigration(context, root,
       (): boolean => idle() && Date.now() < deadline - SLICE_MS / 2)
     if (!idle()) return false
-    if (!await runDownloadMigration(context, plan, idle) || !importsComplete || !idle()) return false
-    writeAppTextFile(donePath, payload)
+    if (!await runDownloadMigration(context, root, plan, idle) || !importsComplete || !idle()) return false
+    writeAppTextFile(donePath, completed)
     return true
   } finally {
     fs.closeSync(writer)
@@ -111,19 +115,19 @@ async function runImportMigration(context: common.Context, root: string, idle: (
 }
 
 /** @throws 迁移清单或完成标记操作失败时向后台任务传播；单章失败独立记录并保留重试。 */
-async function runDownloadMigration(context: common.Context, plan: BackgroundArchiveMigrationPlan, idle: () => boolean,
+async function runDownloadMigration(context: common.Context, root: string, plan: BackgroundArchiveMigrationPlan, idle: () => boolean,
   stageSpace?: (bytes: number) => boolean): Promise<boolean> {
   const prepareOnly = stageSpace !== undefined
   const filesDir = context.filesDir
-  const marker = filesDir + '/.koma-cbz-flat-v1-' + createOfflineDownloadStableHash(plan.root)
+  const marker = filesDir + '/.koma-cbz-flat-v1-' + createOfflineDownloadStableHash(root)
   if (fs.accessSync(marker)) {
     const finished = fs.readTextSync(marker)
     if (finished === 'all' || (!plan.convertLoose && finished === 'packed')) return true
   }
-  const jobs = await listFlatCbzMigrationWork(plan.root, filesDir, plan.convertLoose)
+  const jobs = await listFlatCbzMigrationWork(root, filesDir, plan.convertLoose)
   if (!idle()) return false
   if (prepareOnly && jobs.length === 0) return true
-  const store = new OfflineDownloadStore(plan.root, filesDir)
+  const store = new OfflineDownloadStore(root, filesDir)
   let complete = true
   for (const job of jobs) {
     for (const chapterId of job.chapterIds) {

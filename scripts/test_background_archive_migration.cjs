@@ -31,8 +31,11 @@ test('background migration stages under a live owner and resumes durable work af
   const filesDir = '/fixture/files'
   const root = '/fixture/downloads'
   const context = { filesDir, cacheDir: '/fixture/cache' }
-  const payload = JSON.stringify({ root, convertLoose: true, generation: 7 })
-  const files = new Map([[`${filesDir}/plan`, payload]])
+  // An older pending job may include an obsolete path. Its only durable
+  // settings are the generation and format. Work belongs to system DOWNLOAD.
+  const payload = JSON.stringify({ generation: 7, convertLoose: true })
+  const previous = JSON.stringify({ root: '/unrelated', convertLoose: true, generation: 7 })
+  const files = new Map([[`${filesDir}/plan`, previous]])
   const pending = new Set(['one', 'two'])
   const prepared = []
   const writes = []
@@ -64,14 +67,17 @@ test('background migration stages under a live owner and resumes durable work af
     './AppFileTextPersistence': { writeAppTextFile: (name, value) => files.set(name, value) },
     './AutomationStateEpoch': { currentAutomationEpoch: (_context, generation) => generation === currentGeneration },
     './BackgroundMaintenanceContract': { ARCHIVE_MIGRATION_DONE: 'done', ARCHIVE_MIGRATION_PLAN: 'plan' },
-    './KomaContentStorage': { ensureKomaBackgroundContentStorageBase: async () => root },
+    './KomaContentStorage': { komaContentStorageBase: () => root },
     './LibraryPersistence': {
       AppFilesLibraryStorePersistenceAdapter: class {}, LibraryStorePersistenceService: class { restoreForLaunch() {} },
       prepareLiveLibraryStorage: async () => {},
     },
     './LibraryStore': { InMemoryLibraryStore: class {} },
     './OfflineDownloadCbz': {
-      listFlatCbzMigrationWork: async () => pending.size === 0 ? [] : [{ comicId: 'work', chapterIds: [...pending] }],
+      listFlatCbzMigrationWork: async directory => {
+        assert.equal(directory, root)
+        return pending.size === 0 ? [] : [{ comicId: 'work', chapterIds: [...pending] }]
+      },
       prepareBackgroundDownloadCbz: async (_store, _work, chapter) => prepared.push(chapter),
       migrateDownloadedChapterToFlatCbz: async (_store, _work, chapter) => {
         pending.delete(chapter)
@@ -107,5 +113,6 @@ test('background migration stages under a live owner and resumes durable work af
   assert.equal(await run(), true)
   assert.deepEqual(writes, ['one', 'two'])
   assert.equal(files.get(`${filesDir}/done`), payload)
+  assert.equal(await run(), true)
   assert.deepEqual(closed, ['preparation', 'writer', 'writer'])
 })

@@ -3,16 +3,33 @@ import { fileIo as fs, fileShare, fileUri, picker } from '@kit.CoreFileKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { BACKUP_FILE_EXTENSION, publishBackupFile } from './BackupFileFormat'
+import { komaContentStorageUri } from './KomaContentStorage'
 
-export async function activateBackupDirectory(uri: string): Promise<void> {
+// '' explicitly selects local history. DOWNLOAD represents the system folder
+// for scheduled copies. Only a separately selected folder needs a stored URI.
+export const SYSTEM_BACKUP_DIRECTORY: string = 'DOWNLOAD'
+
+function isSystemDownload(uri: string): boolean {
+  return uri.replace(/\/+$/, '') === komaContentStorageUri()
+}
+
+export function automaticBackupDirectorySetting(uri: string): string {
+  return isSystemDownload(uri) ? SYSTEM_BACKUP_DIRECTORY : uri
+}
+
+export function automaticBackupDirectoryUri(setting: string): string {
+  return setting === SYSTEM_BACKUP_DIRECTORY || isSystemDownload(setting) ? komaContentStorageUri() : setting
+}
+
+async function activateBackupDirectory(uri: string): Promise<void> {
+  if (isSystemDownload(uri)) return
   const policies: fileShare.PolicyInfo[] = [{ uri, operationMode:
     fileShare.OperationMode.READ_MODE | fileShare.OperationMode.WRITE_MODE }]
   try {
     await fileShare.activatePermission(policies)
     return
   } catch (_error) {}
-  // The DOWNLOAD-mode app directory is reached by its public path. Verify the actual write
-  // capability instead of treating fileShare activation as the only possible access mode.
+  // Some user-selected providers allow writes without explicit activation.
   if (!await probeBackupDirectory(uri)) {
     throw new Error('backup_directory_permission_revoked')
   }
@@ -58,6 +75,7 @@ export async function selectAutomaticBackupDirectory(context: common.UIAbilityCo
   })
   if (result.length === 0) return undefined
   const uri = result[0]
+  if (isSystemDownload(uri)) return { uri: komaContentStorageUri(), ownedModes: 0 }
   const read: fileShare.PolicyInfo = { uri, operationMode: fileShare.OperationMode.READ_MODE }
   const write: fileShare.PolicyInfo = { uri, operationMode: fileShare.OperationMode.WRITE_MODE }
   const previous = await fileShare.checkPersistentPermission([read, write])
@@ -84,11 +102,9 @@ export async function selectAutomaticBackupDirectory(context: common.UIAbilityCo
 }
 
 /** @throws 权限撤销或核验失败时向调用者传播，系统已释放的权限除外。 */
-export async function releaseAutomaticBackupDirectory(uri: string, ownedModes: number, retainedReadRoots: string[],
-  contentRootGrant: string = ''): Promise<void> {
+export async function releaseAutomaticBackupDirectory(uri: string, ownedModes: number, retainedReadRoots: string[]): Promise<void> {
+  if (isSystemDownload(uri)) return
   const directory = uri.replace(/\/+$/, '')
-  // The DOWNLOAD grant still serves Koma's own backups and downloads when the optional copy moves.
-  if (directory === contentRootGrant.replace(/\/+$/, '')) return
   const prefix = directory + '/'
   const keepRead = retainedReadRoots.some((root: string): boolean => root === uri || root.startsWith(prefix))
   const release = keepRead ? ownedModes & ~fileShare.OperationMode.READ_MODE : ownedModes
@@ -121,8 +137,9 @@ export async function releaseAutomaticBackupDirectory(uri: string, ownedModes: n
  * @throws Directory activation or backup publication failure reaches the caller; retention cleanup is best effort.
  */
 export async function writeAutomaticBackupToDirectory(
-  uri: string, payload: ArrayBuffer, retention: number, at: number = Date.now(),
+  setting: string, payload: ArrayBuffer, retention: number, at: number = Date.now(),
 ): Promise<string> {
+  const uri = automaticBackupDirectoryUri(setting)
   await activateBackupDirectory(uri)
   const directory = `${new fileUri.FileUri(uri).path}/Koma-Backups`
   if (!await fs.access(directory)) await fs.mkdir(directory)
