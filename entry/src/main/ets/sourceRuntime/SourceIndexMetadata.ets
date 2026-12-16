@@ -88,6 +88,11 @@ function parseSourceIndexChangelog(raw: Object | undefined): SourceIndexChangelo
   return { path, sha256, latestVersion }
 }
 
+// Only clean pasted input. Never rewrite paths supplied by a remote index.
+export function cleanSubscriptionInput(value: string): string {
+  return value.replace(/[\s\u200B]+/g, '')
+}
+
 export function normalizeSourceIndexPath(value: string): string | undefined {
   if (value.length === 0) {
     return '/'
@@ -95,7 +100,11 @@ export function normalizeSourceIndexPath(value: string): string | undefined {
   if (!value.startsWith('/') || value.includes('\\') || value.includes('%') || value.includes('?') || value.includes('#')) {
     return undefined
   }
-  const segments = value.split('/')
+  // A proxy may prepend its origin to a full HTTPS URL. Consume exactly one
+  // upstream host, then apply the ordinary path checks to every remaining segment.
+  const proxy = /^\/https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=\/|$)/i.exec(value)
+  const path = proxy === null ? value : value.substring(proxy[0].length)
+  const segments = path.split('/')
   for (let index = 1; index < segments.length; index += 1) {
     const segment = segments[index]
     if (segment.length === 0) {
@@ -108,7 +117,7 @@ export function normalizeSourceIndexPath(value: string): string | undefined {
       return undefined
     }
   }
-  return value
+  return proxy === null ? value : '/https://' + proxy[1].toLowerCase() + path
 }
 
 export function parseSourceIndexHttpUrl(value: string): SourceIndexHttpUrl | undefined {
@@ -171,7 +180,7 @@ export function subscriptionIdentity(value: string): string {
   const document = resolveIndexDocumentUrl(value)
   const parsed = parseSourceIndexHttpUrl(document)
   if (parsed === undefined || !parsed.origin.startsWith('https://')) return document || value
-  const upstream = /^\/([a-z0-9-]+(?:\.[a-z0-9-]+)+(?::[0-9]{1,5})?)\/(.+\.json)$/i.exec(parsed.path)
+  const upstream = /^\/(?:https:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?::[0-9]{1,5})?)\/(.+\.json)$/i.exec(parsed.path)
   if (upstream === null) return document
   return 'https://' + upstream[1].toLowerCase() + '/' + upstream[2]
 }

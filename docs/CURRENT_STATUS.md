@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-16T17:13:25+08:00",
+  "updatedAt": "2026-12-16T17:22:12+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -8449,16 +8449,16 @@
       "progressPhase": "verification",
       "priority": "用户直接需求",
       "owner": "Root：目录、安装和 237 普通路径验证",
-      "status": "新订阅索引已带包摘要，书源包镜像切换待真机验证",
+      "status": "197 已验证完整 HTTPS 代理地址、空格清理和刷新，下载失败自动切换仍待验证",
       "reportedAt": null,
       "reportedDate": "2026-11-04",
       "reportedAtSource": "本会话用户报告两个订阅提供同一插件时安装前显示两条，随后要求在 237 验证。首次消息的精确时刻未核实。",
-      "result": "237 通过普通入口同时添加 GitHub 与 GH-Proxy 的同一示例插件订阅，安装前只出现一条反色示例。停用 GitHub 后，订阅行显示「已停用」，反色示例从仍启用的镜像安装成功。停用书源原站时，启用的镜像仍显示更新候选。原有横幅插件 v8 和两级开关保留，临时示例及订阅已移除，设备恢复休眠与原超时并释租。",
+      "result": "新增和编辑时清理地址空白。两个 GH-Proxy 地址各解析并回读 418 条，实际下载的包均通过摘要校验。197 实测两条地址均可添加，刷新后可安装列表正常，重新进入编辑时已去除误输入的空格。237 通过普通入口同时添加 GitHub 与 GH-Proxy 的同一示例插件订阅，安装前只出现一条反色示例。停用 GitHub 后，订阅行显示「已停用」，反色示例从仍启用的镜像安装成功。停用书源原站时，启用的镜像仍显示更新候选。原有横幅插件 v8 和两级开关保留，临时示例及订阅已移除，设备恢复休眠与原超时并释租。",
       "remaining": "书源包从原地址失败后切换到已启用镜像仍待真机验证；首选下载返回 HTTP 503/500 后自动切换目前只有本地逻辑覆盖。此前 237 验证的是停用原地址后从镜像安装图片插件，以及书源镜像仍显示更新候选。",
       "boundaries": [
         "下载只用已添加且启用的地址；只允许同版本同摘要包失败回退。",
         "保留已安装内容、来源、启停和配置；目录刷新只更新候选。",
-        "仅使用授权设备 237，恢复临时订阅及电源并释租。"
+        "此前镜像切换使用 237，本次完整链接验证使用用户指定的 197，恢复临时订阅及电源并释租。"
       ],
       "evidence": [
         ".hvigor/outputs/user-flow-audit/device237__VDE-AL00/unfolded/portrait-1320x2120/subscription-mirrors",
@@ -8469,7 +8469,7 @@
         "SOURCE_INDEX_CACHE_REVALIDATE",
         "GENERIC_BAOZI_BANNER_PROCESSING"
       ],
-      "updatedAt": "2026-11-12T03:17:44+08:00"
+      "updatedAt": "2026-12-16T17:22:12+08:00"
     },
     {
       "id": "DETAIL_CHAPTER_LIST_ACTIONS",
@@ -15568,6 +15568,34 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "subscription-proxy-197-20261216",
+      "at": "2026-12-16T17:22:12+08:00",
+      "itemId": "SUBSCRIPTION_MIRROR_FALLBACK",
+      "kind": "verification",
+      "title": "197 实测两个代理订阅和带空格地址",
+      "detail": "Koma 1.8.1（41）候选。首次订阅确认说明后，带两处空格的 gh-proxy.org 和 v4.gh-proxy.org 完整链接分别保存成功。下拉刷新后可安装列表有内容，重进编辑时无多余空格。已移除临时订阅并恢复休眠。",
+      "evidence": [
+        ".hvigor/outputs/subscription-proxy-20261216/device197__ALN-AL80/not-applicable/portrait-1260x2720/proxy/spaced/layout2.json",
+        ".hvigor/outputs/subscription-proxy-20261216/device197__ALN-AL80/not-applicable/portrait-1260x2720/proxy/reopen/layout1.json",
+        ".hvigor/outputs/subscription-proxy-20261216/device197__ALN-AL80/not-applicable/portrait-1260x2720/proxy/saved/pic.png",
+        ".hvigor/outputs/subscription-proxy-20261216/device197__ALN-AL80/not-applicable/portrait-1260x2720/proxy/saved/layout1.json",
+        ".hvigor/outputs/subscription-proxy-20261216/device197__ALN-AL80/not-applicable/portrait-1260x2720/proxy/remove2/layout0.json",
+        ".hvigor/outputs/subscription-proxy-20261216/device197__ALN-AL80/not-applicable/portrait-1260x2720/proxy/restore/run-metadata.json"
+      ]
+    },
+    {
+      "id": "subscription-https-prefix-20261216",
+      "at": "2026-12-16T17:13:44+08:00",
+      "itemId": "SUBSCRIPTION_MIRROR_FALLBACK",
+      "kind": "verification",
+      "title": "支持 GH-Proxy 完整 HTTPS 地址与粘贴空白",
+      "detail": "两条链接实网均返回 418 条，订阅服务回放保存和缓存读取通过。两个代理各下载同一书源包并核对摘要。未做真机操作。",
+      "evidence": [
+        ".hvigor/outputs/subscription-proxy-20261216/live.log",
+        ".hvigor/outputs/subscription-proxy-20261216/tests"
+      ]
+    },
     {
       "id": "footprints-1216-507-products",
       "at": "2026-12-16T17:13:25+08:00",

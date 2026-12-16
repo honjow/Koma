@@ -8,12 +8,13 @@ const cacheKey='cache/source-index-metadata.v1.json'
 const {createRdbPort,createRdbModelLoader}=require('./user_data_rdb_fixture.cjs')
 const item=(id='A',extra={})=>({id,name:id,pkg:`${id}.koma`,icon:`${id}.png`,version:'1',nsfw:true,...extra})
 const tick=()=>new Promise(setImmediate)
-function homepageGuard(){
+function packageMetadata(){
  const text=fs.readFileSync(require('node:path').join(__dirname,'../entry/src/main/ets/sourceRuntime/SourcePackageMetadata.ets'),'utf8')
  const tree=ts.createSourceFile('importer',text,ts.ScriptTarget.Latest,true)
- const node=tree.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='normalizeSourceHomepage')
- const exports={};new Function('exports','url',ts.transpileModule(node.getText(tree),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(exports,{URL:{parseURL:value=>new URL(value)}})
- return exports.normalizeSourceHomepage
+ const nodes=tree.statements.filter(n=>(ts.isFunctionDeclaration(n)&&n.name?.text==='normalizeSourceHomepage')||
+  (ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>d.name.getText(tree)==='SOURCE_REPO_PACKAGE_ICON_FILES')))
+ const exports={};new Function('exports','url',ts.transpileModule(nodes.map(n=>n.getText(tree)).join('\n'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(exports,{URL:{parseURL:value=>new URL(value)}})
+ return exports
 }
 function harness(store=new Map(), installedOrigin, cacheFiles=new Map(), rdb=createRdbPort()){
  let requests=[],requestedUrls=[],installs=[],flushes=0,failFlush=false,failRead=false,gate,installResult,installedVersion
@@ -51,9 +52,8 @@ function harness(store=new Map(), installedOrigin, cacheFiles=new Map(), rdb=cre
   }},
   RemoteImageCacheStore:class{}, DiagnosticLogger:{info(){},error(){}}, hiTraceMeter:{traceByValue(){}},
   isInvalidSourceLocalizedNames:v=>v!==undefined && (v===null || typeof v!=='object' || Array.isArray(v)),
-  normalizeSourceHomepage:homepageGuard(),
+  ...packageMetadata(),
   normalizeSourceLocalizedNames:v=>v, isValidSourcePackageMinAppVersion:v=>v==='' || /^\d+\.\d+\.\d+$/.test(v),
-  SOURCE_REPO_PACKAGE_ICON_FILES:['icon.png','icon.jpg','icon.webp'],
   getInstalledSourcePackage:()=>installedOrigin === undefined ? undefined : {catalogOrigin:installedOrigin,version:installedVersion},
   isSourcePackageMinAppVersionSatisfied:value=>minAppAllowed(value),
   computeSourcePackageSha256:bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
@@ -80,9 +80,34 @@ function harness(store=new Map(), installedOrigin, cacheFiles=new Map(), rdb=cre
  }
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,globals)
  const make=(dir='data')=>new exports.SourceIndexService({filesDir:dir,cacheDir:'cache'})
- return {make,store,cacheFiles,rdb,requests,requestedUrls,installs,pref,restore:repositories=>exports.saveSourceSubscriptionPreferences({filesDir:'data'},{repositories},false,true),setReadFail:v=>failRead=v,activity:exports.BackupRestoreActivity,setFail:v=>failFlush=v,setGate:v=>gate=v,setInstallResult:v=>installResult=v,setMinAppAllowed:v=>minAppAllowed=v,setInstalledVersion:v=>installedVersion=v,get flushes(){return flushes}}
+ return {metadata:exports,make,store,cacheFiles,rdb,requests,requestedUrls,installs,pref,restore:repositories=>exports.saveSourceSubscriptionPreferences({filesDir:'data'},{repositories},false,true),setReadFail:v=>failRead=v,activity:exports.BackupRestoreActivity,setFail:v=>failFlush=v,setGate:v=>gate=v,setInstallResult:v=>installResult=v,setMinAppAllowed:v=>minAppAllowed=v,setInstalledVersion:v=>installedVersion=v,get flushes(){return flushes}}
 }
 async function fetched(h,s,url,items){const r=s.fetchIndex(url);h.requests.shift()({responseCode:200,result:JSON.stringify(items)});const result=await r;await tick();return result}
+
+test('full HTTPS proxy subscriptions preserve the real transport across input, reload and assets',async()=>{
+ const h=harness(),service=h.make(),m=h.metadata
+ const upstream='https://github.com/erosTeam/koma-sources/releases/latest/download/index.json'
+ for(const host of ['gh-proxy.org','v4.gh-proxy.org']){
+  const url='https://'+host+'/'+upstream
+  const pasted=' \u00a0https://'+host+' /https://git\thub.com/erosTeam/\nkoma-sources/releases/latest/download/index.json\u3000'
+  assert.equal(m.isValidHttpUrl(url),true)
+  assert.equal(m.cleanSubscriptionInput(pasted),url)
+  assert.equal(m.subscriptionIdentity(url),upstream)
+  assert.equal(m.resolveIndexDocumentUrl(url.slice(0,-10)),url)
+  await service.saveRepository(m.cleanSubscriptionInput(pasted),'')
+  const result=await fetched(h,service,url,[item('A')])
+  assert.equal(result.ok,true)
+  assert(h.requestedUrls.includes(url))
+  assert.equal(m.safeResolvePkgUrl(url,'A.koma'),url.replace('index.json','A.koma'))
+  assert.equal(m.safeResolveIndexAssetUrl(url,'A.png'),url.replace('index.json','A.png'))
+  assert.equal(m.safeResolvePkgUrl(url,'../A.koma'),'')
+ }
+ assert.equal((await h.make().loadSavedRepositories()).length,2)
+ for(const bad of ['https://user@github.com/x','https://github.com/../x','https://github.com//x',
+  'https://github.com/%2e%2e/x','https://github.com/https://other.org/x','folder//x','file:///x']){
+  assert.equal(m.isValidHttpUrl('https://gh-proxy.org/'+bad),false,bad)
+ }
+})
 
 test('adding and restoring more than twelve subscriptions keeps every saved address',async()=>{
  const h=harness(),service=h.make()

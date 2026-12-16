@@ -7,7 +7,7 @@ import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
 import { pasteboard } from '@kit.BasicServicesKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { SourceIndexRepository, SourceIndexService } from '../sourceRuntime/SourceIndexService'
-import { isValidHttpUrl, resolveIndexDocumentUrl, sourceRepositoryDisplayName, SourceRepositoryMetadata } from '../sourceRuntime/SourceIndexMetadata'
+import { cleanSubscriptionInput, isValidHttpUrl, resolveIndexDocumentUrl, sourceRepositoryDisplayName, SourceRepositoryMetadata } from '../sourceRuntime/SourceIndexMetadata'
 import { appSourcePackageManagerCache, SourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { KomaMenuController, KomaMenuGroup, KomaMenuAction } from '../components/ui/KomaMenuController'
@@ -113,14 +113,14 @@ export struct SourceSubscriptionsPage {
   }
 
   private async add(): Promise<void> {
-    if (this.busy || !isValidHttpUrl(this.url.trim())) return
+    const url = cleanSubscriptionInput(this.url)
+    if (this.busy || !isValidHttpUrl(url)) return
     this.busy = true
     this.error = ''
     let failureKey = 'source_catalog_subscription_read_failed'
     try {
       const service = new SourceIndexService(this.context())
       const current = service.restoreGuard()
-      const url = this.url.trim()
       if (this.repositories.some((repository: SourceIndexRepository): boolean =>
         repository.url !== this.editingUrl && resolveIndexDocumentUrl(repository.url) === resolveIndexDocumentUrl(url))) {
         this.error = AppStrings.get('source_catalog_subscription_exists'); return
@@ -324,7 +324,7 @@ export struct SourceSubscriptionsPage {
       secondaryPlaceholder: AppStrings.get('source_subscription_name_hint'), secondaryValue: this.name,
       secondaryChange: (value: string): void => { this.name = value },
       error: this.error, busy: this.busy, confirmLabel: AppStrings.get(this.editingUrl || this.editingRuleUrl ? 'common_save' : 'source_pkg_add_subscription'),
-      confirmEnabled: isValidHttpUrl(this.url.trim()),
+      confirmEnabled: isValidHttpUrl(cleanSubscriptionInput(this.url)),
       change: (value: string): void => { this.url = value; this.error = '' },
       confirm: (): void => { void this.add() }, cancel: (): void => { this.error = ''; this.closeDialog() } })
   }
