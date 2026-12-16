@@ -162,6 +162,7 @@ export interface SyncLocalDocument {
   // Shared service policy on this device. Connection selections are kept in
   // old receipts so in-flight and pre-upgrade publications can be recovered.
   syncContents?: SyncGroup[]
+  footprintSelectionKnown?: boolean
   active?: SyncSavedConnection
   pendingConfiguration?: SyncSavedConfiguration
   intent?: SyncCommitIntent
@@ -998,7 +999,7 @@ export class DeviceSyncStorage {
   private copy(current: SyncLocalDocument): SyncLocalDocument {
     return { schema: current.schema, replica: current.replica,
       publicationWriter: current.publicationWriter, counter: current.counter,
-      syncContents: current.syncContents?.slice(),
+      syncContents: current.syncContents?.slice(), footprintSelectionKnown: current.footprintSelectionKnown,
       active: current.active === undefined ? undefined : copySyncConnection(current.active),
       pendingConfiguration: current.pendingConfiguration === undefined ? undefined : {
         credential: current.pendingConfiguration.credential, endpointIdentity: current.pendingConfiguration.endpointIdentity,

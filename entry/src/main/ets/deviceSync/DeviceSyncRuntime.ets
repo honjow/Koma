@@ -14,7 +14,7 @@ import { appHuaweiCloudSync } from './HuaweiCloudSync'
 import { DeviceSyncEngine, DeviceSyncLocalEdit, SyncGroupError, SyncMergeChoice, SyncPreview,
   SyncReadingWorkConflict, SyncReadingWorkResult, syncRequiresExplicitReview } from './DeviceSyncEngine'
 import { DeviceSyncShardCache } from './DeviceSyncShardCache'
-import { mergeSyncVectors, SyncEditKind, SyncGroup, SyncVersion } from './DeviceSyncFacts'
+import { DEFAULT_SYNC_GROUPS, mergeSyncVectors, SyncEditKind, SyncGroup, SyncVersion } from './DeviceSyncFacts'
 import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
 import { KomaDeviceSyncOwners, SyncShelfRemoval } from './DeviceSyncOwners'
 import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
@@ -45,7 +45,7 @@ export class DeviceSyncViewState {
   @Trace configured: boolean = false
   @Trace awaitingFirstMerge: boolean = false
   @Trace unresolvedCommit: boolean = false
-  @Trace selected: SyncGroup[] = ['shelf', 'reading']
+  @Trace selected: SyncGroup[] = DEFAULT_SYNC_GROUPS.slice()
   @Trace automatic: boolean = false
   @Trace enabled: boolean = true
   @Trace busy: boolean = false
@@ -165,6 +165,7 @@ class DeviceSyncRuntime {
     this.storage = storage
     this.engine = new DeviceSyncEngine(storage, owners, new DeviceSyncShardCache(context.cacheDir))
     try {
+      this.engine.upgradeFootprintSelection()
       this.refresh()
       this.view.ready = true
     } catch (_error) {
@@ -585,6 +586,10 @@ class DeviceSyncRuntime {
   }
 
   historyOpened(): void { this.syncOnTabOpen() }
+
+  footprintsOpened(): void {
+    if (this.view.selected.includes('footprints')) this.syncOnTabOpen()
+  }
 
   bookshelfOpened(): void {
     if (this.view.selected.includes('shelf') || this.view.selected.includes('reading')) this.syncOnTabOpen()

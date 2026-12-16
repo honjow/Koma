@@ -166,6 +166,32 @@ test('the worker plan preserves pending receipts and restores one shared fact ta
   assert.deepEqual(result.groups[0].pending, plan.groups[0].pending)
 })
 
+test('footprint defaults reach an existing WebDAV selection once and never reopen an opt-out', () => {
+  const { store, engine } = engineFixture().replica(A)
+  assert.deepEqual(engine.selection(), ['shelf', 'reading', 'footprints'])
+  const prior = ['reading', 'search-history']
+  store.update(state => {
+    state.syncContents = prior
+    state.active = { selected: prior, groups: [], automatic: true, enabled: true, lastSuccess: 123 }
+  })
+  engine.upgradeFootprintSelection()
+  assert.deepEqual(engine.selection(), [...prior, 'footprints'])
+  assert.deepEqual(engine.configuration().selected, engine.selection())
+  assert.equal(engine.active().lastSuccess, 123)
+  engine.setSelection(prior)
+  engine.upgradeFootprintSelection()
+  assert.deepEqual(engine.selection(), prior)
+  assert.deepEqual(engine.configuration().selected, prior)
+  const pending = engineFixture().replica(B)
+  pending.store.update(state => {
+    state.pendingConfiguration = { selected: ['shelf'], automatic: false, enabled: false }
+  })
+  pending.engine.upgradeFootprintSelection()
+  assert.deepEqual(pending.engine.configuration().selected, ['shelf', 'footprints'])
+  assert.equal(pending.engine.configuration().enabled, false)
+  assert.equal(pending.engine.configuration().automatic, false)
+})
+
 test('a page edit replays both directly and over an earlier durable state when two writes coalesce', async () => {
   const { store, engine } = engineFixture().replica(A)
   const other = data.syncKey(['position', ...data.syncKeyParts(key).slice(1, 3), 'ch:other'])

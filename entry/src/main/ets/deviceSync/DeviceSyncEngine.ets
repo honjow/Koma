@@ -2,7 +2,7 @@ import { taskpool, util } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import {
   applySyncEdit, emptySyncFact, mergeSyncFacts, syncObserves, syncVisibleHeads, syncVisibleValue, SyncEdit,
-  SyncEditKind, SyncFact, SyncGroup, SyncVersion, SYNC_GROUPS,
+  SyncEditKind, SyncFact, SyncGroup, SyncVersion, DEFAULT_SYNC_GROUPS, SYNC_GROUPS,
 } from './DeviceSyncFacts'
 import { checkSyncGroupFact, hasNewerCompleteRemoteReading, SyncPositionValue, SyncReadingWorkProgress,
   syncReadingProgressFromValues, syncReadingWorkProgress,
@@ -195,7 +195,6 @@ interface CheckedShard {
   error?: string
 }
 
-const DEFAULT_GROUPS: SyncGroup[] = ['shelf', 'reading']
 
 function groupDatasets(manifest: SyncManifest | undefined, group: SyncGroup): SyncDatasetRef[] {
   const refs = syncDatasetBranches(manifest, writeDatasetId(group))
@@ -540,7 +539,7 @@ export class DeviceSyncEngine {
   }
 
   selection(): SyncGroup[] {
-    const groups = this.storage.load().syncContents ?? this.configuration()?.selected ?? DEFAULT_GROUPS
+    const groups = this.storage.load().syncContents ?? this.configuration()?.selected ?? DEFAULT_SYNC_GROUPS
     return selectedGroups(groups)
   }
 
@@ -2450,14 +2449,30 @@ export class DeviceSyncEngine {
     this.updateStateDeferred((state: SyncLocalDocument): void => { if (state.active !== undefined) state.active.automatic = value })
   }
 
+  // An old allow-list cannot mention a group that did not exist. Upgrade it
+  // through the same path as the switch, including pending connections and
+  // in-flight receipts. A prior footprint baseline proves an earlier opt-out
+  // even on builds that did not yet persist the choice marker.
+  upgradeFootprintSelection(): void {
+    const state = this.storage.load()
+    if (state.footprintSelectionKnown === true) return
+    const selected = this.selection()
+    if (selected.includes('footprints')) return
+    if (selected.length === 0 || state.active?.groups.some((group: SyncGroupState): boolean => group.id === 'footprints')) {
+      this.updateStateDeferred((next: SyncLocalDocument): void => { next.footprintSelectionKnown = true })
+      return
+    }
+    this.setSelection(selected.concat('footprints'))
+  }
+
   setSelection(input: SyncGroup[]): void {
-    const current = this.storage.load()
     const selected = selectedGroups(input)
     const before = this.selection()
     if (selected.join(',') === before.join(',')) return
     const configuration = this.configuration()
     this.updateStateDeferred((state: SyncLocalDocument): void => {
       state.syncContents = selected.slice()
+      state.footprintSelectionKnown = true
       if (configuration !== undefined) this.adjustIntentSelection(state, configuration.endpointIdentity, selected)
       const pending = state.pendingConfiguration
       if (pending !== undefined) {
