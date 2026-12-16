@@ -172,6 +172,13 @@ async function main() {
   }
   store.saveManifest(flat)
   fs.rmSync(visible, { recursive: true })
+  // A reinstall rebuilds the private index from public manifests. A packed
+  // chapter has a stable name, but no matching folder of loose images.
+  const reinstalled = path.join(tmp, 'reinstalled')
+  fs.mkdirSync(reinstalled)
+  assert.match(worker.prepareOfflineDownloadLayout(storage, reinstalled, '{}'), /failures=0 layout_complete=true/)
+  assert.equal(layout.hasPreparedOfflineDownloadLayout(storage, reinstalled), true)
+  assert.equal(fs.existsSync(visible), false)
   const rebuilt = index.loadOrScanDownloadDirectoryIndex(path.join(storage, 'downloads'), path.join(tmp, 'index-copy'))
   assert.equal(rebuilt.comics.book.chapters[flat.chapterId].directory, 'flat chapter')
   const legacyIndex = path.join(storage, 'downloads', index.DOWNLOAD_INDEX_FILE_NAME)

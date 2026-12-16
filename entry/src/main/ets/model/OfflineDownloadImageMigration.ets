@@ -1,5 +1,6 @@
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { writeAppTextFile } from './AppFileTextPersistence'
+import { flatDownloadManifestPath } from './DownloadDirectoryIndex'
 import { downloadImagePathForBytes } from './DownloadImageFormat'
 import { hasValidOfflineManifestIntegrity, OfflineDownloadStore } from './OfflineDownloadStore'
 
@@ -85,6 +86,9 @@ function migrateUnreferencedImages(chapterDir: string, referencedPaths: string[]
  * @throws 恢复、检查或重命名失败时向调用者传播。 */
 export function migrateOfflineChapterImageSuffixes(store: OfflineDownloadStore, comicId: string, chapterId: string): number {
   const chapterDir = store.chapterDir(comicId, chapterId)
+  // A published flat CBZ uses this path only as its chapter key. As in
+  // normalizeDownloadLayout, leave any same-named folder to the CBZ owner.
+  if (fs.accessSync(flatDownloadManifestPath(chapterDir))) return 0
   if (!recoverChapter(store, comicId, chapterId, chapterDir)) throw new Error('image_suffix_recovery_pending')
   const manifest = store.loadManifest(comicId, chapterId)
   if (manifest === undefined || !hasValidOfflineManifestIntegrity(manifest)) return 0
