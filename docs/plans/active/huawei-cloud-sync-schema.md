@@ -1,6 +1,8 @@
 # Koma 华为云同步表
 
-AGC 开发环境容器为 `koma_user_data`，本地数据库名称填 `Koma`，对应端侧唯一业务库 `Koma.db`。201 上 CloudKit 拒绝了容器名 `Koma`，所以沿用平台曾成功连接的容器名。2026-12-16 在原 13 张表的基础上增加作品足迹。开发环境和包内配置共 14 张表、93 个字段，包内版本为 31。按用户决定，**作品足迹只保留在开发环境**。生产环境沿用原 13 张表。正式发布前需单独确认这项兼容性新增，开发包的收发结果不能代表生产环境。
+AGC 开发环境和生产环境使用容器 `koma_user_data`，本地数据库名称填 `Koma`，对应端侧唯一业务库 `Koma.db`。201 上 CloudKit 拒绝了容器名 `Koma`，所以沿用平台曾成功连接的容器名。
+
+2026-12-16 用户手动将作品足迹表及商品名字段部署到生产环境。控制台显示「容器已部署，开发环境与生产环境数据类型配置一致」。逐表核对了 14 张表、93 个字段的名称，与包内版本 31 的云端别名一致。201 与 103 的足迹收发验证使用开发环境，生产签名包跨设备收发尚未实测。
 
 | 范围 | AGC 数据类型 | `Koma.db` 表名 | 端侧去重主键 |
 | --- | --- | --- | --- |
@@ -17,7 +19,7 @@ AGC 开发环境容器为 `koma_user_data`，本地数据库名称填 `Koma`，�
 | 按书阅读设置 | `BookReaderModes` | `book_reader_modes` | `comic_id` |
 | 书源订阅 | `SourceSubscriptions` | `source_subscriptions` | `url` |
 | 搜索历史 | `SearchHistory` | `search_history` | `entry_key` |
-| 作品足迹（仅开发环境） | `WorkFootprints` | `work_footprints` | `event_id` |
+| 作品足迹 | `WorkFootprints` | `work_footprints` | `event_id` |
 
 字段、类型和主键的客户端定义见[包内云配置](../../../entry/src/main/resources/rawfile/arkdata/cloud/cloud_schema.json)。迁移重放读取实际 SQLite 表来核对字段、类型、空值约束和主键。作品章节图片、本机路径、设备阅读参数、凭据和会话各由原有本地存储负责。端侧表和旧数据映射见[本地数据治理](local-data-governance.md)。
 
