@@ -2,17 +2,19 @@ import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
 import { taskpool, util } from '@kit.ArkTS'
 import { deviceInfo } from '@kit.BasicServicesKit'
+import { footprintMarketName } from '../deviceSync/DeviceSyncData'
 import { signalDeviceSyncChange } from '../deviceSync/DeviceSyncSignals'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { openUserDataDatabase, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 import { putFootprint } from './FootprintScope'
-import { deleteFootprints, FootprintDevice, readFootprintDevice, footprintKeys, footprintSources, publicFootprintWork,
+import { deleteFootprints, FootprintDevice, FootprintModel, footprintModels, readFootprintDevice, footprintKeys, footprintSources, publicFootprintWork,
   footprintWeekPeak, readFootprintPage, recentlyBrowsed } from './FootprintRows'
 import { FootprintEvent, FootprintPage, FootprintSource, FootprintWork } from './FootprintTimeline'
 
 export interface FootprintSnapshot {
   device: FootprintDevice
+  models: FootprintModel[]
   sources: FootprintSource[]
   weekPeak: number
   page: FootprintPage
@@ -34,7 +36,8 @@ async function loadTimeline(context: common.UIAbilityContext, before: number, fi
   source?: string): Promise<FootprintSnapshot> {
   const store = await openUserDataSnapshotDatabase(context)
   try {
-    return { device: readFootprintDevice(store), sources: first ? footprintSources(store) : [],
+    const device = readFootprintDevice(store)
+    return { device, models: first ? footprintModels(store, device.origin) : [], sources: first ? footprintSources(store) : [],
       weekPeak: first && source !== undefined ? footprintWeekPeak(store, Date.now()) : 0,
       page: readFootprintPage(store, before, source, first) }
   } finally {
@@ -90,6 +93,10 @@ export class FootprintStore {
         if (device.paused || !publicFootprintWork(store, work.comicId)) return
         if (start === end && recentlyBrowsed(store, device.origin, work.comicId, start)) return
         const type = deviceInfo.deviceType
+        // HarmonyOS reports PCs as 2in1. The public model is a label only,
+        // never the identity used to join or de-duplicate visits.
+        const form = type === '2in1' || type === 'pc' ? 'pc' : type === 'phone' || type === 'tablet' ? type : 'other'
+        const marketName = footprintMarketName(deviceInfo.marketName)
         // Store the two sides of midnight separately. Each day can then be
         // loaded, merged or removed without borrowing minutes from its neighbour.
         let from = start
@@ -98,7 +105,7 @@ export class FootprintStore {
           midnight.setHours(24, 0, 0, 0)
           const until = Math.min(end, midnight.getTime())
           const event: FootprintEvent = { id: util.generateRandomUUID(true), visitId, origin: device.origin,
-            form: type === 'phone' || type === 'tablet' ? type : 'other', comicId: work.comicId,
+            form, marketName, comicId: work.comicId,
             sourceId: work.sourceId, mangaId: work.mangaId, title: work.title, sourceName: work.sourceName,
             coverUri: work.coverUri, chapter: end > start ? chapter : '', startedAt: from, endedAt: until }
           putFootprint(store, event)

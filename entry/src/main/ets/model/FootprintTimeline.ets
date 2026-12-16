@@ -16,6 +16,7 @@ export interface FootprintEvent extends FootprintWork {
   visitId: string
   origin: string
   form: string
+  marketName?: string
   startedAt: number
   endedAt: number
   chapter: string

@@ -26,7 +26,8 @@ async function projectFootprints(context: common.UIAbilityContext, revisionOnly:
     if (event === undefined) return undefined
     const value: SyncFootprintValue = { visit: event.visitId, origin: event.origin, form: event.form,
       source: event.sourceId, work: event.mangaId, title: event.title, sourceName: event.sourceName,
-      cover: event.coverUri, chapter: event.chapter, start: event.startedAt, end: event.endedAt }
+      cover: event.coverUri, chapter: event.chapter, start: event.startedAt, end: event.endedAt,
+      marketName: event.marketName }
     // Escape-heavy optional artwork must not prevent a valid event being sent.
     const encoded = JSON.stringify(value)
     if (encoded.length <= 8192) return encoded
@@ -80,7 +81,7 @@ async function prepareFootprints(context: common.UIAbilityContext, changes: Sync
       ids.push(id)
       if (change.value.length === 0) continue
       const row = JSON.parse(change.value) as SyncFootprintValue
-      after.push({ id, visitId: row.visit, origin: row.origin, form: row.form,
+      after.push({ id, visitId: row.visit, origin: row.origin, form: row.form, marketName: row.marketName,
         comicId: sourceLibraryComicId(row.source, row.work), sourceId: row.source, mangaId: row.work,
         title: row.title, sourceName: row.sourceName, coverUri: row.cover, chapter: row.chapter,
         startedAt: row.start, endedAt: row.end })

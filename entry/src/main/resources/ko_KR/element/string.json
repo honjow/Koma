@@ -3126,6 +3126,10 @@
       "value": "동시 독서"
     },
     {
+      "name": "footprint_pc",
+      "value": "PC"
+    },
+    {
       "name": "footprint_tablet",
       "value": "태블릿"
     },

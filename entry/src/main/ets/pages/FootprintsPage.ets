@@ -10,6 +10,7 @@ import { KomaMenuChip } from '../components/ui/KomaMenuChip'
 import { appDeviceSync, DeviceSyncViewState } from '../deviceSync/DeviceSyncRuntime'
 import { appHuaweiCloudSync } from '../deviceSync/HuaweiCloudSync'
 import { AppStrings } from '../i18n/AppStrings'
+import type { FootprintModel } from '../model/FootprintRows'
 import { FootprintStore, FOOTPRINT_LATEST } from '../model/FootprintStore'
 import { FootprintDay, FootprintSource, FootprintVisit, FootprintWeek, FootprintWork,
   footprintDayStart, footprintWeek } from '../model/FootprintTimeline'
@@ -55,7 +56,22 @@ interface TimelineRow {
   key: string
   date?: FootprintDay
   visit?: FootprintVisit
+  device?: FootprintModel
   last?: boolean
+}
+
+function deviceIcon(form: string): Resource {
+  if (form === 'phone') return $r('sys.symbol.phone_1')
+  if (form === 'tablet') return $r('sys.symbol.pad')
+  if (form === 'pc') return $r('sys.symbol.pc')
+  return $r('sys.symbol.pad_and_iphone')
+}
+
+function deviceKind(form: string): string {
+  if (form === 'phone') return s('footprint_phone')
+  if (form === 'tablet') return s('footprint_tablet')
+  if (form === 'pc') return s('footprint_pc')
+  return s('device_sync_other_device')
 }
 
 const FIRST_ROW: number = 2
@@ -171,7 +187,7 @@ export struct FootprintsPage {
   @Local private rows: TimelineRow[] = []
   @Local private week: FootprintWeek = footprintWeek([], Date.now())
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
-  @Local private origin: string = ''
+  private models: Map<string, FootprintModel> = new Map()
   @Local private paused: boolean = false
   @Local private sources: FootprintSource[] = []
   @Local private sourceId: string | undefined = undefined
@@ -226,6 +242,7 @@ export struct FootprintsPage {
   private privacyChanged(): void {
     this.invalidate()
     this.rows = []
+    this.models.clear()
     this.week = footprintWeek([], Date.now())
     this.sources = []
     this.chrome.hasRows = false
@@ -254,13 +271,24 @@ export struct FootprintsPage {
         return
       }
       const rows = append ? this.rows.slice() : new Array<TimelineRow>()
+      const models = append ? this.models : new Map<string, FootprintModel>()
+      for (const model of snapshot.models) models.set(model.origin, model)
       let page = snapshot.page
       // Keep all previously paged dates when a change arrives above the viewport.
       while (true) {
         for (const day of page.days) {
           rows.push({ key: day.key, date: day })
           day.visits.forEach((visit: FootprintVisit, index: number): void => {
-            rows.push({ key: visit.key, visit, last: index === day.visits.length - 1 })
+            const event = visit.event
+            // Another device can first appear between the initial query and
+            // the next page, before the sync notification refreshes the list.
+            let device = models.get(event.origin)
+            if (event.origin === snapshot.device.origin && visit.concurrent) {
+              device = { origin: event.origin, form: event.form, marketName: s('device_sync_this_device') }
+            } else if (!device && event.origin !== snapshot.device.origin) {
+              device = { origin: event.origin, form: event.form, marketName: event.marketName }
+            }
+            rows.push({ key: visit.key, visit, device, last: index === day.visits.length - 1 })
           })
         }
         if (append || switching || !page.more || page.before <= this.before) break
@@ -280,7 +308,7 @@ export struct FootprintsPage {
           if (scope !== undefined) week.peak = Math.max(week.peak, snapshot.weekPeak)
           this.week = week
         }
-        this.origin = snapshot.device.origin
+        this.models = models
         this.paused = snapshot.device.paused
         this.chrome.ready = true
         this.chrome.paused = this.paused
@@ -382,13 +410,41 @@ export struct FootprintsPage {
     }
   }
 
-  private sourceLine(visit: FootprintVisit): string {
-    const work = visit.event
-    const name = this.sourceName(work.sourceId, work.sourceName)
-    if (work.origin === this.origin && !visit.concurrent) return name
-    const device = work.origin === this.origin ? 'device_sync_this_device' :
-      work.form === 'tablet' ? 'footprint_tablet' : work.form === 'phone' ? 'footprint_phone' : 'device_sync_other_device'
-    return name + ' · ' + s(device)
+  @Builder
+  private SourceLine(row: RepeatItem<TimelineRow>) {
+    // A short source should never lose its last character just to fit the
+    // manufacturer. Let the actual row drop the optional prefix first.
+    Row() {
+      Text(this.sourceName(row.item.visit!.event.sourceId, row.item.visit!.event.sourceName))
+        .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
+        .constraintSize({ maxWidth: row.item.device ? '35%' : '100%' })
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (row.item.device) {
+        SymbolGlyph(deviceIcon(row.item.device!.form))
+          .fontSize(13).fontColor([ThemeConstants.TEXT_SECONDARY])
+          .margin({ left: 6, right: 3 }).accessibilityText(deviceKind(row.item.device!.form))
+        Row() {
+          if (row.item.device!.marketName?.startsWith('HUAWEI ')) {
+            Text('HUAWEI ')
+              .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
+              .maxLines(1).displayPriority(1).accessibilityLevel('no')
+          }
+          // Keep these in one priority group. Priority alone would hide both
+          // children when a long model and its number exceed the row width.
+          Flex({ alignItems: ItemAlign.Center }) {
+            Text(row.item.device!.marketName?.replace(/^HUAWEI /, '') ?? deviceKind(row.item.device!.form))
+              .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+              .accessibilityText(row.item.device!.marketName ?? deviceKind(row.item.device!.form))
+            if (row.item.device!.number !== undefined) {
+              Text(' #' + row.item.device!.number)
+                .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
+                .maxLines(1).flexShrink(0)
+            }
+          }.width(LayoutPolicy.wrapContent).displayPriority(2)
+        }.layoutWeight(1)
+      }
+    }.width('100%')
   }
 
   @Builder
@@ -529,9 +585,7 @@ export struct FootprintsPage {
           Text(row.item.visit!.event.title)
             .fontSize(ThemeConstants.FONT_SIZE_BODY).fontWeight(FontWeight.Medium).fontColor(ThemeConstants.TEXT_PRIMARY)
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.sourceLine(row.item.visit!))
-            .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          this.SourceLine(row)
           Row({ space: 4 }) {
             SymbolGlyph(row.item.visit!.duration > 0 ? $r('sys.symbol.book') : $r('sys.symbol.eye'))
               .fontSize(13)

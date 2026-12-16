@@ -1,13 +1,13 @@
 {
   "metaVersion": 65537,
-  "version": 30,
+  "version": 31,
   "bundleName": "com.honjow.koma",
   "e2eeEnable": false,
   "databases": [{
     "name": "Koma",
       "alias": "koma_user_data",
     "bundleName": "com.honjow.koma",
-      "version": 30,
+      "version": 31,
     "autoSyncType": 0,
     "tables": [
       {"name": "shelf_works", "alias": "ShelfWorks", "fields": [
@@ -128,7 +128,8 @@
         {"colName": "cover_uri", "alias": "cover_uri", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
         {"colName": "chapter", "alias": "chapter", "type": 3, "primary": false, "nullable": false, "dupCheckCol": false},
         {"colName": "started_at", "alias": "started_at", "type": 1, "primary": false, "nullable": false, "dupCheckCol": false},
-        {"colName": "ended_at", "alias": "ended_at", "type": 1, "primary": false, "nullable": false, "dupCheckCol": false}
+        {"colName": "ended_at", "alias": "ended_at", "type": 1, "primary": false, "nullable": false, "dupCheckCol": false},
+        {"colName": "market_name", "alias": "market_name", "type": 3, "primary": false, "nullable": true, "dupCheckCol": false}
       ]}
     ]
   }]

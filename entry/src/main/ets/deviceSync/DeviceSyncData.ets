@@ -103,11 +103,13 @@ export interface SyncSubscription {
   label: string
 }
 
-// No device name, URL for a work, credential, private server or local file.
+// A product label is optional on pre-existing events. Never send a personal
+// device name, hardware identifier, work URL, credential or local file.
 export interface SyncFootprintValue {
   visit: string
   origin: string
   form: string
+  marketName?: string
   source: string
   work: string
   title: string
@@ -116,6 +118,16 @@ export interface SyncFootprintValue {
   chapter: string
   start: number
   end: number
+}
+
+export function validFootprintForm(form: string): boolean {
+  return form === 'phone' || form === 'tablet' || form === 'pc' || form === 'other'
+}
+
+export function footprintMarketName(value?: string): string | undefined {
+  if (typeof value !== 'string' || /[\u202a-\u202e\u2066-\u2069]/.test(value)) return undefined
+  const name = syncPublicLabel(value, 128)
+  return name && name.toLowerCase() !== 'unknown' ? name : undefined
 }
 
 export interface SyncSearchValue {
@@ -524,8 +536,10 @@ export function checkSyncGroupFact(group: SyncGroup, fact: SyncFact, legacyShelf
         checkText(subscription.label, 120, true)
     } else if (group === 'footprints') {
       const row = value as SyncFootprintValue
-      valid = onlyFields(value, 'chapter,cover,end,form,origin,source,sourceName,start,title,visit,work') &&
-        isSyncReplica(row.origin) && isSyncReplica(row.visit) && ['phone', 'tablet', 'other'].includes(row.form) &&
+      const fields = 'chapter,cover,end,form,' + (row?.marketName === undefined ? '' : 'marketName,') +
+        'origin,source,sourceName,start,title,visit,work'
+      valid = onlyFields(value, fields) && validFootprintForm(row.form) &&
+        row.marketName === footprintMarketName(row.marketName) && isSyncReplica(row.origin) && isSyncReplica(row.visit) &&
         syncReadingIdentity(row.source, row.work) && checkText(row.title, 240) && checkText(row.sourceName, 80) &&
         checkText(row.chapter, 180, true) && (row.cover === '' ||
           (typeof row.cover === 'string' && syncCoverAddress(row.cover) !== undefined)) &&

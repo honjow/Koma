@@ -858,6 +858,7 @@
     { "name": "footprint_browsed", "value": "Viewed" },
     { "name": "footprint_minute", "value": "%s min" },
     { "name": "footprint_overlap", "value": "Overlapping" },
+    { "name": "footprint_pc", "value": "PC" },
     { "name": "footprint_tablet", "value": "Tablet" },
     { "name": "footprint_phone", "value": "Phone" },
     { "name": "footprint_clear", "value": "Clear footprints" },

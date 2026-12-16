@@ -850,7 +850,8 @@ test('v20 footprints keep original artwork locally and recheck private membershi
       customCategories: [{ id: category, name: 'Test', sortOrder: 0, createdAt: 1, updatedAt: 1 }] })
     store.executeSync('DROP VIEW work_footprints_all')
     store.executeSync('DROP TABLE work_footprints_local')
-    for (const column of ['local_title', 'local_chapter', 'local_source_name', 'local_cover_uri']) {
+    // Recreate the original 13-column v20 table, before the scope split and product names.
+    for (const column of ['local_title', 'local_chapter', 'local_source_name', 'local_cover_uri', 'market_name']) {
       store.executeSync('ALTER TABLE work_footprints DROP COLUMN ' + column)
     }
     const event = randomUUID(), local = randomUUID(), origin = randomUUID(), url = 'https://example.test/a?token=secret'
@@ -862,8 +863,8 @@ test('v20 footprints keep original artwork locally and recheck private membershi
     store.version = 20
     const current = fixture(new Map(), new Map(), rdb)
     const db = await current.load('UserDataDatabase').openUserDataDatabase(context)
-    const { prepareCloudFootprints } = current.load('FootprintScope')
-    const { footprintsById, footprintKeys } = current.load('FootprintRows')
+    const { prepareCloudFootprints, putFootprint } = current.load('FootprintScope')
+    const { footprintsById, footprintKeys, footprintModels } = current.load('FootprintRows')
     const posted = () => {
       const rows = db.querySqlSync('SELECT event_id, cover_uri FROM work_footprints')
       const values = []
@@ -871,6 +872,7 @@ test('v20 footprints keep original artwork locally and recheck private membershi
       return values
     }
     assert.deepEqual(posted(), [[event, '']])
+    assert.equal(footprintsById(db, [event])[0].marketName, undefined)
     assert.equal(footprintsById(db, [event])[0].coverUri, url)
     db.executeSync('UPDATE shelf_categories SET is_private = 1 WHERE category_id = ?', [category])
     await prepareCloudFootprints(db)
@@ -881,6 +883,19 @@ test('v20 footprints keep original artwork locally and recheck private membershi
     assert.deepEqual(posted(), [[event, '']])
     assert.equal(footprintsById(db, [event])[0].coverUri, url)
     assert.equal(footprintsById(db, [local])[0].coverUri, 'file://sandbox')
+
+    // A new named visit can identify old visits, but never copy the name
+    // into them or reveal a name obtained only from a now-private work.
+    const old = footprintsById(db, [event])[0]
+    const here = randomUUID()
+    for (const from of [origin, randomUUID(), here]) {
+      putFootprint(db, { ...old, id: randomUUID(), visitId: randomUUID(), origin: from, marketName: 'HUAWEI Pura 80' })
+    }
+    assert.deepEqual(footprintModels(db, here).map(m => [m.marketName, m.number]),
+      [['HUAWEI Pura 80', 1], ['HUAWEI Pura 80', 2]])
+    assert.equal(footprintsById(db, [event])[0].marketName, undefined)
+    db.executeSync('UPDATE shelf_categories SET is_private = 1 WHERE category_id = ?', [category])
+    assert.deepEqual(footprintModels(db, here).map(m => [m.origin, m.marketName, m.number]), [[origin, undefined, undefined]])
   } finally { original.close() }
 })
 

@@ -1,5 +1,6 @@
 import { relationalStore } from '@kit.ArkData'
-import { collectLocalRows, LocalColumnValue } from './LocalDataRows'
+import { collectLocalRows, LocalColumnValue, textColumn } from './LocalDataRows'
+import { footprintMarketName } from '../deviceSync/DeviceSyncData'
 import { hasUserDataMigration } from './UserDataDatabase'
 import { FootprintEvent, FootprintPage, FootprintSource, footprintDayStart, footprintMinute, footprintTimeline,
   footprintWeekStart } from './FootprintTimeline'
@@ -14,6 +15,36 @@ const BATCH = 200
 export interface FootprintDevice {
   origin: string
   paused: boolean
+}
+
+export interface FootprintModel {
+  origin: string
+  form: string
+  marketName?: string
+  number?: number
+}
+
+/** The latest named event identifies older visits from that installation
+ * for display only. Never rewrite an old event or its sync receipt to add a
+ * name. Use all visible sources so filtering or paging cannot renumber a phone.
+ * @throws 隐私归属或设备来源无法核对时不发布本批数据。 */
+export function footprintModels(store: relationalStore.RdbStore, local: string): FootprintModel[] {
+  checkFootprintScope(store)
+  const models = collectLocalRows(store.querySqlSync('SELECT origin, form, market_name, ' +
+    'MAX(CASE WHEN market_name IS NULL THEN 0 ELSE started_at END)' + FROM_VISIBLE +
+    ' AND origin <> ? GROUP BY origin ORDER BY origin', [local]), (r: relationalStore.ResultSet): FootprintModel =>
+    ({ origin: r.getString(0), form: r.getString(1), marketName: footprintMarketName(textColumn(r, 2)) }), true)
+  const previous = new Map<string, FootprintModel>()
+  for (const model of models) {
+    const key = model.form + ':' + (model.marketName ?? '').toLowerCase()
+    const last = previous.get(key)
+    if (last) {
+      last.number = last.number ?? 1
+      model.number = last.number + 1
+    }
+    previous.set(key, model)
+  }
+  return models
 }
 
 /** @throws 设置不可读时停止记录，不能按默认开启处理。 */

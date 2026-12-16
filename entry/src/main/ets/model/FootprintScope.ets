@@ -1,26 +1,26 @@
 import { relationalStore } from '@kit.ArkData'
-import { syncCoverAddress, syncPublicLabel } from '../deviceSync/DeviceSyncData'
+import { footprintMarketName, syncCoverAddress, syncPublicLabel, validFootprintForm } from '../deviceSync/DeviceSyncData'
 import { isSyncReplica } from '../deviceSync/DeviceSyncFacts'
 import type { FootprintEvent } from './FootprintTimeline'
-import type { LocalColumnValue } from './LocalDataRows'
+import { LocalColumnValue, textColumn } from './LocalDataRows'
 import { sharedShelfIdentity } from './ShelfSharedRows'
 
 export const FOOTPRINT_FIELDS = 'event_id, visit_id, origin, form, comic_id, source_id, manga_id, title, source_name, ' +
-  'cover_uri, chapter, started_at, ended_at'
+  'cover_uri, chapter, started_at, ended_at, market_name'
 export const PRIVATE_FOOTPRINT_WORK = 'SELECT 1 FROM shelf_memberships_all m INNER JOIN shelf_categories c ' +
   'ON c.category_id = m.category_id WHERE c.is_private = 1 AND m.comic_id = '
 const STORAGE_FIELDS = FOOTPRINT_FIELDS + ', local_title, local_source_name, local_cover_uri, local_chapter'
 const DISPLAY_FIELDS = 'event_id, visit_id, origin, form, comic_id, source_id, manga_id, ' +
   'COALESCE(local_title, title) AS title, COALESCE(local_source_name, source_name) AS source_name, ' +
-  'COALESCE(local_cover_uri, cover_uri) AS cover_uri, COALESCE(local_chapter, chapter) AS chapter, started_at, ended_at'
-const SLOTS = '?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?'
+  'COALESCE(local_cover_uri, cover_uri) AS cover_uri, COALESCE(local_chapter, chapter) AS chapter, started_at, ended_at, market_name'
+const SLOTS = '?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?'
 
 /** @throws 字段缺失时无法把这份快照当成完整数据。 */
 export function readFootprintEvent(row: relationalStore.ResultSet): FootprintEvent {
   return { id: row.getString(0), visitId: row.getString(1), origin: row.getString(2), form: row.getString(3),
     comicId: row.getString(4), sourceId: row.getString(5), mangaId: row.getString(6), title: row.getString(7),
     sourceName: row.getString(8), coverUri: row.getString(9), chapter: row.getString(10),
-    startedAt: row.getLong(11), endedAt: row.getLong(12) }
+    startedAt: row.getLong(11), endedAt: row.getLong(12), marketName: footprintMarketName(textColumn(row, 13)) }
 }
 
 // Both transports use the same business identity and public labels. The four
@@ -28,7 +28,7 @@ export function readFootprintEvent(row: relationalStore.ResultSet): FootprintEve
 // schema. They retain the original display values, including local artwork.
 export function sharedFootprint(row: FootprintEvent): FootprintEvent | undefined {
   if (!sharedShelfIdentity(row.comicId, row.sourceId, row.mangaId) || !isSyncReplica(row.id) ||
-    !isSyncReplica(row.visitId) || !isSyncReplica(row.origin) || !['phone', 'tablet', 'other'].includes(row.form) ||
+    !isSyncReplica(row.visitId) || !isSyncReplica(row.origin) || !validFootprintForm(row.form) ||
     !Number.isSafeInteger(row.startedAt) || !Number.isSafeInteger(row.endedAt) || row.startedAt <= 0 ||
     row.endedAt < row.startedAt || row.endedAt > 4102444800000) return undefined
   return { id: row.id, visitId: row.visitId, origin: row.origin, form: row.form, comicId: row.comicId,
@@ -36,12 +36,13 @@ export function sharedFootprint(row: FootprintEvent): FootprintEvent | undefined
     sourceName: syncPublicLabel(row.sourceName.slice(0, 80), 80) || row.sourceId.slice(0, 80),
     coverUri: syncCoverAddress(row.coverUri) ?? '',
     chapter: row.startedAt === row.endedAt ? '' : syncPublicLabel(row.chapter.slice(0, 180), 180),
-    startedAt: row.startedAt, endedAt: row.endedAt }
+    startedAt: row.startedAt, endedAt: row.endedAt, marketName: footprintMarketName(row.marketName) }
 }
 
 function values(row: FootprintEvent, work: FootprintEvent): LocalColumnValue[] {
   return [row.id, row.visitId, row.origin, row.form, row.comicId, row.sourceId, row.mangaId, row.title,
-    row.sourceName, row.coverUri, row.chapter, row.startedAt, row.endedAt, row.title === work.title ? null : work.title,
+    row.sourceName, row.coverUri, row.chapter, row.startedAt, row.endedAt, row.marketName ?? null,
+    row.title === work.title ? null : work.title,
     row.sourceName === work.sourceName ? null : work.sourceName, row.coverUri === work.coverUri ? null : work.coverUri,
     row.chapter === work.chapter ? null : work.chapter]
 }
@@ -85,17 +86,37 @@ export async function prepareCloudFootprints(store: relationalStore.RdbStore): P
   }
 }
 
-/** @throws v20 的本机数据必须分流后才能注册华为云表，失败时整个升级回滚。 */
+/** @throws 分流或升级失败时整个建库事务回滚。 */
 export async function splitFootprintScope(transaction: relationalStore.Transaction): Promise<void> {
-  const existing = await transaction.querySql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_footprints_local'")
+  // v21 already split public and local events. Never stamp this phone's
+  // model onto an old visit, which may have come from another installation.
+  const columns = await transaction.querySql('PRAGMA table_info(work_footprints_local)')
+  let split = false
   try {
-    if (existing.goToNextRow()) return
-  } finally { existing.close() }
+    while (columns.goToNextRow()) {
+      if (columns.getString(1) === 'market_name') return
+      split = true
+    }
+  } finally { columns.close() }
+  await transaction.execute('ALTER TABLE work_footprints ADD COLUMN market_name TEXT')
+  if (split) {
+    await transaction.execute('ALTER TABLE work_footprints_local ADD COLUMN market_name TEXT')
+    await transaction.execute('DROP VIEW work_footprints_all')
+  } else {
+    await splitLegacyFootprints(transaction)
+  }
+  await transaction.execute('CREATE VIEW work_footprints_all AS SELECT ' + DISPLAY_FIELDS +
+    ' FROM work_footprints UNION ALL SELECT ' + DISPLAY_FIELDS + ' FROM work_footprints_local l ' +
+    'WHERE NOT EXISTS (SELECT 1 FROM work_footprints w WHERE w.event_id = l.event_id)')
+}
+
+/** @throws v20 的本机数据必须分流后才能注册华为云表。 */
+async function splitLegacyFootprints(transaction: relationalStore.Transaction): Promise<void> {
   for (const column of ['local_title', 'local_source_name', 'local_cover_uri', 'local_chapter']) {
     await transaction.execute('ALTER TABLE work_footprints ADD COLUMN ' + column + ' TEXT')
   }
   await transaction.execute('CREATE TABLE work_footprints_local (' + FOOTPRINT_LAYOUT +
-    ', local_title TEXT, local_source_name TEXT, local_cover_uri TEXT, local_chapter TEXT, shareable INTEGER NOT NULL)')
+    ', market_name TEXT, local_title TEXT, local_source_name TEXT, local_cover_uri TEXT, local_chapter TEXT, shareable INTEGER NOT NULL)')
   await transaction.execute('CREATE INDEX footprint_local_time ON work_footprints_local (started_at DESC, event_id)')
   await transaction.execute('CREATE INDEX footprint_local_source ON work_footprints_local (source_id, started_at DESC, event_id)')
   await transaction.execute('CREATE INDEX footprint_local_work ON work_footprints_local (comic_id)')
@@ -110,7 +131,7 @@ export async function splitFootprintScope(transaction: relationalStore.Transacti
     try {
       while (rows.goToNextRow()) {
         batch.push(readFootprintEvent(rows))
-        after = rows.getLong(13)
+        after = rows.getLong(14)
       }
     } finally { rows.close() }
     for (const work of batch) {
@@ -129,9 +150,6 @@ export async function splitFootprintScope(transaction: relationalStore.Transacti
   }
   await transaction.execute(HIDE)
   await transaction.execute(WITHDRAW)
-  await transaction.execute('CREATE VIEW work_footprints_all AS SELECT ' + DISPLAY_FIELDS +
-    ' FROM work_footprints UNION ALL SELECT ' + DISPLAY_FIELDS + ' FROM work_footprints_local l ' +
-    'WHERE NOT EXISTS (SELECT 1 FROM work_footprints w WHERE w.event_id = l.event_id)')
 }
 
 export const FOOTPRINT_LAYOUT = 'event_id TEXT PRIMARY KEY NOT NULL, visit_id TEXT NOT NULL, origin TEXT NOT NULL, ' +

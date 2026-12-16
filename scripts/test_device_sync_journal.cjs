@@ -760,7 +760,10 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
       if (key === '@kit.ArkData') return { relationalStore: rdb.relationalStore }
       if (key === '@kit.ArkTS') return { util: { generateRandomUUID: () => randomUUID() },
         taskpool: { execute: async (fn, ...args) => fn(...structuredClone(args)) } }
-      if (key === '@kit.BasicServicesKit') return { deviceInfo: { deviceType: id === A ? 'phone' : 'tablet' } }
+      if (key === '@kit.BasicServicesKit') return { deviceInfo: {
+        deviceType: id === A ? 'phone' : 'tablet',
+        marketName: id === A ? 'HUAWEI Pura 80 Pro' : 'HUAWEI MatePad Mini 悦读版',
+      } }
       if (key === './DeviceSyncWire') return wire
       if (key === './DeviceSyncData') return data
       if (key === '../model/SourceLibraryComic') return sourceComic
@@ -986,6 +989,8 @@ test('footprints keep real device visits, count overlapping time once and sync o
   for (const db of [phone, tablet]) {
     const day = (await db.load('demo')).page.days[0]
     assert.deepEqual(day.visits.map(row => row.duration), [6000, 4000])
+    assert.deepEqual(day.visits.map(row => [row.event.form, row.event.marketName]),
+      [['phone', 'HUAWEI Pura 80 Pro'], ['tablet', 'HUAWEI MatePad Mini 悦读版']])
     assert.equal(day.duration, 7000)
     assert.equal(day.books, 1)
     assert.ok(day.visits.every(row => row.concurrent))

@@ -858,6 +858,7 @@
     { "name": "footprint_browsed", "value": "瀏覽過" },
     { "name": "footprint_minute", "value": "%s 分鐘" },
     { "name": "footprint_overlap", "value": "同時閱讀" },
+    { "name": "footprint_pc", "value": "電腦" },
     { "name": "footprint_tablet", "value": "平板" },
     { "name": "footprint_phone", "value": "手機" },
     { "name": "footprint_clear", "value": "清空足跡" },
