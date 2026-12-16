@@ -5907,11 +5907,11 @@
       "reportedAt": null,
       "reportedDate": "2026-11-15",
       "reportedAtSource": "用户提供真实 .tachibk，要求保留分类、章页、历史与追踪，合并已有作品。未关联时在实际阅读该作品时再说明。",
-      "updatedAt": "2026-12-17T00:31:21+08:00",
-      "status": "197 打开未关联作品及续读均可定位原书源安装卡",
+      "updatedAt": "2026-12-17T00:43:27+08:00",
+      "status": "197 已验证安装原书源后回到作品，重启后续读第 4 话 19/19",
       "stage": "按订阅编号查找安装项，安装后先处理当前作品。首开及单本关联使用作品范围内的 RDB 事务，阅读时长增量追加",
-      "result": "197 在订阅旧索引上确认禁漫天堂与拷贝漫画分别定位，取消后仍可查看原作品。197 大书架有 1,064 本。旧包首次取回 81 章后，合并入后台前的主线程回调占用 4.27 秒。修复包首次取回另两本的 61、21 章，目录发布分别 13.7、14.0 ms。后一部实际续读到原章第 6 页，同章同页退出时回调 1,553.5→39.2 ms。最终包另从历史首次关联单章作品并续读第 6/195 页。两部书架样本的分类、目录及页位冷启动读回，无关书架、目录、分类与阅读行逐行一致。保留测试包和数据，恢复超时并释租。",
-      "remaining": "安装后回到原作品已隔离验证，未在 197 改写真实书库验证安装后实读。历史首次续读样本有 126.5 ms 帧，其间根页面和历史重新渲染。已缓存详情进场及切分类长帧仍开放。哔咔另一本原第 5 页正文请求 HTTP 403。未匹配原记录保留，大备份没有追踪记录。",
+      "result": "197 安装拷贝漫画自动回到原作，禁漫天堂重启后从书架续读第 4 话 19/19，正文已显示。197 大书架有 1,064 本。旧包首次取回 81 章后，合并入后台前的主线程回调占用 4.27 秒。修复包首次取回另两本的 61、21 章，目录发布分别 13.7、14.0 ms。后一部实际续读到原章第 6 页，同章同页退出时回调 1,553.5→39.2 ms。最终包另从历史首次关联单章作品并续读第 6/195 页。两部书架样本的分类、目录及页位冷启动读回，无关书架、目录、分类与阅读行逐行一致。保留测试包和数据，恢复超时并释租。",
+      "remaining": "禁漫天堂部分请求超过 15 秒，重试成功。历史首次续读样本有 126.5 ms 帧，其间根页面和历史重新渲染。已缓存详情进场及切分类长帧仍开放。哔咔另一本原第 5 页正文请求 HTTP 403。未匹配原记录保留，大备份没有追踪记录。",
       "evidence": [
         ".hvigor/outputs/mihon-large-mapping-audit/rdb-first-catalog-20261123/summary.json",
         ".hvigor/outputs/mihon-large-mapping-audit/detail-longframe-probe.db",
@@ -15598,6 +15598,24 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "mihon-recovered-read-197-1217",
+      "at": "2026-12-17T00:43:27+08:00",
+      "itemId": "MIHON_BACKUP_IMPORT",
+      "kind": "validation",
+      "title": "197 安装原书源、自动返回作品与恢复续读",
+      "detail": "禁漫天堂首次安装停留在管理页，手动返回后原站请求超过 15 秒，重试取回 8 章并续读第 4 话第 19 页。改用安装结果触发返回。覆盖新包实装拷贝漫画后自动打开同一作品，33 章更新为 34 章，保留第 01 话。从书架再续读禁漫天堂仍为第 4 话 19/19，正文图已显示。",
+      "evidence": [
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/postjm2/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/catalogjm/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/chrome4/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/hide4/hilog.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/copyroute/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/copydone/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/returnjm/layout.txt",
+        ".hvigor/outputs/mihon-197-1217/device197__ALN-AL80/not-applicable/portrait-1260x2720/mihon/verified4/layout0.txt"
+      ]
+    },
     {
       "id": "mihon-missing-source-197-1217",
       "at": "2026-12-17T00:31:21+08:00",

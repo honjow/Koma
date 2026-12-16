@@ -272,6 +272,7 @@ export struct SourcePackageManagerPage {
   @Param initialSettingsSourceId: string = ''
   @Param recoverySourceId: string = ''
   @Param recoverySourceName: string = ''
+  @Event onSourceRecovered: (sourceId: string) => void = () => {}
   @Event onSettingsSaved: () => void = () => {}
   @Event onBeforeRemove: (sourceId: string, sourceName: string) => void = () => {}
   @Event onBeforeBatchRemove: (sourceNames: Map<string, string>) => void = () => {}
@@ -661,6 +662,7 @@ export struct SourcePackageManagerPage {
     // Business completion needs this operation's DTO, not that render cache.
     if (this.settingsRouteActive && this.initialSettingsSourceId.length === 0) this.retainDisplayCache(true)
     else this.managerCache.recordInstalledPackage(source)
+    if (source.enabled && sourceId === this.recoverySourceId) this.onSourceRecovered(sourceId)
     return source
   }
 

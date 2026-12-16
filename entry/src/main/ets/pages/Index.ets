@@ -3790,6 +3790,26 @@ struct Index {
     }).catch((error: Error): void => { DiagnosticLogger.exception('backup', 'mihon_background_match_failed', error) })
   }
 
+  // A registry revision is a background matching signal, not completion of
+  // the installation requested by this route. Resume on the committed row.
+  private finishMihonRecovery(stack: NavPathStack, sourceId: string, route?: SourcePackageManagerRouteParam): void {
+    const recovered = route?.onSourceRecovered
+    if (route === undefined || recovered === undefined || route.recoverySourceId !== sourceId ||
+      !sourceRuntimeEntryEnabled(this.sourceRegistry.lookup(sourceId).entry)) return
+    const paths = stack.getAllPathName()
+    const top = paths.length - 1
+    if (paths[top] !== RouteName.SOURCE_PACKAGE_MANAGER) return
+    const active = stack.getParamByIndex(top) as SourcePackageManagerRouteParam | undefined
+    if (active?.onSourceRecovered !== recovered) return
+    route.onSourceRecovered = undefined
+    stack.pop(false)
+    // Never wait for unrelated title searches. The ordinary open path can
+    // resolve this single work directly from the newly installed manifest.
+    void recovered().catch((error: Error): void => {
+      DiagnosticLogger.exception('backup', 'mihon_recovery_failed', error)
+    })
+  }
+
   @Monitor('mihonSourceState.revision')
   private retryMihonAfterSourceChange(): void {
     if (!this.libraryPersistenceRestored) return
@@ -3806,26 +3826,6 @@ struct Index {
     const firstLoad = !this.mihonSourceVersionsLoaded
     this.mihonSourceVersionsLoaded = true
     this.mihonSourceVersions = versions
-    // Only the recovery route that requested this installation may resume it.
-    const routes = this.appPathStack.getAllPathName()
-    const top = routes.length - 1
-    if (routes[top] === RouteName.SOURCE_PACKAGE_MANAGER) {
-      const recovery = this.appPathStack.getParamByIndex(top) as SourcePackageManagerRouteParam
-      const recovered = recovery?.onSourceRecovered
-      if (recovered !== undefined && changed.includes(recovery.recoverySourceId ?? '')) {
-        recovery.onSourceRecovered = undefined
-        // Resolve declared paths first. A background title scan can take
-        // minutes on a large import and must not delay the requested book.
-        this.queueMihonMatching(changed, true)
-        this.mihonMatching = this.mihonMatching.then(async (): Promise<void> => {
-          if (this.appPathStack.getAllPathName().length !== routes.length ||
-            this.appPathStack.getParamByIndex(top) !== recovery ||
-            !sourceRuntimeEntryEnabled(this.sourceRegistry.lookup(recovery.recoverySourceId ?? '').entry)) return
-          this.appPathStack.pop(false)
-          await recovered()
-        }).catch((error: Error): void => { DiagnosticLogger.exception('backup', 'mihon_recovery_failed', error) })
-      }
-    }
     if (changed.length > 0) this.queueMihonMatching(changed, firstLoad)
     const pending = this.pendingContinuationAfterSourceInstall
     if (pending !== undefined) {
@@ -6088,6 +6088,9 @@ struct Index {
             initialSettingsSourceId: (param as SourcePackageManagerRouteParam | undefined)?.settingsSourceId ?? '',
             recoverySourceId: (param as SourcePackageManagerRouteParam | undefined)?.recoverySourceId ?? '',
             recoverySourceName: (param as SourcePackageManagerRouteParam | undefined)?.recoverySourceName ?? '',
+            onSourceRecovered: (sourceId: string): void => {
+              this.finishMihonRecovery(stack, sourceId, param as SourcePackageManagerRouteParam | undefined)
+            },
             onSettingsSaved: () => { (param as SourcePackageManagerRouteParam | undefined)?.onSettingsSaved?.() },
             onBeforeRemove: (sourceId: string, sourceName: string): void => {
               const persistence = this.ensureLibraryPersistenceService()
