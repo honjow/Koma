@@ -25,6 +25,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { groupSourcesByLanguage, sourceCatalogLanguage, sourceMatchesCatalogFilters,
   sourceMatchesCatalogSearch, SourceCatalogRating, SourceLanguageGroup } from '../model/SourceCatalogPresentation'
 import { privateLibraryOrigin } from '../remote/PrivateLibraryRequest'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SuwayomiExtension, SuwayomiExtensionAction, SuwayomiSource, suwayomiUpdateAvailable } from '../remote/SuwayomiModels'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
@@ -541,9 +542,20 @@ export struct SuwayomiSourceCatalog {
       sourceLanguageName(serverLanguage(code), locale) || s('source_catalog_language_unknown'))
   }
 
-  private confirmBatch(action: SuwayomiExtensionAction, rows: SuwayomiExtension[], retryNames?: ServerPackageNames): void {
+  private confirmBatch(action: SuwayomiExtensionAction, rows: SuwayomiExtension[], retryNames?: ServerPackageNames,
+    toolbarId?: string): void {
     if (this.busy || !this.live || !rows.length) return
     if (this.showOutstanding()) return
+    // A long press can leave focus at the root. Without a return target,
+    // cancel may reopen Search and push the toolbar up by a keyboard height.
+    // An active keyboard still follows afterKeyboard's search restoration.
+    if (toolbarId && this.route.catalog.searchExpanded && this.layout.keyboardHeight <= 0) {
+      try {
+        this.getUIContext().getFocusController().requestFocus(toolbarId)
+      } catch (_error) {
+        DiagnosticLogger.warn('suwayomi', 'extension_toolbar_focus', 'target unavailable')
+      }
+    }
     const title = AppStrings.format('source_pkg_batch_action_count', this.extensionLabel(action), rows.length)
     const names = retryNames ?? this.packageNames(rows)
     const scope = rows.map((item: SuwayomiExtension): string =>
@@ -562,9 +574,10 @@ export struct SuwayomiSourceCatalog {
   private batchAction(action: SuwayomiExtensionAction, icon: Resource): KomaSelectionToolbarAction {
     const targets = this.eligible(action)
     const label = this.extensionLabel(action)
-    return { id: 'server-extension-' + action, icon, label,
+    const id = 'server-extension-' + action
+    return { id, icon, label,
       accessibilityText: AppStrings.format('source_pkg_batch_action_count', label, targets.length),
-      enabled: !this.busy && targets.length > 0, onClick: (): void => { this.confirmBatch(action, targets) } }
+      enabled: !this.busy && targets.length > 0, onClick: (): void => { this.confirmBatch(action, targets, undefined, id) } }
   }
 
   @Computed private get actions(): KomaSelectionToolbarAction[] {
