@@ -1,4 +1,4 @@
-import { UIContext } from '@kit.ArkUI'
+import { LengthMetrics, UIContext } from '@kit.ArkUI'
 import { SourceCatalogItem, SourceCatalogListData } from '../model/SourceCatalogListData'
 import { connectLibraryCoverLayout } from './LibraryCoverLayoutState'
 import { LayoutCell, LibraryGridFrame, LibraryGridMotion } from './LibraryGridMotion'
@@ -7,12 +7,13 @@ import { SourceCatalogListStyle } from './SourceCatalogFilterState'
 
 // A list of search matches and its originating catalogue have different
 // full-width rows. Scroll estimates computed on one cannot restore the other.
-// Wait for the originating rows to be published, then align the measured cell.
+// Wait for the originating rows to be published. Include the cell's offset
+// in the first seek so a partially visible row never flashes at the top.
 export function restoreCatalogCell(ui: UIContext, scroller: Scroller, index: number, y: number,
   current: () => boolean): void {
   ui.postFrameCallback(new LibraryGridFrame((): void => {
     if (!current()) return
-    scroller.scrollToIndex(index, false, ScrollAlign.START)
+    scroller.scrollToIndex(index, false, ScrollAlign.START, { extraOffset: LengthMetrics.vp(-y) })
     if (index === 0 && Math.abs(y) < 0.25) return
     ui.postFrameCallback(new LibraryGridFrame((): void => {
       if (!current()) return
