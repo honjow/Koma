@@ -726,6 +726,9 @@ export struct SuwayomiSourceCatalog {
     }
     .width('100%')
     .id((available ? this.offers : this.installed).id(slot, row.id))
+    // SourceManagerList opens the row clip while cells move across groups.
+    // Carry the same card surface as the native manager with the moving cell.
+    .backgroundColor((available ? this.offers : this.installed).motion.movingItems() ? ThemeConstants.CARD : Color.Transparent)
     .attributeModifier((available ? this.offers : this.installed).cell(row.id))
     .gesture(LongPressGesture({ repeat: false }).onAction((): void => {
       if (!this.extensions || this.busy || this.route.catalog.selecting || this.awaiting.has(row.id)) return
