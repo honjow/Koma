@@ -366,10 +366,21 @@ export function syncGroupBaseline(group: SyncGroupState): SyncLocalValue[] {
   return group.baseline
 }
 
+// Observing a chapter needs the reset barriers but never the comparison
+// baseline. Keep the ordinary warm path synchronous. Publish a cold read
+// only after every batch succeeds, and only to the snapshot it belongs to.
+export function prepareSyncFacts(group: SyncGroupState | undefined, budget: DeviceSyncSliceBudget): Promise<void> | undefined {
+  if (group === undefined || !isDeferredSyncRows(group.facts)) return undefined
+  const source = group.facts
+  return readSyncRowBatches(source, budget).then((rows: Object[]): void => {
+    if (group.facts === source) group.facts = rows as SyncFact[]
+  })
+}
+
 export async function prepareSyncGroup(group: SyncGroupState | undefined, budget: DeviceSyncSliceBudget): Promise<void> {
   if (group === undefined || (!isDeferredSyncRows(group.facts) && !isDeferredSyncRows(group.baseline))) return
   const started = syncMetricUptime()
-  group.facts = await readSyncRowBatches(group.facts, budget) as SyncFact[]
+  await prepareSyncFacts(group, budget)
   group.baseline = await readSyncRowBatches(group.baseline, budget) as SyncLocalValue[]
   hiTraceMeter.traceByValue('KomaSyncDeferredGroupMs', syncMetricUptime() - started)
   hiTraceMeter.traceByValue('KomaSyncDeferredGroupDecodePeakMs', budget.payloadPeak())

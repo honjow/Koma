@@ -2078,6 +2078,19 @@ test('a cold turn keeps unrelated pending positions and their children across ro
     const expected = positions.filter((_, i) => i !== 8 && i !== 29).concat(next)
     assert.deepEqual(plain(session.pendingDeviceSyncPositions()), expected)
     assert.deepEqual(plain(reader.readPendingPositions()), expected)
+    // A receipt id is only a candidate. Its chapter may have changed, and
+    // another space can still own the same id. Never replay unrelated rows.
+    const checked = []
+    const changes = reader.planPositionEdits([{ ...next, id: 'later' }], row => {
+      checked.push(row.id)
+      return row.chapterId === 'c6' && row.space === 'a'
+    }, [{ space: 'a', id: 'p6' }, { space: 'a', id: 'p7' }])
+    assert.deepEqual(checked, ['p6', 'p7', 'new'])
+    assert.equal(changes.retained, expected.length - 2)
+    assert.deepEqual(changes.removed.map(row => row.order), [11, expected.length - 1])
+    assert.equal(reader.planPositionEdits([{ ...next, id: 'p3' }], () => false, []), undefined)
+    db.executeSync('UPDATE reader_outbox_positions SET list_order = list_order + 1')
+    assert.equal(reader.planPositionEdits([{ ...next, id: 'later' }], () => false, []), undefined)
   } finally {
     env.close()
   }

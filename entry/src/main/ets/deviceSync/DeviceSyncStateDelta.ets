@@ -108,6 +108,33 @@ function takeReplayIndex(cache: WeakMap<Object[], Map<string, number>>, rows: Ob
 const rowOffsets = new WeakMap<Object[], Map<string, number>>()
 const rowChanges = new WeakMap<Object[], WeakMap<Object[], SyncStateDelta>>()
 
+// The reader checks the same position and recent-history barriers on every
+// displayed page. Reuse a prepared index only for unique keys. Old duplicate
+// keys still observe the first match, whereas an edit uses the last one.
+// A cold read should neither build a full index nor retain an old connection.
+const recentOffsets = new WeakMap<Object[], Map<string, number>>()
+
+export function firstSyncRow<T extends KeyedSyncRow>(rows: T[], key: string): T | undefined {
+  const offsets = rowOffsets.get(rows)
+  if (offsets !== undefined && offsets.size === rows.length) {
+    const index = offsets.get(key)
+    return index === undefined ? undefined : rows[index]
+  }
+  if (rows.length < 64) return rows.find((row: T): boolean => row.key === key)
+  let recent = recentOffsets.get(rows)
+  if (recent === undefined) {
+    recent = new Map<string, number>()
+    recentOffsets.set(rows, recent)
+  }
+  let index = recent.get(key)
+  if (index === undefined) {
+    index = rows.findIndex((row: T): boolean => row.key === key)
+    if (recent.size >= 8) recent.clear()
+    recent.set(key, index)
+  }
+  return index < 0 ? undefined : rows[index]
+}
+
 export async function prepareSyncEditIndex<T extends KeyedSyncRow>(rows: T[], budget: DeviceSyncSliceBudget): Promise<void> {
   if (rowOffsets.has(rows)) return
   const replay = takeReplayIndex(replayOffsets, rows)

@@ -231,7 +231,7 @@ function shiftOrders(store: relationalStore.RdbStore, table: string, count: numb
  * @throws 不完整结果不能作为调整队列顺序的依据。 */
 function orderedCount(store: relationalStore.RdbStore, table: string, valid: string): number {
   const counts = collectLocalRows(store.querySqlSync(
-    'SELECT CASE WHEN min(list_order) = 0 AND max(list_order) = count(*) - 1 ' +
+    'SELECT CASE WHEN count(*) = 0 THEN 0 WHEN min(list_order) = 0 AND max(list_order) = count(*) - 1 ' +
     'AND count(DISTINCT CASE WHEN ' + valid + ' THEN list_order END) = count(*) ' +
     'THEN count(*) ELSE -1 END FROM ' + table),
     (row: relationalStore.ResultSet): number => row.getLong(0), true)
@@ -240,8 +240,8 @@ function orderedCount(store: relationalStore.RdbStore, table: string, valid: str
 }
 
 /** @throws 读取顺序失败时不得发布当次修改。 */
-export function orderedActionCount(store: relationalStore.RdbStore): number {
-  return orderedCount(store, ACTION_TABLE, "typeof(list_order) = 'integer'")
+export function orderedCaptureCount(store: relationalStore.RdbStore, queue: 'positions' | 'actions'): number {
+  return orderedCount(store, queue === 'positions' ? POSITION_TABLE : ACTION_TABLE, "typeof(list_order) = 'integer'")
 }
 
 /** Only a filter of the exact immutable input may reuse the child rows.

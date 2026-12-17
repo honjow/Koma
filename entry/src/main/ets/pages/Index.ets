@@ -2928,6 +2928,16 @@ struct Index {
         }
       }
     }
+    if (comic?.sourceRuntimeId && comic.remoteResourceId && targetChapterId &&
+      comic.sourceKind !== ComicSourceKind.SUWAYOMI_REMOTE &&
+      !this.incognito.isSourceEnabled(comic.sourceRuntimeId) && !this.privateContinuationSession(comicId)) {
+      const prepare = appDeviceSync.prepareReadingChapter(comic.sourceRuntimeId, comic.remoteResourceId, targetChapterId)
+      if (prepare !== undefined) {
+        const sourceGeneration = this.sourceReaderOpenRequest
+        await prepare
+        if (!isCurrent() || sourceGeneration !== this.sourceReaderOpenRequest || !this.canOpenLibraryComic(comicId)) return
+      }
+    }
     this.readerOpenIntent = intent
     this.activeSourceReaderRequest = undefined
     const readerDetailVisible = this.isReaderDetailRouteVisible()
@@ -3025,6 +3035,19 @@ struct Index {
     const sourceIncognito = this.incognito.isSourceEnabled(nextRequest.sourceId) ||
       this.privateContinuationSession(nextRequest.comicId)
     const downloaded = offline ?? this.readOfflineReaderChapter(nextRequest.comicId, nextRequest.chapterId)
+    if (!sourceIncognito) {
+      const prepare = appDeviceSync.prepareReadingChapter(nextRequest.sourceId, nextRequest.mangaId, nextRequest.chapterId)
+      if (prepare !== undefined) {
+        const origin = this.appPathStack.getAllPathName().join('|')
+        const originTab = this.selectedTab
+        const epoch = this.readerOpenEpoch
+        await prepare
+        if (generation !== this.sourceReaderOpenRequest || epoch !== this.readerOpenEpoch ||
+          origin !== this.appPathStack.getAllPathName().join('|') || originTab !== this.selectedTab ||
+          !this.canOpenLibraryComic(nextRequest.comicId) || this.incognito.isSourceEnabled(nextRequest.sourceId) ||
+          this.privateContinuationSession(nextRequest.comicId)) return
+      }
+    }
     if (appDeviceSync.openReading(nextRequest, !sourceIncognito) === 'missing') {
       const origin = this.appPathStack.getAllPathName().join('|')
       const originTab = this.selectedTab

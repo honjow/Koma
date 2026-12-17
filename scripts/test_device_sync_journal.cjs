@@ -43,7 +43,7 @@ test('cold state restores receipts and keeps group patches deferred against the 
     renameSync: (from, to) => { files.set(to, files.get(from)); files.delete(from) },
     unlink: async name => files.delete(name),
   }
-  const { DeviceSyncStorage, prepareSyncGroup } = compile('DeviceSyncStorage', {
+  const { DeviceSyncStorage, prepareSyncGroup, prepareSyncFacts } = compile('DeviceSyncStorage', {
     'libkoma_sync_checkpoint.so': { default: { checkpointOutline(raw) {
       indexed++
       const header = JSON.parse(raw)
@@ -79,6 +79,11 @@ test('cold state restores receipts and keeps group patches deferred against the 
   assert.equal(stored.baseline.length, 0)
   files.set(path, JSON.stringify({ ...checkpoint, journalGeneration: C, active: { ...connection,
     groups: [{ ...group, baseline: [{ key: '一', value: '替换后' }] }] } }))
+  const budget = new metrics.DeviceSyncSliceBudget(() => {})
+  await prepareSyncFacts(stored, budget)
+  assert.deepEqual(stored.facts, group.facts)
+  assert.equal(stored.baseline.length, 0)
+  assert.equal(prepareSyncFacts(stored, budget), undefined)
   await prepareSyncGroup(stored, new metrics.DeviceSyncSliceBudget(() => {}))
   assert.deepEqual(stored.facts, group.facts)
   assert.deepEqual(stored.baseline, [{ key: '一', value: '已修改' }])

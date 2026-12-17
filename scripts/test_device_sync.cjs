@@ -235,6 +235,23 @@ test('an offline page queue keeps every version across append, replay and a comp
   assert.deepEqual(await versionsAfterReplay(previous, acknowledged), versions.slice(1))
 })
 
+test('reading checks discard a cached miss after a peer reset and keep first-match semantics for duplicates', async () => {
+  const { engine, store } = engineFixture().replica(A)
+  const rows = Array.from({ length: 90 }, (_, i) => facts.emptySyncFact('other' + i))
+  const group = { id: 'reading', facts: rows }
+  store.load().active = { groups: [group] }
+  assert.equal(engine.hasUnseenBarrier('reading', key, []), false)
+  const reset = edit(facts.emptySyncFact(key), dot(B, 1), 'reset', position(0))
+  group.facts = rows.concat(reset)
+  await sharedDelta.prepareSyncEditIndex(group.facts, new metrics.DeviceSyncSliceBudget(() => {}))
+  assert.equal(engine.hasUnseenBarrier('reading', key, []), true)
+  assert.equal(engine.hasUnseenBarrier('reading', key, engine.observed('reading', key)), false)
+  group.facts = [facts.emptySyncFact(key), ...group.facts]
+  await sharedDelta.prepareSyncEditIndex(group.facts, new metrics.DeviceSyncSliceBudget(() => {}))
+  assert.deepEqual(engine.observed('reading', key), [])
+  assert.equal(engine.hasUnseenBarrier('reading', key, []), false)
+})
+
 test('a later reread does not let a concurrent stale page escape the reset', () => {
   const initial = facts.emptySyncFact(key)
   const reset = edit(initial, dot(A, 1), 'reset', position(0))

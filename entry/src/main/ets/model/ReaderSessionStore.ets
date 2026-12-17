@@ -3399,8 +3399,10 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     // full snapshot, restore or other adapter still owns the entire queue.
     const database = pageTurns !== undefined && this.adapter instanceof AppFilesReaderSessionPersistenceAdapter ?
       this.deferredReadingDatabase : undefined
+    const receipts = database !== undefined ? deviceSyncReadingActionScope() : undefined
     const turn = database !== undefined && (!this.syncPositionsComplete || this.syncPositions.length > 16) ?
-      readReaderRecords('sync_outbox', () => database.planPositionEdits(staged, deviceSyncReadingAcknowledged)) : undefined
+      readReaderRecords('sync_outbox', () => database.planPositionEdits(staged, deviceSyncReadingAcknowledged,
+        receipts?.positionKeys)) : undefined
     if (turn === undefined) this.prepareSyncPositions()
     const syncPositions: SyncReadingCapture[] = turn !== undefined ? [] :
       this.syncPositions.filter((item: SyncReadingCapture): boolean =>
@@ -3410,7 +3412,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     // With pending positions the entire action table must survive. Only the
     // scoped RDB adapter can preserve it without a materialized snapshot.
     const hasPositions = syncPositions.length > 0 || (turn?.retained ?? 0) > 0
-    const actionScope = !hasPositions && database !== undefined ? deviceSyncReadingActionScope() : undefined
+    const actionScope = !hasPositions ? receipts : undefined
     const checked = actionScope !== undefined && this.checkedActions.get(this.syncActions) === actionScope
     // Speculative edits own their payload until committed. Only use the
     // database for a not-yet-loaded queue or the exact published snapshot.

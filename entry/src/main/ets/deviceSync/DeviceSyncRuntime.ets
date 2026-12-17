@@ -19,7 +19,7 @@ import { DeviceSyncSliceBudget } from './DeviceSyncMetrics'
 import { KomaDeviceSyncOwners, SyncShelfRemoval } from './DeviceSyncOwners'
 import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
 import {
-  DeviceSyncStorage, readSyncCredential, SyncBlockedReading, SyncGroupState, SyncLocalDocument, SyncReadingRestoreCandidate,
+  DeviceSyncStorage, prepareSyncFacts, readSyncCredential, SyncBlockedReading, SyncGroupState, SyncLocalDocument, SyncReadingRestoreCandidate,
 } from './DeviceSyncStorage'
 import {
   syncBusinessKey, syncCatalogRecordKey, syncKey, syncKeyParts, syncReadingIdentity, syncReadingPosition, syncReadingRecent, syncSearchIdentity,
@@ -747,6 +747,21 @@ class DeviceSyncRuntime {
         this.schedule(Math.min(IDLE_CHECK_MAX_MS, IDLE_CHECK_MIN_MS * this.failures), 'retry')
       })
     }, delay)
+  }
+
+  // Prepare local state only. Never wait for the network here, and don't
+  // replace the active reading session until the open is still current.
+  prepareReadingChapter(source: string, work: string, chapter: string): Promise<void> | undefined {
+    const engine = this.engine
+    if (engine === undefined || komaCloudReadingVerificationWork() !== '' ||
+      !syncReadingIdentity(source, work, chapter) || engine.readingScope() === '') return undefined
+    const group = engine.active()?.groups.find((item: SyncGroupState): boolean => item.id === 'reading')
+    const prepare = prepareSyncFacts(group, new DeviceSyncSliceBudget((): void => {}))
+    return prepare?.catch((error: Error): void => {
+      // Keep the original checkpoint and its ordinary observation retry.
+      // A failed prefetch is never proof that there is no peer reset.
+      DiagnosticLogger.exception('device-sync', 'reading-observation-prepare', error)
+    })
   }
 
   beginReadingChapter(request: SourceReaderSessionRequest): void {

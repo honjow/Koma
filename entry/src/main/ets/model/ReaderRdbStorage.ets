@@ -15,7 +15,7 @@ import { booleanColumn, booleanValue, integerColumn, collectLocalRows, LocalData
 import { appendReaderSessions, orderedReaderSessions, readerChapterStates, readerPositions, readerRemoteHistory, readerRemotePaths,
   RecentPositionKey, readReaderPositions, readRecentReaderPositions,
   readerSessions, readerSourceHistory, readRemoteHistory, remoteHistoryRows, remotePathRows } from './ReaderDataRows'
-import { orderedActionCount, outboxChunks, ReaderOutboxRows, ReaderCaptureEdits, ReaderTurnEdits, readActionOutbox,
+import { orderedCaptureCount, outboxChunks, ReaderOutboxRows, ReaderCaptureEdits, ReaderTurnEdits, readActionOutbox,
   readOutboxImage, readPositionOutbox } from './ReaderOutboxRows'
 import { hasUserDataMigration, openUserDataSnapshotDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
@@ -1351,7 +1351,7 @@ export class ReaderRdbStorage {
     if (edits.removed.length === 0) return edits
     if (filter !== '') {
       // Indexed matches do not establish continuity of the retained rows.
-      const count = orderedActionCount(this.store)
+      const count = orderedCaptureCount(this.store, 'actions')
       if (count < edits.removed.length) return undefined
       edits.retained = count - edits.removed.length
     }
@@ -1361,15 +1361,45 @@ export class ReaderRdbStorage {
   /** Only the scoped turn adapter appends to a live queue. A non-canonical
    * legacy order or a reused capture ID still uses full reconciliation.
    * @throws 读取或关闭失败时不允许按不完整的标识列表提交。 */
-  planPositionEdits(staged: SyncReadingCapture[], acknowledged: (row: SyncReadingPositionId) => boolean):
-    ReaderCaptureEdits | undefined {
+  planPositionEdits(staged: SyncReadingCapture[], acknowledged: (row: SyncReadingPositionId) => boolean,
+    candidates?: SyncCaptureId[]): ReaderCaptureEdits | undefined {
     const edits = new ReaderCaptureEdits()
+    const args: string[] = []
+    let filter = ''
+    // A single turn can only touch a receipt, a reused id or the previous
+    // position in the same space and chapter. Keep unrelated rows in SQLite.
+    // An unknown or oversized predicate still takes the complete check.
+    if (candidates !== undefined && candidates.length <= 256 && staged.length <= 64) {
+      const count = orderedCaptureCount(this.store, 'positions')
+      if (count < 0) return undefined
+      edits.retained = count
+      if (count === 0 || (staged.length === 0 && candidates.length === 0)) return edits
+      const ids: string[] = []
+      const chapters: string[] = []
+      for (const row of candidates) {
+        ids.push('(?, ?)')
+        args.push(row.space, row.id)
+      }
+      for (const row of staged) {
+        ids.push('(?, ?)')
+        args.push(row.space, row.id)
+      }
+      filter = ' WHERE (space, capture_id) IN (VALUES ' + ids.join(', ') + ')'
+      for (const row of staged) {
+        chapters.push('(?, ?, ?)')
+        args.push(row.space, row.comicId, row.chapterId)
+      }
+      if (chapters.length > 0) {
+        filter += ' OR (space, comic_id, chapter_id) IN (VALUES ' + chapters.join(', ') + ')'
+      }
+    }
     const rows = this.store.querySqlSync('SELECT space, capture_id, comic_id, chapter_id, list_order ' +
-      'FROM reader_outbox_positions ORDER BY list_order')
+      'FROM reader_outbox_positions' + filter + ' ORDER BY list_order', args)
     try {
-      let order = 0
+      let read = 0
       while (rows.goToNextRow()) {
-        if (rows.getDouble(4) !== order) return undefined
+        const order = rows.getDouble(4)
+        if (filter === '' && order !== read) return undefined
         const row: SyncReadingPositionId = {
           space: rows.getString(0), id: rows.getString(1), comicId: rows.getString(2), chapterId: rows.getString(3),
         }
@@ -1381,12 +1411,11 @@ export class ReaderRdbStorage {
         }
         if (remove) {
           edits.removed.push({ space: row.space, id: row.id, order })
-        } else {
-          edits.retained++
         }
-        order++
+        read++
       }
-      if (order !== rows.rowCount) throw new Error('incomplete_local_rows')
+      if (read !== rows.rowCount) throw new Error('incomplete_local_rows')
+      edits.retained = (filter === '' ? read : edits.retained) - edits.removed.length
     } finally {
       rows.close()
     }

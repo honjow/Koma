@@ -1160,19 +1160,22 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
   readingActionScope(): SyncReadingActionScope | undefined {
     try {
       const receipts = this.storage.load().readingReceipts
-      if (receipts === undefined || receipts.length === 0) return { keys: [] }
+      if (receipts === undefined || receipts.length === 0) return { keys: [], positionKeys: [] }
       const index = this.receiptIndex(receipts)
       if (index.actionScope !== undefined) return index.actionScope
       const scope: SyncReadingActionScope = {}
       if (receipts.length <= 256) {
         const keys: SyncCaptureId[] = []
+        const positions: SyncCaptureId[] = []
         for (const row of receipts) {
           if (row.key.startsWith('history:')) continue
           const parts = syncKeyParts(row.key)
           // Old action receipts match the two-part key, not the payload id.
           if (parts.length === 2) keys.push({ space: parts[0], id: parts[1] })
+          if (parts.length === 3) positions.push({ space: parts[0], id: row.id })
         }
         scope.keys = keys
+        scope.positionKeys = positions
       }
       index.actionScope = scope
       return scope

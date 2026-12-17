@@ -115,6 +115,9 @@ let capturedAction: ((capture: SyncCaptureId) => boolean) | undefined
 // keys permits indexed lookups. Larger lists still use the exact predicate.
 export interface SyncReadingActionScope {
   keys?: SyncCaptureId[]
+  // A position receipt also has to match the work and chapter. These pairs
+  // only narrow the query. The owner still checks the full identity.
+  positionKeys?: SyncCaptureId[]
 }
 
 let actionScope: (() => SyncReadingActionScope | undefined) | undefined
@@ -146,7 +149,7 @@ export function stageDeviceSyncReadingActions(actions: SyncReadingSignal[]): Syn
 // An unconnected reader acknowledges nothing. A connected owner may have
 // an arbitrary predicate, so no candidate list means check every identity.
 export function deviceSyncReadingActionScope(): SyncReadingActionScope | undefined {
-  return capturedAction === undefined ? { keys: [] } : actionScope?.()
+  return capturedAction === undefined ? { keys: [], positionKeys: [] } : actionScope?.()
 }
 
 export function deviceSyncReadingActionAcknowledged(capture: SyncCaptureId): boolean {

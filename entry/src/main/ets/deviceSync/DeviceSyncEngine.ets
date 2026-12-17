@@ -23,7 +23,7 @@ import {
 import { DeviceSyncWebDav, SyncConnectionDraft, SyncRemoteManifest, SyncRequestGuard } from './DeviceSyncWebDav'
 import { DeviceSyncMetrics, DeviceSyncSliceBudget, SyncRoundMetrics, syncMetricUptime } from './DeviceSyncMetrics'
 import { SyncShardCachePort } from './DeviceSyncShardCache'
-import { prepareSyncEditIndex, SyncEditRows } from './DeviceSyncStateDelta'
+import { firstSyncRow, prepareSyncEditIndex, SyncEditRows } from './DeviceSyncStateDelta'
 import { DeviceSyncOwner, SyncApplyGroup } from './DeviceSyncOwner'
 import { rewritePageDeltaShard } from './DeviceSyncPageDelta'
 import {
@@ -2533,21 +2533,23 @@ export class DeviceSyncEngine {
     return this.groupScope('reading')
   }
 
+  private observedFact(group: SyncGroup, key: string): SyncFact | undefined {
+    const rows = syncGroupFacts(this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group))
+    return firstSyncRow(rows, key)
+  }
+
   cleared(group: SyncGroup, key: string): SyncVersion[] {
-    return syncGroupFacts(this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group))
-      .find((fact: SyncFact): boolean => fact.key === key)?.cleared.slice() ?? []
+    return this.observedFact(group, key)?.cleared.slice() ?? []
   }
 
   hasUnseenBarrier(group: SyncGroup, key: string, observed: SyncVersion[], cleared: SyncVersion[] = []): boolean {
-    const fact = syncGroupFacts(this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group))
-      .find((entry: SyncFact): boolean => entry.key === key)
+    const fact = this.observedFact(group, key)
     return fact?.barriers.some((edit: SyncEdit): boolean => !syncObserves(observed, edit.version)) === true ||
       fact?.cleared.some((version: SyncVersion): boolean => !syncObserves(cleared, version)) === true
   }
 
   observed(group: SyncGroup, key: string): SyncVersion[] {
-    return syncGroupFacts(this.active()?.groups.find((entry: SyncGroupState): boolean => entry.id === group))
-      .find((fact: SyncFact): boolean => fact.key === key)?.seen.slice() ?? []
+    return this.observedFact(group, key)?.seen.slice() ?? []
   }
 
   // One synchronous capture only. Local books can produce no sync keys at
