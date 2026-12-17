@@ -866,6 +866,14 @@
       "value": "操作を確認できません。再読み込みして結果を確認してください"
     },
     {
+      "name": "suwayomi_install_extension",
+      "value": "拡張機能をインストール"
+    },
+    {
+      "name": "suwayomi_source_absent",
+      "value": "サーバーでソースが見つかりません。"
+    },
+    {
       "name": "suwayomi_source_missing",
       "value": "サーバーでソースが見つかりません。「拡張機能の管理」でインストール状況を確認してください"
     },

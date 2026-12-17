@@ -154,6 +154,48 @@ test('chapter loading and completion survive toast failures and clear the busy s
   }
 })
 
+test('an installed server source followed by a page failure retries just the original chapter and position', async () => {
+  const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage', ['recoverCatalogFailure', 'installServerSource'], {
+    ReaderCancellation: sharedCore.ReaderCancellation, AppStrings: { get: name => name },
+    komaShowToast() {}, komaToastOptions: value => value,
+    suwayomiDownloadIdentity: require('./remote_server_fixture.cjs').globals.suwayomiDownloadIdentity,
+  })
+  const page = new Page(), original = key('A'), opened = []
+  let missing = original, installs = 0, reads = 0
+  Object.assign(page, {
+    session: { snapshot: () => ({ error: 'missing source' }),
+      open: async (target, position) => opened.push([target.unit, position]) },
+    adapter: {
+      catalogMissingTarget: () => missing, catalogFailureMessage: () => missing ? 'missing source' : '503',
+      catalogAuthenticationSource: () => '', catalogAuthenticationTarget: () => null,
+      prepare: async () => { missing = null; if (++reads === 1) throw Error('503') },
+      sessionConfig: target => target.equals(original) && { page: 4 },
+    },
+    routeActive: true, labVisibility: { foreground: true }, readerClosed: false, chapterRequest: null,
+    serverPageRecovery: null, serverPageFailure: '', getUIContext: () => ({}),
+    onInstallServerSource: async (target, active) => { installs++; return active() && target.equals(original) },
+    recoveredServerPage: config => config.page,
+  })
+  await Promise.all([page.recoverCatalogFailure(), page.recoverCatalogFailure()])
+  assert.equal(page.serverPageFailure, '503')
+  assert.deepEqual(opened, [])
+  await page.recoverCatalogFailure()
+  assert.deepEqual(opened, [['A', 4]])
+  assert.equal(installs, 1)
+  assert.equal(page.serverPageFailure, '')
+  assert.equal(page.serverPageRecovery, null)
+  // Accepting the first prompt can also fail after installation, before
+  // the shared reader has ever seen a missing-source error or a real page.
+  page.productionEntry = true
+  page.unitKey = new sharedCore.ReaderUnitKey('koma-local', 'suwayomi:suwayomi-1:manga:3', 'suwayomi:suwayomi-1:chapter:7')
+  page.session.snapshot = () => ({ error: '503', unit: null })
+  page.session.retry = () => opened.push(['placeholder', 0])
+  page.adapter.sessionConfig = target => target.equals(page.unitKey) && { page: 4 }
+  await page.recoverCatalogFailure()
+  assert.deepEqual(opened[1], [page.unitKey.unit, 4])
+  assert.equal(installs, 1)
+})
+
 function chapterSequence() {
   return loadHostModel('ReaderChapterSequence', { './ChapterSortOrder': loadHostModel('ChapterSortOrder') })
 }
@@ -410,6 +452,7 @@ function preparationFixture(hostPrepare, fetchSource = async source => '/cache/'
       SourceRuntimeError: class extends Error {}, RemoteImageFileRequest,
       ComicSourceKind: { LOCAL_FOLDER: 'local_folder', LOCAL_ARCHIVE: 'local_archive', SUWAYOMI_REMOTE: 'suwayomi_remote' },
       suwayomiPageFailure: require('./remote_server_fixture.cjs').globals.suwayomiPageFailure,
+      PrivateLibraryRequestError: require('./remote_server_fixture.cjs').globals.PrivateLibraryRequestError,
       ReaderPageRenderKind: { REMOTE_URL_IMAGE: 1, URI_PLACEHOLDER: 2, LOCAL_FILE_IMAGE: 3 },
       createReaderPageRenderSources: config => config.pageUris.map((imageUri, index) => ({ kind: 1, imageUri, sourceRuntimeId: config.sourceRuntimeId, pageId: config.pageIds?.[index] })),
       fetchAndCacheReaderRemoteSource: fetchSource, prepareReaderDisplayImage: async path => path,

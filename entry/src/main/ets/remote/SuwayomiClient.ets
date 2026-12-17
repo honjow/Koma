@@ -149,6 +149,9 @@ const SHELF_FACTS = 'inLibraryAt sourceId chapters{totalCount} downloadCount unr
 const CHAPTER = 'id mangaId name sourceOrder chapterNumber scanlator uploadDate pageCount lastPageRead lastReadAt isRead isBookmarked isDownloaded'
 const SOURCE = 'id name lang iconUrl contentWarning supportsLatest'
 const EXTENSION = 'pkgName name lang iconUrl contentWarning isInstalled hasUpdate isObsolete versionName versionCodeLong storeIndexUrl'
+// Resolve the display name with the list, including during refresh and
+// receipt reads. The server batches this relation by index URL.
+const EXTENSION_WITH_STORE = EXTENSION + ' extensionStore{name indexUrl}'
 const DOWNLOADS = 'state queue { position progress state tries chapter { id name } manga { id title } }'
 const UPDATES = 'jobsInfo { isRunning finishedJobs totalJobs skippedMangasCount } ' +
   'categoryUpdates { category { id name isDefaultCategory } status } mangaUpdates { manga { id title } status }'
@@ -1098,8 +1101,8 @@ export class SuwayomiClient {
     // from the repositories is a separate operation, possibly still due.
     const fetch = !verifyOnly && (refresh || this.storesChanged)
     const rows = fetch ? (await this.run<ExtensionsResult>(
-      `mutation{result:fetchExtensions(input:{}){extensions{${EXTENSION}}}}`)).extensions :
-      nodes(await this.run<SuwayomiNodes<SuwayomiExtension>>(`{result:extensions{nodes{${EXTENSION}}}}`))
+      `mutation{result:fetchExtensions(input:{}){extensions{${EXTENSION_WITH_STORE}}}}`)).extensions :
+      nodes(await this.run<SuwayomiNodes<SuwayomiExtension>>(`{result:extensions{nodes{${EXTENSION_WITH_STORE}}}}`))
     if (!Array.isArray(rows)) throw invalid()
     this.ensureCurrent()
     if (ticket === this.extensionRequest) {
@@ -1111,7 +1114,7 @@ export class SuwayomiClient {
 
   async extension(pkg: string): Promise<SuwayomiExtension> {
     const result = await this.run<SuwayomiExtension>(`query($id:String!){result:extension(pkgName:$id){
-      ${EXTENSION} extensionStore{name indexUrl} source{nodes{${SOURCE}}}}}`, { id: pkg })
+      ${EXTENSION_WITH_STORE} source{nodes{${SOURCE}}}}}`, { id: pkg })
     if (result.pkgName !== pkg) throw invalid()
     return result
   }
@@ -1126,6 +1129,13 @@ export class SuwayomiClient {
   unresolvedStoreAdd(url: string): boolean {
     const attempt = this.storeAdds.get(suwayomiStoreKey(url))
     return attempt !== undefined && !attempt.accepted
+  }
+
+  // Resolving a missing source is a read. It must neither refresh offers
+  // nor consume a pending store addition's first recovery read.
+  async extensionIndices(): Promise<SuwayomiExtensionStore[]> {
+    return nodes(await this.run<SuwayomiNodes<SuwayomiExtensionStore>>(
+      '{result:extensionStores{nodes{indexUrl name isLegacy extensionListUrl}}}'))
   }
 
   async extensionStores(): Promise<SuwayomiExtensionStore[]> {

@@ -282,6 +282,8 @@
     { "name": "suwayomi_no_filters", "value": "This source has no filters" },
     { "name": "suwayomi_missing_chapter", "value": "This chapter is no longer on the server. Choose another chapter." },
     { "name": "suwayomi_change_failed", "value": "Change unconfirmed. Refresh to check the result." },
+    { "name": "suwayomi_install_extension", "value": "Install extension" },
+    { "name": "suwayomi_source_absent", "value": "The server can’t find this source." },
     { "name": "suwayomi_source_missing", "value": "This source is unavailable on the server. Check that it’s installed in Extensions." },
     { "name": "suwayomi_download_not_removed", "value": "The server still lists this download. Try again." },
     { "name": "suwayomi_download_absent", "value": "This chapter is no longer downloaded on the server." },

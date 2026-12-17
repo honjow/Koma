@@ -280,6 +280,8 @@
     { "name": "suwayomi_no_filters", "value": "此圖源沒有篩選項目" },
     { "name": "suwayomi_missing_chapter", "value": "伺服器已找不到這一章，請重新選擇" },
     { "name": "suwayomi_change_failed", "value": "操作未確認，請重新整理查看結果" },
+    { "name": "suwayomi_install_extension", "value": "安裝擴充套件" },
+    { "name": "suwayomi_source_absent", "value": "伺服器找不到此圖源" },
     { "name": "suwayomi_source_missing", "value": "伺服器找不到此圖源，請在「擴充套件管理」中檢查是否已安裝" },
     { "name": "suwayomi_download_not_removed", "value": "伺服器上仍有該章的下載，請重試" },
     { "name": "suwayomi_download_absent", "value": "伺服器上已無該章的下載" },

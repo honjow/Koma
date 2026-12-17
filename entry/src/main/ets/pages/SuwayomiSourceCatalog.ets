@@ -3,8 +3,9 @@ import { packageBatchToast, SourcePackageBatchSheet } from '../components/Source
 import { SourcePackageInfoSection } from '../components/SourcePackageInfoSection'
 import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from '../components/ui/KomaSelectionToolbar'
 import { SourcePackageBatchFailure, SourcePackageBatchResult, SourcePackageBatchState } from '../state/SourcePackageBatchState'
-import { applyServerPackages, pendingServerPackages, ServerPackageNames, verifyServerPackages } from '../model/SuwayomiExtensions'
-import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
+import { applyServerPackages, pendingServerPackages, ServerPackageNames, serverRepositoryLabel,
+  verifyServerPackages } from '../model/SuwayomiExtensions'
+import { confirmServerPackage, serverPackageNames } from '../components/SuwayomiExtensionAction'
 import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { OrderedSource, PinnedSourceOrderSheet } from '../components/PinnedSourceOrderSheet'
 import { common } from '@kit.AbilityKit'
@@ -24,7 +25,6 @@ import { WIDE_PAIR_SIZE, usesWideTwoColumnLayout } from '../components/ui/WideTw
 import { AppStrings } from '../i18n/AppStrings'
 import { groupSourcesByLanguage, sourceCatalogLanguage, sourceMatchesCatalogFilters,
   sourceMatchesCatalogSearch, SourceCatalogRating, SourceLanguageGroup } from '../model/SourceCatalogPresentation'
-import { privateLibraryOrigin } from '../remote/PrivateLibraryRequest'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SuwayomiExtension, SuwayomiExtensionAction, SuwayomiSource, suwayomiUpdateAvailable } from '../remote/SuwayomiModels'
@@ -535,11 +535,9 @@ export struct SuwayomiSourceCatalog {
   }
 
   private packageNames(rows: SuwayomiExtension[]): ServerPackageNames {
-    const locale = AppStrings.effectiveLocale()
     const catalog = pendingServerPackages(this.client)?.catalog ?? this.client.knownExtensions ??
       this.cards.map((row: ServerCard): SuwayomiExtension => row.extension!)
-    return new ServerPackageNames(catalog, rows, (code: string): string =>
-      sourceLanguageName(serverLanguage(code), locale) || s('source_catalog_language_unknown'))
+    return serverPackageNames(catalog, rows)
   }
 
   private confirmBatch(action: SuwayomiExtensionAction, rows: SuwayomiExtension[], retryNames?: ServerPackageNames,
@@ -559,7 +557,7 @@ export struct SuwayomiSourceCatalog {
     const title = AppStrings.format('source_pkg_batch_action_count', this.extensionLabel(action), rows.length)
     const names = retryNames ?? this.packageNames(rows)
     const scope = rows.map((item: SuwayomiExtension): string =>
-      names.scope(item, privateLibraryOrigin(item.storeIndexUrl ?? '')))
+      names.scope(item, serverRepositoryLabel(item.extensionStore, item.storeIndexUrl).title))
     const message = (action === 'update' ? AppStrings.format('suwayomi_batch_confirm', rows.length) :
       s(action === 'uninstall' ? 'suwayomi_uninstall_confirm' : 'suwayomi_install_confirm')) + '\n\n' + scope.join('\n')
     this.afterKeyboard((restore: () => void): void => {
@@ -702,22 +700,9 @@ export struct SuwayomiSourceCatalog {
   private changeExtension(item: SuwayomiExtension, action: SuwayomiExtensionAction): void {
     if (this.showOutstanding()) return
     const names = this.packageNames([item])
-    const title = this.extensionLabel(action) + ' · ' + names.short(item)
-    // A repository index may contain a private path or access token. Show
-    // only its origin, falling back to the package ID if the store is gone.
-    const origin = privateLibraryOrigin(item.storeIndexUrl ?? '')
-      .replace(/^https:\/\/(.+):443$/, 'https://$1').replace(/^http:\/\/(.+):80$/, 'http://$1')
-    // With hasUpdate=true the API still reports the installed version.
-    // It does not supply the target version until the update succeeds.
-    const version = (action === 'update' ? s('source_pkg_installed') + ' ' : '') + 'v' + item.versionName
-    const message = names.repository(item, origin) + (action === 'update' ? '\n' : ' · ') + version + '\n\n' +
-      s(action === 'uninstall' ? 'suwayomi_uninstall_confirm' : 'suwayomi_install_confirm')
     this.afterKeyboard((restore: () => void): void => {
-      this.getUIContext().showAlertDialog(komaAlertOptions({ title, message, autoCancel: true, cancel: restore,
-        primaryButton: { value: s('common_cancel'), action: restore },
-        secondaryButton: { value: this.extensionLabel(action),
-          fontColor: action === 'uninstall' ? ThemeConstants.DANGER : ThemeConstants.BRAND_PRIMARY,
-          action: (): void => { void this.apply([item], action, false, names) } } }))
+      confirmServerPackage(this.getUIContext(), item, names, action, this.extensionLabel(action), restore,
+        (): void => { void this.apply([item], action, false, names) })
     })
   }
 
@@ -835,16 +820,18 @@ export struct SuwayomiSourceCatalog {
   // component constructor from the JS callback crashes when the sheet mounts.
   @Builder
   private InfoIdentity(entry: SuwayomiExtension) {
+    // Allow a soft wrap between package segments in this subtitle only.
+    // The server, selection and receipt must keep the literal package ID.
     SuwayomiSourceRow({ server: this.client.serverId, icon: entry.iconUrl, identityOnly: true,
-      title: entry.name, subtitle: entry.pkgName })
+      title: entry.name, subtitle: entry.pkgName.replace(/\./g, '.\u200b') })
   }
 
   @Builder
   private InfoRepository(entry: SuwayomiExtension) {
     if (entry.storeIndexUrl) {
       ListDivider()
-      ConciseListRow({ title: entry.extensionStore?.name || s('suwayomi_stores'),
-        subtitle: privateLibraryOrigin(entry.storeIndexUrl),
+      ConciseListRow({ title: serverRepositoryLabel(entry.extensionStore, entry.storeIndexUrl).title || s('suwayomi_stores'),
+        subtitle: serverRepositoryLabel(entry.extensionStore, entry.storeIndexUrl).subtitle,
         action: (): void => { this.infoSheet.requestClose(); this.manage() } })
     }
   }

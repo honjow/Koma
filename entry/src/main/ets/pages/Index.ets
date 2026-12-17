@@ -49,6 +49,9 @@ import { applyBackgroundLibraryResults, synchronizeBackgroundMaintenance } from 
 import { SuwayomiSync } from '../model/SuwayomiSync'
 import { mergeSuwayomiChapter } from '../model/SuwayomiProgress'
 import { resolveSuwayomiPages } from '../model/SuwayomiReading'
+import { requestSuwayomiInstall } from '../components/SuwayomiExtensionAction'
+import { RemoteServerStore } from '../model/RemoteServerStore'
+import { SuwayomiSourceInstall, unavailableSuwayomiSource } from '../model/SuwayomiSourceInstall'
 import { bindRemoteProgressLibrary } from '../model/RemoteProgressBootstrapSync'
 import { SourcePackageManagerCache, appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { sourceChapterOrderFor } from '../sourceRuntime/SourceRuntimeAppRegistry'
@@ -935,6 +938,7 @@ struct Index {
   private automaticBackupPending: boolean = false
   private pendingTrackerProgressChecked: boolean = false
   private readerOpenEpoch: number = 0
+  private readerManagerReturn?: (returned: boolean) => void
   /**
    * RDR-004-B one-shot chapter open intent. It is runtime-only state: it never
    * enters ReaderSessionConfig, LibraryPersistence or any backup schema. The
@@ -1996,6 +2000,50 @@ struct Index {
     return config.totalPages > 0 && config.pageUris.length === config.totalPages
   }
 
+  // History and an already open Reader can lose the extension after the
+  // detail was shown. Resolve the work on this session, never from the
+  // network error text. Prefetch and background downloads never call here.
+  private async installReaderSource(work: string, chapter: string, active: () => boolean,
+    enteringManager?: () => void): Promise<boolean> {
+    const identity = suwayomiDownloadIdentity(work, chapter)
+    if (!identity) return false
+    const client = RemoteServerStore.currentSuwayomiSession(identity.serverId)
+    const epoch = this.readerOpenEpoch
+    const current = (): boolean => epoch === this.readerOpenEpoch && active() && this.appForegroundState.active &&
+      this.isReaderRouteVisible() &&
+      RemoteServerStore.currentSuwayomiSession(identity.serverId) === client
+    if (!client || !current()) return false
+    try {
+      const manga = await client.manga(identity.mangaId)
+      if (!current()) return false
+      if (manga.source && manga.source.id === manga.sourceId) return true
+      const source = unavailableSuwayomiSource(manga)
+      const repair = source ? new SuwayomiSourceInstall(client, identity.mangaId, source) : undefined
+      const result = repair ? await requestSuwayomiInstall(this.getUIContext(), repair, current,
+        (stage): void => { if (stage === 'installing') this.showToast(AppStrings.get('source_pkg_installing')) }) : 'manage'
+      if (!current()) return false
+      if (result !== 'manage') return result === 'ready'
+      // The normal manager may be needed for an ambiguous catalogue.
+      // A return by itself is not proof that the work has been repaired.
+      if (this.readerManagerReturn) return false
+      const returned = await new Promise<boolean>((resolve: (value: boolean) => void): void => {
+        enteringManager?.()
+        this.readerManagerReturn = resolve
+        try {
+          this.pushSuwayomi({ screen: 'extensions', title: AppStrings.get('suwayomi_extensions'),
+            available: true, expectedServerId: identity.serverId })
+        } catch (error) {
+          this.readerManagerReturn = undefined
+          throw error as Error
+        }
+      })
+      return returned && current() && !!repair && await repair.sourceState() === 'ready' && current()
+    } catch (error) {
+      if (current()) this.showToast(privateLibraryFailureMessage(error as Error, 'Suwayomi'))
+      return false
+    }
+  }
+
   private async prepareReaderSession(
     comicId: ComicId,
     chapterId: string | undefined,
@@ -2041,13 +2089,19 @@ struct Index {
     let remotePages: Page[] | undefined = undefined
     if (!offlineReaderPagesReady && originalComic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
       this.readerEntryStage = 'source'
-      try {
-        const key = chapterId || createReaderSessionConfigFromComic(originalComic).chapterId
-        remotePages = await resolveSuwayomiPages(this.getUIContext().getHostContext() as common.UIAbilityContext,
-          originalComic, key, (chapter: SuwayomiChapter): void => { planChapter = chapter })
-      } catch (error) {
-        if (error instanceof PrivateLibraryRequestError) suwayomiFailure = error
-        sourcePagesReady = false
+      const key = chapterId || createReaderSessionConfigFromComic(originalComic).chapterId
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          remotePages = await resolveSuwayomiPages(this.getUIContext().getHostContext() as common.UIAbilityContext,
+            originalComic, key, (chapter: SuwayomiChapter): void => { planChapter = chapter })
+          break
+        } catch (error) {
+          if (error instanceof PrivateLibraryRequestError && error.kind === 'source_missing' && attempt === 0 &&
+            await this.installReaderSource(comicId, key, (): boolean => this.readerPageRequestCurrent(openEpoch))) continue
+          if (error instanceof PrivateLibraryRequestError) suwayomiFailure = error
+          sourcePagesReady = false
+          break
+        }
       }
     } else if (!offlineReaderPagesReady && this.chapterNeedsReaderSourcePages(originalComic, chapterId)) {
       this.readerEntryStage = 'source'
@@ -2068,8 +2122,10 @@ struct Index {
     }
     this.readerSessionConfig = nextSessionConfig
     this.readerPageIndex = this.openPageIndexForSession(nextSessionConfig, this.readerOpenIntent, true)
-    // Terminal publication: the one-shot crossing intent has been consumed.
-    this.readerOpenIntent = 'resume'
+    // This can also be a network failure immediately after installation.
+    // Only consume the original intent once we have the real server pages.
+    if (originalComic.sourceKind !== ComicSourceKind.SUWAYOMI_REMOTE ||
+      !nextSessionConfig.pageUris.includes('source-placeholder://chapter')) this.readerOpenIntent = 'resume'
     this.readerSessionLoading = false
   }
 
@@ -3390,6 +3446,8 @@ struct Index {
   }
 
   private finishReaderRouteClose(): void {
+    this.readerManagerReturn?.(false)
+    this.readerManagerReturn = undefined
     if (this.readerWebChallenge !== null) this.finishReaderWebChallenge(this.readerWebChallenge, false)
     if (!this.readerClosing) {
       return
@@ -5569,6 +5627,13 @@ struct Index {
           this.observeReadingPages(work, chapter, pages)
         },
         onOpenMangaDetail: (_work: string): void => { this.openReaderMangaDetail() },
+        onInstallServerSource: (key: ReaderUnitKey, current: () => boolean, managing: () => void): Promise<boolean> =>
+          this.installReaderSource(key.work, key.unit, current, managing),
+        recoveredServerPage: (config: ReaderSessionConfig): number => {
+          const index = this.openPageIndexForSession(config, this.readerOpenIntent, true)
+          this.readerOpenIntent = 'resume'
+          return index
+        },
         findNextBook: (work: string, current: () => boolean): Promise<ReaderNextBook | undefined> =>
           this.findNextBook(work, current),
         onNextBook: (work: string, next: ReaderNextBook): Promise<void> => this.continueNextBook(work, next),
@@ -5577,6 +5642,10 @@ struct Index {
         },
         onRouteVisibleChange: (visible: boolean): void => {
           this.readerRouteVisible = visible
+          if (visible && this.isReaderRouteVisible()) {
+            this.readerManagerReturn?.(true)
+            this.readerManagerReturn = undefined
+          }
           if (!visible) {
             this.readerRouteTransition.cancel()
             this.publishDeferredReaderBackgroundPresentation()

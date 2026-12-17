@@ -223,6 +223,109 @@ test('extension retries require the confirmed origin and a real installed versio
   assert.equal(calls, 1)
 })
 
+test('a missing source uses the full 64-bit catalogue identity, then rechecks the work before installing', async () => {
+  const proto = evaluate(withoutImports(read('model/MihonProtoReader.ets')), { buffer: Buffer })
+  const { decodeExtensionIndex } = evaluate(withoutImports(read('remote/SuwayomiExtensionIndex.ets')), {
+    ...proto, buffer: Buffer,
+    inflateBackupGzip: async input => Uint8Array.from(require('node:zlib').gunzipSync(Buffer.from(input))).buffer
+  })
+  // Embedded ExtensionList, one package with two consecutive Long ids.
+  const binary = Buffer.from('aa062a0a28120a73616d706c652e706b67289bbc06420a08b6bdb0f3a1f0c3800b420a08b7bdb0f3a1f0c3800b', 'hex')
+  const rows = await decodeExtensionIndex(Uint8Array.from(require('node:zlib').gzipSync(binary)).buffer, false)
+  const id = '792932060924485302'
+  assert.deepEqual(rows, [{ pkg: 'sample.pkg', code: '106011', sources: [id, '792932060924485303'] }])
+  const actions = evaluate(withoutImports(read('model/SuwayomiExtensions.ets')), globals)
+  let liveRows = rows
+  const { SuwayomiSourceInstall, matchSuwayomiExtension, unavailableSuwayomiSource } =
+    evaluate(withoutImports(read('model/SuwayomiSourceInstall.ets')), { ...globals, ...actions,
+      extensionListAddress: s => s.indexUrl, readExtensionIndex: async () => liveRows })
+  const store = { indexUrl: 'https://store.example/index.pb' }
+  const item = { pkgName: 'sample.pkg', storeIndexUrl: store.indexUrl, versionCodeLong: '106011',
+    isInstalled: false, isObsolete: false }
+  const stores = [{ store, entries: rows }]
+  assert.equal(unavailableSuwayomiSource({ sourceId: id }), '')
+  assert.equal(matchSuwayomiExtension('792932060924485304', stores, [item]), undefined)
+  assert.equal(matchSuwayomiExtension(id, stores, [{ ...item, versionCodeLong: '106010' }]), undefined)
+  assert.equal(matchSuwayomiExtension(id, stores.concat({ store: { indexUrl: 'https://other.example/index.pb' },
+    entries: rows }), [item]), undefined)
+  let sourceId = id
+  let reads = 0
+  const writes = []
+  const client = {
+    knownExtensions: [{ ...item, isInstalled: true }], // Web uninstalled it after the manager loaded.
+    async extensionIndices() { if (++reads === 1) throw Error('offline'); return [store] },
+    async extensions(refresh, verifyOnly) {
+      assert.deepEqual([refresh, verifyOnly], [false, true])
+      return writes.length ? [{ ...item, isInstalled: true }] : [item]
+    },
+    async manga() { return { sourceId, source: writes.length ? { id } : null } },
+    async extension() { return item },
+    async changeExtension(...args) { writes.push(args) }
+  }
+  const repair = new SuwayomiSourceInstall(client, 5, id)
+  const warming = repair.prepare()
+  assert.equal(repair.prepare(), warming, 'join a pending lookup')
+  assert.equal(await warming, undefined)
+  const offer = await repair.prepare()
+  assert.equal(reads, 2, 'reading on the same detail can recover a failed preflight')
+  assert.equal(offer.item, item)
+  const changed = new SuwayomiSourceInstall({ ...client }, 5, id)
+  liveRows = []
+  assert.equal(await changed.prepare(), undefined)
+  liveRows = rows
+  assert.equal((await changed.prepare()).item, item, 'a previously empty index can be populated by Web')
+  assert.equal(await repair.install(offer, undefined, () => false), 'cancelled')
+  sourceId = '792932060924485303'
+  assert.equal(await repair.install(offer, undefined, () => true), 'manage')
+  assert.deepEqual(writes, [])
+  sourceId = id
+  liveRows = rows.concat({ ...rows[0], pkg: 'another.pkg' })
+  assert.equal(await repair.install(offer, undefined, () => true), 'manage')
+  assert.deepEqual(writes, [])
+  liveRows = rows
+  assert.equal(await repair.install(offer, undefined, () => true), 'ready')
+  assert.equal(await repair.install(offer, undefined, () => true), 'ready')
+  assert.deepEqual(writes, [['sample.pkg', 'install']])
+})
+
+test('a lost install receipt is checked before asking the user for a second installation', async () => {
+  const item = { name: 'Sample', pkgName: 'sample.pkg', storeIndexUrl: 'https://example.org/index.pb',
+    versionName: '1.1', versionCodeLong: '11', isInstalled: false, isObsolete: false }
+  const actions = evaluate(withoutImports(read('model/SuwayomiExtensions.ets')), globals)
+  const { SuwayomiSourceInstall } = evaluate(withoutImports(read('model/SuwayomiSourceInstall.ets')),
+    { ...globals, ...actions, extensionListAddress: store => store.indexUrl,
+      readExtensionIndex: async () => [{ sources: ['123'], pkg: item.pkgName, code: '11' }] })
+  let installed = false, writes = 0, prompts = 0, lost = true
+  const client = {
+    async manga() { return { sourceId: '123', source: installed ? { id: '123' } : null } },
+    async extensionIndices() { return [{ indexUrl: item.storeIndexUrl }] },
+    async extension() { return item },
+    async changeExtension() { installed = ++writes > 1 },
+    async extensions() {
+      if (writes && lost) throw Error('readback lost')
+      return [{ ...item, isInstalled: installed }]
+    },
+  }
+  const { requestSuwayomiInstall } = evaluate(withoutImports(read('components/SuwayomiExtensionAction.ets')),
+    { ...globals, ...actions, RemoteServerStore: { currentSuwayomiSession: () => client },
+      serverFilters: () => ({ canOpenCatalog: () => true }), AppStrings: { get: k => k, effectiveLocale: () => 'en' },
+      komaAlertOptions: value => value, ThemeConstants: {}, komaShowToast() {}, komaToastOptions: value => value })
+  const ui = { showAlertDialog(options) {
+    prompts++
+    assert.equal(actions.pendingServerPackages(client), undefined)
+    options.secondaryButton.action()
+  } }
+  const repair = new SuwayomiSourceInstall(client, 5, '123')
+  const ask = () => requestSuwayomiInstall(ui, repair, () => true, () => {})
+  assert.equal(await ask(), 'failed')
+  assert.ok(actions.pendingServerPackages(client))
+  assert.equal(await ask(), 'failed')
+  assert.deepEqual([prompts, writes], [1, 1])
+  lost = false
+  assert.equal(await ask(), 'ready')
+  assert.deepEqual([prompts, writes], [2, 2])
+})
+
 test('a stale chapter badge, missing chapter and a lost reply cannot cause a duplicate enqueue or cancellation', async () => {
   const chapters = [1, 2, 3].map(id => ({ id, mangaId: 10, name: 'C' + id, pageCount: 4, lastPageRead: 0,
     lastReadAt: '0', sourceOrder: id, isDownloaded: id === 1, isRead: false, isBookmarked: false }))
@@ -464,6 +567,32 @@ test('extension actions distinguish the whole catalogue even when search or retr
   assert.equal(batch.failure('未完成安装', [multi]), '未完成安装 · Sunday Radio · 多语言')
   assert.equal(batch.failure('未完成更新', [first]), '未完成更新 · Sunday Radio · 简体中文 · test.zh1')
   assert.equal(batch.failure('未完成更新', [first, second]), '未完成更新')
+})
+
+test('server install, batch and repository details identify a store without displaying its private URL', () => {
+  const actions = evaluate(withoutImports(read('model/SuwayomiExtensions.ets')), globals)
+  const { confirmServerPackage } = evaluate(withoutImports(read('components/SuwayomiExtensionAction.ets')),
+    { ...globals, ...actions, komaAlertOptions: value => value, ThemeConstants: {} })
+  const indexUrl = 'https://github.com/keiyoushi/extensions/raw/repo/index.pb?token=private'
+  const store = { indexUrl, name: 'Keiyoushi' }
+  const item = { name: 'Komiic', pkgName: 'test.komiic', versionName: '1.6.11', storeIndexUrl: indexUrl, extensionStore: store }
+  const names = new actions.ServerPackageNames([item], [item], code => code)
+  let dialog
+  confirmServerPackage({ showAlertDialog: options => { dialog = options } }, item, names, 'install', '安装', () => {}, () => {})
+  assert.equal(dialog.title, '安装 · Komiic')
+  assert.equal(dialog.message.split('\n')[0], 'Keiyoushi · v1.6.11')
+  const label = actions.serverRepositoryLabel(store)
+  assert.deepEqual(label, { title: 'Keiyoushi', subtitle: 'keiyoushi/extensions' })
+  assert.equal(names.scope(item, label.title), 'Komiic · Keiyoushi')
+  assert.equal(actions.serverRepositoryLabel(store, 'https://raw.githubusercontent.com/other/team/main/index.pb').title,
+    'other/team')
+  assert.deepEqual(actions.serverRepositoryLabel({ name: '', indexUrl: 'https://host.example:8443/private/index.pb?key=abc' }),
+    { title: 'host.example:8443', subtitle: '' })
+  assert.equal(actions.serverRepositoryLabel({ name: indexUrl, indexUrl }).title, 'keiyoushi/extensions')
+  assert.equal(actions.serverRepositoryLabel({ name: 'github.com', indexUrl }).title, 'keiyoushi/extensions')
+  assert.equal(actions.serverRepositoryLabel({ name: 'user:secret@host', indexUrl }).title, 'keiyoushi/extensions')
+  assert.equal(actions.serverRepositoryLabel({ name: '', indexUrl: 'https://github.com.example/user/secret/raw/foo/bar' }).title,
+    'github.com.example')
 })
 
 test('a second batch without a receipt is reconciled by query, then only actual failures are retried', async () => {

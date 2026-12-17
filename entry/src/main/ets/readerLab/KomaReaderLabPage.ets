@@ -26,6 +26,7 @@ import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ReaderDirectionControl } from '../components/ReaderDirectionControl'
 import { ReaderDirectionChoice, readerControlDirectionLabelKey } from '../model/ReaderControlChoices'
 import { ReadingDirection } from '../model/ComicModels'
+import { suwayomiDownloadIdentity } from '../remote/SuwayomiModels'
 import { vibrator } from '@kit.SensorServiceKit'
 import { ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
@@ -35,7 +36,7 @@ import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { resumeCoverPlaceholder } from '../components/ResumeCardContent'
 import { HdsNavDestination } from '@kit.UIDesignKit'
 import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageSaveHost, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
-  ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
+  ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderUnit, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
   ReaderProcessingState } from '@reader-kit/core'
 import { ReaderActivitySink, ReaderAutoReadControlParams, ReaderAutoReadPolicy, ReaderCenterAction, ReaderCropPolicy, ReaderChapterNavigation, ReaderHostAction, ReaderHostActionBadge, ReaderHostSettings, ReaderObservationSink, ReaderPreferenceSink, ReaderHostActions, ReaderMediaActions, ReaderKeepScreenOn, ReaderLabRequest, ReaderLabSurface, ReaderSurface, ReaderTrialLayoutCommit, ReaderTrialWindow,
   ReaderLabVisibilityState, ReaderSystemImageSaveHost, ReaderVolumeKeys, connectReaderLabVisibility, ReaderTapAction,
@@ -57,7 +58,7 @@ import { KomaReaderScreenOrientation } from './KomaReaderScreenOrientation'
 import { KomaReaderInitialPolicy } from './KomaReaderInitialPolicy'
 import { KomaReaderPreferenceBridge } from './KomaReaderPreferenceBridge'
 import { connectReaderModeState, ReaderModeState, READER_SUPER_RESOLUTION_AUTO_INPUT } from '../state/ReaderModeState'
-import { ReaderMode } from '../model/ReaderSessionStore'
+import { ReaderMode, ReaderSessionConfig } from '../model/ReaderSessionStore'
 import { READER_RUNTIME_SHAPE_POLICY, ReaderImagePixelSize, readerPolicyRotatesPage, readerReadingShape } from '@reader-kit/core'
 import { readerSessionFormatForOpen } from '../model/ReaderLocalFormatProbe'
 import { ReaderSettingsContent } from '../components/ReaderSettingsContent'
@@ -250,6 +251,9 @@ export struct KomaReaderLabPage {
   @Event observeReadingPages: (work: string, chapter: string, pages: number[]) => void = () => {}
   @Event flushObserved: () => void = () => {}
   @Event onOpenMangaDetail: (work: string) => void = () => {}
+  @Event onInstallServerSource: (unit: ReaderUnitKey, current: () => boolean,
+    managing: () => void) => Promise<boolean> = async () => false
+  @Event recoveredServerPage: (config: ReaderSessionConfig) => number = () => 0
   @Event findNextBook: (work: string, current: () => boolean) => Promise<ReaderNextBook | undefined> =
     async (): Promise<ReaderNextBook | undefined> => undefined
   @Event onNextBook: (work: string, next: ReaderNextBook) => Promise<void> = async (): Promise<void> => {}
@@ -343,7 +347,44 @@ export struct KomaReaderLabPage {
   private async recoverCatalogFailure(): Promise<void> {
     const session = this.session
     const adapter = this.adapter
-    if (session === null || adapter === null) return
+    if (session === null || adapter === null || this.chapterRequest) return
+    const missing = adapter.catalogMissingTarget()
+    // The first install prompt can succeed before Reader mounts. If the
+    // next page query fails, the session only knows the placeholder index.
+    const recovery = missing ?? this.serverPageRecovery ?? (this.productionEntry && session.snapshot().unit === null &&
+      suwayomiDownloadIdentity(this.unitKey.work, this.unitKey.unit) ? this.unitKey.copy() : null)
+    if (recovery) {
+      const cancel = new ReaderCancellation()
+      this.chapterRequest = cancel
+      const active = (): boolean => this.chapterRequest === cancel && !cancel.isCancelled() && !this.readerClosed &&
+        this.routeActive && this.labVisibility.foreground && this.session === session && this.adapter === adapter &&
+        session.snapshot().error.length > 0
+      try {
+        if (missing && !await this.installServerSource(missing, active, cancel)) return
+        if (!active()) return
+        // Keep the original position even if installation succeeds and a
+        // separate network failure prevents the first page-list request.
+        this.serverPageRecovery = recovery
+        await adapter.prepare(recovery, cancel)
+        const config = adapter.sessionConfig(recovery)
+        if (active() && config) {
+          this.serverPageRecovery = null
+          this.serverPageFailure = ''
+          await session.open(recovery, this.recoveredServerPage(config))
+        }
+      } catch (_error) {
+        if (active()) {
+          this.serverPageRecovery = recovery.copy()
+          // prepare() can fail before session.open() publishes a new snapshot.
+          // Replace the old install action and message together in that case.
+          this.serverPageFailure = adapter.catalogMissingTarget() ? '' :
+            adapter.catalogFailureMessage() || AppStrings.get('manga_detail_chapter_pages_load_failed')
+        }
+      } finally {
+        if (this.chapterRequest === cancel) this.chapterRequest = null
+      }
+      return
+    }
     const sourceId = adapter.catalogAuthenticationSource()
     const target = adapter.catalogAuthenticationTarget()
     if (sourceId.length === 0 || target === null) { await session.retry(); return }
@@ -407,6 +448,9 @@ export struct KomaReaderLabPage {
   @Local private enhancementHeightPx: number = 0
   private measuredPageSizes: Map<number, ReaderImagePixelSize> = new Map()
   private chapterRequest: ReaderCancellation | null = null
+  private managerRequest: ReaderCancellation | null = null
+  private serverPageRecovery: ReaderUnitKey | null = null
+  @Local private serverPageFailure: string = ''
   private chapterProbeUsed: boolean = false
   private readerClosed: boolean = false
   private initialization: ReaderCancellation | null = null
@@ -559,6 +603,8 @@ export struct KomaReaderLabPage {
 
   private initializeReader(): void {
     this.retirePreview()
+    this.serverPageRecovery = null
+    this.serverPageFailure = ''
     // A slow chapter refresh must not replace a visible page with a spinner.
     this.previewVisible = this.entryPreviewUri.length > 0
     this.gazePageTurn.stopTracking()
@@ -1019,7 +1065,19 @@ export struct KomaReaderLabPage {
 
   @Monitor('routeActive', 'labVisibility.foreground')
   onChapterActivityChanged(): void {
+    // A trip to the extension manager deliberately hides this route.
+    // Keep only its explicit chapter request. Every other hide still cancels.
+    if (this.managerRequest && this.chapterRequest === this.managerRequest && !this.routeActive) return
     if (!this.routeActive || !this.labVisibility.foreground) this.cancelChapterRequest()
+  }
+
+  private async installServerSource(target: ReaderUnitKey, active: () => boolean,
+    request: ReaderCancellation): Promise<boolean> {
+    try {
+      return await this.onInstallServerSource(target, active, (): void => { this.managerRequest = request })
+    } finally {
+      if (this.managerRequest === request) this.managerRequest = null
+    }
   }
 
   private cancelChapterRequest(): void {
@@ -1066,7 +1124,14 @@ export struct KomaReaderLabPage {
       session.snapshot().unit?.key.equals(source) === true
     try {
       await this.runChapterPreparationProbe(cancellation)
-      const prepared = await adapter.prepare(target, cancellation)
+      let prepared: ReaderUnit
+      try {
+        prepared = await adapter.prepare(target, cancellation)
+      } catch (error) {
+        if (!isCurrent() || !adapter.catalogMissingTarget()?.equals(target)) throw error as Error
+        if (!await this.installServerSource(target, isCurrent, cancellation) || !isCurrent()) return
+        prepared = await adapter.prepare(target, cancellation)
+      }
       if (!isCurrent()) return
       // Backward continuation enters the prepared chapter at its real final page.
       // Forward continuation and explicit picker selection retain their first-page rule.
@@ -2287,9 +2352,10 @@ export struct KomaReaderLabPage {
               chromeSuppressed: this.readerFilterPreview,
               modeControl: (params: ReaderModeControlParams): void => { this.HostModeControl(params) },
               titleControl: (params: Binding<ReaderTitleParams>): void => { this.HostTitleControl(params) },
-              catalogFailureText: (): string => this.adapter?.catalogFailureMessage() ?? '',
-              catalogFailureActionLabel: (): string => (this.adapter?.catalogAuthenticationSource().length ?? 0) > 0
-                ? AppStrings.get('source_login') : '',
+              catalogFailureText: (): string => this.serverPageFailure || this.adapter?.catalogFailureMessage() || '',
+              catalogFailureActionLabel: (): string => this.serverPageFailure ? '' : this.adapter?.catalogMissingTarget() ?
+                AppStrings.get('suwayomi_install_extension') : (this.adapter?.catalogAuthenticationSource().length ?? 0) > 0
+                  ? AppStrings.get('source_login') : '',
               catalogFailureAction: (): Promise<void> => this.recoverCatalogFailure(),
               imageInterpolation: (this.hostPreferences?.imageScalingQuality ?? this.readerMode.imageScalingQuality) === 'low'
                 ? ImageInterpolation.Low :

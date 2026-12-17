@@ -52,6 +52,9 @@ import { mangaHttpUrl } from '../model/MangaWebLink'
 import { serverFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SuwayomiCategory, suwayomiDownloadedComic, suwayomiShelfForDownload } from '../remote/SuwayomiModels'
 import { SuwayomiWork } from '../model/SuwayomiWork'
+import { RemoteServerStore } from '../model/RemoteServerStore'
+import { SuwayomiSourceInstall, unavailableSuwayomiSource } from '../model/SuwayomiSourceInstall'
+import { requestSuwayomiInstall } from '../components/SuwayomiExtensionAction'
 import { privateLibraryFailureMessage, suwayomiDownloadFailureMessage } from '../model/PrivateLibraryFeedback'
 import { SuwayomiRoute } from '../state/SuwayomiNavigation'
 import { MangaDetailHeader, MangaDetailSectionTitle } from '../components/MangaDetailHeader'
@@ -442,8 +445,14 @@ export struct MangaDetailPage {
   @Local private favoriteCategoryPickerShown: boolean = false
   private categoryRequest: number = 0
   private serverActionRevision: number = 0
+  private serverInstall?: SuwayomiSourceInstall
+  private serverLoadTask?: Promise<void>
+  @Local private serverInstallLabel: string = ''
+  @Local private serverInstallBusy: boolean = false
+  private afterServerManager?: () => void
   @Local private serverCategoryWork?: SuwayomiWork
   @Local private serverCatalogFilters?: SourceCatalogFilterState
+  private serverFiltersReady?: Promise<void>
   private serverDraft: CategoryPickerDraft = new CategoryPickerDraft()
   private returnToMembership: boolean = false
   @Local private serverChoices: LibraryCategoryChoice[] = []
@@ -1119,6 +1128,7 @@ export struct MangaDetailPage {
     if (!this.chrome.visible) {
       this.categoryRequest++
       this.serverActionRevision++
+      this.serverInstallBusy = false
       return
     }
     if (!this.initialDetailLoadStarted) {
@@ -1127,7 +1137,10 @@ export struct MangaDetailPage {
     } else if (this.chrome.suwayomi) {
       this.applyChapterStatesToCurrent()
       const current = this.chrome.suwayomi
+      const afterManager = this.afterServerManager
+      this.afterServerManager = undefined
       void this.loadServerWork(current, false).then((): void => {
+        if (this.chrome.visible && this.chrome.suwayomi === current) afterManager?.()
         if (!this.returnToMembership || !this.chrome.visible || this.chrome.suwayomi !== current) return
         this.returnToMembership = false
         void this.openServerCategories(current, true)
@@ -1676,7 +1689,7 @@ export struct MangaDetailPage {
       this.serverDownloadSnapshot = undefined
       this.chrome.suwayomi = work
       this.serverCatalogFilters = serverFilters(work.server)
-      void this.serverCatalogFilters.prepare(context).catch((): void => {
+      this.serverFiltersReady = this.serverCatalogFilters.prepare(context).catch((): void => {
         DiagnosticLogger.warn('manga_detail_page', 'server_filters', 'catalog visibility unavailable')
       })
       if (!saved) {
@@ -1728,7 +1741,105 @@ export struct MangaDetailPage {
     }
   }
 
-  private async loadServerWork(work: SuwayomiWork, refresh: boolean): Promise<void> {
+  // A saved chapter list can coexist with a missing server source. Start a
+  // read-only match after the detail is drawn, even for a non-empty list.
+  private prepareServerInstall(work: SuwayomiWork): void {
+    const client = RemoteServerStore.currentSuwayomiSession(work.server)
+    const source = unavailableSuwayomiSource(work.manga)
+    if (!source || !client) {
+      this.serverInstall = undefined
+      this.serverInstallLabel = ''
+      return
+    }
+    if (this.serverInstallBusy && this.serverInstall?.sourceId === source && this.serverInstall.client === client) return
+    const repair = new SuwayomiSourceInstall(client, work.id, source)
+    this.serverInstall = repair
+    this.serverInstallLabel = 'source_pkg_loading'
+    void repair.prepare().then(async (offer): Promise<void> => {
+      if (offer?.item.contentWarning === 'NSFW') await this.serverFiltersReady
+      if (repair !== this.serverInstall || this.chrome.suwayomi !== work ||
+        RemoteServerStore.currentSuwayomiSession(work.server) !== client) return
+      this.serverInstallLabel = offer && this.serverCatalogFilters?.canOpenCatalog(offer.item.contentWarning) ?
+        'suwayomi_install_extension' : 'suwayomi_extensions'
+    })
+  }
+
+  private async installServerSource(thenRead?: () => void): Promise<void> {
+    const repair = this.serverInstall
+    const work = this.chrome.suwayomi
+    if (!repair || !work || this.serverInstallBusy) return
+    const visit = this.serverActionRevision
+    const sameWork = (): boolean => this.chrome.visible && this.detailForeground.active && this.chrome.suwayomi === work &&
+      RemoteServerStore.currentSuwayomiSession(work.server) === repair.client
+    const current = (): boolean => visit === this.serverActionRevision && sameWork() && this.serverInstall === repair
+    if (!current()) return
+    this.serverInstallBusy = true
+    try {
+      // An explicit manager button must always go there. A reading gesture
+      // can instead recheck an earlier offline match and resume this chapter.
+      const manage = !thenRead && this.serverInstallLabel === 'suwayomi_extensions'
+      const result = manage ? 'manage' : await requestSuwayomiInstall(this.getUIContext(), repair, current,
+        (stage): void => {
+          this.serverInstallLabel = stage === 'matched' ? 'suwayomi_install_extension' : 'source_pkg_installing'
+        })
+      if (!current()) return
+      const resume = (): void => {
+        if (sameWork() && work.manga?.source?.id === repair.sourceId) thenRead?.()
+      }
+      if (result === 'manage') {
+        this.serverInstallLabel = 'suwayomi_extensions'
+        this.afterServerManager = thenRead ? resume : undefined
+        this.onOpenSuwayomi({ screen: 'extensions', title: s('suwayomi_extensions'), available: true,
+          expectedServerId: work.server })
+      } else if (result === 'ready') {
+        // A pull begun before installation may still be applying the saved
+        // catalogue. Wait for it before asking for the live source again.
+        if (this.serverLoadTask) await this.serverLoadTask
+        if (visit !== this.serverActionRevision || !sameWork()) return
+        await this.loadServerWork(work, false)
+        if (visit === this.serverActionRevision) resume()
+      }
+    } finally {
+      if (visit === this.serverActionRevision) {
+        this.serverInstallBusy = false
+        if (this.serverInstallLabel === 'source_pkg_installing') this.serverInstallLabel = 'suwayomi_install_extension'
+      }
+    }
+  }
+
+  private openServerChapter(work: SuwayomiWork, id: string, intent: ReaderChapterOpenIntent, fromButton: boolean): void {
+    const row = this.chapters.find((chapter: MangaChapterItem): boolean => chapter.id === id)
+    const open = (): void => {
+      if (!this.chapters.some((chapter: MangaChapterItem): boolean => chapter.id === id)) {
+        this.showToast(s('suwayomi_missing_chapter'))
+        return
+      }
+      this.onOpenReader(work.comicId, id, intent, fromButton)
+    }
+    // Let the reader validate existing pages first, including paused or
+    // network-blocked partial copies. Some server versions can also serve
+    // their downloads without the extension. An actual miss is handled there.
+    if (this.serverInstall && row && !row.isDownloaded && !work.downloaded?.get(id)) {
+      const local = this.serverDownloadSnapshot?.entries.find((entry: OfflineDownloadQueueEntry): boolean =>
+        entry.chapterId === id)
+      if (local?.status !== OfflineDownloadStatus.PARTIAL && !local?.downloadedPageCount) {
+        void this.installServerSource(open)
+        return
+      }
+    }
+    open()
+  }
+
+  private loadServerWork(work: SuwayomiWork, refresh: boolean): Promise<void> {
+    if (this.serverLoadTask) return this.serverLoadTask
+    const task = this.readServerWork(work, refresh).finally((): void => {
+      if (this.serverLoadTask === task) this.serverLoadTask = undefined
+    })
+    this.serverLoadTask = task
+    return task
+  }
+
+  private async readServerWork(work: SuwayomiWork, refresh: boolean): Promise<void> {
     if (!this.sourceDetailDataResolved) this.sourceDetailContentState = SourceDetailContentState.LOADING
     try {
       const comic = await work.load(refresh, () => this.libraryStore?.getComic(work.comicId),
@@ -1739,7 +1850,9 @@ export struct MangaDetailPage {
       // A Web turn can change the local shelf's resume card without the
       // reader ever opening. Publish it only after successful reconciliation.
       if (work.readingChanged) this.onReadingStateChanged(work.comicId)
-      const warning = work.sourceFailure ? privateLibraryFailureMessage(work.sourceFailure, 'Suwayomi') : ''
+      this.prepareServerInstall(work)
+      const warning = this.serverInstall ? s('suwayomi_source_absent') :
+        work.sourceFailure ? privateLibraryFailureMessage(work.sourceFailure, 'Suwayomi') : ''
       this.feedbackText = [warning, work.pending ? s('suwayomi_sync_pending') : ''].filter((text: string): boolean =>
         text.length > 0).join('\n')
       if (work.sourceFailure && !this.chapters.length) this.sourceDetailContentState = SourceDetailContentState.ERROR
@@ -1750,11 +1863,13 @@ export struct MangaDetailPage {
         this.triedServerResume = true
         const id = this.progressChapterId() ?? resume
         if (this.chapters.some((row: MangaChapterItem): boolean => row.id === id)) {
-          this.onOpenReader(work.comicId, id, 'resume', false)
+          this.openServerChapter(work, id, 'resume', false)
         } else this.showToast(s('suwayomi_missing_chapter'))
       }
     } catch (error) {
       if (this.chrome.suwayomi !== work) return
+      this.serverInstall = undefined
+      this.serverInstallLabel = ''
       this.feedbackText = privateLibraryFailureMessage(error as Error, 'Suwayomi')
       // A saved phone catalogue (especially a downloaded chapter) is still
       // useful when the server is offline or a login needs repair.
@@ -3389,6 +3504,10 @@ export struct MangaDetailPage {
   private async handleStartReading(): Promise<void> {
     const chapterId = this.primaryReadChapterId()
     if (chapterId === undefined) {
+      if (this.serverInstall) {
+        await this.installServerSource((): void => { void this.handleStartReading() })
+        return
+      }
       // A synced work can have a saved location without a local catalogue.
       // Keep the existing recovery route reachable before a chapter can open.
       if (this.missingSourceName.length > 0) {
@@ -3420,6 +3539,10 @@ export struct MangaDetailPage {
     // on page one. The work's continue action still honors its saved page.
     const intent: ReaderChapterOpenIntent = !useWorkResumePoint && this.readerSessionStore.isChapterRead(comicId, chapterId)
       ? 'start' : 'resume'
+    if (this.chrome.suwayomi) {
+      this.openServerChapter(this.chrome.suwayomi, chapterId, intent, fromButton)
+      return
+    }
     const transientRequest = this.isInLibrary ? undefined : this.sourceReaderSessionRequest(chapterId)
     if (transientRequest !== undefined) {
       this.onOpenSourceReader(transientRequest, intent, fromButton)
@@ -5369,9 +5492,13 @@ export struct MangaDetailPage {
             })
           }
         },
-        hasRemoteSource: !!this.chrome.suwayomi?.manga?.source?.id &&
-          this.serverCatalogFilters?.canOpenCatalog(this.chrome.suwayomi?.manga?.source?.contentWarning ?? '') === true,
+        hasRemoteSource: this.serverInstallLabel.length > 0 || (!!this.chrome.suwayomi?.manga?.source?.id &&
+          this.serverCatalogFilters?.canOpenCatalog(this.chrome.suwayomi?.manga?.source?.contentWarning ?? '') === true),
         onSourceClick: (): void => {
+          if (this.serverInstall) {
+            void this.installServerSource()
+            return
+          }
           const work = this.chrome.suwayomi
           const source = work?.manga?.source
           if (work && source?.id) {
@@ -5705,7 +5832,8 @@ export struct MangaDetailPage {
         chapter: this.isDetailPending() ? '' : this.readActionPresentation.chapterLabel,
         page: this.isDetailPending() ? '' : this.readActionPresentation.pageLabel,
         loading: this.isDetailPending(),
-        canRead: this.hasReadableChapters() || (this.progressChapterId() === undefined && this.missingSourceName.length > 0),
+        canRead: this.hasReadableChapters() || this.serverInstallLabel.length > 0 ||
+          (this.progressChapterId() === undefined && this.missingSourceName.length > 0),
         viewportWidth: this.detailContentWidth + ThemeConstants.SPACE_MD * 2,
         leftInset: this.readButtonInsets().left,
         rightInset: this.readButtonInsets().right,
@@ -5910,7 +6038,10 @@ export struct MangaDetailPage {
       } else {
         Column({ space: ThemeConstants.SPACE_MD }) {
           Text(this.feedbackText).width('100%').fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
-          if (this.sourceDetailContentState === SourceDetailContentState.ERROR && this.missingSourceName.length > 0) {
+          if (this.serverInstallLabel.length > 0) {
+            KomaActionButton({ label: s(this.serverInstallLabel), busy: this.serverInstallBusy,
+              action: (): void => { void this.installServerSource() } })
+          } else if (this.sourceDetailContentState === SourceDetailContentState.ERROR && this.missingSourceName.length > 0) {
             KomaActionButton({ label: s('device_sync_find_source'), action: () => { this.openMissingSourceRecovery() } })
           } else if (this.sourceDetailContentState === SourceDetailContentState.ERROR && this.canReloadSourceDetail()) {
             KomaActionButton({ label: s('common_retry'), action: () => { void this.refreshMangaDetail() } })

@@ -409,7 +409,7 @@ test('file preview counts large assets without retaining them and validates the 
  await assert.rejects(format.readBackupFileText(file, projectBackupPreviewJson))
 })
 const mihon = evaluate('MihonBackupReader', name => ({
- '@kit.ArkTS': arkTS, './BackupGzipStream': backupGzip,
+ './MihonProtoReader': evaluate('MihonProtoReader', () => arkTS), './BackupGzipStream': backupGzip,
 })[name])
 
 test('Mihon backup retains history-only works and exact chapter and source identities', async () => {

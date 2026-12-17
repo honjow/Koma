@@ -15,7 +15,7 @@ import {
   ReaderAssetFailure, ReaderAssetFailureClassifier, ReaderAssetNotice,
 } from '@reader-kit/core'
 import { KomaReaderFailure } from './KomaReaderFailure'
-import { suwayomiPageFailure } from '../remote/PrivateLibraryRequest'
+import { PrivateLibraryRequestError, suwayomiPageFailure } from '../remote/PrivateLibraryRequest'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { ReaderFileInformation } from '@reader-kit/ui'
@@ -152,6 +152,8 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   private catalogFailureText: string = ''
   private catalogLoginSource: string = ''
   private catalogLoginUnit: ReaderUnitKey | null = null
+  private catalogMissingUnit: ReaderUnitKey | null = null
+  catalogMissingTarget(): ReaderUnitKey | null { return this.catalogMissingUnit?.copy() ?? null }
   onAuthenticationRequested: ((sourceId: string, unit: ReaderUnitKey, current: () => boolean, reopenCatalog: boolean) => Promise<boolean>) | null = null
 
   catalogFailureMessage(): string { return this.catalogFailureText }
@@ -274,13 +276,17 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
    * Cancelling a prefetch consumer must not cancel a foreground chapter join. */
   async prepare(key: ReaderUnitKey, cancellation: ReaderCancellation): Promise<ReaderUnit> {
     this.catalogFailureText = ''
-    this.catalogLoginSource = ''; this.catalogLoginUnit = null
+    this.catalogLoginSource = ''; this.catalogLoginUnit = null; this.catalogMissingUnit = null
     try {
       return await this.prepareShared(key, cancellation)
     } catch (error) {
       cancellation.check()
       if (this.closed) throw new Error('closed_koma_reader')
       this.catalogFailureText = KomaReaderFailure.catalogMessage(error as Error)
+      if (error instanceof PrivateLibraryRequestError && error.kind === 'source_missing') {
+        this.catalogMissingUnit = key.copy()
+        this.catalogFailureText = AppStrings.get('suwayomi_source_absent')
+      }
       this.catalogLoginSource = this.authenticationSource(error as Error, key)
       this.catalogLoginUnit = this.catalogLoginSource.length > 0 ? key.copy() : null
       throw error as Error

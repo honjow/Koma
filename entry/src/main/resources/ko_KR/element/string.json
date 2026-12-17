@@ -866,6 +866,14 @@
       "value": "변경을 확인하지 못했습니다. 새로 고침하여 확인하세요"
     },
     {
+      "name": "suwayomi_install_extension",
+      "value": "확장 기능 설치"
+    },
+    {
+      "name": "suwayomi_source_absent",
+      "value": "서버에서 소스를 찾을 수 없습니다."
+    },
+    {
       "name": "suwayomi_source_missing",
       "value": "서버에서 소스를 찾을 수 없습니다. 확장 기능 관리에서 설치 여부를 확인하세요"
     },

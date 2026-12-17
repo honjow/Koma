@@ -280,6 +280,8 @@
     { "name": "suwayomi_no_filters", "value": "该图源没有筛选项" },
     { "name": "suwayomi_missing_chapter", "value": "服务端已找不到这章，请重新选择" },
     { "name": "suwayomi_change_failed", "value": "操作未确认，请刷新查看结果" },
+    { "name": "suwayomi_install_extension", "value": "安装扩展" },
+    { "name": "suwayomi_source_absent", "value": "服务端找不到此图源" },
     { "name": "suwayomi_source_missing", "value": "服务端找不到此图源，请在「扩展管理」中检查是否已安装" },
     { "name": "suwayomi_download_not_removed", "value": "服务端仍有该章下载，请重试" },
     { "name": "suwayomi_download_absent", "value": "该章的服务端下载已不存在" },

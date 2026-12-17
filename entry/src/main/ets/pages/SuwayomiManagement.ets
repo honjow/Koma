@@ -1,7 +1,7 @@
 import { KomaTextInputDialog } from '../components/ui/KomaTextInputDialog'
 import { komaCustomDialogOptions } from '../theme/KomaPopupOptions'
 import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
-import { privateLibraryOrigin } from '../remote/PrivateLibraryRequest'
+import { serverRepositoryLabel } from '../model/SuwayomiExtensions'
 import { sameSuwayomiStore, SuwayomiExtensionStore, validSuwayomiStoreUrl } from '../remote/SuwayomiModels'
 import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
@@ -259,7 +259,7 @@ export struct SuwayomiManagement {
       { label: s('source_subscription_copy'), action: (): void => { this.copy(row.indexUrl) } }
     ] }, { id: 'remove', items: [
       { label: s('source_subscription_remove'), action: (): void => {
-        this.confirm(s('source_subscription_remove') + ' · ' + (row.name || privateLibraryOrigin(row.indexUrl)),
+        this.confirm(s('source_subscription_remove') + ' · ' + (serverRepositoryLabel(row).title || s('suwayomi_stores')),
           s('suwayomi_store_remove'), (): void => { void this.reload(row.indexUrl) })
       } }
     ] }]
@@ -285,9 +285,9 @@ export struct SuwayomiManagement {
     ListItem() {
       GroupedListSection({ title: s('suwayomi_stores') }) {
         ForEach(this.stores, (row: SuwayomiExtensionStore, index: number) => {
-          SubscriptionRow({ title: row.name || privateLibraryOrigin(row.indexUrl),
+          SubscriptionRow({ title: serverRepositoryLabel(row).title || s('suwayomi_stores'),
             anchor: 'server-store-' + index, busy: this.routeVisibility.busy,
-            subtitle: row.name ? privateLibraryOrigin(row.indexUrl) : '',
+            subtitle: serverRepositoryLabel(row).subtitle,
             edit: (): void => { this.edit(row.indexUrl) }, more: (): void => { this.storeMenu(row, index) } })
           if (index !== this.stores.length - 1) ListDivider()
         }, (row: SuwayomiExtensionStore, index: number): string => index + ':' + row.name + ':' + row.indexUrl)

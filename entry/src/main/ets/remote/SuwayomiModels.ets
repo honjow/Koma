@@ -167,6 +167,8 @@ export function sameSuwayomiStore(left: string, right: string): boolean {
 
 export interface SuwayomiExtensionStore {
   indexUrl: string
+  extensionListUrl?: string
+  isLegacy?: boolean
   name: string
 }
 

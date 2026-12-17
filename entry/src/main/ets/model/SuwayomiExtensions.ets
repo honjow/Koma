@@ -1,6 +1,31 @@
 import { SuwayomiClient } from '../remote/SuwayomiClient'
-import { SuwayomiExtension, SuwayomiExtensionAction, suwayomiUpdateAvailable } from '../remote/SuwayomiModels'
-import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
+import { sameSuwayomiStore, SuwayomiExtension, SuwayomiExtensionAction, SuwayomiExtensionStore,
+  suwayomiUpdateAvailable } from '../remote/SuwayomiModels'
+import { privateLibraryOrigin, PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
+
+interface ServerRepositoryLabel {
+  title: string
+  subtitle: string
+}
+
+// Use the store's name on confirmations and its public owner/repo in
+// details. An origin is not a repository. Never display an arbitrary
+// subscription path, branch or query, or use these labels to match offers.
+export function serverRepositoryLabel(store?: SuwayomiExtensionStore, indexUrl?: string): ServerRepositoryLabel {
+  const address = indexUrl || store?.indexUrl || ''
+  const origin = privateLibraryOrigin(address)
+  const repository = /^https:\/\/github\.com(?::443)?\/([a-z0-9-]+\/[\w.-]+)\/(?:raw|blob)\//i.exec(address) ??
+    /^https:\/\/raw\.githubusercontent\.com(?::443)?\/([a-z0-9-]+\/[\w.-]+)\//i.exec(address)
+  const host = origin.replace(/^https:\/\/(.+):443$/, '$1').replace(/^http:\/\/(.+):80$/, '$1')
+    .replace(/^https?:\/\//, '')
+  const identity = repository?.[1] || host
+  const name = store?.indexUrl && sameSuwayomiStore(address, store.indexUrl) && typeof store.name === 'string' ?
+    store.name.trim() : ''
+  // Some legacy servers use the raw subscription URL as an unnamed store.
+  const title = name && name.toLowerCase() !== host && !/[\\/?#=@\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(name) ?
+    name : identity
+  return { title, subtitle: title === identity ? '' : identity }
+}
 
 // A filtered tab, a partial failure or a recheck may show just one of the
 // homonyms. Keep the original distinction through the receipt and retry.
@@ -54,13 +79,13 @@ export class ServerPackageNames {
     return message + ' · ' + this.full(rows[0])
   }
 
-  repository(item: SuwayomiExtension, origin: string): string {
-    if (!origin) return item.pkgName
-    return this.showPackage.has(item.pkgName) ? item.pkgName + ' · ' + origin : origin
+  repository(item: SuwayomiExtension, label: string): string {
+    if (!label) return item.pkgName
+    return this.showPackage.has(item.pkgName) ? item.pkgName + ' · ' + label : label
   }
 
-  scope(item: SuwayomiExtension, origin: string): string {
-    return this.short(item) + ' · ' + this.repository(item, origin)
+  scope(item: SuwayomiExtension, label: string): string {
+    return this.short(item) + ' · ' + this.repository(item, label)
   }
 }
 
