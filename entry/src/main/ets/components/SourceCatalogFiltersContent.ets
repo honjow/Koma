@@ -36,14 +36,14 @@ export struct SourceCatalogFiltersContent {
     return this.filters.filtersForCatalog(this.hasAdultSources).rating
   }
 
-  private save(languages: string[] | undefined, rating: SourceCatalogRating): void {
-    void this.filters.save({ languages, rating }).catch((): void => {
+  private setRating(rating: SourceCatalogRating): void {
+    void this.filters.setRating(rating).catch((): void => {
       this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('source_catalog_filter_save_failed') }))
     })
   }
 
   private setLanguage(language: string, enabled: boolean): void {
-    void this.filters.setLanguage(language, enabled, this.languages).catch((): void => {
+    void this.filters.setLanguage(language, enabled).catch((): void => {
       this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('source_catalog_filter_save_failed') }))
     })
   }
@@ -79,7 +79,7 @@ export struct SourceCatalogFiltersContent {
         ['all', 'safe', 'suggestive', 'unknown']) as SourceCatalogRating[], (rating: SourceCatalogRating) => {
         MenuItem({ content: this.ratingLabel(rating) })
           .selected(this.displayedRating === rating)
-          .onClick(() => { select(() => { this.save(this.filters.languages, rating) }) })
+          .onClick(() => { select(() => { this.setRating(rating) }) })
       }, (rating: SourceCatalogRating) => rating)
     }
   }
@@ -105,8 +105,9 @@ export struct SourceCatalogFiltersContent {
         }
         GroupedListSection({ inModal: true, title: AppStrings.get('source_catalog_languages') }) {
           if (this.showAllLanguages && this.languages.length > 0) {
-            ConciseListRow({ title: AppStrings.get('common_all'), hasSwitch: true, checked: this.filters.languages === undefined,
+            ConciseListRow({ title: AppStrings.get('common_all'), hasSwitch: true, checked: this.filters.allLanguages,
               switchAction: (enabled: boolean): void => {
+                if (enabled === this.filters.allLanguages) return
                 void this.filters.setAllLanguages(enabled).catch((): void => {
                   this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: AppStrings.get('source_catalog_filter_save_failed') }))
                 })
@@ -116,7 +117,7 @@ export struct SourceCatalogFiltersContent {
           ForEach(this.languages, (language: string, index: number) => {
             if (index > 0) { ListDivider() }
             ConciseListRow({ title: this.languageLabel(language) || AppStrings.get('source_catalog_language_unknown'),
-              hasSwitch: true, checked: this.filters.languages === undefined || this.filters.languages.includes(language),
+              hasSwitch: true, checked: this.filters.languageSelected(language),
               switchAction: (enabled: boolean): void => { this.setLanguage(language, enabled) } })
           }, (language: string) => language)
         }

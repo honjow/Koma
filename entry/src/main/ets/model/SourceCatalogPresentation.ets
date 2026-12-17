@@ -2,10 +2,17 @@ import type { SourcePresentation } from '../sourceRuntime/SourcePresentation'
 
 export type SourceCatalogRating = 'all' | 'safe' | 'suggestive' | 'adult' | 'unknown'
 
-export interface SourceCatalogFilters {
-  // Undefined means all languages, including languages installed in the future.
-  // An explicitly empty selection means none, not an accidental reset to all.
+export interface CatalogLanguageChoice {
+  allowAllLanguages?: boolean
+  includedLanguages?: string[]
+  excludedLanguages?: string[]
+}
+
+export interface SourceCatalogFilters extends CatalogLanguageChoice {
+  // A saved list is exact, including []. New choices apply only to the
+  // language toggled, even when this page knows a subset of the catalog.
   languages?: string[]
+  defaultLanguage?: string
   rating: SourceCatalogRating
   showAdult?: boolean
 }
@@ -16,10 +23,23 @@ export interface SourceLanguageGroup<T> {
 }
 
 export function sourceCatalogLanguage(language: string): string {
-  const tag = language.trim().replace(/_/g, '-').toLowerCase()
+  const tag = (language ?? '').trim().replace(/_/g, '-').toLowerCase()
   if (tag === 'zh-cn' || tag === 'zh-hans') return 'zh-Hans'
   if (tag === 'zh-tw' || tag === 'zh-hant') return 'zh-Hant'
   return tag
+}
+
+// Match whole language subtags so zh-Hans, zh-Hant and zh-HK share the
+// initial choice while remaining independently selectable. "all" denotes
+// multilingual sources. Suwayomi's local library has no natural language.
+export function sourceCatalogLanguageSelected(language: string, filters: SourceCatalogFilters): boolean {
+  const code = sourceCatalogLanguage(language)
+  if (filters.languages !== undefined) return filters.languages.includes(code)
+  if (filters.excludedLanguages?.includes(code)) return false
+  if (filters.includedLanguages?.includes(code) || filters.allowAllLanguages || filters.defaultLanguage === undefined) return true
+  if (code === 'all' || code === 'multi' || code === 'localsourcelang') return true
+  const primary = code.split('-')[0]
+  return primary === 'en' || (primary.length > 0 && primary === filters.defaultLanguage)
 }
 
 export function sourceCatalogRating(nsfw: boolean, rating: string = ''): SourceCatalogRating {
@@ -33,7 +53,7 @@ export function sourceCatalogRating(nsfw: boolean, rating: string = ''): SourceC
 export function sourceMatchesCatalogFilters(language: string, nsfw: boolean, rating: string | undefined,
   filters: SourceCatalogFilters): boolean {
   const classification = sourceCatalogRating(nsfw, rating)
-  return (filters.languages === undefined || filters.languages.includes(sourceCatalogLanguage(language))) &&
+  return sourceCatalogLanguageSelected(language, filters) &&
     (classification !== 'adult' || filters.showAdult === true) &&
     (filters.rating === 'all' || filters.rating === classification)
 }

@@ -467,6 +467,7 @@ export class SuwayomiClient {
   get knownCategories(): SuwayomiCategory[] | undefined { return this.categoryRows }
   get knownSources(): SuwayomiSource[] | undefined { return this.sourceRows }
   get knownExtensions(): SuwayomiExtension[] | undefined { return this.extensionRows }
+  get extensionRefreshDue(): boolean { return this.storesChanged }
 
   private previewKey(source?: string, type?: SuwayomiListing, category?: number): string {
     return source ? source + ':' + type : 'library:' + (category ?? 'all')
@@ -1099,7 +1100,7 @@ export class SuwayomiClient {
     const ticket = ++this.extensionRequest
     // A lost installation receipt only needs a query. Fetching new offers
     // from the repositories is a separate operation, possibly still due.
-    const fetch = !verifyOnly && (refresh || this.storesChanged)
+    const fetch = !verifyOnly && (refresh || this.extensionRefreshDue)
     const rows = fetch ? (await this.run<ExtensionsResult>(
       `mutation{result:fetchExtensions(input:{}){extensions{${EXTENSION_WITH_STORE}}}}`)).extensions :
       nodes(await this.run<SuwayomiNodes<SuwayomiExtension>>(`{result:extensions{nodes{${EXTENSION_WITH_STORE}}}}`))

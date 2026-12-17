@@ -30,7 +30,6 @@ export class SuwayomiVisibility {
   @Trace updateStateKnown: boolean = false
   @Trace hasUpdateCategories: boolean = false
   @Trace selectionProgress: string = ''
-  @Trace filterCount: number = 0
   action: SuwayomiAction = 'filters'
 
   constructor(target?: SuwayomiRoute) {

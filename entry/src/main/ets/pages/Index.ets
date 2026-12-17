@@ -739,8 +739,9 @@ struct Index {
           this.pushSuwayomi({ screen: 'stores', title: AppStrings.get('suwayomi_stores'), expectedServerId: server?.expectedServerId })
         } else stack.pushPath({ name: RouteName.SOURCE_SUBSCRIPTIONS, param: new SourceCatalogPageChrome() })
       } }
+    // Both managers show updates on Installed. Language and rating are
+    // persistent display preferences, not work waiting on the funnel.
     const filterItem: Record<string, Object> = { 'content': filter }
-    if (host?.filterCount) filterItem['badge'] = { 'count': host.filterCount } as Record<string, Object>
     const localItem: Record<string, Object> = { 'content': local }
     const subscriptionsItem: Record<string, Object> = { 'content': subscriptions }
     const search: Record<string, Object> = { 'label': AppStrings.get(chrome.searchExpanded ?
@@ -3243,7 +3244,7 @@ struct Index {
         'height': SOURCE_BROWSE_TITLE_BOTTOM_HEIGHT, 'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
     }
     if (sources) {
-      add('common_filter', $r('sys.symbol.funnel'), (): void => { route.request('filters') }, true, route.filterCount)
+      add('common_filter', $r('sys.symbol.funnel'), (): void => { route.request('filters') })
     }
     if (screen === 'source') {
       add('common_filter', $r('sys.symbol.funnel'), (): void => { route.browse.requestFilters() }, true, route.browse.filterCount)

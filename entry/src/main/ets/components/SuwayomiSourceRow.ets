@@ -1,14 +1,45 @@
 import { common } from '@kit.AbilityKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { ComicSourceKind } from '../model/ComicModels'
-import { resolveCachedCoverImage } from '../model/CoverImageCacheService'
+import { invalidateCachedCoverImagePath, resolveCachedCoverImage } from '../model/CoverImageCacheService'
+import type { SuwayomiExtension, SuwayomiSource } from '../remote/SuwayomiModels'
 import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { ConciseListRow } from './ui/ConciseListRow'
+import { ConciseListRow, SourceIdentityIconState } from './ui/ConciseListRow'
 
 export function suwayomiLanguage(code: string): string {
   if (code === 'localsourcelang') return AppStrings.get('library_source_local')
   return sourceLanguageName(code) || AppStrings.get('source_catalog_language_unknown')
+}
+
+// Client-owned rows outlive both the disclosure's temporary HDS rows and
+// the page on warm re-entry. Only visible entries acquire an icon state.
+// Pixel maps and their leases stay in the native source row's bounded cache.
+type CatalogEntry = SuwayomiSource | SuwayomiExtension
+const artwork = new WeakMap<CatalogEntry, SourceIdentityIconState>()
+
+export function serverSourceIcon(row: CatalogEntry): SourceIdentityIconState {
+  let state = artwork.get(row)
+  if (!state) {
+    state = new SourceIdentityIconState()
+    artwork.set(row, state)
+  }
+  return state
+}
+
+// A refresh returns new objects. Hand off an in-flight lookup only to the
+// same item on this connection. An old response can only fill its own state.
+export function retainServerIcon(previous: CatalogEntry | undefined, current: CatalogEntry): void {
+  if (!previous || previous === current || previous.iconUrl !== current.iconUrl || artwork.has(current)) return
+  const state = artwork.get(previous)
+  if (state) artwork.set(current, state)
+}
+
+export function retainExtensionIcon(previous: SuwayomiExtension | undefined, current: SuwayomiExtension): void {
+  if (previous && previous.pkgName === current.pkgName && previous.storeIndexUrl === current.storeIndexUrl &&
+    previous.versionCodeLong === current.versionCodeLong && previous.versionName === current.versionName) {
+    retainServerIcon(previous, current)
+  }
 }
 
 // Keep extension artwork on the configured Suwayomi origin. Only a local
@@ -18,6 +49,7 @@ export function suwayomiLanguage(code: string): string {
 export struct SuwayomiSourceRow {
   @Require @Param server: string
   @Require @Param icon: string
+  @Require @Param artwork: SourceIdentityIconState
   @Require @Param title: string
   @Require @Param subtitle: string
   @Param selectionChecked?: boolean = undefined
@@ -32,32 +64,32 @@ export struct SuwayomiSourceRow {
   @Event pin: () => void = () => {}
   @Event open: () => void = () => {}
   @Event action: () => void = () => {}
-  @Local private artwork: string = ''
-  private requested: string = ''
-
-  @Monitor('icon', 'server')
-  private iconChanged(): void {
-    this.artwork = ''
-    this.requested = ''
-    void this.load()
-  }
-
-  aboutToDisappear(): void {
-    this.requested = ''
-  }
 
   private async load(): Promise<void> {
-    const key = this.server + ':' + this.icon
-    if (key === this.requested || !this.icon?.startsWith('/api/v1/extension/icon/')) return
-    this.requested = key
+    const state = this.artwork
+    const server = this.server
+    const icon = this.icon
+    const failed = state.uri
+    if (state.loading || !icon?.startsWith('/api/v1/extension/icon/') ||
+      (failed && failed === state.automaticRequestKey)) return
+    state.loading = true
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-      const path = await resolveCachedCoverImage(context, { uri: this.icon.slice(1), identity: this.icon,
-        sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: this.server })
-      if (key === this.requested) this.artwork = path
+      // The native prefix asks again with a nonempty path only after a
+      // decode failure. Repair that file once, even if the cache reuses it.
+      if (failed) {
+        state.automaticRequestKey = failed
+        await invalidateCachedCoverImagePath(context, failed)
+      }
+      const path = await resolveCachedCoverImage(context, { uri: icon.slice(1), identity: icon,
+        sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: server })
+      state.uri = path
+      if (failed === path) state.reloadRevision++
     } catch (_error) {
-      // An unavailable icon must not hide a working source.
-      if (key === this.requested) this.requested = ''
+      // A later mount may retry a network failure. Keep the row usable.
+      if (failed) state.automaticRequestKey = ''
+    } finally {
+      state.loading = false
     }
   }
 
@@ -65,13 +97,15 @@ export struct SuwayomiSourceRow {
     if (this.identityOnly) {
       ConciseListRow({
         title: this.title, subtitle: this.subtitle, subtitleMaxLines: 2147483647, showChevron: false,
-        hasSourceIdentityPrefix: true, sourceIdentityIconUri: this.artwork, decodeSourceIdentityLocally: true,
+        hasSourceIdentityPrefix: true, sourceIdentityIconUri: this.artwork.uri, decodeSourceIdentityLocally: true,
+        sourceIdentityIconDecodeScope: this.artwork.decodeScope, sourceIdentityIconReloadRevision: this.artwork.reloadRevision,
         sourceIdentityIconSize: 48, showSourceIdentityPlaceholderWhileLoading: true,
         onSourceIdentityIconNeeded: (): void => { void this.load() },
       })
     } else {
       ConciseListRow({ selectionChecked: this.selectionChecked, title: this.title, subtitle: this.subtitle, subtitleContentRating: this.adult,
-        hasSourceIdentityPrefix: true, sourceIdentityIconUri: this.artwork, decodeSourceIdentityLocally: true,
+        hasSourceIdentityPrefix: true, sourceIdentityIconUri: this.artwork.uri, decodeSourceIdentityLocally: true,
+        sourceIdentityIconDecodeScope: this.artwork.decodeScope, sourceIdentityIconReloadRevision: this.artwork.reloadRevision,
         onSourceIdentityIconNeeded: (): void => { void this.load() },
         prefixPaddingLeft: ThemeConstants.SPACE_MD, prefixPaddingRight: ThemeConstants.SPACE_SM,
         fullWidthSourceSummary: this.detailed, description: this.detailed ? this.description : '',

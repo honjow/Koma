@@ -1,8 +1,10 @@
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
+import { AppStrings } from '../i18n/AppStrings'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
-import { catalogFilterRecords, sourceBrowseLayoutRecords, readBrowseFields, writeBrowseFields } from '../model/MigratedPreferenceRecords'
-import { SourceCatalogFilters, SourceCatalogRating, sourceCatalogLanguage } from '../model/SourceCatalogPresentation'
+import { catalogFilterRecords, sourceBrowseLayoutRecords, readBrowseFields } from '../model/MigratedPreferenceRecords'
+import { CatalogLanguageChoice, SourceCatalogFilters, SourceCatalogRating, sourceCatalogLanguage,
+  sourceCatalogLanguageSelected } from '../model/SourceCatalogPresentation'
 
 const STORE: string = 'koma_source_catalog_filters_v1'
 const RECENT_SOURCE_IDS_KEY: string = 'browse.recentSourceIds'
@@ -19,10 +21,14 @@ interface SourceCatalogPresentationPreferences extends SourceCatalogFilters {
 export type SourceCatalogListStyle = 'compact' | 'detailed'
 const DEFAULT_LIST_STYLE: SourceCatalogListStyle = 'detailed'
 
+function languageList(values?: string[]): string[] | undefined {
+  if (!Array.isArray(values)) return undefined
+  return Array.from(new Set(values.filter((language: string): boolean => typeof language === 'string')
+    .map(sourceCatalogLanguage)))
+}
+
 function normalizedFilters(value: SourceCatalogPresentationPreferences): SourceCatalogPresentationPreferences {
-  const languages = value.languages === undefined ? undefined :
-    Array.from(new Set(value.languages.filter((language: string): boolean => typeof language === 'string')
-      .map(sourceCatalogLanguage)))
+  const languages = languageList(value.languages)
   // A saved rating is a list selection. Only the explicit visibility switch can opt in to adult sources.
   const showAdult = value.showAdult === true
   const rating: SourceCatalogRating = ['safe', 'suggestive', 'unknown'].includes(value.rating) ||
@@ -31,7 +37,12 @@ function normalizedFilters(value: SourceCatalogPresentationPreferences): SourceC
     ? Array.from(new Set(value.pinnedSourceIds.filter((id: string): boolean => typeof id === 'string' && id.length > 0)))
     : []
   const listStyle = value.listStyle === 'compact' || value.listStyle === 'detailed' ? value.listStyle : DEFAULT_LIST_STYLE
-  return { languages, rating, showAdult, pinnedSourceIds, listStyle }
+  const included = languageList(value.includedLanguages)
+  const excluded = languageList(value.excludedLanguages)
+  return { languages, allowAllLanguages: languages === undefined && value.allowAllLanguages === true,
+    includedLanguages: languages === undefined && included?.length ? included : undefined,
+    excludedLanguages: languages === undefined && excluded?.length ? excluded : undefined,
+    rating, showAdult, pinnedSourceIds, listStyle }
 }
 
 function readRecentSourceIds(payload: string): string[] {
@@ -71,6 +82,9 @@ function languageGroupKey(language: string, available: boolean): string {
 @ObservedV2
 export class SourceCatalogFilterState {
   @Trace languages: string[] | undefined = undefined
+  // Legacy All deleted the language list, making it indistinguishable
+  // from first use. Only a new explicit All opts into future languages.
+  @Trace private choice: CatalogLanguageChoice = {}
   @Trace rating: SourceCatalogRating = 'all'
   @Trace showAdult: boolean = false
   @Trace listStyle: SourceCatalogListStyle = DEFAULT_LIST_STYLE
@@ -136,6 +150,8 @@ export class SourceCatalogFilterState {
 
   private publish(value: SourceCatalogPresentationPreferences): void {
     this.languages = value.languages
+    this.choice = { allowAllLanguages: value.allowAllLanguages, includedLanguages: value.includedLanguages,
+      excludedLanguages: value.excludedLanguages }
     this.rating = value.rating
     this.showAdult = value.showAdult === true
     this.pinnedSourceIds = value.pinnedSourceIds ?? []
@@ -147,10 +163,21 @@ export class SourceCatalogFilterState {
     return warning !== 'NSFW' || (this.loaded && this.showAdult)
   }
 
-  get active(): boolean { return this.languages !== undefined || this.rating !== 'all' }
+  get allLanguages(): boolean { return this.choice.allowAllLanguages === true && !this.choice.excludedLanguages?.length }
+  get active(): boolean { return !this.allLanguages || this.rating !== 'all' }
 
   get filters(): SourceCatalogFilters {
-    return { languages: this.languages, rating: this.rating, showAdult: this.showAdult }
+    // Resolve at use time so a later catalog and an app language switch
+    // both see the right family. Never persist the first visible catalog.
+    const defaultLanguage = this.languages === undefined && !this.choice.allowAllLanguages ?
+      sourceCatalogLanguage(AppStrings.effectiveLocale()).split('-')[0] : undefined
+    return { languages: this.languages, defaultLanguage, allowAllLanguages: this.choice.allowAllLanguages,
+      includedLanguages: this.choice.includedLanguages, excludedLanguages: this.choice.excludedLanguages,
+      rating: this.rating, showAdult: this.showAdult }
+  }
+
+  languageSelected(language: string): boolean {
+    return sourceCatalogLanguageSelected(language, this.filters)
   }
 
   filtersForCatalog(hasAdultSources: boolean): SourceCatalogFilters {
@@ -173,8 +200,10 @@ export class SourceCatalogFilterState {
       if (generation !== this.generation) return
       const updates = new Map<string, string>()
       updates.set(LIST_STYLE_FIELD, JSON.stringify(style))
-      if (this.deviceScope) await this.writeScoped(context, this.persisted, style)
-      else await catalogFilterRecords.updateEntries(context, updates, [])
+      if (this.deviceScope) {
+        const records = await sourceBrowseLayoutRecords.prepare(context)
+        records.put(this.deviceScope + 'display/' + LIST_STYLE_FIELD, JSON.stringify(style))
+      } else await catalogFilterRecords.updateEntries(context, updates, [])
       if (generation === this.generation) this.persistedListStyle = style
     })).catch((error: Error): void => {
       if (generation === this.generation && edit === this.styleEdit) this.listStyle = this.persistedListStyle
@@ -233,24 +262,50 @@ export class SourceCatalogFilterState {
   // HDS switches also report model-driven changes. A partial selection turns
   // the All switch off; that echo must not become a request to clear the list.
   setAllLanguages(enabled: boolean): Promise<void> {
-    if (enabled === (this.languages === undefined)) return Promise.resolve()
-    return this.save({ languages: enabled ? undefined : [], rating: this.rating })
-  }
-
-  setLanguage(language: string, enabled: boolean, available: string[]): Promise<void> {
-    const code = sourceCatalogLanguage(language)
-    if (enabled === (this.languages === undefined || this.languages.includes(code))) return Promise.resolve()
-    const selected = (this.languages ?? available).filter((value: string): boolean => value !== code)
-    if (enabled) selected.push(code)
-    return this.save({ languages: available.every((value: string): boolean => selected.includes(value))
-      ? undefined : selected, rating: this.rating })
-  }
-
-  save(value: SourceCatalogFilters): Promise<void> {
     if (!this.loaded && this.context !== undefined) {
-      return this.prepare(this.context).then(() => this.save(value))
+      return this.prepare(this.context).then(() => this.setAllLanguages(enabled))
     }
-    return this.savePresentation({ languages: value.languages, rating: value.rating,
+    if (enabled && this.allLanguages) return Promise.resolve()
+    if (!enabled && !this.allLanguages && (this.languages !== undefined ||
+      this.choice.includedLanguages || this.choice.excludedLanguages)) return Promise.resolve()
+    return this.save({ languages: enabled ? undefined : [], rating: this.rating }, { allowAllLanguages: enabled })
+  }
+
+  setLanguage(language: string, enabled: boolean): Promise<void> {
+    if (!this.loaded && this.context !== undefined) {
+      return this.prepare(this.context).then(() => this.setLanguage(language, enabled))
+    }
+    const code = sourceCatalogLanguage(language)
+    const filters = this.filters
+    if (enabled === sourceCatalogLanguageSelected(code, filters)) return Promise.resolve()
+    if (this.languages !== undefined) {
+      const selected = this.languages.filter((value: string): boolean => value !== code)
+      if (enabled) selected.push(code)
+      return this.save({ languages: selected, rating: this.rating })
+    }
+    // The installed list can contain just Local and Chinese. Expanding its
+    // switches into a full allow-list would erase unseen English offers.
+    const included = (this.choice.includedLanguages ?? []).filter((item: string): boolean => item !== code)
+    const excluded = (this.choice.excludedLanguages ?? []).filter((item: string): boolean => item !== code)
+    const initial = sourceCatalogLanguageSelected(code, { defaultLanguage: filters.defaultLanguage, rating: 'all' })
+    if (enabled !== initial) (enabled ? included : excluded).push(code)
+    return this.save({ rating: this.rating }, { allowAllLanguages: this.choice.allowAllLanguages,
+      includedLanguages: included, excludedLanguages: excluded })
+  }
+
+  setRating(rating: SourceCatalogRating): Promise<void> {
+    if (!this.loaded && this.context !== undefined) {
+      return this.prepare(this.context).then(() => this.setRating(rating))
+    }
+    return this.save({ languages: this.languages, rating })
+  }
+
+  save(value: SourceCatalogFilters, choice: CatalogLanguageChoice = this.choice): Promise<void> {
+    if (!this.loaded && this.context !== undefined) {
+      return this.prepare(this.context).then(() => this.save(value, choice))
+    }
+    return this.savePresentation({ languages: value.languages, allowAllLanguages: choice.allowAllLanguages,
+      includedLanguages: choice.includedLanguages, excludedLanguages: choice.excludedLanguages, rating: value.rating,
       showAdult: value.showAdult ?? this.showAdult, pinnedSourceIds: this.pinnedSourceIds })
   }
 
@@ -269,8 +324,9 @@ export class SourceCatalogFilterState {
     if (id.length === 0 || this.pinnedSourceIds.includes(id) === pinned) return Promise.resolve()
     const next = this.pinnedSourceIds.filter((key: string): boolean => key !== id)
     if (pinned) next.unshift(id)
-    return this.savePresentation({ languages: this.languages, rating: this.rating, showAdult: this.showAdult,
-      pinnedSourceIds: next }, id, pinned)
+    return this.savePresentation({ languages: this.languages, allowAllLanguages: this.choice.allowAllLanguages,
+      includedLanguages: this.choice.includedLanguages, excludedLanguages: this.choice.excludedLanguages,
+      rating: this.rating, showAdult: this.showAdult, pinnedSourceIds: next }, id, pinned)
   }
 
   reorderPinnedSources(order: string[]): Promise<void> {
@@ -290,8 +346,7 @@ export class SourceCatalogFilterState {
         const next = before.map((id: string): string => selected.has(id) ? order[index++] : id)
         if (next.every((id: string, position: number): boolean => id === before[position])) return
         if (this.deviceScope) {
-          await this.writeScoped(context, { languages: this.persisted.languages, rating: this.persisted.rating,
-            showAdult: this.persisted.showAdult, pinnedSourceIds: next }, this.persistedListStyle)
+          await this.writeScopedPins(context, next)
         } else {
           const updates = new Map<string, string>()
           next.forEach((id: string, position: number): void => { updates.set('pin/' + id, String(position)) })
@@ -343,12 +398,12 @@ export class SourceCatalogFilterState {
     return run
   }
 
-  /** @throws 将读写失败传给顺序写入队列，恢复最近一次提交的图源筛选。 */
-  private async writeScoped(context: common.Context, value: SourceCatalogPresentationPreferences, style: SourceCatalogListStyle): Promise<void> {
+  // Persist pins independently. Otherwise a queued pin could commit a
+  // language choice whose own transaction just failed.
+  /** @throws 置顶写入失败时由保存队列恢复上次成功的选择，排序失败时保留原顺序。 */
+  private async writeScopedPins(context: common.Context, pins: string[]): Promise<void> {
     const records = await sourceBrowseLayoutRecords.prepare(context)
-    const fields: SourceCatalogPresentationPreferences = { languages: value.languages, rating: value.rating,
-      showAdult: value.showAdult, pinnedSourceIds: value.pinnedSourceIds, listStyle: style }
-    writeBrowseFields(records, this.deviceScope + 'display/', fields, value.languages === undefined ? ['languages'] : [])
+    records.put(this.deviceScope + 'display/pinnedSourceIds', JSON.stringify(pins))
   }
 
   private savePresentation(value: SourceCatalogPresentationPreferences, changedPinId?: string, changedPinState?: boolean): Promise<void> {
@@ -366,9 +421,11 @@ export class SourceCatalogFilterState {
       if (generation !== this.generation) return
       return BackupRestoreActivity.runWrite(async (): Promise<void> => {
         if (generation !== this.generation) return
-        if (this.deviceScope) {
-          await this.writeScoped(context, next, this.persistedListStyle)
-        } else if (typeof catalogFilterRecords.updateEntries === 'function') {
+        const pins = (this.persisted.pinnedSourceIds ?? []).filter((id: string): boolean => id !== changedPinId)
+        if (changedPinId !== undefined && changedPinState === true) pins.unshift(changedPinId)
+        if (this.deviceScope && changedPinId !== undefined) {
+          await this.writeScopedPins(context, pins)
+        } else if (this.deviceScope || typeof catalogFilterRecords.updateEntries === 'function') {
           const updates = new Map<string, string>()
           const deleted: string[] = []
           if (changedPinId !== undefined) {
@@ -388,21 +445,36 @@ export class SourceCatalogFilterState {
             updates.set('showAdult', JSON.stringify(next.showAdult === true))
             if (next.languages === undefined) deleted.push('languages')
             else updates.set('languages', JSON.stringify(next.languages))
+            if (next.allowAllLanguages) updates.set('allowAllLanguages', 'true')
+            else deleted.push('allowAllLanguages')
+            if (next.includedLanguages) updates.set('includedLanguages', JSON.stringify(next.includedLanguages))
+            else deleted.push('includedLanguages')
+            if (next.excludedLanguages) updates.set('excludedLanguages', JSON.stringify(next.excludedLanguages))
+            else deleted.push('excludedLanguages')
           }
-          await catalogFilterRecords.updateEntries(context, updates, deleted)
+          if (this.deviceScope) {
+            const records = await sourceBrowseLayoutRecords.prepare(context)
+            const prefix = this.deviceScope + 'display/'
+            const scoped = new Map<string, string>()
+            updates.forEach((v: string, k: string): void => { scoped.set(prefix + k, v) })
+            records.putEntries(scoped, deleted.map((key: string): string => prefix + key))
+          } else await catalogFilterRecords.updateEntries(context, updates, deleted)
         } else {
           await catalogFilterRecords.restoreBackupValue(context, JSON.stringify({
-            languages: next.languages, rating: next.rating, showAdult: next.showAdult, pinnedSourceIds: next.pinnedSourceIds,
+            languages: next.languages, allowAllLanguages: next.allowAllLanguages,
+            includedLanguages: next.includedLanguages, excludedLanguages: next.excludedLanguages, rating: next.rating,
+            showAdult: next.showAdult, pinnedSourceIds: next.pinnedSourceIds,
             listStyle: this.persistedListStyle,
           }))
         }
         if (generation !== this.generation) return
         if (changedPinId !== undefined) {
-          const pins = (this.persisted.pinnedSourceIds ?? []).filter((id: string): boolean => id !== changedPinId)
-          if (changedPinState === true) pins.unshift(changedPinId)
           this.persisted.pinnedSourceIds = pins
         } else {
           this.persisted.languages = next.languages
+          this.persisted.allowAllLanguages = next.allowAllLanguages
+          this.persisted.includedLanguages = next.includedLanguages
+          this.persisted.excludedLanguages = next.excludedLanguages
           this.persisted.rating = next.rating
           this.persisted.showAdult = next.showAdult
         }

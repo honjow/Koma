@@ -16,7 +16,7 @@ import { SourceCatalogFiltersContent, sourceCatalogRatingLabel } from '../compon
 import { SOURCE_MANAGER_SECTIONS_HEIGHT } from '../components/SourceCatalogSections'
 import { SourceManagerCard, SourceManagerCardParams, SourceManagerList, SourceManagerRow,
   appendCatalogSection, managerSourceKeys } from '../components/SourceManagerList'
-import { SuwayomiSourceRow, suwayomiLanguage } from '../components/SuwayomiSourceRow'
+import { retainExtensionIcon, retainServerIcon, serverSourceIcon, SuwayomiSourceRow, suwayomiLanguage } from '../components/SuwayomiSourceRow'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
@@ -86,7 +86,11 @@ export struct SuwayomiSourceCatalog {
   @Event onNavigate: (target: SuwayomiRoute) => void = () => {}
   @Local private status: PrivateLibraryStatus = new PrivateLibraryStatus('Suwayomi')
   @Local private loading: boolean = true
+  // Only a package operation or its verification blocks the action buttons.
+  // A foreground read keeps the last verified rows usable while it runs.
   @Local private busy: boolean = false
+  private reading?: Promise<void>
+  private readMode: 'query' | 'queued' | 'refresh' = 'query'
   @Local private pending: string = ''
   @Local private awaiting: Set<string> = new Set<string>()
   @Local private cards: ServerCard[] = []
@@ -138,7 +142,6 @@ export struct SuwayomiSourceCatalog {
     }
     if (!this.extensions && this.client.knownSources) this.setSources(this.client.knownSources)
     this.publishCount()
-    this.filtersChanged()
     this.installed.replace(this.installedRows)
     this.offers.replace(this.offerRows)
     void this.load()
@@ -149,6 +152,7 @@ export struct SuwayomiSourceCatalog {
     this.afterHide = undefined
     this.infoTicket++
     this.epoch++
+    this.reading = undefined
     this.disclosure.finish()
     this.styleState.reset(this.filters.listStyle)
     this.installed.motion.reset()
@@ -158,14 +162,8 @@ export struct SuwayomiSourceCatalog {
   @Monitor('route.visits')
   private returned(): void {
     if (!this.live || !this.route.shown || this.route.visits < 2) return
-    if (this.busy) this.reloadAfterReturn = true
+    if (this.busy || this.reading) this.reloadAfterReturn = true
     else void this.load()
-  }
-
-  @Monitor('filters.languages', 'filters.rating', 'hasAdult')
-  private filtersChanged(): void {
-    const effective = this.filters.filtersForCatalog(this.hasAdult)
-    this.route.filterCount = (effective.languages === undefined ? 0 : 1) + (effective.rating === 'all' ? 0 : 1)
   }
 
   @Computed
@@ -264,6 +262,7 @@ export struct SuwayomiSourceCatalog {
     const previous = this.currentCards()
     this.cards = rows.map((entry: SuwayomiExtension): ServerCard => {
       const card = previous.get(entry.pkgName) ?? new ServerCard(entry.pkgName)
+      retainExtensionIcon(card.extension, entry)
       card.extension = entry
       return card
     })
@@ -274,6 +273,7 @@ export struct SuwayomiSourceCatalog {
     const previous = this.currentCards()
     this.cards = rows.map((entry: SuwayomiSource): ServerCard => {
       const card = previous.get(entry.id) ?? new ServerCard(entry.id)
+      retainServerIcon(card.source, entry)
       card.source = entry
       return card
     })
@@ -282,13 +282,32 @@ export struct SuwayomiSourceCatalog {
 
   private async load(refresh: boolean = false): Promise<void> {
     if (this.busy || !this.live) return
+    if (this.reading) {
+      // A pull requests fresh offers from the repositories. An ordinary
+      // foreground query cannot satisfy it, but two pulls can share a fetch.
+      if (refresh && this.readMode === 'query') this.readMode = 'queued'
+      return this.reading
+    }
     this.reloadAfterReturn = false
     if (this.extensions && pendingServerPackages(this.client)) {
       await this.checkResult(false)
       return
     }
     const ticket = ++this.epoch
-    this.busy = true
+    this.readMode = !this.extensions || refresh || this.client.extensionRefreshDue ? 'refresh' : 'query'
+    this.reading = this.readCatalog(refresh, ticket)
+    try {
+      await this.reading
+    } finally {
+      if (ticket === this.epoch) {
+        this.loading = false
+        this.reading = undefined
+        if (!this.busy && this.live && this.route.shown && this.reloadAfterReturn) void this.load()
+      }
+    }
+  }
+
+  private async readCatalog(refresh: boolean, ticket: number): Promise<void> {
     try {
       if (this.extensions) {
         const rows = await this.client.extensions(refresh)
@@ -303,12 +322,13 @@ export struct SuwayomiSourceCatalog {
         this.status.fail('common_load_failed', () => this.load(refresh), error as Error)
         if (this.cards.length > 0) this.toast('common_load_failed')
       }
-    } finally {
-      if (ticket === this.epoch) {
-        this.loading = false
-        this.busy = false
-        if (this.live && this.route.shown && this.reloadAfterReturn) void this.load()
-      }
+    }
+    // Keep a pull accepted during the query inside the same promise, so a
+    // subsequent confirmation waits for both reads before checking the offer.
+    if (this.readMode === 'queued' && ticket === this.epoch && this.live && this.route.shown) {
+      this.readMode = 'refresh'
+      this.reloadAfterReturn = false
+      await this.readCatalog(true, ticket)
     }
   }
 
@@ -517,7 +537,10 @@ export struct SuwayomiSourceCatalog {
     this.infoError = false
     try {
       const current = await this.client.extension(entry.pkgName)
-      if (ticket === this.infoTicket && this.info?.pkgName === current.pkgName) this.info = current
+      if (ticket === this.infoTicket && this.info?.pkgName === current.pkgName) {
+        retainExtensionIcon(entry, current)
+        this.info = current
+      }
     } catch (_error) {
       if (ticket === this.infoTicket) this.infoError = true
     }
@@ -614,19 +637,26 @@ export struct SuwayomiSourceCatalog {
     verifyOnly: boolean = false, present: boolean = true): Promise<void> {
     if (this.busy || !this.live || (!verifyOnly && (!this.route.shown || this.showOutstanding()))) return
     this.busy = true
-    if (!verifyOnly) {
-      this.failedPackages = []
-      this.failedNames = undefined
-      this.batch.result = undefined
-      this.route.hasBatchResult = false
-    }
-    if (batch && !verifyOnly) {
-      this.route.catalog.exitSourceSelection()
-      this.batch.action = action === 'uninstall' ? 'delete' : action
-      this.batch.completed = 0
-      this.batch.total = rows.length
-    }
     try {
+      // Confirmation can arrive while the app is resuming. Reserve the
+      // write now, then let the older read finish before the package-specific
+      // preflight. Its response must never replace the mutation receipt.
+      if (this.reading) {
+        await this.reading
+        if (!this.live || (!verifyOnly && !this.route.shown)) return
+      }
+      if (!verifyOnly) {
+        this.failedPackages = []
+        this.failedNames = undefined
+        this.batch.result = undefined
+        this.route.hasBatchResult = false
+      }
+      if (batch && !verifyOnly) {
+        this.route.catalog.exitSourceSelection()
+        this.batch.action = action === 'uninstall' ? 'delete' : action
+        this.batch.completed = 0
+        this.batch.total = rows.length
+      }
       const result = verifyOnly ? await verifyServerPackages(this.client) :
         await applyServerPackages(this.client, rows, action, (): boolean => this.live && this.route.shown,
         (id: string, done: number): void => {
@@ -710,7 +740,8 @@ export struct SuwayomiSourceCatalog {
   private Card(row: ServerCard, slot: number, available: boolean) {
     Column() {
       if (row.extension) {
-        SuwayomiSourceRow({ server: this.client.serverId, icon: row.remote.iconUrl, title: row.remote.name,
+        SuwayomiSourceRow({ server: this.client.serverId, icon: row.remote.iconUrl, artwork: serverSourceIcon(row.remote),
+          title: row.remote.name,
           subtitle: 'v' + row.extension.versionName + ' · ' + suwayomiLanguage(serverLanguage(row.remote.lang)),
           adult: row.remote.contentWarning === 'NSFW', detailed: this.styleState.detailed,
           description: row.extension.isObsolete ? s('suwayomi_obsolete') : '',
@@ -729,7 +760,7 @@ export struct SuwayomiSourceCatalog {
             else this.showInfo(row.extension!)
           } })
       } else if (row.source) {
-        SuwayomiSourceRow({ server: this.client.serverId, icon: row.remote.iconUrl,
+        SuwayomiSourceRow({ server: this.client.serverId, icon: row.remote.iconUrl, artwork: serverSourceIcon(row.remote),
           title: row.remote.lang === 'localsourcelang' ? s('library_source_local') : row.remote.name,
           subtitle: suwayomiLanguage(serverLanguage(row.remote.lang)), adult: row.remote.contentWarning === 'NSFW',
           pinned: this.filters.pinnedSourceIds.includes(row.id), detailed: this.styleState.detailed,
@@ -822,7 +853,7 @@ export struct SuwayomiSourceCatalog {
   private InfoIdentity(entry: SuwayomiExtension) {
     // Allow a soft wrap between package segments in this subtitle only.
     // The server, selection and receipt must keep the literal package ID.
-    SuwayomiSourceRow({ server: this.client.serverId, icon: entry.iconUrl, identityOnly: true,
+    SuwayomiSourceRow({ server: this.client.serverId, icon: entry.iconUrl, artwork: serverSourceIcon(entry), identityOnly: true,
       title: entry.name, subtitle: entry.pkgName.replace(/\./g, '.\u200b') })
   }
 

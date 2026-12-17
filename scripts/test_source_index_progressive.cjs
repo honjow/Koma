@@ -37,7 +37,8 @@ function productionModule(file, bindings = {}, names) {
   return exports
 }
 const presentation = productionModule('model/SourceCatalogPresentation.ets')
-const { SourceCatalogFilterState } = productionModule('state/SourceCatalogFilterState.ets', presentation)
+const { SourceCatalogFilterState } = productionModule('state/SourceCatalogFilterState.ets',
+  { ...presentation, AppStrings: { effectiveLocale: () => 'zh-CN' } })
 const { SourceCatalogStyle } = productionModule('state/SourceCatalogMotion.ets',
   productionModule('state/LibraryMotion.ets', {}, ['LibraryContentMotion']), ['SourceCatalogStyle'])
 const { ListDisclosureMotion } = productionModule('components/ui/ListDisclosureContent.ets',
@@ -642,7 +643,9 @@ function packageManager(packages, indexEntries, packageUpdateStatuses = []) {
   return manager
 }
 const installed = (id, version, enabled = true) => ({ id, name: id, version, enabled, lang: 'zh', icon: 'file://installed.png' })
-const indexed = (id, version) => ({ ...entry(id), version })
+// The checked-repository path bypasses packageManager's list normalization.
+// Give those offers the same language as the installed Chinese fixtures.
+const indexed = (id, version) => ({ ...entry(id), version, lang: 'zh' })
 
 test('bulk source disable persists once and failed persistence keeps the old enabled state', () => {
   const sources = new Map(['A', 'B'].map(sourceId => [sourceId, { sourceId, enabled: true }]))
@@ -1893,23 +1896,62 @@ test('shared source list style survives reload and its failed write leaves catal
   assert.equal(rows.get('rating'), '"adult"')
 })
 
+test('language defaults span both catalogues without turning a single switch into All', async () => {
+  let locale = 'zh_Hant_HK'
+  let saved = '{}'
+  const { SourceCatalogFilterState } = productionModule('state/SourceCatalogFilterState.ets', {
+    ...presentation, ...productionModule('model/BackupRestoreActivity.ets'), AppStrings: { effectiveLocale: () => locale },
+    preferences: { getPreferences: async () => ({ get: async (_key, fallback) => fallback }) },
+    catalogFilterRecords: { readBackupValue: async () => saved, restoreBackupValue: async (_ctx, value) => { saved = value } },
+  })
+  const open = async () => { const state = new SourceCatalogFilterState(); await state.prepare({}); return state }
+  const codes = ['all', 'en', 'zh', 'zh_CN', 'zh-Hant', 'zh-HK', 'zh-Hans-SG', 'zhx', 'ja', 'ar', 'pt-BR']
+  const visible = state => codes.filter(code => presentation.sourceMatchesCatalogFilters(code, false, 'safe', state.filters))
+  const state = await open()
+  assert.deepEqual(visible(state), codes.slice(0, 7))
+  await state.setRating('safe')
+  locale = 'pt-PT'
+  assert.deepEqual(visible(await open()), ['all', 'en', 'pt-BR'])
+  locale = 'zh_CN'
+  // The installed page sees only two groups. A toggle there must not
+  // hide unseen English offers or expose every language on the server.
+  await state.setLanguage('zh', false)
+  assert.deepEqual(visible(await open()), codes.slice(0, 7).filter(code => code !== 'zh'))
+  await state.setLanguage('zh', true)
+  assert.deepEqual(visible(await open()), codes.slice(0, 7))
+  await state.setLanguage('ja', true)
+  assert.equal((await open()).languageSelected('localsourcelang'), true)
+  assert.deepEqual(visible(await open()), [...codes.slice(0, 7), 'ja'])
+  await state.setAllLanguages(true)
+  assert.equal((await open()).languageSelected('ko'), true)
+  await state.setLanguage('zh-Hant', false)
+  assert.deepEqual(visible(await open()), codes.filter(code => code !== 'zh-Hant'))
+  saved = JSON.stringify({ languages: ['zh-Hant','en'], rating: 'all' })
+  const pending = new SourceCatalogFilterState()
+  const preparing = pending.prepare({})
+  await pending.setLanguage('en', false)
+  await preparing
+  assert.deepEqual(visible(await open()), ['zh-Hant'])
+})
+
 // Regression from the device: model-driven All=false must not clear the selection.
 test('language toggle echoes do not clear unrelated selections', async () => {
- let saved='{}';const store={get:async()=>saved,put:async(_k,v)=>{saved=v},flush:async()=>{}}
+ // Exercise the original exact list even though an unconfigured profile now follows the locale.
+ const available=['en','zh','zh-Hans','zh-Hant']
+ let saved=JSON.stringify({languages:available});const store={get:async()=>saved,put:async(_k,v)=>{saved=v},flush:async()=>{}}
  const catalogFilterRecords={readBackupValue:async()=>saved,restoreBackupValue:async(_ctx,value)=>{saved=value}}
  const bindings={preferences:{getPreferences:async()=>store},catalogFilterRecords,...presentation,...productionModule('model/BackupRestoreActivity.ets')}
  const {SourceCatalogFilterState}=productionModule('state/SourceCatalogFilterState.ets',bindings)
  const state=new SourceCatalogFilterState();await state.prepare({})
- const available=['en','zh','zh-Hans','zh-Hant']
- await state.setLanguage('en',false,available);await state.setAllLanguages(false)
+ await state.setLanguage('en',false);await state.setAllLanguages(false)
  assert.deepEqual(Array.from(state.languages),available.slice(1))
- await state.setLanguage('zh-Hans',false,available);await state.setAllLanguages(false)
+ await state.setLanguage('zh-Hans',false);await state.setAllLanguages(false)
  assert.deepEqual(Array.from(state.languages),['zh','zh-Hant'])
- await state.setLanguage('en',true,available);await state.setAllLanguages(false)
+ await state.setLanguage('en',true);await state.setAllLanguages(false)
  assert.deepEqual(Array.from(state.languages),['zh','zh-Hant','en'])
- await state.setLanguage('zh-Hans',true,available);await state.setAllLanguages(true)
+ await state.setLanguage('zh-Hans',true);await state.setAllLanguages(true)
  assert.equal(state.languages,undefined)
- await state.setAllLanguages(false);for(const code of available)await state.setLanguage(code,false,available)
+ await state.setAllLanguages(false);for(const code of available)await state.setLanguage(code,false)
  assert.deepEqual(Array.from(state.languages),[])
  const cold=new SourceCatalogFilterState();await cold.prepare({});assert.deepEqual(Array.from(cold.languages),[])
 })

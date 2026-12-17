@@ -132,7 +132,9 @@ export class SourcePackageManagerCache {
       this.indexEntries.some((entry: SourceIndexEntry): boolean =>
         sourceCatalogRating(entry.nsfw, entry.contentRating) === 'adult')
     return this.countUpdates(hasAdultSources ? filters :
-      { languages: filters.languages, rating: 'all', showAdult: filters.showAdult })
+      { languages: filters.languages, defaultLanguage: filters.defaultLanguage, allowAllLanguages: filters.allowAllLanguages,
+        includedLanguages: filters.includedLanguages, excludedLanguages: filters.excludedLanguages,
+        rating: 'all', showAdult: filters.showAdult })
   }
 
   visibleCheckSummary(statusText: string, filters: SourceCatalogFilters): string {
