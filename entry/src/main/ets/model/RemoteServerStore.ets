@@ -200,9 +200,32 @@ export interface RemoteServerEndpointIdentity {
 
 interface StoredRemoteServerIdentity {
   accountKey?: string
+  authKind?: string
   id: string
   baseUrl?: string
   rootUrl?: string
+}
+
+interface CapturedLibraryLogin {
+  previous?: string
+}
+
+type LibraryEndpoint = KomgaServerConfig | KavitaServerConfig | WebDavServerConfig | OpdsServerConfig
+type LibraryLogin = KomgaResolvedCredential | KavitaResolvedCredential | WebDavResolvedCredential | OpdsResolvedCredential
+
+// The secure-store alias is a fixed slot for each provider. A configuration
+// may use its contents only when BOTH the endpoint and the login match. The
+// public reference includes a random login ID, never a hash of a password or
+// API key. Old constant references cannot establish ownership after restore.
+/** @throws 服务器身份无效或摘要计算失败时中止凭据绑定。 */
+function loginScope(kind: RemoteServerCredentialKind, server: LibraryEndpoint): string {
+  const identity = server as StoredRemoteServerIdentity
+  const url = kind === 'opds' ? identity.rootUrl : identity.baseUrl
+  if (!identity.id || !url) throw new Error('Invalid remote login identity')
+  const endpoint = normalizeRemoteServerEndpoint(kind, url)
+  if (!endpoint) throw new Error('Invalid remote login address')
+  const scope = JSON.stringify([kind, identity.id, endpoint, identity.authKind ?? ''])
+  return sha256Hex(remoteCredentialUtf8Encode(scope)) + ':'
 }
 
 interface PreparedRemoteServerIdentity {
@@ -725,7 +748,7 @@ export class RemoteServerStore {
       store,
       KOMGA_CREDENTIAL_KEY,
       'komga',
-      server.credentialRef,
+      DEFAULT_KOMGA_CREDENTIAL_REF, server,
       migrateLegacy,
     )
     if (credentialPayload === undefined) {
@@ -763,11 +786,8 @@ export class RemoteServerStore {
         authKind: draft.authKind,
         credentialRef: draft.authKind === KomgaAuthKind.NONE ? undefined : DEFAULT_KOMGA_CREDENTIAL_REF,
       }
-      await this.commitStoredState(store, 'komga', KOMGA_CREDENTIAL_KEY,
-        DEFAULT_KOMGA_CREDENTIAL_REF, credential === undefined ? undefined : JSON.stringify(credential), [
-          { key: REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, value: identity.payload },
-          { key: KOMGA_SERVER_KEY, value: JSON.stringify(server) },
-        ])
+      await this.commitLibraryLogin(store, 'komga', KOMGA_CREDENTIAL_KEY, DEFAULT_KOMGA_CREDENTIAL_REF,
+        KOMGA_SERVER_KEY, server, credential, identity.payload)
       console.info('[Komga] step=save_server')
       return {
         server,
@@ -937,7 +957,7 @@ export class RemoteServerStore {
       store,
       KAVITA_CREDENTIAL_KEY,
       'kavita',
-      server.credentialRef,
+      DEFAULT_KAVITA_CREDENTIAL_REF, server,
       migrateLegacy,
     )
     if (credentialPayload === undefined) return { server }
@@ -970,11 +990,8 @@ export class RemoteServerStore {
         baseUrl,
         credentialRef: DEFAULT_KAVITA_CREDENTIAL_REF,
       }
-      await this.commitStoredState(store, 'kavita', KAVITA_CREDENTIAL_KEY,
-        DEFAULT_KAVITA_CREDENTIAL_REF, credential === undefined ? undefined : JSON.stringify(credential), [
-          { key: REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, value: identity.payload },
-          { key: KAVITA_SERVER_KEY, value: JSON.stringify(server) },
-        ])
+      await this.commitLibraryLogin(store, 'kavita', KAVITA_CREDENTIAL_KEY, DEFAULT_KAVITA_CREDENTIAL_REF,
+        KAVITA_SERVER_KEY, server, credential, identity.payload)
       console.info('[Kavita] step=save_server')
       return {
         server,
@@ -1015,7 +1032,7 @@ export class RemoteServerStore {
       store,
       WEBDAV_CREDENTIAL_KEY,
       'webdav',
-      server.credentialRef,
+      DEFAULT_WEBDAV_CREDENTIAL_REF, server,
       migrateLegacy,
     )
     if (credentialPayload === undefined) {
@@ -1053,11 +1070,8 @@ export class RemoteServerStore {
         authKind: credential === undefined ? WebDavAuthKind.NONE : WebDavAuthKind.BASIC,
         credentialRef: credential === undefined ? undefined : DEFAULT_WEBDAV_CREDENTIAL_REF,
       }
-      await this.commitStoredState(store, 'webdav', WEBDAV_CREDENTIAL_KEY,
-        DEFAULT_WEBDAV_CREDENTIAL_REF, credential === undefined ? undefined : JSON.stringify(credential), [
-          { key: REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, value: identity.payload },
-          { key: WEBDAV_SERVER_KEY, value: JSON.stringify(server) },
-        ])
+      await this.commitLibraryLogin(store, 'webdav', WEBDAV_CREDENTIAL_KEY, DEFAULT_WEBDAV_CREDENTIAL_REF,
+        WEBDAV_SERVER_KEY, server, credential, identity.payload)
       console.info('[WebDAV] step=save_server')
       return {
         server,
@@ -1098,7 +1112,7 @@ export class RemoteServerStore {
       store,
       OPDS_CREDENTIAL_KEY,
       'opds',
-      server.credentialRef,
+      DEFAULT_OPDS_CREDENTIAL_REF, server,
       migrateLegacy,
     )
     if (credentialPayload === undefined) {
@@ -1134,11 +1148,8 @@ export class RemoteServerStore {
         version: draft.version,
         credentialRef: credential === undefined ? undefined : DEFAULT_OPDS_CREDENTIAL_REF,
       }
-      await this.commitStoredState(store, 'opds', OPDS_CREDENTIAL_KEY,
-        DEFAULT_OPDS_CREDENTIAL_REF, credential === undefined ? undefined : JSON.stringify(credential), [
-          { key: REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, value: identity.payload },
-          { key: OPDS_SERVER_KEY, value: JSON.stringify(server) },
-        ])
+      await this.commitLibraryLogin(store, 'opds', OPDS_CREDENTIAL_KEY, DEFAULT_OPDS_CREDENTIAL_REF,
+        OPDS_SERVER_KEY, server, credential, identity.payload)
       console.info('[OPDS] step=save_server')
       return {
         server,
@@ -1361,15 +1372,49 @@ export class RemoteServerStore {
     return `Basic ${record.credential.basicToken}`
   }
 
+  /** @throws 凭据读取或写入失败时保留原配置。 */
+  private async commitLibraryLogin(
+    store: preferences.Preferences, kind: RemoteServerCredentialKind, legacyKey: string, slot: string,
+    serverKey: string, server: LibraryEndpoint, login: LibraryLogin | undefined, identities: string,
+  ): Promise<void> {
+    const previous = await this.readCredentialAssetPayload(kind, slot)
+    if (login) {
+      const prefix = loginScope(kind, server)
+      // Re-testing the existing login keeps backups of that configuration
+      // usable. Changing accounts on the same URL must invalidate the old ref.
+      let retained = false
+      if (previous) {
+        try {
+          const saved = JSON.parse(previous) as StoredKomgaCredential
+          if (saved.credentialRef.startsWith(prefix)) {
+            login.credentialRef = saved.credentialRef
+            retained = JSON.stringify(login) === previous
+          }
+        } catch (_) {
+          // A successful explicit sign-in can replace an unreadable old login.
+        }
+      }
+      if (!retained) login.credentialRef = prefix + util.generateRandomUUID()
+      server.credentialRef = login.credentialRef
+    }
+    await this.commitStoredState(store, kind, legacyKey, slot, login ? JSON.stringify(login) : undefined, [
+      { key: REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, value: identities },
+      { key: serverKey, value: JSON.stringify(server) },
+    ], { previous })
+  }
+
   /** @throws 读取安全凭据或旧凭据失败时向配置读取方传播。 */
   private async loadSecureCredentialPayload(
     store: preferences.Preferences,
     legacyKey: string,
     kind: RemoteServerCredentialKind,
-    credentialRef: string,
+    slot: string,
+    server: LibraryEndpoint,
     migrateLegacy: boolean,
   ): Promise<string | undefined> {
-    const secure = await this.readCredentialAssetPayload(kind, credentialRef)
+    const credentialRef = server.credentialRef
+    if (!credentialRef || !credentialRef.startsWith(loginScope(kind, server))) return undefined
+    const secure = await this.readCredentialAssetPayload(kind, slot)
     if (secure !== undefined) {
       return secure
     }
@@ -1383,7 +1428,7 @@ export class RemoteServerStore {
     }
     if (!migrateLegacy) return legacyPayload
     try {
-      await this.commitStoredState(store, kind, legacyKey, credentialRef, legacyPayload, [])
+      await this.commitStoredState(store, kind, legacyKey, slot, legacyPayload, [])
       console.info(`[RemoteServerStore] step=credential_migrated provider=${kind}`)
     } catch (error) {
       DiagnosticLogger.warn('remote_server_store', 'credential_migration_failed', `[RemoteServerStore] step=credential_migration_failed provider=${kind} code=${remoteCredentialFailureCode(error as Object)}`)
@@ -1414,13 +1459,14 @@ export class RemoteServerStore {
     credentialRef: string,
     credentialPayload: string | undefined,
     changes: RemoteServerPreferenceChange[],
+    captured?: CapturedLibraryLogin,
   ): Promise<void> {
     const keys = changes.map((change: RemoteServerPreferenceChange): string => change.key).concat([legacyKey])
     const before: RemoteServerPreferenceSnapshot[] = []
     for (const key of keys) {
       before.push({ key, exists: await store.has(key), value: await store.get(key, '') })
     }
-    const previousCredential = await this.readCredentialAssetPayload(kind, credentialRef)
+    const previousCredential = captured ? captured.previous : await this.readCredentialAssetPayload(kind, credentialRef)
     try {
       await this.saveSecureCredential(store, legacyKey, kind, credentialRef, credentialPayload)
       for (const change of changes) {

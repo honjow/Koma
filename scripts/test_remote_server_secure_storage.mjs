@@ -68,6 +68,28 @@ for (const [i, name] of providers.entries()) {
   const plain = JSON.stringify(await store.exportConfiguration())
   assert.ok(!plain.includes(JSON.parse(payload).basicToken ?? JSON.parse(payload).apiKey))
 
+  const serverKey = kind + '.server'
+  const configured = metadata.get(serverKey)
+  const field = name === 'Opds' ? 'rootUrl' : 'baseUrl'
+  for (const changed of [{ [field]: 'https://replacement.invalid' }, { id: kind + '-other' }]) {
+    const incoming = { ...saved[i].server, ...changed }
+    metadata.set(serverKey, JSON.stringify(incoming))
+    const form = name === 'Kavita' ? await store.loadKavitaSettings() : await store['load' + name]()
+    assert.equal(form.server[field], incoming[field], name + ' keeps the restored address')
+    assert.equal(await store.availability(kind), 'repair', name + ' requires a login for a different server')
+    assert.equal(form.credential, undefined)
+    assert.equal((await store.exportBackupCredentials())[kind]?.credential, undefined)
+  }
+  // Old four-provider assets predate ownership checks. The user requires
+  // one new sign-in instead of silently associating one with a restored URL.
+  const legacy = { ...saved[i].server, credentialRef: kind + '-default-credential' }
+  metadata.set(serverKey, JSON.stringify(legacy))
+  const savedBytes = entry[1].get('SECRET')
+  entry[1].set('SECRET', Buffer.from(JSON.stringify({ ...saved[i].credential, credentialRef: legacy.credentialRef })))
+  assert.equal(await store.availability(kind), 'repair', name + ' legacy sign-in')
+  entry[1].set('SECRET', savedBytes)
+  metadata.set(serverKey, configured)
+  assert.equal(await store.availability(kind), 'ready')
   assets.delete(entry[0])
   assert.equal(await store.availability(kind), 'repair')
   const others = providers.filter(other => other !== name).map(other => other.toLowerCase())
@@ -76,6 +98,20 @@ for (const [i, name] of providers.entries()) {
   assert.equal(await store.availability(kind), 'ready')
   assert.equal(metadata.has(kind + '.credential'), false)
   assert.equal(text(assets.get(entry[0]).get('SECRET')), payload)
+
+  const draft = name === 'Kavita' ? { baseUrl, apiKey: 'test-secret' }
+    : name === 'Komga' ? { ...basic, authKind: 'basic' }
+      : name === 'Opds' ? { ...basic, rootUrl: baseUrl + '/catalog' } : basic
+  const repeated = await store['save' + name](draft)
+  assert.equal(repeated.server.credentialRef, saved[i].server.credentialRef, name + ' retains the same login')
+  const replacement = await store['save' + name](name === 'Kavita'
+    ? { ...draft, apiKey: 'different-secret' } : { ...draft, username: 'another-reader' })
+  assert.notEqual(replacement.server.credentialRef, repeated.server.credentialRef)
+  metadata.set(serverKey, configured)
+  assert.equal(await store.availability(kind), 'repair', name + ' does not reuse another login on the same server')
+  const repaired = await store['save' + name](draft)
+  assert.equal(await store.availability(kind), 'ready')
+  assert.equal((await store['load' + name]()).server.credentialRef, repaired.server.credentialRef)
 }
 
 for (const name of providers) {

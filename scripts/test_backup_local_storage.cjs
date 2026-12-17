@@ -951,10 +951,7 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  const credentials = {
   translation: { llmSources: [{ apiKey: 'fixture-llm-key', codexTokens: 'fixture-codex-token' }],
    toriiApiKey: 'fixture-torii-key', sidecarPassword: 'fixture-sidecar-password' },
-  remoteServers: { komga: { credential: { basicToken: 'fixture-komga-token' } },
-   kavita: { credential: { apiKey: 'fixture-kavita-key' } },
-   webdav: { credential: { basicToken: 'fixture-webdav-token' } },
-   opds: { credential: { basicToken: 'fixture-opds-token' } } },
+  remoteServers: {},
   webDavConnections: { active: { directory: 'https://fixture.invalid/backup', password: 'fixture-webdav-password' } },
   tracker: { accounts: [{ account: { providerId: 'anilist' }, refreshToken: 'fixture-tracker-refresh' }] },
   sourceCredentials: [
@@ -965,37 +962,47 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
  }
  let reads = 0, sourceReadFails = false
  const read = key => { reads++; return credentials[key] }
+ // Use real saved configurations. Type-only legacy fixtures now require
+ // reauthentication, including when an encrypted export reads the login.
  const remotePreferences = new Map()
  const remoteAssets = new Map()
- for (const [kind, record] of Object.entries(credentials.remoteServers)) {
-  const credentialRef = `fixture-${kind}-ref`
-  record.server = { credentialRef, baseUrl: `https://${kind}.fixture.invalid` }
-  record.credential.credentialRef = credentialRef
-  remotePreferences.set(`${kind}.server`, JSON.stringify(record.server))
-  const payload = JSON.stringify(record.credential)
-  if (kind === 'komga' || kind === 'kavita') {
-   remoteAssets.set(`koma.remote-server.${kind}.${credentialRef}`, Uint8Array.from(Buffer.from(payload)))
-  } else {
-   remotePreferences.set(`${kind}.credential`, payload)
-  }
- }
  const tags = ['ALIAS', 'SECRET', 'GROUP_ID', 'DATA_LABEL_CRITICAL_1', 'DATA_LABEL_CRITICAL_2', 'RETURN_TYPE', 'RETURN_LIMIT']
- const { RemoteServerStore } = evaluate('RemoteServerStore', name => ({
-  './BackupRestoreActivity': { BackupRestoreActivity: { runWrite: action => action() } },
-  '@kit.ArkData': { preferences: { getPreferences: async () => ({ get(key, fallback) {
-   reads++
-   return remotePreferences.get(key) ?? fallback
-  } }) } },
-  '@kit.ArkTS': { buffer: { from(value, encoding) {
-   const result = Buffer.from(value, encoding)
-   return { buffer: exactBytes(result), toString: (format) => result.toString(format) }
-  } } },
-  '@kit.AssetStoreKit': { asset: { Tag: Object.fromEntries(tags.map(tag => [tag, tag])), ReturnType: { ALL: 1 },
+ const runtime = require('./remote_server_fixture.cjs')
+ const { RemoteServerStore } = runtime.serverRuntime({
+  appMembership: { hasProAccess: () => true },
+  asset: { Tag: Object.fromEntries(tags.map(tag => [tag, tag])), ReturnType: { ALL: 1 },
    async query(query) {
     const secret = remoteAssets.get(Buffer.from(query.get('ALIAS')).toString())
     return secret === undefined ? [] : [new Map([['SECRET', secret]])]
-   } } },
- })[name] ?? {})
+   } },
+ })
+ RemoteServerStore.prototype.preferences = async () => ({
+  async get(key, fallback) { reads++; return remotePreferences.get(key) ?? fallback },
+  async has(key) { return remotePreferences.has(key) },
+  async put(key, value) { remotePreferences.set(key, value) },
+  async delete(key) { remotePreferences.delete(key) },
+  async flush() {},
+ })
+ const seed = new RemoteServerStore({ filesDir: root })
+ seed.writeCredentialAsset = async (kind, ref, value) => {
+  remoteAssets.set(`koma.remote-server.${kind}.${ref}`, Uint8Array.from(Buffer.from(value)))
+ }
+ const basic = { username: 'fixture', password: 'fixture-webdav-password' }
+ const fromDevice = {
+  komga: await seed.saveKomga({ ...basic, baseUrl: 'https://komga.fixture.invalid', authKind: 'basic' }),
+  kavita: await seed.saveKavita({ baseUrl: 'https://kavita.fixture.invalid', apiKey: 'fixture-kavita-key' }),
+  webdav: await seed.saveWebDav({ ...basic, baseUrl: 'https://webdav.fixture.invalid' }),
+  opds: await seed.saveOpds({ ...basic, rootUrl: 'https://opds.fixture.invalid' }),
+ }
+ for (const [alias, bytes] of remoteAssets) {
+  for (const kind of ['opds', 'webdav']) {
+   if (!alias.startsWith('koma.remote-server.' + kind + '.')) continue
+   remotePreferences.set(kind + '.credential', Buffer.from(bytes).toString())
+   remoteAssets.delete(alias)
+  }
+ }
+ credentials.remoteServers = JSON.parse(JSON.stringify(fromDevice))
+ reads = 0
  const { exportBackupSensitiveData } = evaluate('BackupSensitiveData', name => ({
   '../readerTranslation/KomaTranslationSettings': { KomaTranslationSettings: { load: () => read('translation') } },
   './RemoteServerStore': { RemoteServerStore },
