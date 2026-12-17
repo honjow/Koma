@@ -72,6 +72,7 @@ async function backupEncodingReleasesAfterCapture() {
   const members = cls.members.filter(member => ['encodeNewBackup', 'exportFromSnapshot'].includes(member.name?.text))
   let worker, encoded
   const { Backup } = evaluate(`export class Backup { ${members.map(member => member.getText(parsed)).join('\n')} }`, {
+    needsSuwayomiIdentities: evaluate(read('model/BackupSelection.ets'), {}).needsSuwayomiIdentities,
     BackupRestoreActivity, BACKUP_SCHEMA_VERSION: 1, BACKUP_ENCRYPTED_SCHEMA_VERSION: 2,
     exportBackupSensitiveData: async () => ({}), formatBackupExportedAt: String,
     exportBackupTask: () => {}, komaContentStorageBase: () => '/fixture',
