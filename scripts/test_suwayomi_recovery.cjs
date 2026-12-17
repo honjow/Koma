@@ -410,6 +410,40 @@ test('same-size insertions and removals must not splice offset pages from differ
   }
 })
 
+test('a rejected repository edit cannot claim another client’s later addition on retry', async () => {
+  const page = read('pages/SuwayomiManagement.ets')
+  const methods = ['read', 'hasUrl', 'unresolvedAdd', 'saveStore', 'storeResultError', 'save'].map(name =>
+    page.match(new RegExp('^  (?:private |async )*' + name + '\\([\\s\\S]*?^  }', 'm'))[0])
+  const { Editor } = evaluate('export class Editor {\n' + methods.join('\n') + '\n}', { ...globals, s: key => key })
+  const old = 'https://example.test/a/index.pb', next = 'https://example.test/c/index.pb'
+  for (const applied of [false, true]) {
+    const stores = new Set([old]), writes = []
+    const client = {
+      storeAddress: value => value, unresolvedStoreAdd: () => false,
+      extensionStores: async () => [...stores].map(indexUrl => ({ indexUrl })),
+      async changeStore(url, add) {
+        writes.push([url, add])
+        if (add) {
+          if (applied) stores.add(url)
+          throw Error('missing reply')
+        }
+        stores.delete(url)
+      }
+    }
+    const editor = Object.assign(new Editor(), { client, live: true, routeVisibility: { shown: true },
+      status: {}, editingUrl: old, draft: next, closeDialog() { this.closed = true } })
+    await editor.save()
+    assert.equal(editor.draftError, applied ? 'suwayomi_store_partial' : 'suwayomi_store_add_failed')
+    if (!applied) stores.add(next) // another client adds it after the verified absence
+    await editor.save()
+    assert.deepEqual(writes, applied ? [[next, true], [old, false]] : [[next, true]])
+    assert.equal(stores.has(old), !applied)
+    assert.equal(stores.has(next), true)
+    if (applied) assert.equal(editor.closed, true)
+    else assert.equal(editor.draftError, 'suwayomi_store_duplicate')
+  }
+})
+
 test('extension actions distinguish the whole catalogue even when search or retry shows one row', () => {
   const { ServerPackageNames } = evaluate(withoutImports(read('model/SuwayomiExtensions.ets')), globals)
   const offer = (pkgName, lang, name = 'Sunday Radio') => ({ pkgName, lang, name })

@@ -204,7 +204,15 @@ export struct SuwayomiManagement {
   // that added the replacement but failed to remove the previous URL.
   private storeResultError(value: string): string {
     if (this.unresolvedAdd(value)) return s('suwayomi_store_unconfirmed')
-    return s(this.hasUrl(value) ? 'suwayomi_store_partial' : 'suwayomi_store_add_failed')
+    if (this.hasUrl(value)) return s('suwayomi_store_partial')
+    // A complete read has ruled out this add. If another client later
+    // adds the same index, it is a duplicate, not our unfinished edit.
+    // Keep the draft, but do not let retry remove the old repository.
+    if (this.submitted === value) {
+      this.submitted = ''
+      this.acceptedUrl = ''
+    }
+    return s('suwayomi_store_add_failed')
   }
 
   private async save(): Promise<void> {
