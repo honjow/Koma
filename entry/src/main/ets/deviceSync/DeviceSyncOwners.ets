@@ -372,6 +372,7 @@ interface ReadingReceiptIndex {
 
 const RECEIPT_INDEX_SIZE = 64
 const RECEIPT_INDEX_LOOKUPS = 4
+const RECEIPT_SCOPE_LIMIT = 256
 
 const BACKGROUND_PROJECTION_CHARS = 65536
 
@@ -967,11 +968,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       const length = rows?.length ?? 0
       if (many && rows !== undefined && rows.length >= RECEIPT_INDEX_SIZE) {
         const index = this.receiptIndex(rows)
-        if (index.lookup === undefined) {
-          const lookup = new ReadingReceiptLookup()
-          await scanSyncSnapshotRows(rows, work, (row: SyncReadingReceipt): void => lookup.add(row))
-          index.lookup = lookup
-        }
+        if (index.lookup === undefined) await this.buildReceiptLookup(rows, index, work)
       }
       const result = await project(rows)
       const current = this.storage.load().readingReceipts
@@ -1127,6 +1124,26 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
     return index
   }
 
+  private async buildReceiptLookup(rows: SyncReadingReceipt[], index: ReadingReceiptIndex,
+    work: DeviceSyncSliceBudget): Promise<void> {
+    const lookup = new ReadingReceiptLookup()
+    await scanSyncSnapshotRows(rows, work, (row: SyncReadingReceipt): void => lookup.add(row))
+    // An immediate flush can finish the same index during a yield. Never
+    // expose a partial result, or attach one to a different receipt list.
+    if (index.lookup === undefined && index.length === rows.length) index.lookup = lookup
+  }
+
+  // Even one pending position used to build the entire receipt index on
+  // the fourth save. Share the snapshot reader's budget for large lists.
+  // Do not touch the database for small lists or an already prepared index.
+  prepareReadingReceipts(hasCaptures: () => boolean): Promise<void> | undefined {
+    const rows = this.storage.load().readingReceipts
+    if (rows === undefined || rows.length <= RECEIPT_SCOPE_LIMIT) return undefined
+    const index = this.receiptIndex(rows)
+    if (index.lookup !== undefined || !hasCaptures()) return undefined
+    return this.buildReceiptLookup(rows, index, new DeviceSyncSliceBudget((): void => {}))
+  }
+
   // Writers publish a new receipt array. Index only repeated queries on the
   // same snapshot, never retain a retired connection or rebuild per append.
   private readingReceipt(key: string, id?: string): SyncReadingReceipt | undefined {
@@ -1164,7 +1181,7 @@ export class KomaDeviceSyncOwners implements DeviceSyncOwner {
       const index = this.receiptIndex(receipts)
       if (index.actionScope !== undefined) return index.actionScope
       const scope: SyncReadingActionScope = {}
-      if (receipts.length <= 256) {
+      if (receipts.length <= RECEIPT_SCOPE_LIMIT) {
         const keys: SyncCaptureId[] = []
         const positions: SyncCaptureId[] = []
         for (const row of receipts) {

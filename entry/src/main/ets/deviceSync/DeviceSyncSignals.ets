@@ -121,17 +121,24 @@ export interface SyncReadingActionScope {
 }
 
 let actionScope: (() => SyncReadingActionScope | undefined) | undefined
+let prepareReceipts: ((hasCaptures: () => boolean) => Promise<void> | undefined) | undefined
 
 export function connectDeviceSyncReadingCapture(stage: (rows: ReadingProgress[]) => SyncReadingCapture[],
   acknowledged: (capture: SyncReadingPositionId) => boolean,
   stageActions: (actions: SyncReadingSignal[]) => SyncReadingActionCapture[],
   actionAcknowledged: (capture: SyncCaptureId) => boolean,
-  scope?: () => SyncReadingActionScope | undefined): void {
+  scope?: () => SyncReadingActionScope | undefined,
+  prepare?: (hasCaptures: () => boolean) => Promise<void> | undefined): void {
   captureReading = stage
   capturedReading = acknowledged
   captureActions = stageActions
   capturedAction = actionAcknowledged
   actionScope = scope
+  prepareReceipts = prepare
+}
+
+export function prepareDeviceSyncReadingReceipts(hasCaptures: () => boolean): Promise<void> | undefined {
+  return prepareReceipts?.(hasCaptures)
 }
 
 export function stageDeviceSyncReading(rows: ReadingProgress[]): SyncReadingCapture[] {

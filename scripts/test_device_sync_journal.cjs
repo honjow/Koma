@@ -950,7 +950,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   Object.assign(runtime, { context, owners: owner, engine: replica.engine, storage: replica.store })
   signals.connectDeviceSyncReadingCapture(rows => runtime.stagePositions(rows), capture => owner.readingAcknowledged(capture),
     rows => runtime.stageReaderActions(rows), capture => owner.readingActionAcknowledged(capture),
-    () => owner.readingActionScope())
+    () => owner.readingActionScope(), hasCaptures => owner.prepareReadingReceipts(hasCaptures))
   const reader = sessions.appReaderSessionStore(filesDir)
   const coldReader = () => new sessions.PersistentReaderSessionStore(new sessions.AppFilesReaderSessionPersistenceAdapter(filesDir))
   const coldShelf = () => {
@@ -1217,6 +1217,31 @@ test('turns prune only receipted actions across spaces, failed commits and renew
   assert.deepEqual(session.pendingDeviceSyncActions(), remaining)
   assert.deepEqual(coldReader().pendingDeviceSyncActions(), remaining)
   assert.equal(coldReader().getProgress('book').pageIndex, 3)
+})
+
+test('a synchronous exit wins over a pending receipt scan and uses the live acknowledgements', async () => {
+  const { reader, coldReader, store } = await readingDevice(engineFixture(), A, new Map())
+  const position = { id: 'p', space: 'a', source: 's', work: 'old', comicId: 'old', chapterId: 'c',
+    page: 1, total: 4, date: 10, complete: false, recent: undefined, observedActions: [], positionSeen: [], recentSeen: [],
+    recentCleared: [], readSeen: [] }
+  const other = { ...position, space: 'b' }
+  reader.adapter.activityDatabase().save({ progress: [], chapters: [], sourceHistory: [], syncPositions: [position, other] })
+  const session = coldReader()
+  const turn = pageIndex => session.saveProgress({ comicId: 'book', chapterId: 'c', pageIndex, totalPages: 20,
+    progressRatio: pageIndex / 20, completed: false, updatedAt: 300 + pageIndex })
+  const receipt = row => ({ key: JSON.stringify([row.space, row.comicId, row.chapterId]), id: row.id })
+  store.update(state => {
+    state.readingReceipts = Array.from({ length: 400 }, (_, i) => receipt({ ...position, chapterId: String(i) }))
+    state.readingReceipts.push(receipt(position))
+  })
+  turn(1)
+  const pending = session.flushAsync()
+  store.update(state => { state.readingReceipts = [receipt(other)] })
+  turn(2)
+  assert.equal(session.flush(), true)
+  assert.equal(await pending, true)
+  assert.equal(coldReader().getProgress('book').pageIndex, 2)
+  assert.deepEqual(coldReader().pendingDeviceSyncPositions(), [position])
 })
 
 test('a page turn during a large journal write wins before publication and the same sync can retry', async () => {

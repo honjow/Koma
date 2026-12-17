@@ -1,8 +1,8 @@
 import type { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import type { relationalStore } from '@kit.ArkData'
 import { allowDeviceSyncReaderProgress, deviceSyncReadingAcknowledged, deviceSyncReadingActionAcknowledged,
-  deviceSyncReadingActionScope, signalDeviceSyncChange, stageDeviceSyncReading, stageDeviceSyncReadingActions,
-  SyncCaptureId, SyncReadingActionScope, SyncReadingCapture,
+  deviceSyncReadingActionScope, prepareDeviceSyncReadingReceipts, signalDeviceSyncChange, stageDeviceSyncReading,
+  stageDeviceSyncReadingActions, SyncCaptureId, SyncReadingActionScope, SyncReadingCapture,
   SyncReadingActionCapture, SyncReadingPositionId, SyncReadingSignal, SyncReadingSource } from '../deviceSync/DeviceSyncSignals'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { SourceTextOverlay, sourceTextOverlay } from './SourceTextOverlay'
@@ -3295,6 +3295,23 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     return this.needsFullSnapshot ? undefined : Array.from(this.pendingPageTurns.values())
   }
 
+  private prepareTurnReceipts(): Promise<void> | undefined {
+    const database = this.deferredReadingDatabase
+    if (database === undefined || this.needsFullSnapshot) return undefined
+    try {
+      return prepareDeviceSyncReadingReceipts((): boolean => {
+        if (this.syncPositions.length > 0 || this.syncActions.length > 0) return true
+        return (!this.syncPositionsComplete || !this.syncActionsComplete) && database.hasOutboxCaptures()
+      })?.catch((): void => {
+        DiagnosticLogger.warn('reader_session_store', 'receipt_prepare_failed', '[ReaderProgress] receipt_prepare_failed')
+      })
+    } catch (_error) {
+      // This hint cannot decide which edits to retain. The ordinary plan
+      // still reads the live queue and checks every required receipt.
+      return undefined
+    }
+  }
+
   private async persistLatest(): Promise<void> {
     while (this.chapterWrite !== undefined) await this.chapterWrite
     if (!this.persistPending) return
@@ -3315,6 +3332,17 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const revision = this.persistRevision
     const barrier = ++this.persistBarrier
     try {
+      const prepare = this.prepareTurnReceipts()
+      if (prepare !== undefined) {
+        await prepare
+        // No capture has been staged yet. A synchronous exit or restore
+        // wins. A newer turn must be saved from its own live snapshot.
+        if (barrier !== this.persistBarrier) return
+        if (revision !== this.persistRevision) {
+          this.asyncPersistQueued = true
+          return
+        }
+      }
       const pageTurns = this.pendingTurns()
       const plan = this.buildPersistPlan(this.adapter.supportsPageTurnWrites?.() === true ? pageTurns : undefined)
       if (plan === undefined) {

@@ -564,6 +564,13 @@ export class ReaderRdbStorage {
     return readActionOutbox(this.store)
   }
 
+  /** A hint for preparing large receipt indexes only. Never used to drop rows.
+   * @throws 查询失败时由调用方保留正常回执核对。 */
+  hasOutboxCaptures(offset: number = 0): boolean {
+    return collectLocalRows(this.store.querySqlSync('SELECT 1 FROM reader_outbox_positions UNION ALL ' +
+      'SELECT 1 FROM reader_outbox_actions LIMIT 1 OFFSET ?', [offset]), (): boolean => true, true).length > 0
+  }
+
   /** @throws 查询或核对回执失败时向调用方传播。 */
   hasPendingPosition(space: string, acknowledged: (capture: SyncReadingPositionId) => boolean): boolean {
     return hasPendingCapture(this.store.querySqlSync(
@@ -812,8 +819,7 @@ export class ReaderRdbStorage {
       size += work.chapterIds.length
       if (size > 128) return true
     }
-    return collectLocalRows(this.store.querySqlSync('SELECT 1 FROM reader_outbox_positions UNION ALL ' +
-      'SELECT 1 FROM reader_outbox_actions LIMIT 1 OFFSET 128'), (): boolean => true, true).length > 0
+    return this.hasOutboxCaptures(128)
   }
 
   /** @throws 查询、校验或结束读事务失败时不允许使用本次草稿。 */
