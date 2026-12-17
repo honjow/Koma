@@ -35,7 +35,9 @@ const mangaId = call('get_manga_list', {listingId}).data.items[0].id
 assert.equal(call('search', {query: '灯塔'}).data.items[0].id, mangaId)
 assert.deepEqual(call('search', {query: '无匹配'}).data.items, [])
 const work = call('get_manga', {mangaId}).data.manga
-const chapters = call('get_chapters', {mangaId}).data.items
+const legacy = call('get_chapters', {mangaId}).data.items
+const chapters = call('get_chapters', {mangaId}, ['chapter_reading_order_v1']).data.items
+assert.deepEqual(legacy, chapters.map(({readingOrder, readingGroup, continuationEligible, ...base}) => base))
 assert.deepEqual(chapters.map(c => c.readingOrder), [0, 1])
 for (const chapter of chapters) {
   const args = {mangaId, chapterId: chapter.id}
@@ -43,5 +45,6 @@ for (const chapter of chapters) {
   const pages = call('get_pages', args, ['text_page_image_v1']).data.pages
   assert.equal(pages.length, chapter.pageCount)
   assert.equal(pages[0].image.text.heading, chapter.title)
+  assert.ok(pages[0].image.text.paragraphs[0].trim())
   console.log(work.title, chapter.title, pages[0].image.text.paragraphs[0])
 }

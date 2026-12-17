@@ -10,7 +10,7 @@ Koma 在本仓库定义书源包格式、调用接口和兼容规则。任何人
 
 ## 从示例开始
 
-安装 Python 3、Rustup 和 Node.js 18 或更高版本。在 Koma 仓库根目录执行以下命令，无需构建 HarmonyOS 应用。
+准备 Python 3.7 及以上版本、Rustup 和 Node.js 18 及以上版本。在 Koma 仓库根目录执行以下命令，无需构建 HarmonyOS 应用。
 
 ```sh
 rustup toolchain install stable --profile minimal
@@ -20,9 +20,9 @@ python3 build.py
 node verify.mjs
 ```
 
-首次构建需要下载 Rust 依赖。[打包脚本](../examples/offline-source/build.py) 生成的示例包位于 `target/offline-example.koma`。验证脚本直接执行 WASM，应输出《灯塔来信》的「晨雾」和「归航」，并检查搜索无结果及宿主缺少文字页能力时的响应。
+未缓存的 Rust 依赖需要联网下载。[打包脚本](../examples/offline-source/build.py) 生成 `target/offline-example.koma`。验证脚本直接执行编译生成的 WASM，输出《灯塔来信》的「晨雾」和「归航」，并检查搜索无结果、章序能力协商和缺少文字页能力时的响应。
 
-在支持文字页的 Koma 中，进入「浏览 → ＋ → 更多 → 本地导入」，选择生成的文件。打开「离线书源示例」，在「短篇」或搜索“灯塔”找到作品。核对两章的先后关系、正文和返回后的续读位置。示例不访问任何漫画站点，也不随应用安装。
+在支持文字页的 Koma 中，从「浏览」打开书源管理，在「已安装」或「可安装」分段打开右上角的更多菜单，点「本地导入」并选择生成的文件。打开「离线书源示例」，在「短篇」或搜索“灯塔”找到作品。核对两章的先后关系、正文和返回后的续读位置。示例不访问任何漫画站点，也不随应用安装。
 
 ## 编写自己的书源
 
@@ -37,32 +37,32 @@ node verify.mjs
 | 用户操作 | 书源收到的参数 | 应返回的数据 |
 | --- | --- | --- |
 | 查看分类 | `get_listings` | `data.listings`，每项包含稳定 ID 和显示名 |
-| 浏览分类 | `get_manga_list` 的 `listingId`、`page` | `data.items` 和分页信息 |
+| 浏览分类 | `get_manga_list` 的 `listingId`、`filters`、`page` | `data.items` 和分页信息 |
 | 搜索 | `search` 的 `query`、`filters`、`page` | 与分类相同的作品结构，无匹配时返回空数组 |
 | 查看详情 | `get_manga` 的 `mangaId` | `data.manga`，沿用列表里的作品 ID |
-| 读取章节 | `get_chapters` 的 `mangaId` | `data.items`，每章有稳定 ID、标题和所属作品 ID |
+| 读取章节 | `get_chapters` 的 `mangaId`、`page` | `data.items` 和分页信息，每章有稳定 ID、标题和所属作品 ID |
 | 阅读 | `get_pages` 的 `chapterId` | 按阅读顺序排列的 `data.pages`，每页包含 ID、从零开始的索引和图片描述 |
 | 按页解析图片 | `get_image_request` 的 `pageId`、`url` 等 | 图片地址和请求头 `data.url`、`data.headers`，仅在需要时实现 |
 
-请求参数从 `args` 取，宿主能力从顶层 `hostFeatures` 取。下面省略了与本次调用无关的字段。
+`source_info` 是无参导出。表中各操作从 `args` 读取参数，从顶层 `hostFeatures` 读取宿主能力。下面省略了与本次调用无关的字段。
 
 ```json
-{"type":"request","version":1,"operation":"get_chapters","sourceId":"org.example.koma.offline","args":{"mangaId":"book:signal"}}
+{"type":"request","version":1,"operation":"get_chapters","sourceId":"org.example.koma.offline","hostFeatures":["chapter_reading_order_v1"],"args":{"mangaId":"book:signal","page":{"cursor":null,"limit":100}}}
 ```
 
-列表分页时读取 `args.page.cursor`，通过 `data.page.hasMore` 和 `nextCursor` 返回下一批的位置。附加信息优先取自当前列表响应，参见[列表卡片摘要](source-runtime-abi.md#列表卡片摘要)。
+分类作品、搜索和章节列表从 `args.page` 读取 `cursor` 和 `limit`。首页游标为空。还有下一页时将 `data.page.hasMore` 设为 `true`，通过 `data.page.nextCursor` 返回下一次请求的游标。附加信息优先取自当前列表响应，参见[列表卡片摘要](source-runtime-abi.md#列表卡片摘要)。
 
-章节有多个分组时，用 `readingGroup` 区分连载、单行本等独立序列。组内通过 `readingOrder` 表示正向阅读位置，明确能否连续阅读。示例两章没有数字标题，也有确定的前后关系。只有统一方向的目录可在清单声明 `chapterOrder` 为 `oldest_first` 或 `newest_first`。
+当 `hostFeatures` 包含 `chapter_reading_order_v1` 时，用 `readingGroup` 区分独立序列，用组内唯一的非负 `readingOrder` 表示正向阅读位置。仅允许手动打开的章节应明确返回 `continuationEligible: false`。未协商时保留原目录输出。示例按「晨雾」「归航」返回两章，协商后额外给出位置 0 和 1。只有方向统一的目录才在清单声明 `chapterOrder` 为 `oldest_first` 或 `newest_first`。
 
 ### 3. 接入正文和网络
 
-示例使用 `text_page_image_v1` 在本地生成文字页。普通图片可直接在 `get_pages` 的成功响应中返回下列 `data` 结构。
+示例确认宿主支持 `text_page_image_v1` 后返回文字和模板，由宿主渲染。普通图片可直接在 `get_pages` 的成功响应中返回下列 `data` 结构。
 
 ```json
 {"pages":[{"id":"signal:east:1","index":0,"image":{"kind":"url","url":"https://example.org/pages/1.jpg"}}]}
 ```
 
-章节接口已有全部图片 URL 时直接使用。若每页需要另取地址，先返回有序页表，在 `get_image_request` 中只解析当前页，由阅读器安排预载。不要为打开第一张图先逐页请求整章。
+章节接口已有全部图片 URL 时直接使用。若正文需要请求头或逐页解析地址，声明 `imageRequest` 能力，先返回有序页表，在 `get_image_request` 中返回当前页地址和请求头，由阅读器安排预载。不要为打开第一张图先逐页请求整章。
 
 站点请求通过宿主提供的 `koma_host.http_request` 执行。HTML 可用 `html_parse`、`html_select`、`html_text` 等接口解析，用完释放句柄。站点的查询参数、分页规则、业务错误和数据转换由书源处理。接口定义见[宿主实现](../entry/src/main/cpp/wasm_runtime_adapter.cpp)。
 

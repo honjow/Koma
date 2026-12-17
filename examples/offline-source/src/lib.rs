@@ -24,6 +24,11 @@ fn book() -> Value {
 fn run(op: &str, req: &Value) -> Result<Value, &'static str> {
     let args = &req["args"];
     let end = json!({"hasMore":false, "nextCursor":null});
+    let supports = |feature: &str| {
+        req["hostFeatures"]
+            .as_array()
+            .is_some_and(|features| features.iter().any(|v| v == feature))
+    };
     match op {
         "source_info" => {
             let mut info: Value = serde_json::from_str(include_str!("../manifest.json")).unwrap();
@@ -55,12 +60,19 @@ fn run(op: &str, req: &Value) -> Result<Value, &'static str> {
         }
         "get_manga" if args["mangaId"] == BOOK => Ok(json!({"manga":book()})),
         "get_chapters" if args["mangaId"] == BOOK => {
+            // Legacy hosts use the manifest's oldest_first catalog order.
+            let ordered = supports("chapter_reading_order_v1");
             let rows: Vec<_> = CHAPTERS
                 .iter()
                 .enumerate()
                 .map(|(i, (id, title, _))| {
-                    json!({"id":id,"mangaId":BOOK,"title":title,"pageCount":1,
-                       "readingGroup":"main","readingOrder":i,"continuationEligible":true})
+                    let mut row = json!({"id":id,"mangaId":BOOK,"title":title,"pageCount":1});
+                    if ordered {
+                        row["readingGroup"] = json!("main");
+                        row["readingOrder"] = json!(i);
+                        row["continuationEligible"] = json!(true);
+                    }
+                    row
                 })
                 .collect();
             Ok(json!({"items":rows,"page":end}))
@@ -70,10 +82,7 @@ fn run(op: &str, req: &Value) -> Result<Value, &'static str> {
                 .iter()
                 .find(|(id, _, _)| args["chapterId"] == *id)
                 .ok_or("invalid_request")?;
-            if !req["hostFeatures"]
-                .as_array()
-                .is_some_and(|f| f.iter().any(|v| v == "text_page_image_v1"))
-            {
+            if !supports("text_page_image_v1") {
                 return Err("host_feature_required");
             }
             Ok(
