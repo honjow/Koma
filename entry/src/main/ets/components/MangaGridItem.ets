@@ -21,6 +21,7 @@ const SOURCE_LIST_SUMMARY_GAP: number = 2
 export interface MangaGridCoverOptions {
   nativeImage: boolean
   imageId: string
+  transitionSourcePath?: string
   sourceKind?: ComicSourceKind
   remoteServerId?: string
   folder?: boolean
@@ -87,7 +88,7 @@ export struct MangaGridItem {
       source.uri = this.displayCoverUri()
       source.sourceRuntimeId = manga.sourceId
       source.sourceImageId = this.coverOptions?.imageId ?? manga.id
-      source.sourceMangaUrl = manga.url ?? ''
+      source.sourceMangaUrl = this.coverOptions?.transitionSourcePath ?? manga.url ?? ''
       source.sourceCoverHeaders = manga.coverHeaders
       source.sourceKind = this.coverOptions?.sourceKind
       source.remoteServerId = this.coverOptions?.remoteServerId ?? ''

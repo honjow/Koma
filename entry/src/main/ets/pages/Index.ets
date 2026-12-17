@@ -6088,11 +6088,12 @@ struct Index {
     } else if (name === RouteName.SUWAYOMI_BROWSE) {
       HdsNavDestination() {
         if ((param as SuwayomiRoute).visibility?.shelf) {
-          this.ServerShelfBody(param as SuwayomiRoute, (param as SuwayomiRoute).visibility!.shelf!)
+          this.SecondaryShelfBody((param as SuwayomiRoute).visibility!.shelf!, param as SuwayomiRoute)
         } else {
           this.SuwayomiContent(param as SuwayomiRoute)
         }
       }
+      .id((param as SuwayomiRoute).visibility?.shelf?.transitionSurfaceId ?? '')
       .backgroundColor(ThemeConstants.BG_SUB)
       .titleBar(this.suwayomiTitle(param as SuwayomiRoute))
       .hideTitleBar((param as SuwayomiRoute).visibility?.shelf?.header.enabled === true &&
@@ -7207,10 +7208,17 @@ struct Index {
   }
 
   @Builder
-  private ServerShelfBody(param: SuwayomiRoute, chrome: SecondaryShelfChrome) {
-    ReaderSourceSurface({ entry: this.readerBackdrop(chrome) }) {
-      this.SuwayomiContent(param)
-      this.SecondaryShelfHeader(chrome, param.title || AppStrings.get('route_suwayomi_title'))
+  private SecondaryShelfBody(chrome: SecondaryShelfChrome, server?: SuwayomiRoute) {
+    // A pushed shelf has no root tabs. Its own backdrop must include the
+    // title and category rail, including when a reordered return needs a new image.
+    ReaderSourceSurface({ entry: this.readerBackdrop(chrome), detailSurfaceId: chrome.transitionSurfaceId }) {
+      if (server) {
+        this.SuwayomiContent(server)
+      } else {
+        this.ShelfContent(chrome)
+      }
+      this.SecondaryShelfHeader(chrome, server ? server.title || AppStrings.get('route_suwayomi_title') :
+        AppStrings.get('library_private_shelf'))
     }
   }
 
@@ -7246,10 +7254,7 @@ struct Index {
   private PrivateShelfDestination(chrome: SecondaryShelfChrome) {
     HdsNavDestination() {
       if (this.libraryPrivacy.independentShelfVisible) {
-        ReaderSourceSurface({ entry: this.readerBackdrop(chrome) }) {
-          this.ShelfContent(chrome)
-          this.SecondaryShelfHeader(chrome, AppStrings.get('library_private_shelf'))
-        }
+        this.SecondaryShelfBody(chrome)
       } else {
         Column() {
           if (this.privateCategoryIds.size === 0) {
@@ -7273,6 +7278,7 @@ struct Index {
         .backgroundColor(ThemeConstants.BG_SUB)
       }
     }
+    .id(chrome.transitionSurfaceId)
     .backgroundColor(ThemeConstants.BG_SUB)
     .titleBar(this.secondaryShelfTitleBarOptions(chrome, AppStrings.get('library_private_shelf'), this.libraryPrivacy.independentShelfVisible))
     .hideTitleBar(this.libraryPrivacy.independentShelfVisible && chrome.header.enabled && !chrome.titleBar.selectionMode)
@@ -7310,6 +7316,7 @@ struct Index {
       continueReadingCard: privateChrome === undefined ? this.continueReadingCard : createLibraryContinueReadingCard([]),
       scopedContinueReadingCard: privateChrome === undefined ? this.scopedContinueReadingCard : this.privateShelfContinueReadingCards[0],
       modernHeader: privateChrome?.header ?? this.libraryModernHeader,
+      modernSurfaceId: privateChrome?.transitionSurfaceId ?? MANGA_DETAIL_MODERN_SHELF_SURFACE_ID,
       modernContinueReadingCards: privateChrome === undefined ? this.modernContinueReadingCards : this.privateShelfContinueReadingCards,
       presentationByComicId: this.presentationByComicId,
       sourceRegistry: this.sourceRegistry,

@@ -1,7 +1,7 @@
 import { restoreCatalogCell } from '../state/SourceCatalogMotion'
 import { SuwayomiSourceFeed } from '../viewmodel/SuwayomiSourceFeed'
 import { SuwayomiFilters } from './SuwayomiFilters'
-import { SuwayomiFilterChange } from '../remote/SuwayomiModels'
+import { suwayomiComicId, SuwayomiFilterChange } from '../remote/SuwayomiModels'
 import { SourceListingSelector } from '../components/SourceListingSelector'
 import { ResultEntrance } from '../state/ResultEntrance'
 import { connectMangaDetailTransition, MangaDetailTransitionState } from '../state/MangaDetailTransitionState'
@@ -772,8 +772,11 @@ export struct SourceBrowsePage {
 
   private coverOptions(manga: SourceManga): MangaGridCoverOptions | undefined {
     if (!this.feed) return undefined
+    // A server result has no site URL. Use the same internal identity as the
+    // detail's comic only for the transition, never for web navigation.
+    const server = this.feed.client.serverId
     return { nativeImage: false, sourceKind: ComicSourceKind.SUWAYOMI_REMOTE,
-      remoteServerId: this.feed.client.serverId, imageId: manga.id }
+      remoteServerId: server, imageId: manga.id, transitionSourcePath: suwayomiComicId(server, Number(manga.id)) }
   }
 
   @Builder

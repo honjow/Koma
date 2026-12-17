@@ -149,6 +149,7 @@ export struct SuwayomiBrowsePage {
       host: shelf, libraryStore: shelf.frame!.store, readerSessionStore: shelf.frame!.sessions,
       serverRepairAvailable: this.repairConnection, onRepairServer: (): void => { this.onRepair() },
       libraryRevision: shelf.revision, readerProgressRevision: shelf.revision, modernHeader: chrome.header,
+      modernSurfaceId: chrome.transitionSurfaceId,
       libraryScroller: chrome.scroller, rootNavigation: chrome.navigation,
       continueReadingCard: shelf.frame!.cards[0] ?? createLibraryContinueReadingCard([]),
       modernContinueReadingCards: shelf.frame!.cards,

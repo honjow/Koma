@@ -4260,6 +4260,14 @@ export struct MangaDetailPage {
       source.sourceRuntimeId = manga.sourceId ?? ''
       source.sourceImageId = manga.sourceImageId ?? manga.id
       source.sourceMangaUrl = manga.url ?? ''
+      // The server can own this work even when no local shelf row exists.
+      // Match the rendered cover's identity so a normal return doesn't
+      // mistake an unchanged server image for a newly selected cover.
+      const work = this.chrome.suwayomi
+      if (work && work.comicId === manga.id) {
+        source.sourceKind = ComicSourceKind.SUWAYOMI_REMOTE
+        source.remoteServerId = work.server
+      }
       source.decodeMaxEdge = transition.coverSource?.decodeMaxEdge ?? 320
     }
     transition.setDetailCoverSource(this.params.transitionToken, source)

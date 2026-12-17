@@ -468,6 +468,7 @@ export struct LibraryPage {
   @Param scopedContinueReadingCard: ContinueReadingCardViewModel | undefined = undefined
   @Param modernContinueReadingCards: ContinueReadingCardViewModel[] = []
   @Param modernHeader: LibraryModernHeaderState = new LibraryModernHeaderState()
+  @Param modernSurfaceId: string = MANGA_DETAIL_MODERN_SHELF_SURFACE_ID
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
   @Param privateShelf: boolean = false
   @Param host?: HostedShelf = undefined
@@ -3188,7 +3189,7 @@ export struct LibraryPage {
   private detailTransitionSurfaceId(): string {
     // The modern shelf rail and native blur are siblings of the scrolling feed.
     // Capture and animate their shared surface so the return never reveals a body-only image.
-    return this.layoutMode === 'modern' && !this.secondaryShelf ? MANGA_DETAIL_MODERN_SHELF_SURFACE_ID : this.detailTransitionScope
+    return this.layoutMode === 'modern' ? this.modernSurfaceId : this.detailTransitionScope
   }
 
   private openComicDetailFromLibrary(comicId: ComicId): void {
