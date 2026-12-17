@@ -2,6 +2,68 @@ import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SuwayomiExtension, SuwayomiExtensionAction, suwayomiUpdateAvailable } from '../remote/SuwayomiModels'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 
+// A filtered tab, a partial failure or a recheck may show just one of the
+// homonyms. Keep the original distinction through the receipt and retry.
+// Only pkgName identifies a command. Labels never change an offer.
+export class ServerPackageNames {
+  private readonly languages = new Map<string, string>()
+  private readonly showPackage = new Set<string>()
+
+  constructor(catalog: SuwayomiExtension[], offers: SuwayomiExtension[], language: (code: string) => string) {
+    const selected = new Set(offers.map((item: SuwayomiExtension): string => item.name.trim()))
+    const byId = new Map<string, SuwayomiExtension>()
+    for (const item of catalog) {
+      if (selected.has(item.name.trim())) byId.set(item.pkgName, item)
+    }
+    for (const item of offers) byId.set(item.pkgName, item)
+    const counts = new Map<string, number>()
+    byId.forEach((item: SuwayomiExtension): void => {
+      const name = item.name.trim()
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    })
+    const first = new Map<string, string>()
+    byId.forEach((item: SuwayomiExtension): void => {
+      const name = item.name.trim()
+      if (counts.get(name) === 1) return
+      const label = language(item.lang)
+      this.languages.set(item.pkgName, label)
+      // Two distinct tags may render as the same language.
+      const key = JSON.stringify([name, label])
+      const previous = first.get(key)
+      if (previous === undefined) first.set(key, item.pkgName)
+      else {
+        this.showPackage.add(previous)
+        this.showPackage.add(item.pkgName)
+      }
+    })
+  }
+
+  short(item: SuwayomiExtension): string {
+    const language = this.languages.get(item.pkgName)
+    return language ? item.name + ' · ' + language : item.name
+  }
+
+  full(item: SuwayomiExtension): string {
+    return this.short(item) + (this.showPackage.has(item.pkgName) ? ' · ' + item.pkgName : '')
+  }
+
+  // The ordinary failure toast has no row. Only identify a single
+  // ambiguous target here. Batch results identify each failure separately.
+  failure(message: string, rows: SuwayomiExtension[]): string {
+    if (rows.length !== 1 || !this.languages.has(rows[0].pkgName)) return message
+    return message + ' · ' + this.full(rows[0])
+  }
+
+  repository(item: SuwayomiExtension, origin: string): string {
+    if (!origin) return item.pkgName
+    return this.showPackage.has(item.pkgName) ? item.pkgName + ' · ' + origin : origin
+  }
+
+  scope(item: SuwayomiExtension, origin: string): string {
+    return this.short(item) + ' · ' + this.repository(item, origin)
+  }
+}
+
 export interface ServerPackageResult {
   packages: SuwayomiExtension[]
   failed: SuwayomiExtension[]
@@ -11,6 +73,7 @@ export interface ServerPackageResult {
 export interface ServerPackageAttempt {
   action: SuwayomiExtensionAction
   offers: SuwayomiExtension[]
+  names?: ServerPackageNames
   // A write invalidates live offers. Preserve the last verified rows only
   // for this client's unresolved operation, never as targets for a retry.
   catalog?: SuwayomiExtension[]
@@ -68,12 +131,13 @@ function reached(action: SuwayomiExtensionAction, expected: SuwayomiExtension, c
 // turn the user's confirmation into permission to install a changed offer,
 // install from a different repository, or uninstall a replacement package.
 export async function applyServerPackages(client: SuwayomiClient, confirmed: SuwayomiExtension[],
-  action: SuwayomiExtensionAction, active: () => boolean, progress: (id: string, done: number) => void): Promise<ServerPackageResult> {
+  action: SuwayomiExtensionAction, active: () => boolean, progress: (id: string, done: number) => void,
+  names?: ServerPackageNames): Promise<ServerPackageResult> {
   if (outstanding.has(client)) throw new PrivateLibraryRequestError('response')
   const unique = new Map<string, SuwayomiExtension>()
   for (const item of confirmed) unique.set(item.pkgName, item)
   const check: ServerPackageAttempt = { offers: Array.from(unique.values()), action, submitted: new Set<string>(),
-    catalog: client.knownExtensions }
+    catalog: client.knownExtensions, names }
   outstanding.set(client, check)
   return follow(client, check, changePackages(client, check, active, progress))
 }

@@ -3,7 +3,8 @@ import { packageBatchToast, SourcePackageBatchSheet } from '../components/Source
 import { SourcePackageInfoSection } from '../components/SourcePackageInfoSection'
 import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from '../components/ui/KomaSelectionToolbar'
 import { SourcePackageBatchFailure, SourcePackageBatchResult, SourcePackageBatchState } from '../state/SourcePackageBatchState'
-import { applyServerPackages, pendingServerPackages, verifyServerPackages } from '../model/SuwayomiExtensions'
+import { applyServerPackages, pendingServerPackages, ServerPackageNames, verifyServerPackages } from '../model/SuwayomiExtensions'
+import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
 import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { OrderedSource, PinnedSourceOrderSheet } from '../components/PinnedSourceOrderSheet'
 import { common } from '@kit.AbilityKit'
@@ -97,6 +98,7 @@ export struct SuwayomiSourceCatalog {
   @Local private batch: SourcePackageBatchState = new SourcePackageBatchState()
   @Local private batchSheet: KomaSheetPresentation = createKomaSheetPresentation()
   private failedPackages: SuwayomiExtension[] = []
+  private failedNames?: ServerPackageNames
   private retryBatch: boolean = false
   private reloadAfterReturn: boolean = false
   private infoTicket: number = 0
@@ -531,12 +533,21 @@ export struct SuwayomiSourceCatalog {
     return targets
   }
 
-  private confirmBatch(action: SuwayomiExtensionAction, rows: SuwayomiExtension[]): void {
+  private packageNames(rows: SuwayomiExtension[]): ServerPackageNames {
+    const locale = AppStrings.effectiveLocale()
+    const catalog = pendingServerPackages(this.client)?.catalog ?? this.client.knownExtensions ??
+      this.cards.map((row: ServerCard): SuwayomiExtension => row.extension!)
+    return new ServerPackageNames(catalog, rows, (code: string): string =>
+      sourceLanguageName(serverLanguage(code), locale) || s('source_catalog_language_unknown'))
+  }
+
+  private confirmBatch(action: SuwayomiExtensionAction, rows: SuwayomiExtension[], retryNames?: ServerPackageNames): void {
     if (this.busy || !this.live || !rows.length) return
     if (this.showOutstanding()) return
     const title = AppStrings.format('source_pkg_batch_action_count', this.extensionLabel(action), rows.length)
+    const names = retryNames ?? this.packageNames(rows)
     const scope = rows.map((item: SuwayomiExtension): string =>
-      item.name + ' · ' + (privateLibraryOrigin(item.storeIndexUrl ?? '') || item.pkgName))
+      names.scope(item, privateLibraryOrigin(item.storeIndexUrl ?? '')))
     const message = (action === 'update' ? AppStrings.format('suwayomi_batch_confirm', rows.length) :
       s(action === 'uninstall' ? 'suwayomi_uninstall_confirm' : 'suwayomi_install_confirm')) + '\n\n' + scope.join('\n')
     this.afterKeyboard((restore: () => void): void => {
@@ -544,7 +555,7 @@ export struct SuwayomiSourceCatalog {
         primaryButton: { value: s('common_cancel'), action: restore },
         secondaryButton: { value: this.extensionLabel(action),
           fontColor: action === 'uninstall' ? ThemeConstants.DANGER : ThemeConstants.BRAND_PRIMARY,
-          action: (): void => { void this.apply(rows, action, true) } } }))
+          action: (): void => { void this.apply(rows, action, true, names) } } }))
     })
   }
 
@@ -584,16 +595,17 @@ export struct SuwayomiSourceCatalog {
 
   private async checkResult(present: boolean): Promise<void> {
     const check = pendingServerPackages(this.client)
-    if (check) await this.apply(check.offers, check.action, true, true, present)
+    if (check) await this.apply(check.offers, check.action, true, check.names ?? this.packageNames(check.offers), true, present)
     else await this.load()
   }
 
-  private async apply(rows: SuwayomiExtension[], action: SuwayomiExtensionAction, batch: boolean,
+  private async apply(rows: SuwayomiExtension[], action: SuwayomiExtensionAction, batch: boolean, names: ServerPackageNames,
     verifyOnly: boolean = false, present: boolean = true): Promise<void> {
     if (this.busy || !this.live || (!verifyOnly && (!this.route.shown || this.showOutstanding()))) return
     this.busy = true
     if (!verifyOnly) {
       this.failedPackages = []
+      this.failedNames = undefined
       this.batch.result = undefined
       this.route.hasBatchResult = false
     }
@@ -609,27 +621,29 @@ export struct SuwayomiSourceCatalog {
         (id: string, done: number): void => {
           this.pending = id
           if (batch) this.batch.completed = done
-        })
+        }, names)
       if (!this.live) return
       this.awaiting = new Set<string>()
       this.setExtensions(result.packages)
       this.status.failure = undefined
       const receipt: SourcePackageBatchResult = { action: action === 'uninstall' ? 'delete' : action, skipped: result.skipped,
-        singleName: rows.length === 1 ? rows[0].name : undefined,
+        singleName: rows.length === 1 ? names.full(rows[0]) : undefined,
         succeeded: rows.length - result.failed.length - result.skipped, refreshFailed: false,
         failures: result.failed.map((item: SuwayomiExtension): SourcePackageBatchFailure => {
-          return { id: item.pkgName, name: item.name, reason: s(packageFailureKey(action)) }
+          return { id: item.pkgName, name: names.full(item), wrapName: names.full(item) !== item.name,
+            reason: s(packageFailureKey(action)) }
         }) }
       if (!batch) {
         // The only hit can disappear from an active search after install.
         // Use the manager's normal receipt without closing search or moving
         // tabs. A skipped item or an unverified write is not a new success.
         if (!present || !this.route.shown) return
-        if (result.failed.length) this.toast(packageFailureKey(action))
+        if (result.failed.length) this.showToast(names.failure(s(packageFailureKey(action)), result.failed))
         else if (receipt.succeeded > 0) this.showToast(packageBatchToast(receipt, true))
         return
       }
       this.failedPackages = result.failed
+      this.failedNames = result.failed.length ? names : undefined
       this.batch.result = receipt
       this.route.hasBatchResult = true
       if (present && this.route.shown) this.presentBatchResult()
@@ -638,20 +652,22 @@ export struct SuwayomiSourceCatalog {
       this.loading = false
       const check = pendingServerPackages(this.client)
       if (check) {
+        const pendingNames = check.names ?? names
         this.status.fail('suwayomi_pending_packages', () => this.checkResult(true), error as Error)
         this.awaiting = new Set(check.offers.map((row: SuwayomiExtension): string => row.pkgName))
         this.failedPackages = []
         this.batch.result = { action: check.action === 'uninstall' ? 'delete' : check.action,
-          singleName: check.offers.length === 1 ? check.offers[0].name : undefined,
+          singleName: check.offers.length === 1 ? pendingNames.full(check.offers[0]) : undefined,
           skipped: 0, succeeded: 0, failures: [], refreshFailed: false,
           awaitingCheck: check.offers.map((item: SuwayomiExtension): SourcePackageBatchFailure => {
-            return { id: item.pkgName, name: item.name, reason: s('suwayomi_await_package') }
+            return { id: item.pkgName, name: pendingNames.full(item), wrapName: pendingNames.full(item) !== item.name,
+              reason: s('suwayomi_await_package') }
           }) }
         this.route.hasBatchResult = true
         if (present && this.route.shown) this.presentBatchResult()
         else this.toast('suwayomi_pending_packages')
       } else if (this.route.shown && present) {
-        this.toast(packageFailureKey(action))
+        this.showToast(names.failure(s(packageFailureKey(action)), rows))
       }
     } finally {
       this.pending = ''
@@ -672,7 +688,8 @@ export struct SuwayomiSourceCatalog {
 
   private changeExtension(item: SuwayomiExtension, action: SuwayomiExtensionAction): void {
     if (this.showOutstanding()) return
-    const title = this.extensionLabel(action) + ' · ' + item.name
+    const names = this.packageNames([item])
+    const title = this.extensionLabel(action) + ' · ' + names.short(item)
     // A repository index may contain a private path or access token. Show
     // only its origin, falling back to the package ID if the store is gone.
     const origin = privateLibraryOrigin(item.storeIndexUrl ?? '')
@@ -680,14 +697,14 @@ export struct SuwayomiSourceCatalog {
     // With hasUpdate=true the API still reports the installed version.
     // It does not supply the target version until the update succeeds.
     const version = (action === 'update' ? s('source_pkg_installed') + ' ' : '') + 'v' + item.versionName
-    const message = (origin || item.pkgName) + (action === 'update' ? '\n' : ' · ') + version + '\n\n' +
+    const message = names.repository(item, origin) + (action === 'update' ? '\n' : ' · ') + version + '\n\n' +
       s(action === 'uninstall' ? 'suwayomi_uninstall_confirm' : 'suwayomi_install_confirm')
     this.afterKeyboard((restore: () => void): void => {
       this.getUIContext().showAlertDialog(komaAlertOptions({ title, message, autoCancel: true, cancel: restore,
         primaryButton: { value: s('common_cancel'), action: restore },
         secondaryButton: { value: this.extensionLabel(action),
           fontColor: action === 'uninstall' ? ThemeConstants.DANGER : ThemeConstants.BRAND_PRIMARY,
-          action: (): void => { void this.apply([item], action, false) } } }))
+          action: (): void => { void this.apply([item], action, false, names) } } }))
     })
   }
 
@@ -881,7 +898,7 @@ export struct SuwayomiSourceCatalog {
         if (!this.retryBatch) return
         this.retryBatch = false
         if (this.batch.result?.awaitingCheck) void this.checkResult(true)
-        else this.confirmBatch(this.previousAction(), this.failedPackages)
+        else this.confirmBatch(this.previousAction(), this.failedPackages, this.failedNames)
       } }) {
         SourcePackageBatchSheet({ batch: this.batch,
           title: this.batch.result?.singleName ?

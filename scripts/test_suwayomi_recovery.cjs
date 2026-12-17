@@ -410,10 +410,32 @@ test('same-size insertions and removals must not splice offset pages from differ
   }
 })
 
+test('extension actions distinguish the whole catalogue even when search or retry shows one row', () => {
+  const { ServerPackageNames } = evaluate(withoutImports(read('model/SuwayomiExtensions.ets')), globals)
+  const offer = (pkgName, lang, name = 'Sunday Radio') => ({ pkgName, lang, name })
+  const en = offer('test.en', 'en'), multi = offer('test.multi', 'all'), unique = offer('test.unique', 'en', 'Only')
+  const first = offer('test.zh1', 'zh-CN'), second = offer('test.zh2', 'zh-Hans')
+  const language = code => code === 'en' ? '英语' : code === 'all' ? '多语言' : '简体中文'
+  const names = new ServerPackageNames([en, multi, first, second, unique], [en], language)
+  assert.equal(names.full(en), 'Sunday Radio · 英语')
+  const batch = new ServerPackageNames([en, multi, first, second, unique], [unique, multi, first, second], language)
+  assert.equal(batch.full(unique), 'Only')
+  assert.equal(batch.full(multi), 'Sunday Radio · 多语言')
+  assert.equal(batch.full(first), 'Sunday Radio · 简体中文 · test.zh1')
+  assert.equal(batch.full(second), 'Sunday Radio · 简体中文 · test.zh2')
+  assert.equal(batch.scope(first, ''), batch.full(first))
+  assert.equal(batch.scope(first, 'https://store.example'), batch.full(first) + ' · https://store.example')
+  assert.equal(batch.scope(unique, ''), 'Only · test.unique')
+  assert.equal(batch.failure('未完成安装', [unique]), '未完成安装')
+  assert.equal(batch.failure('未完成安装', [multi]), '未完成安装 · Sunday Radio · 多语言')
+  assert.equal(batch.failure('未完成更新', [first]), '未完成更新 · Sunday Radio · 简体中文 · test.zh1')
+  assert.equal(batch.failure('未完成更新', [first, second]), '未完成更新')
+})
+
 test('a second batch without a receipt is reconciled by query, then only actual failures are retried', async () => {
-  const { applyServerPackages, pendingServerPackages, verifyServerPackages } =
+  const { applyServerPackages, pendingServerPackages, verifyServerPackages, ServerPackageNames } =
     evaluate(withoutImports(read('model/SuwayomiExtensions.ets')), globals)
-  const entries = ['a','b','c'].map(pkgName => ({ pkgName, isInstalled: false, isObsolete: false,
+  const entries = ['a','b','c'].map(pkgName => ({ pkgName, name: 'Radio', lang: pkgName, isInstalled: false, isObsolete: false,
     storeIndexUrl: 'https://store.example/repo.json', versionName: '1', versionCodeLong: '1' }))
   const writes = []
   const catalog = new Map(entries.map(item => [item.pkgName,item]))
@@ -433,11 +455,13 @@ test('a second batch without a receipt is reconciled by query, then only actual 
       if (lost) throw Error('lost reply')
     }
   }
-  const apply = offers => applyServerPackages(client, offers, 'install', () => true, () => {})
+  const labels = new ServerPackageNames(entries, entries, lang => lang)
+  const apply = offers => applyServerPackages(client, offers, 'install', () => true, () => {}, labels)
   assert.equal((await apply([entries[0]])).failed.length, 0)
   lost = true
   await assert.rejects(apply(entries), /offline/)
   assert.equal(pendingServerPackages(client).action, 'install')
+  assert.equal(pendingServerPackages(client).names.full(entries[2]), 'Radio · c')
   // The server has accepted b, but its list is unreachable. Only a was
   // verified before this batch. A re-open must distinguish those states.
   assert.deepEqual(pendingServerPackages(client).catalog.map(row => row.isInstalled), [true,false,false])

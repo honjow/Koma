@@ -3,6 +3,7 @@ export type SourcePackageBatchAction = 'install' | 'update' | 'enable' | 'disabl
 export interface SourcePackageBatchFailure {
   id: string
   name: string
+  wrapName?: boolean
   reason: string
 }
 

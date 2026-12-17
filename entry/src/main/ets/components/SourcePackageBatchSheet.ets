@@ -52,9 +52,10 @@ export struct SourcePackageBatchSheet {
           }
           ForEach(this.entries, (failure: SourcePackageBatchFailure) => {
             ListItem() {
-              ConciseListRow({ title: failure.name, subtitle: failure.reason, showChevron: false })
+              ConciseListRow({ title: failure.name, wrapTitle: failure.wrapName ?? false,
+                subtitle: failure.reason, showChevron: false })
             }
-          }, (failure: SourcePackageBatchFailure): string => failure.id + ':' + failure.reason)
+          }, (failure: SourcePackageBatchFailure): string => failure.id + ':' + failure.name + ':' + failure.reason)
         }
       }
     }
