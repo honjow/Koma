@@ -622,6 +622,26 @@
       "value": "결과를 확인하지 못했습니다. 다시 시도하면 서버 서재를 먼저 확인합니다."
     },
     {
+      "name": "suwayomi_queue_incomplete",
+      "value": "대기열 작업을 완료하지 못했습니다"
+    },
+    {
+      "name": "suwayomi_queue_review",
+      "value": "현재 대기열을 확인한 후 다시 시도하세요."
+    },
+    {
+      "name": "suwayomi_marks_pending",
+      "value": "%s개 처리 완료, 1개 동기화 대기, %s개 미처리"
+    },
+    {
+      "name": "suwayomi_marks_interrupted",
+      "value": "%s/%s개 작품의 읽음 상태를 확인했습니다. 나머지는 확인하지 못했습니다."
+    },
+    {
+      "name": "suwayomi_marks_refresh_failed",
+      "value": "선택한 작품을 처리했지만 서재를 새로 고치지 못했습니다"
+    },
+    {
       "name": "suwayomi_category_unconfirmed",
       "value": "저장 결과를 확인할 수 없습니다. 다시 시도하면 먼저 카테고리를 확인합니다."
     },

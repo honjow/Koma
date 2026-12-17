@@ -1,6 +1,36 @@
 import { AppStrings } from '../i18n/AppStrings'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 
+// Both entry points stop on the first interrupted book. Only that book can
+// have a newly queued journal entry. A failed shelf refresh after the batch
+// must not turn unattempted books into pending writes.
+export class ServerReadBatch {
+  private completed: number = 0
+  private pending: boolean = false
+  private readonly total: number
+
+  constructor(total: number) { this.total = total }
+
+  async track(save: Promise<number>): Promise<number> {
+    try {
+      const count = await save
+      this.completed++
+      return count
+    } catch (error) {
+      this.pending = (error as Error).message === 'suwayomi_sync_pending'
+      throw error as Error
+    }
+  }
+
+  failure(): string {
+    if (this.completed === this.total) return AppStrings.get('suwayomi_marks_refresh_failed')
+    if (this.pending && this.total === 1) return AppStrings.get('suwayomi_sync_pending')
+    if (this.pending) return AppStrings.format('suwayomi_marks_pending', String(this.completed),
+      String(this.total - this.completed - 1))
+    return AppStrings.format('suwayomi_marks_interrupted', String(this.completed), String(this.total))
+  }
+}
+
 // Keep informational text and successful results in the form's original alignment.
 export function privateLibraryFormFailed(key: string): boolean {
   return key.endsWith('_failed') || key.includes('_error_') || key === 'server_status_key_unavailable'

@@ -622,6 +622,26 @@
       "value": "結果を確認できません。再試行時にサーバーのライブラリを先に確認します。"
     },
     {
+      "name": "suwayomi_queue_incomplete",
+      "value": "キューの操作が完了しませんでした"
+    },
+    {
+      "name": "suwayomi_queue_review",
+      "value": "現在のキューを確認してから再試行してください。"
+    },
+    {
+      "name": "suwayomi_marks_pending",
+      "value": "処理済み %s 作品、同期待ち 1 作品、未処理 %s 作品"
+    },
+    {
+      "name": "suwayomi_marks_interrupted",
+      "value": "%s/%s 作品の既読状態を確認しました。残りは未確認です。"
+    },
+    {
+      "name": "suwayomi_marks_refresh_failed",
+      "value": "選択した作品は処理されましたが、ライブラリを再読み込みできませんでした"
+    },
+    {
       "name": "suwayomi_category_unconfirmed",
       "value": "保存結果を確認できませんでした。再試行時に、まずカテゴリを確認します。"
     },

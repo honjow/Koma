@@ -10,6 +10,11 @@ export class PrivateLibraryRequestError extends Error {
     this.kind = kind
     this.code = code
   }
+
+  static isAccessDenied(error: Error): boolean {
+    return error instanceof PrivateLibraryRequestError && (error.kind === 'credentials' ||
+      error.kind === 'http' && (error.code === 401 || error.code === 403))
+  }
 }
 
 // The private library form accepts a LAN IPv4 address with an optional port and base path.

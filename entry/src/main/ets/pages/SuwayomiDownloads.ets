@@ -1,6 +1,6 @@
 import { DownloadChapterRow, DownloadQueueHeader } from '../components/DownloadQueueHeader'
 import { KomaMenuChip } from '../components/ui/KomaMenuChip'
-import { SuwayomiQueueAction } from '../remote/SuwayomiClient'
+import { SuwayomiClient, SuwayomiQueueAction, SuwayomiQueueChangeError } from '../remote/SuwayomiClient'
 import { SuwayomiCompletedPage, SuwayomiDownload, SuwayomiQueue } from '../remote/SuwayomiModels'
 import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
@@ -8,7 +8,6 @@ import { GroupedListRowSurface, ListDivider, SectionHeader } from '../components
 import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { KomaMenuAction, KomaMenuController, KomaMenuGroup } from '../components/ui/KomaMenuController'
 import { AppStrings } from '../i18n/AppStrings'
-import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SuwayomiRoute, SuwayomiVisibility } from '../state/SuwayomiNavigation'
 import { komaAlertOptions, komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -128,7 +127,11 @@ export struct SuwayomiDownloads {
     } catch (error) {
       if (ticket === this.epoch) {
         if (run && this.client.knownQueue) this.apply(this.client.knownQueue)
-        this.status.fail(run ? 'suwayomi_change_failed' : 'common_load_failed', () => this.load(), error as Error)
+        // Retry always reads. A failed preflight has not sent a command.
+        if (error instanceof SuwayomiQueueChangeError) {
+          this.status.fail(error.message === 'queue_incomplete' ? 'suwayomi_queue_incomplete' : 'suwayomi_change_failed',
+            () => this.load(), error.reason, 'suwayomi_queue_review')
+        } else this.status.fail('common_load_failed', () => this.load(), error as Error)
       }
     } finally {
       if (ticket === this.epoch) {

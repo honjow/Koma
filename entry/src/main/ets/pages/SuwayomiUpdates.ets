@@ -1,6 +1,7 @@
 import { appReaderSessionStore } from '../model/ReaderSessionStore'
 import { actionableUpdates, collectUpdateSelection, SuwayomiUpdateTarget } from '../model/SuwayomiUpdateSelection'
 import { SuwayomiSync } from '../model/SuwayomiSync'
+import { privateLibraryFailureMessage, ServerReadBatch } from '../model/PrivateLibraryFeedback'
 import { common } from '@kit.AbilityKit'
 import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
@@ -134,7 +135,7 @@ export struct SuwayomiUpdates {
 
   private watch(): void {
     if (!this.live || !this.routeVisibility.shown || !this.routeVisibility.running || this.chrome.selecting || this.chrome.busy ||
-      this.timer !== -1 || this.status.failure || this.routeVisibility.busy || this.loadingMore) return
+      this.timer !== -1 || !this.routeVisibility.updateStateKnown || this.routeVisibility.busy || this.loadingMore) return
     this.timer = setTimeout((): void => {
       this.timer = -1
       if (this.live && this.routeVisibility.shown && !this.chrome.selecting) void this.reload(true)
@@ -195,9 +196,10 @@ export struct SuwayomiUpdates {
     this.loadingMore = refill
     let statusReceived = false
     try {
-      let uncertain = false
+      const wasRunning = this.routeVisibility.running
+      let commandError: Error | undefined
       if (command) {
-        try { await command() } catch (_error) { uncertain = true }
+        try { await command() } catch (error) { commandError = error as Error }
       }
       const status = await this.client.updates()
       if (ticket !== this.epoch) return
@@ -205,7 +207,14 @@ export struct SuwayomiUpdates {
       this.updates = status
       this.routeVisibility.running = status.jobsInfo.isRunning
       this.routeVisibility.updateStateKnown = true
-      if (uncertain) komaShowToast(this.getUIContext(), komaToastOptions({ message: s('suwayomi_change_failed') }))
+      if (commandError && wasRunning === status.jobsInfo.isRunning && this.routeVisibility.shown) {
+        const denied = PrivateLibraryRequestError.isAccessDenied(commandError)
+        const message = denied ? privateLibraryFailureMessage(commandError, 'Suwayomi') : s('suwayomi_change_failed')
+        komaShowToast(this.getUIContext(), komaToastOptions({ message }))
+      }
+      // A list failure must not stop a known running job's progress updates.
+      // Keep its exact retry (filter, page or category list) until invoked.
+      if (poll && this.status.failure) return
       if (!poll || !status.jobsInfo.isRunning && !this.chrome.selecting) {
         // A full selection can cover far more chapters than the viewport.
         // Refresh only through the visible range and one look-ahead page.
@@ -267,7 +276,7 @@ export struct SuwayomiUpdates {
         if (error instanceof PrivateLibraryRequestError && error.kind === 'pagination') this.shiftedWindow = true
         if (!statusReceived) this.routeVisibility.updateStateKnown = false
         // Retry the requested view, never a possibly committed update job.
-        this.status.fail(command ? 'suwayomi_change_failed' : 'common_load_failed',
+        this.status.fail(command && !statusReceived ? 'suwayomi_change_failed' : 'common_load_failed',
           () => this.reload(false, undefined, unread, refill), error as Error, '', refill)
       }
     } finally {
@@ -528,6 +537,7 @@ export struct SuwayomiUpdates {
     if (!this.live || this.chrome.busy || !this.routeVisibility.shown || !this.chrome.selecting) return
     this.chrome.busy = true
     this.stopTimer()
+    let batch: ServerReadBatch | undefined
     try {
       const groups = new Map<number, number[]>()
       for (const row of rows) {
@@ -536,24 +546,25 @@ export struct SuwayomiUpdates {
         chapters.push(suwayomiId(row.chapterId, this.client.serverId, 'chapter'))
         groups.set(id, chapters)
       }
+      if (!download) batch = new ServerReadBatch(groups.size)
       let count = 0
       for (const id of Array.from(groups.keys())) {
         if (!this.live) return
         const selected = groups.get(id)!
-        if (download) count += await this.client.enqueueMissing(id, selected, (): boolean => this.live)
-        else {
+        if (batch) {
           const sync = new SuwayomiSync(this.getUIContext().getHostContext() as common.UIAbilityContext)
-          count += await sync.markRead(this.client, id, true, selected, (): boolean => this.live && this.routeVisibility.shown)
-        }
+          count += await batch.track(sync.markRead(this.client, id, true, selected,
+            (): boolean => this.live && this.routeVisibility.shown))
+        } else count += await this.client.enqueueMissing(id, selected, (): boolean => this.live)
       }
       if (!this.live) return
       if (count) this.chrome.exitSelection(this.getUIContext())
       const message = count ? AppStrings.format(download ? 'library_download_enqueued' : 'manga_detail_marked_count_read', String(count)) :
         s(download ? 'suwayomi_no_pending_downloads' : 'manga_detail_no_markable_chapters')
       komaShowToast(this.getUIContext(), komaToastOptions({ message }))
-    } catch (error) {
-      const reason = (error as Error).message === 'suwayomi_sync_pending' ? 'suwayomi_sync_pending' : 'suwayomi_change_failed'
-      if (this.live) komaShowToast(this.getUIContext(), komaToastOptions({ message: s(reason) }))
+    } catch (_error) {
+      if (this.live && this.routeVisibility.shown) komaShowToast(this.getUIContext(), komaToastOptions({
+        message: batch ? batch.failure() : s('suwayomi_change_failed') }))
     } finally {
       this.chrome.busy = false
       if (this.live) await this.reload()

@@ -211,6 +211,25 @@ test('a just-accepted library update may report idle before it starts, but stop 
     'updateLibrary','libraryUpdateStatus'])
 })
 
+test('a refused start checks status once, while a lost reply still allows a delayed job to appear', async () => {
+  for (const code of [403, 503]) {
+    const calls = []
+    const client = new globals.SuwayomiClient({ server: { id: 'suwayomi-test', baseUrl: 'http://127.0.0.1', authKind: 'none' } },
+      { async request({ body }) {
+        const action = JSON.parse(body).query.match(/result:(\w+)/)[1]
+        calls.push(action)
+        if (action === 'updateLibrary') return { status: code, body: '{}' }
+        const isRunning = calls.length > 2
+        const jobsInfo = { isRunning, totalJobs: isRunning ? 1 : 0, finishedJobs: 0, skippedMangasCount: 0 }
+        return { status: 200, body: JSON.stringify({data: {result: {jobsInfo, mangaUpdates: [], categoryUpdates: []}}}) }
+      } })
+    await assert.rejects(client.updateLibrary(false, 2), { code })
+    assert.equal((await client.updates()).jobsInfo.isRunning, code === 503)
+    assert.deepEqual(calls, code === 403 ? ['updateLibrary', 'libraryUpdateStatus'] :
+      ['updateLibrary', 'libraryUpdateStatus', 'libraryUpdateStatus'])
+  }
+})
+
 test('queue receipts distinguish cancellation and fast completion, including return from a deep chapter', async () => {
   let live = [500, 2]
   let done = Array.from({length: 151}, (_, i) => 499 - i)

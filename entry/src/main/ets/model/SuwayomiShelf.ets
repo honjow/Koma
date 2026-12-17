@@ -10,6 +10,7 @@ import { ContinueReadingCardViewModel, createLibraryContinueReadingCard } from '
 import { OfflineDownloadStatus } from './OfflineDownloadStore'
 import { hasSuwayomiPosition } from './SuwayomiProgress'
 import { SuwayomiSync } from './SuwayomiSync'
+import type { ServerReadBatch } from './PrivateLibraryFeedback'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiCategory, SuwayomiChapter, SuwayomiManga, SuwayomiShelfBatch, SuwayomiShelfWork, suwayomiChapterId,
   suwayomiComicId, suwayomiCover, suwayomiId } from '../remote/SuwayomiModels'
@@ -426,8 +427,9 @@ export class SuwayomiShelf implements HostedShelf {
   }
 
   /** @throws 部分章节未确认时保留本地待同步状态，不推断整批成功。 */
-  markRead(ids: string[], read: boolean): Promise<number> {
-    return this.mutate(ids, (id: number): Promise<number> => this.sync.markRead(this.client, id, read, undefined, (): boolean => !this.cancelled))
+  markRead(ids: string[], read: boolean, batch: ServerReadBatch): Promise<number> {
+    return this.mutate(ids, (id: number): Promise<number> =>
+      batch.track(this.sync.markRead(this.client, id, read, undefined, (): boolean => !this.cancelled)))
   }
 
   canDownload(id: string): boolean {

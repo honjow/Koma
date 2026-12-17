@@ -4,6 +4,7 @@ import { LibraryFilterStore, LibraryFilterPreferenceChanges, LibraryFilterPrefer
 import { LibraryCategoryDisplayStrategy, LibraryStore } from './LibraryStore'
 import { sourceBrowseLayoutRecords, readBrowseFields, writeBrowseFields } from './MigratedPreferenceRecords'
 import { OfflineDownloadStatus } from './OfflineDownloadStore'
+import type { ServerReadBatch } from './PrivateLibraryFeedback'
 
 export interface ShelfSourceChoice {
   filter: LibraryServerSourceFilter
@@ -35,7 +36,7 @@ export interface HostedShelf {
   sourceChoices: ShelfSourceChoice[]
   editCategories(ids: string[], added: string[], removed: string[], edits?: ShelfCategoryEdits): Promise<void>
   remove(ids: string[]): Promise<number>
-  markRead(ids: string[], read: boolean): Promise<number>
+  markRead(ids: string[], read: boolean, batch: ServerReadBatch): Promise<number>
   canDownload(id: string): boolean
   download(ids: string[], unread: boolean): Promise<number>
 }

@@ -127,6 +127,16 @@ interface CategoryPatch {
 export type SuwayomiQueueAction = 'startDownloader' | 'stopDownloader' | 'clearDownloader' |
   'dequeueChapterDownload' | 'enqueueChapterDownload' | 'reorderChapterDownload'
 
+// A fresh, well-formed queue can still show that an operation did not
+// complete. Do not misdiagnose that as a malformed server address.
+export class SuwayomiQueueChangeError extends Error {
+  readonly reason?: Error
+  constructor(confirmed: boolean, reason?: Error) {
+    super(confirmed ? 'queue_incomplete' : 'queue_unconfirmed')
+    this.reason = reason
+  }
+}
+
 const CARD = 'id title author artist inLibrary thumbnailUrl'
 const CATEGORY = 'id name isDefaultCategory'
 const DETAIL = CARD + ' sourceId description genre status source { id name lang iconUrl contentWarning supportsLatest } ' +
@@ -1241,29 +1251,45 @@ export class SuwayomiClient {
     const task = before.queue.find((item: SuwayomiDownload): boolean => item.chapter.id === id)
     if ((action === 'startDownloader' && before.state === 'STARTED') ||
       (action === 'stopDownloader' && before.state === 'STOPPED')) return before
-    if (action === 'clearDownloader' && before.queue.some((item): boolean => !confirmed?.has(item.chapter.id))) throw invalid()
+    if (action === 'clearDownloader' && before.queue.some((item): boolean => !confirmed?.has(item.chapter.id))) {
+      throw new SuwayomiQueueChangeError(true)
+    }
     if (action === 'dequeueChapterDownload' || action === 'enqueueChapterDownload' || action === 'reorderChapterDownload') {
       if (!task || (action === 'enqueueChapterDownload' && task.state !== 'ERROR')) return before
     }
     const to = action === 'reorderChapterDownload' ? bottom ? before.queue.length - 1 : 0 : undefined
     if (to !== undefined && task?.position === to) return before
+    let writeError: Error | undefined
     try {
       await this.queue(action, id, to,
         action === 'clearDownloader' ? before.queue.map((item): number => item.chapter.id) : undefined)
-    } catch (_error) {
+    } catch (error) {
       // Never replay the write. The status may already reflect it.
+      writeError = error as Error
     }
-    const after = await this.queue()
+    let after: SuwayomiQueue
+    try {
+      after = await this.queue()
+    } catch (error) {
+      throw new SuwayomiQueueChangeError(false, error as Error)
+    }
     const row = after.queue.find((item: SuwayomiDownload): boolean => item.chapter.id === id)
     if (action === 'clearDownloader' && after.queue.some((item): boolean => confirmed?.has(item.chapter.id) === true) ||
       action === 'startDownloader' && after.queue.length > 0 && after.state !== 'STARTED' ||
       action === 'stopDownloader' && after.state !== 'STOPPED' ||
       action === 'dequeueChapterDownload' && row !== undefined ||
       action === 'enqueueChapterDownload' && row?.state === 'ERROR' ||
-      action === 'reorderChapterDownload' && row && row.position !== (bottom ? after.queue.length - 1 : 0)) throw invalid()
+      action === 'reorderChapterDownload' && row && row.position !== (bottom ? after.queue.length - 1 : 0)) {
+      throw new SuwayomiQueueChangeError(true, writeError)
+    }
     if (!row && task && (action === 'enqueueChapterDownload' || action === 'reorderChapterDownload')) {
-      const finished = await this.chapters(task.manga.id, [task.chapter.id])
-      if (!finished[0].isDownloaded) throw invalid()
+      try {
+        const finished = await this.chapters(task.manga.id, [task.chapter.id])
+        if (finished[0].isDownloaded) return after
+      } catch (error) {
+        throw new SuwayomiQueueChangeError(false, error as Error)
+      }
+      throw new SuwayomiQueueChangeError(true, writeError)
     }
     return after
   }
@@ -1354,7 +1380,7 @@ export class SuwayomiClient {
 
   async updateLibrary(stop: boolean, category?: number): Promise<void> {
     this.invalidateLibrary()
-    this.updateRequest++
+    const ticket = ++this.updateRequest
     this.awaitingUpdateStart = !stop
     if (stop) {
       await this.run<Object>('mutation{result:updateStop(input:{}){clientMutationId}}')
@@ -1362,6 +1388,15 @@ export class SuwayomiClient {
     }
     const input: Record<string, Object> = {}
     if (category !== undefined) input['categories'] = [category]
-    await this.run<Object>('mutation($input:UpdateLibraryInput!){result:updateLibrary(input:$input){clientMutationId}}', { input })
+    try {
+      await this.run<Object>('mutation($input:UpdateLibraryInput!){result:updateLibrary(input:$input){clientMutationId}}', { input })
+    } catch (error) {
+      // An explicit refusal needs one status read, never the delayed-start
+      // polling. A lost receipt can still mean the server accepted the job.
+      if (ticket === this.updateRequest && PrivateLibraryRequestError.isAccessDenied(error as Error)) {
+        this.awaitingUpdateStart = false
+      }
+      throw error as Error
+    }
   }
 }

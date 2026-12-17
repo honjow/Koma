@@ -1,4 +1,5 @@
 import { HostedShelf } from '../model/HostedShelf'
+import { ServerReadBatch } from '../model/PrivateLibraryFeedback'
 import { resumeLabel } from '../components/ResumeCardContent'
 import { LibraryContentMotion, SelectionControls } from '../state/LibraryMotion'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
@@ -3399,7 +3400,8 @@ export struct LibraryPage {
     }
     if (this.host) {
       if (this.host.progress) return
-      void this.host.markRead(comicIds, isRead).then((count: number): void => {
+      const batch = new ServerReadBatch(comicIds.length)
+      void this.host.markRead(comicIds, isRead, batch).then((count: number): void => {
         if (!count) {
           this.showToast(s('library_batch_read_state_no_chapters'))
           return
@@ -3408,7 +3410,7 @@ export struct LibraryPage {
         this.exitSelectionMode()
       }).catch((error: Error): void => {
         if (error.message === 'shelf_batch_cancelled') return
-        this.showToast(s(error.message === 'suwayomi_sync_pending' ? 'suwayomi_sync_pending' : 'suwayomi_change_failed'))
+        this.showToast(batch.failure())
       })
       return
     }
