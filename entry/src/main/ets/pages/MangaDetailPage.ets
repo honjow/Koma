@@ -1791,10 +1791,13 @@ export struct MangaDetailPage {
       this.params.suwayomi?.onMangaChanged?.(result)
       if (!add && this.serverCategoryWork === work) this.favoriteCategoryPickerShown = false
       if (this.chrome.visible) this.showToast(s(add ? 'suwayomi_added' : 'suwayomi_detached'))
-    } catch (_error) {
+    } catch (error) {
       // The client already attempted a targeted read. Keep the sheet and
       // unsaved checks when neither response confirmed the requested state.
-      if (this.chrome.suwayomi === work && this.chrome.visible) this.showToast(s('suwayomi_change_failed'))
+      if (this.chrome.suwayomi !== work || !this.chrome.visible) return
+      if ((error as Error).message === 'favorite_not_changed') {
+        this.showToast(s(add ? 'suwayomi_add_failed' : 'suwayomi_remove_failed'))
+      } else this.showToast(s('suwayomi_favorite_unconfirmed'))
     }
   }
 
@@ -3135,7 +3138,16 @@ export struct MangaDetailPage {
       (!this.favoriteCategoryPickerShown || (returning && this.serverCategoryWork === work))
     try {
       const rows = await work.categories()
-      if (!current() || !work.manga?.inLibrary) return
+      if (!current()) return
+      if (!work.manga?.inLibrary) {
+        // The book may have left the library on another device between
+        // the preflight and confirmation. Only a successful read may
+        // retire that picker. A network failure still owns the draft.
+        if (this.serverCategoryWork === work) this.favoriteCategoryPickerShown = false
+        if (work.manga) this.params.suwayomi?.onMangaChanged?.(work.manga)
+        this.syncTitleActions()
+        return
+      }
       const ids = new Set(work.manga.categories?.nodes.map((row: SuwayomiCategory): number => row.id) ?? [])
       this.serverChoices = rows.map((row: SuwayomiCategory): LibraryCategoryChoice => {
         return { id: String(row.id), name: row.name, initial: ids.has(row.id) ? 'all' : 'none' }

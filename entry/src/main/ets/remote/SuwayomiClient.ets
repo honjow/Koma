@@ -280,6 +280,7 @@ export class SuwayomiClient {
   // Never seed the view from a different account, even at the same URL.
   private readonly detailFrames = new Map<number, SuwayomiDetails>()
   private readonly detailReads = new Set<DetailRead>()
+  private readonly unverifiedFavorites = new Set<number>()
   private membershipRevision: number = 0
 
   get libraryRevision(): number { return this.membershipRevision }
@@ -401,6 +402,7 @@ export class SuwayomiClient {
   // switch. Reject its queued requests and ignore any late login response.
   close(): void {
     this.closed = true
+    this.unverifiedFavorites.clear()
     this.onMembership = undefined
     this.storeRows = undefined
     this.storeAdds.clear()
@@ -819,20 +821,30 @@ export class SuwayomiClient {
   }
 
   async setLibrary(id: number, inLibrary: boolean): Promise<SuwayomiManga> {
-    this.invalidateLibrary()
-    let manga: SuwayomiShelfWork
-    try {
-      const result = await this.run<LibraryMembershipResult>(`mutation($id:Int!,$value:Boolean!){
-        result:updateManga(input:{id:$id,patch:{inLibrary:$value}}){manga{${DETAIL} ${SHELF_FACTS}}}}`, { id, value: inLibrary })
-      manga = result.manga
-      if (checkedManga(manga).id !== id || manga.inLibrary !== inLibrary) throw invalid()
-    } catch (_error) {
-      // The response can be lost after the server accepted the change.
-      // Read membership independently of the chapter list. An empty list
-      // neither invalidates membership nor authorizes a source refresh.
-      manga = await this.run<SuwayomiShelfWork>(`query($id:Int!){
+    // A lost receipt followed by a failed read leaves the actual favorite
+    // unknown. The next explicit attempt must read this account first. An
+    // empty chapter list is valid and never authorizes a source refresh.
+    const read = async (): Promise<SuwayomiShelfWork> => {
+      const current = await this.run<SuwayomiShelfWork>(`query($id:Int!){
         result:manga(id:$id){${DETAIL} ${SHELF_FACTS}}}`, { id })
-      if (checkedManga(manga).id !== id || manga.inLibrary !== inLibrary) throw invalid()
+      if (checkedManga(current).id !== id) throw invalid()
+      this.unverifiedFavorites.delete(id)
+      return current
+    }
+    let manga = this.unverifiedFavorites.has(id) ? await read() : undefined
+    if (!manga || manga.inLibrary !== inLibrary) {
+      this.invalidateLibrary()
+      try {
+        const result = await this.run<LibraryMembershipResult>(`mutation($id:Int!,$value:Boolean!){
+          result:updateManga(input:{id:$id,patch:{inLibrary:$value}}){manga{${DETAIL} ${SHELF_FACTS}}}}`, { id, value: inLibrary })
+        manga = result.manga
+        if (checkedManga(manga).id !== id || manga.inLibrary !== inLibrary) throw invalid()
+      } catch (_error) {
+        this.ensureCurrent()
+        this.unverifiedFavorites.add(id)
+        manga = await read()
+        if (manga.inLibrary !== inLibrary) throw new Error('favorite_not_changed')
+      }
     }
     const complete = inLibrary && hasShelfFacts(manga) && consistentCounts(manga)
     return this.updatedMembership(manga, complete ? manga : undefined)

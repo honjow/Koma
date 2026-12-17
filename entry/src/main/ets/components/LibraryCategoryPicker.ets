@@ -19,6 +19,7 @@ export interface LibraryCategoryChoice {
 export class CategoryPickerDraft implements ShelfCategoryEdits {
   private edits: Map<string, CategoryCheckState> = new Map()
   private submitted: Set<string> = new Set()
+  private submittedMixed: Set<string> = new Set()
 
   private originals: Map<string, Map<string, boolean>> = new Map()
 
@@ -41,14 +42,21 @@ export class CategoryPickerDraft implements ShelfCategoryEdits {
     return wanted
   }
 
-  submitting(edits: Map<string, CategoryCheckState>): void {
+  submitting(edits: Map<string, CategoryCheckState>, choices: LibraryCategoryChoice[]): void {
     this.save(edits)
     // Until readback, even reverting to the original check can be an
     // explicit compensating change for a partially committed batch.
     this.submitted = new Set(edits.keys())
+    // Partial receipts can make an originally mixed selection look uniform.
+    // Keep the way back to the dash until all the original books were read.
+    for (const choice of choices) {
+      if (choice.initial === 'mixed' && edits.has(choice.id)) this.submittedMixed.add(choice.id)
+    }
   }
 
   awaitingRead(id: string): boolean { return this.submitted.has(id) }
+
+  canRevertMixed(id: string): boolean { return this.submittedMixed.has(id) && this.awaitingRead(id) }
 
   save(edits: Map<string, CategoryCheckState>): void {
     this.edits = new Map(edits)
@@ -58,6 +66,7 @@ export class CategoryPickerDraft implements ShelfCategoryEdits {
   // readback. Only the owner knows when all memberships were read again.
   membershipsConfirmed(comics: Comic[] = []): void {
     this.submitted.clear()
+    this.submittedMixed.clear()
     // A second save can itself have been partial. A mixed aggregate cannot
     // tell whether the particular books the user reverted are back in place.
     for (const id of Array.from(this.originals.keys())) {
@@ -146,7 +155,8 @@ export struct LibraryCategoryPicker {
   private toggleCategoryCheck(choice: LibraryCategoryChoice): void {
     if (this.saving) return
     const current = this.categoryCheck(choice)
-    const next = current === 'all' ? 'none' : current === 'none' && choice.initial === 'mixed' ? 'mixed' : 'all'
+    const mixed = choice.initial === 'mixed' || this.draft?.canRevertMixed(choice.id)
+    const next = current === 'all' ? 'none' : current === 'none' && mixed ? 'mixed' : 'all'
     const checks = new Map<string, CategoryCheckState>(this.checks)
     if (next === choice.initial && !this.draft?.awaitingRead(choice.id)) checks.delete(choice.id)
     else checks.set(choice.id, next)
@@ -161,7 +171,7 @@ export struct LibraryCategoryPicker {
       if (state === 'all') added.push(id)
       else if (state === 'none') removed.push(id)
     })
-    this.draft?.submitting(this.checks)
+    this.draft?.submitting(this.checks, this.choices)
     this.onConfirm(added, removed)
   }
 

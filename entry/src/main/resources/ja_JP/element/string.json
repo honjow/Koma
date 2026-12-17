@@ -610,6 +610,18 @@
       "value": "カテゴリを読み込めませんでした。もう一度お試しください。"
     },
     {
+      "name": "suwayomi_add_failed",
+      "value": "サーバーのライブラリに追加できませんでした"
+    },
+    {
+      "name": "suwayomi_remove_failed",
+      "value": "サーバーのライブラリから削除できませんでした"
+    },
+    {
+      "name": "suwayomi_favorite_unconfirmed",
+      "value": "結果を確認できません。再試行時にサーバーのライブラリを先に確認します。"
+    },
+    {
       "name": "suwayomi_category_unconfirmed",
       "value": "保存結果を確認できませんでした。再試行時に、まずカテゴリを確認します。"
     },

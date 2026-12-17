@@ -610,6 +610,18 @@
       "value": "카테고리를 불러올 수 없습니다. 다시 시도해 주세요."
     },
     {
+      "name": "suwayomi_add_failed",
+      "value": "서버 서재에 추가하지 못했습니다"
+    },
+    {
+      "name": "suwayomi_remove_failed",
+      "value": "서버 서재에서 제외하지 못했습니다"
+    },
+    {
+      "name": "suwayomi_favorite_unconfirmed",
+      "value": "결과를 확인하지 못했습니다. 다시 시도하면 서버 서재를 먼저 확인합니다."
+    },
+    {
       "name": "suwayomi_category_unconfirmed",
       "value": "저장 결과를 확인할 수 없습니다. 다시 시도하면 먼저 카테고리를 확인합니다."
     },
