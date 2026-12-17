@@ -133,7 +133,17 @@ export class LibraryModernHeaderState {
     this.update(statusInset)
   }
 
-  settle(context: UIContext, statusInset: number): void {
+  settle(context: UIContext, statusInset: number, outer?: Scroller): void {
+    // On a short server category a pull can leave the outer Scroll between
+    // the two rows. Snapping just revealDrop still leaves dockOffset minus
+    // feedOffset in the handoff range, with neither set of actions tappable.
+    if (outer && this.feedOffset > this.dockOffset - LIBRARY_CHIP_ROW_HEIGHT &&
+      this.feedOffset < this.dockOffset && this.expandedActions < 1 && this.singleSearch < 1) {
+      const open = this.railDrop >= REVEAL_THRESHOLD
+      outer.scrollTo({ xOffset: 0, yOffset: open ? this.dockOffset - LIBRARY_CHIP_ROW_HEIGHT : this.dockOffset,
+        animation: { duration: REVEAL_SETTLE_MS, curve: Curve.EaseOut } })
+      return
+    }
     if (this.revealDrop <= 0 || this.revealDrop >= LIBRARY_CHIP_ROW_HEIGHT) return
     context.animateTo({ duration: REVEAL_SETTLE_MS, curve: Curve.EaseOut }, (): void => {
       this.revealDrop = this.revealDrop >= REVEAL_THRESHOLD ? LIBRARY_CHIP_ROW_HEIGHT : 0

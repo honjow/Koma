@@ -328,7 +328,7 @@ async function historyScope() {
     'sortSearchResultItems', 'searchResultWithMatchQuality', 'searchResultMatchQuality', 'searchResultScoreForQuality',
     'compactSearchText', 'normalizeSearchText',
     'ensureWebDavSearchActive', 'shortHash', 'section', 'stateSection', 'errorSection',
-    'selectedSourceSummaries', 'sourceMatchesFilter', 'pendingSections'])
+    'selectedSourceSummaries', 'sourceMatchesFilter', 'pendingSections', 'shelfTitle'])
   const methods = owner.members.filter(n => dispatchMethods.has(n.name?.getText(tree))).map(n => n.getText(tree))
   const subjectExports = {}
   const code = ts.transpileModule('export class Subject {' + methods.join('\n') + '}', { compilerOptions: {
@@ -392,6 +392,10 @@ async function historyScope() {
   const pins = ['empty-pin', 'second-pin', 'removed-pin', 'first-pin']
   const sorted = ['empty-pin', 'second-pin', 'first-pin', 'ordinary']
   const sourceOrder = sections => plain(sections.map(value => value.id.replace('wasm:', '')))
+  assert.equal(subject.pendingSections('local')[0].title, 'tab_library')
+  subject.shelfReader = {}
+  assert.equal(subject.pendingSections('local')[0].title, 'suwayomi_library')
+  delete subject.shelfReader
   assert.deepEqual(sourceOrder(subject.pendingSections('source', undefined, pins)), sorted)
   assert.deepEqual(sourceOrder(subject.pendingSections('all', undefined, pins).filter(value => value.sourceKind === 'wasm')), sorted)
   assert.deepEqual(sourceOrder(subject.pendingSections('pinned', undefined, [])), [])

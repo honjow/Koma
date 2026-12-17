@@ -195,7 +195,7 @@ export class CrossSearchService {
       // Local matching runs in the worker pool and can wait behind other work.
       // A network deadline must not discard its eventual, valid library result.
       tasks.push(this.searchLocal(normalizedQuery, undefined, matchMode).catch((error: Error): SourceSearchOutcome => {
-        return { section: this.errorSection('local', AppStrings.get('tab_library'), 'local', safeSearchDiagnostic(error)) }
+        return { section: this.errorSection('local', this.shelfTitle(), 'local', safeSearchDiagnostic(error)) }
       }))
     }
     const privateKinds: CrossSearchSourceKind[] = ['komga', 'kavita', 'suwayomi', 'opds', 'webdav']
@@ -351,11 +351,17 @@ export class CrossSearchService {
     return sourceIds === undefined && !pinnedOnly ? ordered.concat(Array.from(byId.values())) : ordered
   }
 
+  // The server shelf uses the same local search worker as the phone shelf.
+  // Its pending, failed and ready sections must all identify the same scope.
+  private shelfTitle(): string {
+    return AppStrings.get(this.shelfReader ? 'suwayomi_library' : 'tab_library')
+  }
+
   pendingSections(sourceFilter: CrossSearchSourceFilter = 'all', sourceIds?: string[],
     pinnedIds: string[] = []): CrossSearchSection[] {
     const sections: CrossSearchSection[] = []
     if (this.sourceMatchesFilter('local', sourceFilter)) {
-      sections.push(this.stateSection('local', AppStrings.get('tab_library'), 'local', 'running'))
+      sections.push(this.stateSection('local', this.shelfTitle(), 'local', 'running'))
     }
     if (this.sourceMatchesFilter('komga', sourceFilter)) {
       sections.push(this.stateSection('komga', AppStrings.get('route_komga_title'), 'komga', 'running', 'configuration_loading'))
@@ -434,7 +440,7 @@ export class CrossSearchService {
     const libraryStore = this.libraryStore
     const startedAt = Date.now()
     const privateIds = privateLibraryCategoryIds(libraryStore.listCustomCategories())
-    const label = AppStrings.get(this.shelfReader ? 'suwayomi_library' : privateShelfAccess === undefined ? 'tab_library' : 'library_private_shelf')
+    const label = privateShelfAccess === undefined ? this.shelfTitle() : AppStrings.get('library_private_shelf')
     if (privateShelfAccess !== undefined && !privateShelfAccess()) {
       return { section: this.section('local', label, 'local', []) }
     }

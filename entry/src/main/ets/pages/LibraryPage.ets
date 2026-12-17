@@ -888,7 +888,8 @@ export struct LibraryPage {
   }
 
   private onModernOuterScrollStop(): void {
-    this.modernHeader.settle(this.getUIContext(), this.shelfStatusInset())
+    this.modernHeader.settle(this.getUIContext(), this.shelfStatusInset(),
+      this.host && this.modernOuterMounted && !this.modernDocking ? this.modernOuterScroller : undefined)
     if (this.modernDocking) {
       this.modernDocking = false
       this.warmModernNeighbors()

@@ -28,19 +28,42 @@ function shelfLogic() {
     header.text.slice(header.statements.find(ts.isVariableStatement).getStart(), state.end),
     'export class Shelf {',
     'outerScrolled = ' + outer.getText() + ';',
-    ...['onModernScroll', 'paneScrolled', 'updateModernPaneSeparation', 'dockModernCategory']
+    ...['onModernScroll', 'paneScrolled', 'updateModernPaneSeparation', 'dockModernCategory', 'onModernOuterScrollStop']
       .map(name => method(name).getText()),
     '}',
   ].join('\n')
   const code = ts.transpileModule(source, { compilerOptions: {
     target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, experimentalDecorators: true,
   } }).outputText
-  const ports = { exports: {}, $r: key => key, Trace() {}, ObservedV2() {}, ScrollState }
+  const ports = { exports: {}, $r: key => key, Trace() {}, ObservedV2() {}, ScrollState, Curve: { EaseOut: 'easeOut' } }
   runInNewContext(code, ports)
   return ports.exports
 }
 
 const { Shelf, LibraryModernHeaderState, LIBRARY_CHIP_ROW_HEIGHT } = shelfLogic()
+
+test('releasing the server shelf between header positions leaves an actionable title', () => {
+  // 237 stopped at 29 and 32 vp with neither full actions nor docked search tappable.
+  for (const drop of [29, 32]) {
+    const header = new LibraryModernHeaderState()
+    const dock = LIBRARY_CHIP_ROW_HEIGHT
+    let y = dock - drop
+    header.setHeader(false, y, 39)
+    const shelf = Object.assign(new Shelf(), {
+      host: {}, modernHeader: header, modernOuterOffset: y, modernOuterMounted: true,
+      shelfStatusInset: () => 39, onRootScroll() {},
+      getUIContext: () => ({ animateTo: (_, fn) => fn() }),
+      modernOuterScroller: {
+        currentOffset: () => ({ yOffset: y }), isAtEnd: () => y === dock,
+        scrollTo: options => { y = options.yOffset },
+      },
+    })
+    shelf.onModernOuterScrollStop()
+    shelf.outerScrolled(0, ScrollState.Idle)
+    assert.equal(header.expandedActions, 1)
+    assert.equal(header.railDrop, dock)
+  }
+})
 
 test('tapping a category still completes the last physical pixel of docking', () => {
   const header = new LibraryModernHeaderState()
