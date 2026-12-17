@@ -2,7 +2,7 @@ import { SEARCH_TITLE_BOTTOM_HEIGHT } from '../components/SearchTitleField'
 import { packageBatchToast, SourcePackageBatchSheet } from '../components/SourcePackageBatchSheet'
 import { SourcePackageInfoSection } from '../components/SourcePackageInfoSection'
 import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from '../components/ui/KomaSelectionToolbar'
-import { SourcePackageBatchFailure, SourcePackageBatchState } from '../state/SourcePackageBatchState'
+import { SourcePackageBatchFailure, SourcePackageBatchResult, SourcePackageBatchState } from '../state/SourcePackageBatchState'
 import { applyServerPackages, pendingServerPackages, verifyServerPackages } from '../model/SuwayomiExtensions'
 import { playLongPressHaptic } from '../utils/LongPressHaptic'
 import { OrderedSource, PinnedSourceOrderSheet } from '../components/PinnedSourceOrderSheet'
@@ -614,17 +614,23 @@ export struct SuwayomiSourceCatalog {
       this.awaiting = new Set<string>()
       this.setExtensions(result.packages)
       this.status.failure = undefined
-      if (!batch) {
-        if (result.failed.length) this.toast(packageFailureKey(action))
-        return
-      }
-      this.failedPackages = result.failed
-      this.batch.result = { action: action === 'uninstall' ? 'delete' : action, skipped: result.skipped,
+      const receipt: SourcePackageBatchResult = { action: action === 'uninstall' ? 'delete' : action, skipped: result.skipped,
         singleName: rows.length === 1 ? rows[0].name : undefined,
         succeeded: rows.length - result.failed.length - result.skipped, refreshFailed: false,
         failures: result.failed.map((item: SuwayomiExtension): SourcePackageBatchFailure => {
           return { id: item.pkgName, name: item.name, reason: s(packageFailureKey(action)) }
         }) }
+      if (!batch) {
+        // The only hit can disappear from an active search after install.
+        // Use the manager's normal receipt without closing search or moving
+        // tabs. A skipped item or an unverified write is not a new success.
+        if (!present || !this.route.shown) return
+        if (result.failed.length) this.toast(packageFailureKey(action))
+        else if (receipt.succeeded > 0) this.showToast(packageBatchToast(receipt, true))
+        return
+      }
+      this.failedPackages = result.failed
+      this.batch.result = receipt
       this.route.hasBatchResult = true
       if (present && this.route.shown) this.presentBatchResult()
     } catch (error) {

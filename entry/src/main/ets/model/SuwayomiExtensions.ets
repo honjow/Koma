@@ -14,7 +14,7 @@ export interface ServerPackageAttempt {
   // A write invalidates live offers. Preserve the last verified rows only
   // for this client's unresolved operation, never as targets for a retry.
   catalog?: SuwayomiExtension[]
-  skipped: Set<string>
+  submitted: Set<string>
   running?: Promise<ServerPackageResult>
 }
 
@@ -68,7 +68,7 @@ export async function applyServerPackages(client: SuwayomiClient, confirmed: Suw
   if (outstanding.has(client)) throw new PrivateLibraryRequestError('response')
   const unique = new Map<string, SuwayomiExtension>()
   for (const item of confirmed) unique.set(item.pkgName, item)
-  const check: ServerPackageAttempt = { offers: Array.from(unique.values()), action, skipped: new Set<string>(),
+  const check: ServerPackageAttempt = { offers: Array.from(unique.values()), action, submitted: new Set<string>(),
     catalog: client.knownExtensions }
   outstanding.set(client, check)
   return follow(client, check, changePackages(client, check, active, progress))
@@ -85,11 +85,13 @@ async function changePackages(client: SuwayomiClient, check: ServerPackageAttemp
     try {
       const row = await client.extension(id)
       if (!active()) throw new PrivateLibraryRequestError('response')
-      if (reached(action, item, row)) check.skipped.add(id)
-      else if (row.isInstalled === item.isInstalled && row.storeIndexUrl === item.storeIndexUrl &&
+      if (!reached(action, item, row) && row.isInstalled === item.isInstalled && row.storeIndexUrl === item.storeIndexUrl &&
         row.versionCodeLong === item.versionCodeLong && row.versionName === item.versionName &&
         row.isObsolete === item.isObsolete && row.contentWarning === item.contentWarning &&
         (action === 'uninstall' || (action === 'install' ? !row.isObsolete : suwayomiUpdateAvailable(row)))) {
+        // The reply can be lost. Remember attempts across rechecks, without
+        // counting a completed change by another client as a local action.
+        check.submitted.add(id)
         await client.changeExtension(id, action)
       }
     } catch (_error) {
@@ -103,7 +105,7 @@ async function changePackages(client: SuwayomiClient, check: ServerPackageAttemp
 
 async function readBack(client: SuwayomiClient, check: ServerPackageAttempt): Promise<ServerPackageResult> {
   const packages = await client.extensions(false, true)
-  const skipped = check.skipped
+  let skipped = 0
   const action = check.action
   const byId = new Map<string, SuwayomiExtension>()
   for (const row of packages) byId.set(row.pkgName, row)
@@ -111,8 +113,9 @@ async function readBack(client: SuwayomiClient, check: ServerPackageAttempt): Pr
   for (const item of check.offers) {
     if (!reached(action, item, byId.get(item.pkgName))) {
       failed.push(item)
-      skipped.delete(item.pkgName)
+    } else if (!check.submitted.has(item.pkgName)) {
+      skipped++
     }
   }
-  return { packages, failed, skipped: skipped.size }
+  return { packages, failed, skipped }
 }

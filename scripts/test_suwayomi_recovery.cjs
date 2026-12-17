@@ -92,6 +92,12 @@ test('extension retries require the confirmed origin and a real installed versio
   assert.deepEqual((await apply()).failed, [offer])
   current = { ...offer, hasUpdate: false, versionCodeLong: '9007199254740993' }
   assert.equal((await apply()).skipped, 1)
+  // A different client finished while our preflight was unreachable.
+  // Reading the final version must not count a write we never made.
+  client.extension = async () => { throw Error('offline') }
+  const elsewhere = await apply()
+  assert.deepEqual(elsewhere.failed, [])
+  assert.equal(elsewhere.skipped, 1)
   assert.equal(calls, 1)
 })
 
