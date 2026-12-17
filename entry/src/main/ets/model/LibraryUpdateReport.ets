@@ -118,10 +118,19 @@ export function summarizeLibraryUpdateProviders(results: LibraryUpdateComicResul
   return summaries
 }
 
+// A server extension is managed on Suwayomi, independently of the
+// device's source runtime. Keep only public codes across the report,
+// persistence and presentation boundaries, never a GraphQL message.
+export function isSuwayomiUpdateFailure(value: string): boolean {
+  return value === 'suwayomi_source_missing' || value === 'suwayomi_source_unavailable' ||
+    value === 'suwayomi_source_failed' || value === 'suwayomi_server_operation_failed'
+}
+
 export function safeLibraryUpdateFailureCode(value: string | undefined): string {
   if (value === undefined) {
     return 'source_runtime_error'
   }
+  if (isSuwayomiUpdateFailure(value)) return value
   const trimmed = value.trim().toLocaleLowerCase()
   if (trimmed.length === 0) {
     return 'source_runtime_error'

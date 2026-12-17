@@ -38,11 +38,16 @@ export function privateLibraryFormFailed(key: string): boolean {
 
 // A proxy may return a login page, a private address or a token in an error.
 // Both settings and browsing use only known reasons and numeric status codes.
-function privateLibraryReasonKey(error: PrivateLibraryRequestError): string {
+export function privateLibraryReasonKey(error: PrivateLibraryRequestError): string {
   const code = error.code
   if (error.kind === 'credentials') return 'server_hint_credentials'
   if (error.kind === 'response') return 'server_hint_response'
   if (error.kind === 'pagination') return 'server_hint_pagination'
+  if (error.kind === 'source_missing') return 'suwayomi_source_missing'
+  if (error.kind === 'source_unavailable') return 'suwayomi_source_unavailable'
+  if (error.kind === 'source_failed') return 'suwayomi_source_failed'
+  if (error.kind === 'server_operation') return 'suwayomi_server_operation_failed'
+  if (error.kind === 'chapter_pages') return 'suwayomi_chapter_pages_failed'
   if (error.kind === 'network') {
     if (code === 2300028) return 'server_hint_timeout'
     if (code === 2300006 || code === 2300005) return 'server_hint_dns'
@@ -69,4 +74,12 @@ export function privateLibraryFailureMessage(error: Error, provider: string): st
 
 export function privateLibraryDiagnostic(error: Error): string {
   return error instanceof PrivateLibraryRequestError ? `${error.kind}_${error.code}` : 'unknown'
+}
+
+// Preflight failed, the command was explicitly refused, or its receipt
+// could not be confirmed. All three download entries share this distinction.
+export function suwayomiDownloadFailureMessage(error: Error): string {
+  if (error instanceof PrivateLibraryRequestError) return privateLibraryFailureMessage(error as Error, 'Suwayomi')
+  if (error.message === 'download_not_removed') return AppStrings.get('suwayomi_download_not_removed')
+  return AppStrings.get(error.message === 'queue_incomplete' ? 'suwayomi_queue_incomplete' : 'suwayomi_change_failed')
 }

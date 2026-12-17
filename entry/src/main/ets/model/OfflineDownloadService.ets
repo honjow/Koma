@@ -18,9 +18,12 @@ import { OfflineDownloadRuntime } from './OfflineDownloadRuntime'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { downloadWriteFailureReason } from './DownloadDirectoryIndex'
 import { connection } from '@kit.NetworkKit'
+import { PrivateLibraryRequestError, suwayomiPageFailure } from '../remote/PrivateLibraryRequest'
+import { privateLibraryReasonKey } from './PrivateLibraryFeedback'
 import {
   Chapter,
   Comic,
+  ComicSourceKind,
   Page,
 } from './ComicModels'
 import {
@@ -489,7 +492,7 @@ export class OfflineDownloadService {
         lastCheckpointAt = now
       }
     }
-    let pageFetchFailed = false
+    let pageFetchFailure: string | undefined
     let finalizing = false
     let pagePreferences: OfflineDownloadQueuePreferences | undefined
     const unsubscribeQueue = OfflineDownloadRuntime.subscribe(this.store.runtimeKey(), (signal) => {
@@ -542,7 +545,11 @@ export class OfflineDownloadService {
         localPath = writtenPage.localPath ?? localPath
       } catch (error) {
         cancellation.check()
-        pageFetchFailed = true
+        const failure = comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ?
+          suwayomiPageFailure(error as Error) : error as Error
+        if (comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE && failure instanceof PrivateLibraryRequestError) {
+          pageFetchFailure = privateLibraryReasonKey(failure)
+        } else pageFetchFailure = pageFetchFailure ?? 'page_fetch_failed'
         trace.warn('download_page_failed', `[ReaderOffline] step=download_page_failed page=${index} reason=page_fetch_failed ${DiagnosticLogger.errorSummary(error as Error)}`)
         return undefined
       }
@@ -629,7 +636,7 @@ export class OfflineDownloadService {
       if (finalValidation.status === OfflineDownloadedChapterStatus.CORRUPT ||
         finalValidation.pageCount <= 0 || finalValidation.availablePageCount !== finalValidation.pageCount) {
         manifest.status = finalValidation.availablePageCount > 0 ? OfflineDownloadStatus.PARTIAL : OfflineDownloadStatus.FAILED
-        manifest.failureReasonCode = pageFetchFailed ? 'page_fetch_failed' : (finalValidation.reasonCode ?? 'manifest_validation_failed')
+        manifest.failureReasonCode = pageFetchFailure ?? finalValidation.reasonCode ?? 'manifest_validation_failed'
         await checkpoint()
         this.queueStore.upsert(this.queueStore.fromManifest(manifest, labels?.comicTitle ?? comic.title, labels?.chapterTitle ?? chapter.title))
         trace.warn('download_final_validation_failed', `[ReaderOffline] step=download_final_validation_failed pages=${finalValidation.availablePageCount}/${finalValidation.pageCount} reason=${manifest.failureReasonCode}`)

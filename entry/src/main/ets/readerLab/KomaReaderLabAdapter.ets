@@ -15,6 +15,7 @@ import {
   ReaderAssetFailure, ReaderAssetFailureClassifier, ReaderAssetNotice,
 } from '@reader-kit/core'
 import { KomaReaderFailure } from './KomaReaderFailure'
+import { suwayomiPageFailure } from '../remote/PrivateLibraryRequest'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { ReaderFileInformation } from '@reader-kit/ui'
@@ -985,6 +986,9 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
         if (forceReload || source.kind !== ReaderPageRenderKind.REMOTE_URL_IMAGE ||
           source.sourceRuntimeId === undefined || source.sourceRuntimeId.length === 0 ||
           retries >= MAX_AUTOMATIC_PAGE_RETRIES || !this.recoverableImageFailure(error as Error)) {
+          if (this.configs.get(this.unitId(page.unit))?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+            throw suwayomiPageFailure(error as Error)
+          }
           throw error as Error
         }
         retries += 1

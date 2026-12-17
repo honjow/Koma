@@ -52,7 +52,7 @@ import { mangaHttpUrl } from '../model/MangaWebLink'
 import { serverFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { SuwayomiCategory, suwayomiDownloadedComic, suwayomiShelfForDownload } from '../remote/SuwayomiModels'
 import { SuwayomiWork } from '../model/SuwayomiWork'
-import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
+import { privateLibraryFailureMessage, suwayomiDownloadFailureMessage } from '../model/PrivateLibraryFeedback'
 import { SuwayomiRoute } from '../state/SuwayomiNavigation'
 import { MangaDetailHeader, MangaDetailSectionTitle } from '../components/MangaDetailHeader'
 import { DETAIL_READ_BUTTON_CLEARANCE, MangaDetailReadButton, MangaDetailReadMotion } from '../components/MangaDetailReadButton'
@@ -1736,7 +1736,13 @@ export struct MangaDetailPage {
       if (!comic || this.chrome.suwayomi !== work) return
       if (work.manga) this.params.suwayomi?.onMangaChanged?.(work.manga)
       this.showServerDetail(comic)
-      this.feedbackText = work.pending ? s('suwayomi_sync_pending') : ''
+      // A Web turn can change the local shelf's resume card without the
+      // reader ever opening. Publish it only after successful reconciliation.
+      if (work.readingChanged) this.onReadingStateChanged(work.comicId)
+      const warning = work.sourceFailure ? privateLibraryFailureMessage(work.sourceFailure, 'Suwayomi') : ''
+      this.feedbackText = [warning, work.pending ? s('suwayomi_sync_pending') : ''].filter((text: string): boolean =>
+        text.length > 0).join('\n')
+      if (work.sourceFailure && !this.chapters.length) this.sourceDetailContentState = SourceDetailContentState.ERROR
       this.syncTitleActions()
       // History targets may have been dismissed while the NAS was loading.
       const resume = this.params.suwayomi?.resumeChapterId
@@ -1796,6 +1802,7 @@ export struct MangaDetailPage {
       // unsaved checks when neither response confirmed the requested state.
       if (this.chrome.suwayomi !== work || !this.chrome.visible) return
       if ((error as Error).message === 'favorite_not_changed') {
+        this.reconcileServerChoices(work)
         this.showToast(s(add ? 'suwayomi_add_failed' : 'suwayomi_remove_failed'))
       } else this.showToast(s('suwayomi_favorite_unconfirmed'))
     }
@@ -1832,7 +1839,8 @@ export struct MangaDetailPage {
       const changed = await work.download(keys, remove, unreadOnly)
       if (!current()) return
       if (!changed) {
-        if (remove) this.showToast(s('manga_detail_no_matching_chapters'))
+        if (remove) this.showToast(s(keys.length === 1 && work.downloaded?.get(keys[0]) === false ?
+          'suwayomi_download_absent' : 'manga_detail_no_matching_chapters'))
         else this.serverDownloadResult(work, keys)
         return
       }
@@ -1841,10 +1849,21 @@ export struct MangaDetailPage {
         if (selection) this.chapterPresentation.setSelectionMode(false, this.getUIContext())
         this.serverAction(MangaDetailTitleAction.SERVER_QUEUE, work)
       }
-    } catch (_error) {
+    } catch (error) {
       if (!current()) return
-      this.showToast(s('suwayomi_change_failed'))
-      await this.loadServerWork(work, false)
+      if (remove && (error as Error).message === 'download_unconfirmed') {
+        // If the receipt and single-chapter lookup were lost, a fresh
+        // complete catalogue can still confirm the removal without a write.
+        const before = work.downloaded
+        await this.loadServerWork(work, false)
+        if (!current()) return
+        const present = before !== work.downloaded ? work.downloaded?.get(keys[0]) : undefined
+        this.showToast(s(present === undefined ? 'suwayomi_change_failed' :
+          present ? 'suwayomi_download_not_removed' : 'suwayomi_download_deleted'))
+      } else {
+        this.showToast(suwayomiDownloadFailureMessage(error as Error))
+        await this.loadServerWork(work, false)
+      }
     }
   }
 
@@ -3129,6 +3148,19 @@ export struct MangaDetailPage {
     }
   }
 
+  // The server may have moved a book while this sheet was open. Keep
+  // explicit draft checks, but rebase untouched choices on the confirmed
+  // single-book lookup even if the next list of categories cannot load.
+  private reconcileServerChoices(work: SuwayomiWork): void {
+    if (!this.favoriteCategoryPickerShown || this.serverCategoryWork !== work ||
+      !work.manga?.inLibrary || !work.manga.categories) return
+    const ids = new Set(work.manga.categories.nodes.map((row: SuwayomiCategory): string => String(row.id)))
+    this.serverDraft.membershipsConfirmed()
+    this.serverChoices = this.serverChoices.map((row: LibraryCategoryChoice): LibraryCategoryChoice => {
+      return { id: row.id, name: row.name, initial: ids.has(row.id) ? 'all' : 'none' }
+    })
+  }
+
   private async openServerCategories(work: SuwayomiWork, returning: boolean = false): Promise<void> {
     if (work.busy || !work.manga?.inLibrary || this.favoriteChangePending || this.favoriteMatchesShown ||
       this.favoriteCategoryPickerShown && (!returning || work !== this.serverCategoryWork)) return
@@ -3188,6 +3220,7 @@ export struct MangaDetailPage {
         this.syncTitleActions()
         this.showToast(s('library_category_save_failed'))
       } else if (reason === 'category_not_saved') {
+        this.reconcileServerChoices(work)
         this.showToast(s('library_category_save_failed'))
         await this.openServerCategories(work, true)
       } else {

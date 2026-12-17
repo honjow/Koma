@@ -2,6 +2,76 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const { globals, evaluate, read, withoutImports } = require('./remote_server_fixture.cjs')
 
+test('Suwayomi distinguishes a missing extension from a rejected session without replaying a source failure', async () => {
+  // 2.4.2373 returns stored data plus a pathless error for a detail refresh.
+  // Its page resolver instead wraps the same exception in a GraphQL error.
+  const missing = 'Source not installed: 792932060924485302'
+  const rejected = 'Exception while fetching data (/result) : Unauthorized\r\n\r\n'
+  const guest = rejected + 'suwayomi.tachidesk.server.user.UnauthorizedException: Unauthorized\n\tat requireUser'
+  const upstream = rejected + 'java.lang.Exception: Unauthorized'
+  let reply
+  const calls = []
+  const client = new globals.SuwayomiClient(
+    { server: { id: 'suwayomi-test', baseUrl: 'http://127.0.0.1', authKind: 'login' }, credential: {} },
+    { async request({ body }) {
+      const op = JSON.parse(body).query.match(/result:(\w+)/)[1]
+      calls.push(op)
+      return { status: 200, body: JSON.stringify(op === 'login' ? { data: { result: { accessToken: 'session' } } } : reply) }
+    } })
+  reply = { data: { result: { manga: {}, chapters: [] } }, errors: [{ message: missing }] }
+  await assert.rejects(client.details(5, true), { kind: 'source_missing' })
+  assert.equal(client.detailsPreview(5), undefined)
+  // A real uninstall in r2373 takes the nullable-source branch during
+  // refresh. Its pathless error can accompany an out-of-date library row.
+  reply = { data: { result: { manga: {}, chapters: [] } }, errors: [{ message: 'Missing source 101' }] }
+  await assert.rejects(client.details(5, true), { kind: 'source_unavailable' })
+  const root = message => ({ path: ['result'], message })
+  const wrapped = 'Exception while fetching data (/result) : ' + missing +
+    '\r\n\r\nsuwayomi.tachidesk.manga.impl.util.source.StubSource$SourceNotInstalledException: ' + missing
+  reply = { data: null, errors: [root(wrapped)] }
+  await assert.rejects(client.pages(7, 5), { kind: 'source_missing' })
+  for (const errors of [[root(upstream)], [root(guest), root(upstream)], [root('Login required by source')]]) {
+    reply = { data: null, errors }
+    const before = calls.length
+    await assert.rejects(client.pages(7, 5), e => e.kind !== 'credentials' && e.kind !== 'source_missing')
+    assert.deepEqual(calls.slice(before), ['fetchChapterPages'])
+  }
+  reply = { data: null, errors: [root(guest)] }
+  const before = calls.length
+  await assert.rejects(client.pages(7, 5), { kind: 'credentials' })
+  assert.deepEqual(calls.slice(before), ['fetchChapterPages', 'login', 'fetchChapterPages'])
+})
+
+test('an unavailable source still reconciles Web removal and chapter edits from a complete saved catalogue', async () => {
+  const manga = { id: 5, title: 'Saved', inLibrary: true, categories: { nodes: [] }, source: null,
+    sourceId: '101', chapters: { totalCount: 1 } }
+  const chapter = { id: 7, mangaId: 5, name: 'One', sourceOrder: 1, pageCount: 11, lastPageRead: 2,
+    lastReadAt: '1234', isRead: true, isBookmarked: true, isDownloaded: false }
+  const stale = { manga, chapters: [chapter] }
+  const saved = { result: { ...manga, inLibrary: false },
+    catalogue: { nodes: [{ ...chapter, isRead: false, isBookmarked: false }] } }
+  const calls = []
+  const client = new globals.SuwayomiClient(
+    { server: { id: 'suwayomi-test', baseUrl: 'http://127.0.0.1', authKind: 'none' } },
+    { async request({ body }) {
+      const op = JSON.parse(body).query.match(/result:(\w+)/)[1]
+      calls.push(op)
+      const response = op === 'manga' ? { data: saved } :
+        { data: { result: stale }, errors: [{ message: 'Missing source 101' }] }
+      return { status: 200, body: JSON.stringify(response) }
+    } })
+  const failures = []
+  const reload = () => client.details(5, true, true, error => failures.push(error.kind))
+  const fresh = await reload()
+  assert.deepEqual(calls, ['fetchMangaAndChapters', 'manga'])
+  assert.deepEqual(failures, ['source_unavailable'])
+  assert.equal(fresh.manga.inLibrary, false)
+  assert.deepEqual(fresh.chapters, saved.catalogue.nodes)
+  saved.catalogue.nodes = []
+  await assert.rejects(reload(), { kind: 'response' })
+  assert.equal(client.detailsPreview(5), fresh)
+})
+
 test('a retained phone download keeps its original reader identity without joining another catalogue', () => {
   const comicId = globals.suwayomiComicId('suwayomi-a', 23)
   const chapterId = globals.suwayomiChapterId('suwayomi-a', 17)
@@ -70,6 +140,27 @@ test('a local DNS reply must match the question, link and responding host, and n
   assert.equal(count, 1)
 })
 
+test('a Web change can match a draft without submitting it, but must not revive a confirmed batch edit', () => {
+  const picker = withoutImports(read('components/LibraryCategoryPicker.ets')).split('@ComponentV2')[0]
+  const { CategoryPickerDraft } = evaluate(picker, globals)
+  const draft = new CategoryPickerDraft()
+  const choices = first => [{ id: 'a', initial: first }, { id: 'b', initial: 'none' }]
+  // Web added A while the editor was in category management. The user now
+  // adds B, and Web removes A again just before the user confirms both.
+  draft.save(new Map([['a', 'all']]))
+  draft.membershipsConfirmed()
+  const edits = draft.restore(choices('all'))
+  edits.set('b', 'all')
+  draft.save(edits)
+  const submitted = draft.restore(choices('none'))
+  assert.deepEqual([...submitted], [['a', 'all'], ['b', 'all']])
+  draft.submitting(submitted, choices('none'))
+  // Only A succeeded. A subsequent Web removal must survive retrying B.
+  draft.membershipsConfirmed()
+  assert.deepEqual([...draft.restore(choices('all'))], [['b', 'all']])
+  assert.deepEqual([...draft.restore(choices('mixed'))], [['b', 'all']])
+})
+
 test('a lost category reply is checked against the selected book without replaying or dropping other memberships', async () => {
   let ids = [2, 7]
   const calls = []
@@ -93,6 +184,8 @@ test('a lost category reply is checked against the selected book without replayi
   assert.deepEqual(changes, [[2, 7]])
   ids = [1, 2, 7] // Addition alone does not confirm the requested removal.
   await assert.rejects(client.setCategories(5, [2], [1]))
+  // The save failed, but the independent read is still authoritative.
+  assert.deepEqual(changes.at(-1), [1, 2, 7])
   assert.deepEqual(calls, [patch, 'read', patch, 'read'])
 })
 
@@ -135,6 +228,7 @@ test('a stale chapter badge, missing chapter and a lost reply cannot cause a dup
     lastReadAt: '0', sourceOrder: id, isDownloaded: id === 1, isRead: false, isBookmarked: false }))
   const order = [2, 9]
   let sourceId = '33'
+  let installed = true
   const queue = () => ({ state: 'STOPPED', queue: order.map((id, position) => ({
     position, progress: 0, state: 'QUEUED', chapter: { id, name: 'C' + id },
     manga: { id: id === 9 ? 12 : 10, title: 'sample' },
@@ -149,10 +243,15 @@ test('a stale chapter badge, missing chapter and a lost reply cannot cause a dup
         // in a single GraphQL response, including when a mutation reply was lost.
         const result = { nodes: chapters.filter(c => variables.ids.includes(c.id)) }
         const status = query.includes('status:downloadStatus') ? queue() : undefined
-        const owner = {id: variables.id, sourceId}
+        const owner = { id: variables.id, sourceId, source: installed ? { id: sourceId } : null }
         return { status: 200, body: JSON.stringify({ data: { result, status, owner } }) }
       }
       if (query.includes('result:downloadStatus')) return reply(queue())
+      if (query.includes('result:deleteDownloadedChapter')) {
+        writes.push(variables.id)
+        chapters.find(row => row.id === variables.id).isDownloaded = false
+        throw Error('lost delete response')
+      }
       writes.push(variables.input)
       if (query.includes('result:enqueueChapterDownloads')) order.push(...variables.input.ids)
       else if (query.includes('result:dequeueChapterDownloads')) {
@@ -186,6 +285,17 @@ test('a stale chapter badge, missing chapter and a lost reply cannot cause a dup
   await client.changeQueue('clearDownloader', () => true, undefined, false, new Set([9, 3]))
   assert.deepEqual(order, [11])
   assert.deepEqual(writes.at(-1), { ids: [9, 3] })
+  // r2373 can acknowledge a delete against a missing extension's stub
+  // folder without touching the real files. Never send that mutation.
+  const before = writes.length
+  installed = false
+  await assert.rejects(client.deleteDownload(10, 1, () => true), { kind: 'source_unavailable' })
+  await assert.rejects(client.enqueueMissing(10, [3], () => true), { kind: 'source_unavailable' })
+  assert.equal(writes.length, before)
+  installed = true
+  assert.equal(await client.deleteDownload(10, 1, () => true), true)
+  assert.equal(await client.deleteDownload(10, 1, () => true), false)
+  assert.deepEqual(writes.slice(before), [1])
 })
 
 test('a just-accepted library update may report idle before it starts, but stop and skipped jobs are terminal', async () => {

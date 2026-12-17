@@ -37,6 +37,7 @@ import { validateStoredDownloadManifestAsync } from '../model/OfflineDownloadMan
 import {
   DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES,
   hasOfflineDownloadSourceIdentity,
+  isSuwayomiDownloadFailure,
   OfflineDownloadQueueEntry,
   OfflineDownloadQueuePreferences,
   OfflineDownloadQueueRecoverySummary,
@@ -619,6 +620,11 @@ export struct DownloadsPage {
 
   private blockedHelpText(entry: OfflineDownloadQueueEntry): string {
     const reason = this.taskFailureReason(entry)
+    if (entry.comicId.startsWith('suwayomi:') && isSuwayomiDownloadFailure(reason)) {
+      // A stale pending row can resolve to an already complete on-disk
+      // chapter. Its last lookup failure does not block that copy.
+      return this.taskNeedsAttention(entry) ? s(reason).replace('%s', 'Suwayomi') : ''
+    }
     if (reason === DOWNLOAD_CBZ_INSUFFICIENT_SPACE) return s('downloads_cbz_insufficient_space')
     if (reason === 'download_publish_failed') return s('downloads_publish_failed')
     if (reason === 'download_directory_denied') return s('downloads_directory_denied')

@@ -86,10 +86,14 @@ const deps = {
  '../sourceRuntime/SourceSettingsStore': { appSourceSettingsStore: { loadForSource: () => ({}) } },
  '../sourceRuntime/SourceSettingsIdentity': { sourceSettingsFingerprint: () => '' },
 }
+deps['../remote/PrivateLibraryRequest'] = load('../remote/PrivateLibraryRequest', {})
+deps['./PrivateLibraryFeedback'] = load('PrivateLibraryFeedback', {
+ '../remote/PrivateLibraryRequest': deps['../remote/PrivateLibraryRequest'], '../i18n/AppStrings': {},
+})
 deps['./SuwayomiReading'] = load('SuwayomiReading', {
  '../remote/SuwayomiModels': load('../remote/SuwayomiModels', {
   '../model/ComicModels': deps['./ComicModels'],
-  './PrivateLibraryRequest': load('../remote/PrivateLibraryRequest', {}),
+  './PrivateLibraryRequest': deps['../remote/PrivateLibraryRequest'],
  }),
  './RemoteServerStore': { RemoteServerStore: class {
   async suwayomiClient(server) {

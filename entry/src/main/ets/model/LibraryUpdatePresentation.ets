@@ -3,6 +3,7 @@ import type { ReaderSessionStore } from './ReaderSessionStore'
 import { AppStrings } from '../i18n/AppStrings'
 import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { Comic, ComicSourceKind } from './ComicModels'
+import { isSuwayomiUpdateFailure } from './LibraryUpdateReport'
 
 export function libraryUpdateComicTitle(comic: Comic | undefined): string {
   const title = comic?.title.trim() ?? ''
@@ -39,6 +40,7 @@ export function libraryUpdateRowSubtitle(comic: Comic | undefined, detail: strin
 }
 
 export function libraryUpdateFailureText(code: string): string {
+  if (isSuwayomiUpdateFailure(code)) return AppStrings.get(code)
   switch (code) {
     case 'timeout': return AppStrings.get('library_update_failure_timeout')
     case 'network_error': return AppStrings.get('source_pkg_reason_network_error')

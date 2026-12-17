@@ -866,6 +866,34 @@
       "value": "操作を確認できません。再読み込みして結果を確認してください"
     },
     {
+      "name": "suwayomi_source_missing",
+      "value": "サーバーでソースが見つかりません。「拡張機能の管理」でインストール状況を確認してください"
+    },
+    {
+      "name": "suwayomi_download_not_removed",
+      "value": "ダウンロードがサーバーに残っています。もう一度お試しください"
+    },
+    {
+      "name": "suwayomi_download_absent",
+      "value": "この章のダウンロードはすでにサーバーにありません"
+    },
+    {
+      "name": "suwayomi_source_unavailable",
+      "value": "サーバーがこのソースを読み込めません。「拡張機能の管理」で確認してください"
+    },
+    {
+      "name": "suwayomi_source_failed",
+      "value": "サーバーがソースからデータを取得できませんでした。しばらくしてから再試行してください"
+    },
+    {
+      "name": "suwayomi_server_operation_failed",
+      "value": "Suwayomi でエラーが発生しました。再読み込みして再試行してください"
+    },
+    {
+      "name": "suwayomi_chapter_pages_failed",
+      "value": "サーバーのチャプターに不足しているページがあります。再読み込みして再試行してください"
+    },
+    {
       "name": "suwayomi_device_download",
       "value": "端末にダウンロード"
     },

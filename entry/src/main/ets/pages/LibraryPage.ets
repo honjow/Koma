@@ -1,5 +1,5 @@
 import { HostedShelf } from '../model/HostedShelf'
-import { ServerReadBatch } from '../model/PrivateLibraryFeedback'
+import { ServerReadBatch, suwayomiDownloadFailureMessage } from '../model/PrivateLibraryFeedback'
 import { resumeLabel } from '../components/ResumeCardContent'
 import { LibraryContentMotion, SelectionControls } from '../state/LibraryMotion'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
@@ -3549,7 +3549,7 @@ export struct LibraryPage {
             this.showToast(AppStrings.format('library_download_enqueued', String(count)))
             this.exitSelectionMode()
           }).catch((error: Error): void => {
-            if (current() && error.message !== 'shelf_batch_cancelled') this.showToast(s('suwayomi_change_failed'))
+            if (current() && error.message !== 'shelf_batch_cancelled') this.showToast(suwayomiDownloadFailureMessage(error))
           })
             .finally((): void => { this.batchDownloadBusy = false })
         } },

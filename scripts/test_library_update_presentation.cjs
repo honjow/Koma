@@ -21,6 +21,7 @@ const installedSources = new Map([['source-a', '瓜子漫画'], ['source-b', '�
 const { libraryUpdateComicTitle: title, libraryUpdateFailureText: failureText, libraryUpdateRowSubtitle: subtitle,
   ChapterUpdateGroups } =
   loadModel('LibraryUpdatePresentation', {
+    './LibraryUpdateReport': loadModel('LibraryUpdateReport'),
     '../i18n/AppStrings': { AppStrings: { get: key => { assert.ok(strings.has(key), key); return strings.get(key) } } },
     '../sourceRuntime/SourceRuntimeAppRegistry': { sourceDisplayName: (id, fallback) => installedSources.get(id) ?? fallback },
     './ComicModels': comicModels,
@@ -57,6 +58,7 @@ assert.equal(title({ id: 'do-not-show-id', title: ' ' }), strings.get('library_u
 assert.equal(failureText('network_error'), '网络请求失败')
 assert.equal(failureText('timeout'), '请求超时')
 assert.equal(failureText('auth_error'), '登录失效或访问被拒绝')
+assert.equal(failureText('suwayomi_source_unavailable'), strings.get('suwayomi_source_unavailable'))
 assert.equal(failureText('unknown'), '未能确定失败原因')
 const sameName = { ...comics[1], title: comics[0].title }
 assert.equal(subtitle(comics[0], '第 10 话'), '瓜子漫画 · 第 10 话')

@@ -36,7 +36,22 @@ export const DEFAULT_OFFLINE_DOWNLOAD_QUEUE_PREFERENCES: OfflineDownloadQueuePre
   isPaused: false,
   wifiOnly: false,
 }
+// Only known localization keys go into the persistent queue and its backups.
+// Raw server errors can contain private URLs, account data and stack traces.
+const SUWAYOMI_DOWNLOAD_FAILURES: string[] = [
+  'suwayomi_source_missing', 'suwayomi_source_unavailable', 'suwayomi_source_failed',
+  'suwayomi_server_operation_failed', 'suwayomi_chapter_pages_failed',
+  'server_hint_credentials', 'server_hint_forbidden', 'server_hint_endpoint', 'server_hint_response',
+  'server_hint_timeout', 'server_hint_network', 'server_hint_dns', 'server_hint_tls',
+  'server_hint_rate_limit', 'server_hint_server', 'server_hint_request',
+]
+
+export function isSuwayomiDownloadFailure(code: string): boolean {
+  return SUWAYOMI_DOWNLOAD_FAILURES.includes(code)
+}
+
 export const OFFLINE_DOWNLOAD_FAILURE_REASON_CODES: string[] = [
+  ...SUWAYOMI_DOWNLOAD_FAILURES,
   'paused',
   'wifi_only',
   'offline',

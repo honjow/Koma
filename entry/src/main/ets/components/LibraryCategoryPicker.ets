@@ -18,6 +18,7 @@ export interface LibraryCategoryChoice {
 // is open. Carry only explicit changes, never an old copy of the memberships.
 export class CategoryPickerDraft implements ShelfCategoryEdits {
   private edits: Map<string, CategoryCheckState> = new Map()
+  private unsubmitted: Set<string> = new Set()
   private submitted: Set<string> = new Set()
   private submittedMixed: Set<string> = new Set()
 
@@ -44,6 +45,7 @@ export class CategoryPickerDraft implements ShelfCategoryEdits {
 
   submitting(edits: Map<string, CategoryCheckState>, choices: LibraryCategoryChoice[]): void {
     this.save(edits)
+    this.unsubmitted.clear()
     // Until readback, even reverting to the original check can be an
     // explicit compensating change for a partially committed batch.
     this.submitted = new Set(edits.keys())
@@ -59,6 +61,16 @@ export class CategoryPickerDraft implements ShelfCategoryEdits {
   canRevertMixed(id: string): boolean { return this.submittedMixed.has(id) && this.awaitingRead(id) }
 
   save(edits: Map<string, CategoryCheckState>): void {
+    // A Web edit can temporarily agree with a check while the user is in
+    // category management. Only a submission can consume that check. Tapping
+    // another row must neither forget it nor revive a confirmed change.
+    for (const id of this.edits.keys()) {
+      if (!edits.has(id)) this.unsubmitted.delete(id)
+    }
+    edits.forEach((state: CategoryCheckState, id: string): void => {
+      if (state === 'mixed') this.unsubmitted.delete(id)
+      else if (this.edits.get(id) !== state) this.unsubmitted.add(id)
+    })
     this.edits = new Map(edits)
   }
 
@@ -89,7 +101,15 @@ export class CategoryPickerDraft implements ShelfCategoryEdits {
     const pending = new Map<string, CategoryCheckState>()
     for (const choice of choices) {
       const value = this.edits.get(choice.id)
-      if (value && (value !== choice.initial || this.awaitingRead(choice.id))) pending.set(choice.id, value)
+      if (!value) continue
+      if (value !== choice.initial || this.unsubmitted.has(choice.id) || this.awaitingRead(choice.id)) {
+        pending.set(choice.id, value)
+      } else {
+        // This part of the batch was confirmed. A later Web change must
+        // not turn it back into an edit when another row is retried.
+        this.edits.delete(choice.id)
+        this.originals.delete(choice.id)
+      }
     }
     return pending
   }

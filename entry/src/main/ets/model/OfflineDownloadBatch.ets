@@ -3,8 +3,10 @@ import { Chapter, Comic, ComicSourceKind, Page, sameComicIdentity } from './Comi
 import { LibraryStore } from './LibraryStore'
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { resolveSuwayomiPages } from './SuwayomiReading'
+import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
+import { privateLibraryReasonKey } from './PrivateLibraryFeedback'
 import { resolveDownloadChapterPages, resolveSourceChapterPages, SourceChapterPageHydrationResult } from './SourceChapterPageHydrator'
-import { hasOfflineDownloadSourceIdentity, OfflineDownloadQueueEntry, OfflineDownloadQueueStore,
+import { hasOfflineDownloadSourceIdentity, isSuwayomiDownloadFailure, OfflineDownloadQueueEntry, OfflineDownloadQueueStore,
   isOfflineDownloadTaskPending, offlineDownloadTaskKey } from './OfflineDownloadQueueStore'
 import { comicFromSourceManga } from './SourceLibraryComic'
 import { fetchSourceMangaDetail } from './SourceMangaDetailRequest'
@@ -33,6 +35,7 @@ export interface OfflineDownloadBatchRequest {
 
 export function recoverableDownloadEntry(entry: OfflineDownloadQueueEntry): boolean {
   return entry.status !== OfflineDownloadStatus.BLOCKED ||
+    (entry.comicId.startsWith('suwayomi:') && isSuwayomiDownloadFailure(entry.failureReasonCode ?? '')) ||
     ['pages_missing', 'source_pages_failed', 'source_lookup_failed', 'source_not_installed', 'source_disabled', 'wifi_only', 'offline', 'paused', 'download_interrupted']
       .includes(entry.failureReasonCode ?? '')
 }
@@ -166,7 +169,9 @@ async function executeBatch(request: OfflineDownloadBatchRequest, queue: Offline
         }
       } catch (error) {
         DiagnosticLogger.exception('downloads', 'chapter_hydration_failed', error as Error)
-        hydration = { hydrated: false, pageCount: 0, reasonCode: 'source_pages_failed' }
+        const reasonCode = comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE && error instanceof PrivateLibraryRequestError ?
+          privateLibraryReasonKey(error) : 'source_pages_failed'
+        hydration = { hydrated: false, pageCount: 0, reasonCode }
       }
       if (!isPending() || !canStartChapter()) return
       // Source lookup is read-only. The chapter owns the write protection

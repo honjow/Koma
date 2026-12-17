@@ -22,6 +22,7 @@ import {
   LibraryUpdateSummary,
   LibraryUpdateTotals,
   countLibraryUpdateNewChapters,
+  isSuwayomiUpdateFailure,
   summarizeLibraryUpdateProviders,
 } from './LibraryUpdateReport'
 import {
@@ -226,7 +227,7 @@ export function redactLibraryUpdateFailureCode(value: string | undefined): strin
   }
   // A saved report already carries these exact public codes. Only accept
   // fixed points of the redaction below, never an arbitrary raw message.
-  if (value === 'timeout' || value === 'storage_error' || value === 'auth_error' ||
+  if (isSuwayomiUpdateFailure(value) || value === 'timeout' || value === 'storage_error' || value === 'auth_error' ||
     value === 'network_error' || value === 'source_runtime_error' || value === 'unknown' ||
     value === 'all_failed' || value === 'partial_failure') {
     return value

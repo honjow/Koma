@@ -1,7 +1,7 @@
 import { appReaderSessionStore } from '../model/ReaderSessionStore'
 import { actionableUpdates, collectUpdateSelection, SuwayomiUpdateTarget } from '../model/SuwayomiUpdateSelection'
 import { SuwayomiSync } from '../model/SuwayomiSync'
-import { privateLibraryFailureMessage, ServerReadBatch } from '../model/PrivateLibraryFeedback'
+import { privateLibraryFailureMessage, ServerReadBatch, suwayomiDownloadFailureMessage } from '../model/PrivateLibraryFeedback'
 import { common } from '@kit.AbilityKit'
 import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
 import { KomaModalScaffold } from '../components/KomaModalScaffold'
@@ -562,9 +562,9 @@ export struct SuwayomiUpdates {
       const message = count ? AppStrings.format(download ? 'library_download_enqueued' : 'manga_detail_marked_count_read', String(count)) :
         s(download ? 'suwayomi_no_pending_downloads' : 'manga_detail_no_markable_chapters')
       komaShowToast(this.getUIContext(), komaToastOptions({ message }))
-    } catch (_error) {
+    } catch (error) {
       if (this.live && this.routeVisibility.shown) komaShowToast(this.getUIContext(), komaToastOptions({
-        message: batch ? batch.failure() : s('suwayomi_change_failed') }))
+        message: batch ? batch.failure() : suwayomiDownloadFailureMessage(error as Error) }))
     } finally {
       this.chrome.busy = false
       if (this.live) await this.reload()

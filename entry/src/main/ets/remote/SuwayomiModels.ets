@@ -467,9 +467,11 @@ export function suwayomiShelfForDownload(saved: Comic, detail: Comic, keys: stri
 export function suwayomiPages(comic: Comic, key: string, plan: SuwayomiPagePlan): Page[] {
   const server = comic.remoteServerId ?? ''
   const id = suwayomiId(comic.id, server, 'manga')
-  if (!server || plan.chapter.id !== suwayomiId(key, server, 'chapter') || plan.chapter.mangaId !== id ||
-    !Array.isArray(plan.pages) || !plan.pages.length || plan.pages.length !== plan.chapter.pageCount) {
+  if (!server || plan.chapter.id !== suwayomiId(key, server, 'chapter') || plan.chapter.mangaId !== id) {
     throw new PrivateLibraryRequestError('response')
+  }
+  if (!Array.isArray(plan.pages) || !plan.pages.length || plan.pages.length !== plan.chapter.pageCount) {
+    throw new PrivateLibraryRequestError('chapter_pages')
   }
   // A source can reorder chapters. The REST index is stable only within
   // this page plan, and cannot be compared to the GraphQL chapter ID.

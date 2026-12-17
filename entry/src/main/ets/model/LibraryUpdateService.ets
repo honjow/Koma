@@ -39,6 +39,8 @@ import {
   mapKomgaPageToPage,
 } from '../remote/KomgaModels'
 import { retainSuwayomiChapters, suwayomiComic, suwayomiId } from '../remote/SuwayomiModels'
+import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
+import { privateLibraryReasonKey } from './PrivateLibraryFeedback'
 import { KomgaClient } from '../remote/KomgaClient'
 import {
   KavitaChapterDto,
@@ -56,7 +58,7 @@ import {
 } from './LocalLibraryRefreshService'
 
 import { countLibraryUpdateNewChapters, LibraryUpdateComicResult, LibraryUpdateProviderKind,
-  LibraryUpdateSummary, safeLibraryUpdateFailureCode, summarizeResults } from './LibraryUpdateReport'
+  isSuwayomiUpdateFailure, LibraryUpdateSummary, safeLibraryUpdateFailureCode, summarizeResults } from './LibraryUpdateReport'
 
 export { enrichSourceChapterMetadata } from './SourceChapterMetadata'
 export { countLibraryUpdateNewChapters, LibraryUpdateComicResult, LibraryUpdateProviderKind, LibraryUpdateProviderSummary,
@@ -990,7 +992,8 @@ export class LibraryUpdateService {
       result.addedChapterCount = added.length
       result.message = AppStrings.format('library_update_found_new_chapters', added.length)
     } catch (error) {
-      result.message = safeLibraryUpdateFailureCode((error as Error).message)
+      const reason = error instanceof PrivateLibraryRequestError ? privateLibraryReasonKey(error) : ''
+      result.message = isSuwayomiUpdateFailure(reason) ? reason : safeLibraryUpdateFailureCode((error as Error).message)
     }
     return result
   }

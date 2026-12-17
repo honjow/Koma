@@ -60,7 +60,9 @@ interface GraphResult<T> {
 interface DownloadOwner {
   id: number
   sourceId: string
+  source?: DownloadSource
 }
+interface DownloadSource { id: string }
 interface TokenResult {
   accessToken: string
   refreshToken?: string
@@ -164,6 +166,60 @@ function invalid(): PrivateLibraryRequestError {
   return new PrivateLibraryRequestError('response')
 }
 
+// Suwayomi 2.4 returns both a saved catalogue and a pathless error when
+// updating a missing source. Page requests use the GraphQL exception handler
+// instead. Never forward its message, URL, source ID or stack to the UI.
+function missingSource(entry: GraphError): boolean {
+  if (typeof entry?.message !== 'string') return false
+  const message = entry.message
+  if (/^Source not installed: -?\d{1,19}$/.test(message)) return true
+  return /^Exception while fetching data \(\/result\) : Source not installed: (-?\d{1,19})\r?\n\r?\nsuwayomi\.tachidesk\.manga\.impl\.util\.source\.StubSource\$SourceNotInstalledException: Source not installed: \1(?:\r?\n|$)/.test(message)
+}
+
+// A source can also throw "Unauthorized" or "Login required". Only the
+// server's own guard runs before the resolver. Even a null top-level data
+// field can otherwise mean a write was committed and a child failed.
+function rejectedBeforeResolver(query: string, entry: GraphError): boolean {
+  if (typeof entry?.message !== 'string' || !Array.isArray(entry.path) || entry.path.length !== 1) return false
+  const root = entry.path[0]
+  if (typeof root !== 'string' || !['result', 'catalogue', 'status', 'owner'].includes(root) ||
+    !query.includes(root + ':')) return false
+  const message = entry.message
+  const prefix = 'Exception while fetching data (/' + root + ') : '
+  return message.startsWith(prefix) &&
+    /^Unauthorized\r?\n\r?\nsuwayomi\.tachidesk\.server\.user\.UnauthorizedException: Unauthorized(?:\r?\n|$)/.test(message.slice(prefix.length))
+}
+
+function graphFailure<T>(query: string, envelope: GraphEnvelope<T>): PrivateLibraryRequestError {
+  const errors = envelope.errors
+  if (!Array.isArray(errors) || !errors.length ||
+    errors.some((entry: GraphError): boolean => typeof entry?.message !== 'string')) return invalid()
+  if (errors.some(missingSource)) return new PrivateLibraryRequestError('source_missing')
+  // r2373 uses getSourceOrNull for the catalogue and getSourceOrStub
+  // for pages. A failed lookup can also be a broken extension. The
+  // catalogue's pathless exception doesn't prove a particular cause.
+  if (query.includes('result:fetchMangaAndChapters(') && errors.some((entry: GraphError): boolean =>
+    !entry.path && /^Missing source -?\d{1,19}$/.test(entry.message ?? ''))) {
+    return new PrivateLibraryRequestError('source_unavailable')
+  }
+  const result = envelope.data
+  if (!result || (result.result == null && result.catalogue == null && result.owner == null && result.status == null)) {
+    if (errors.every((entry: GraphError): boolean => rejectedBeforeResolver(query, entry))) {
+      return new PrivateLibraryRequestError('credentials')
+    }
+    if (query.includes('result:login(') && errors.length === 1 &&
+      /^(?:Exception while fetching data \(\/result\) : )?Incorrect username or password\.?(?:\r?\n|$)/i.test(errors[0].message ?? '')) {
+      return new PrivateLibraryRequestError('credentials')
+    }
+  }
+  // This is a valid GraphQL reply. It is not an HTML login page. Only
+  // requests which actually invoke a source should direct users to a source.
+  if (/result:fetch(?:MangaAndChapters|ChapterPages|SourceManga)\(/.test(query)) {
+    return new PrivateLibraryRequestError('source_failed')
+  }
+  return new PrivateLibraryRequestError('server_operation')
+}
+
 function positive(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0
 }
@@ -183,11 +239,18 @@ interface StoreAddition {
   candidates?: string[]
 }
 
+interface LibraryMembership {
+  inLibrary: boolean
+  categories?: SuwayomiNodes<SuwayomiCategory>
+}
+
 interface DetailRead {
   id: number
   order: number
   newer?: SuwayomiDetails
-  membership?: SuwayomiManga
+  membership?: LibraryMembership
+  sourceFailure?: PrivateLibraryRequestError
+  superseded?: boolean
 }
 
 // OFFSET can shift even when the total stays the same. Re-read the
@@ -306,22 +369,60 @@ export class SuwayomiClient {
 
   // Each authenticated session owns one shelf. Deliver confirmed changes
   // from every entry point before any follow-up refresh can fail.
-  onMembership?: (row: SuwayomiManga, added?: SuwayomiShelfWork) => void
+  onMembership?: (row: SuwayomiManga, added?: SuwayomiShelfWork) => boolean
 
-  private updatedMembership(row: SuwayomiManga, added?: SuwayomiShelfWork): SuwayomiManga {
-    this.invalidateLibrary()
+  // A complete unfiltered shelf also confirms removals. It can correct the
+  // next detail's cloud button, never the phone favourite or its chapters.
+  // A single page, a filtered search or a failed load must not call this.
+  get membershipReadOrder(): number { return this.sequence }
+
+  private beginDetailRead(id: number): DetailRead {
+    const read: DetailRead = { id, order: ++this.sequence }
+    this.detailReads.add(read)
+    return read
+  }
+
+  rememberShelfMembership(order: number, groups: Map<number, SuwayomiNodes<SuwayomiCategory>>): void {
+    if (this.closed) return
+    this.detailFrames.forEach((frame: SuwayomiDetails, id: number): void => {
+      frame.manga.inLibrary = groups.has(id)
+      frame.manga.categories = groups.get(id)
+    })
+    this.detailReads.forEach((read: DetailRead): void => {
+      if (read.order <= order) read.membership = { inLibrary: groups.has(read.id), categories: groups.get(read.id) }
+    })
+    for (const list of Array.from(this.previews.values())) {
+      for (const item of list.mangas) item.inLibrary = groups.has(item.id)
+    }
+  }
+
+  // The phone shelf, history and category sheet can all observe a Web
+  // edit without a server-shelf route. Publish only confirmed membership
+  // fields. An ordinary unchanged read must not restart an entire shelf.
+  private updatedMembership(row: SuwayomiManga, added?: SuwayomiShelfWork, read?: DetailRead): SuwayomiManga {
+    if (read?.membership) {
+      row.inLibrary = read.membership.inLibrary
+      row.categories = read.membership.categories
+      return row
+    }
+    const changed = this.onMembership?.(row, added)
+    if (!read || changed) this.invalidateLibrary()
     // Popular and latest are cached independently of the library. Retain
     // their rows and ordering, but never seed a previous favourite marker.
     for (const list of Array.from(this.previews.values())) {
       for (const item of list.mangas) if (item.id === row.id) item.inLibrary = row.inLibrary
     }
-    this.revisions.clear()
-    this.detailReads.forEach((read: DetailRead): void => {
-      if (read.id === row.id) read.membership = row
+    if (!read || changed) this.revisions.clear()
+    this.detailReads.forEach((other: DetailRead): void => {
+      if (other.id === row.id && (!read || other.order < read.order)) {
+        other.membership = { inLibrary: row.inLibrary, categories: row.categories }
+      }
     })
     const frame = this.detailFrames.get(row.id)
-    if (frame) this.rememberDetails({ manga: row, chapters: frame.chapters })
-    this.onMembership?.(row, added)
+    if (frame) {
+      frame.manga.inLibrary = row.inLibrary
+      frame.manga.categories = row.categories
+    }
     return row
   }
 
@@ -455,20 +556,7 @@ export class SuwayomiClient {
       throw invalid()
     }
     // An HTTP 200 response with partial data and errors cannot replace a catalogue.
-    if (envelope?.errors?.length) {
-      // A partial mutation may already have committed. Never reissue it
-      // because authorization failed while resolving a nested result field.
-      if (envelope.data?.result !== undefined && envelope.data.result !== null) throw invalid()
-      // A non-null child failure can null out the entire GraphQL result.
-      // Its path still proves that the mutation resolver already ran.
-      if (query.trimStart().startsWith('mutation') && envelope.errors.some((entry: GraphError): boolean =>
-        (entry.path?.length ?? 0) > 1)) throw invalid()
-      if (envelope.errors.some((entry: GraphError): boolean =>
-        /unauthori[sz]ed|unauthenticated|not authenticated|invalid (?:token|credentials)|incorrect username or password|login required/i.test(entry.message ?? ''))) {
-        throw new PrivateLibraryRequestError('credentials')
-      }
-      throw invalid()
-    }
+    if (envelope?.errors && (!Array.isArray(envelope.errors) || envelope.errors.length)) throw graphFailure(query, envelope)
     if (envelope?.data?.result === undefined || envelope.data.result === null) throw invalid()
     return envelope.data
   }
@@ -705,10 +793,23 @@ export class SuwayomiClient {
     return rows
   }
 
+  private observeMembership(row: SuwayomiManga, read: DetailRead): SuwayomiManga {
+    const work = row as SuwayomiShelfWork
+    const complete = work.inLibrary && hasShelfFacts(work) && consistentCounts(work)
+    return this.updatedMembership(row, complete ? work : undefined, read)
+  }
+
   async manga(id: number): Promise<SuwayomiManga> {
-    const result = checkedManga(await this.run<SuwayomiManga>(`query($id:Int!){result:manga(id:$id){${DETAIL}}}`, { id }))
-    if (result.id !== id) throw invalid()
-    return result
+    const read = this.beginDetailRead(id)
+    try {
+      const row = checkedManga(await this.run<SuwayomiManga>(`query($id:Int!){
+        result:manga(id:$id){${DETAIL} ${SHELF_FACTS}}}`, { id }))
+      this.ensureCurrent()
+      if (row.id !== id) throw invalid()
+      return this.observeMembership(row, read)
+    } finally {
+      this.detailReads.delete(read)
+    }
   }
 
   async chapters(id: number, selected?: number[], allowMissing: boolean = false): Promise<SuwayomiChapter[]> {
@@ -716,9 +817,10 @@ export class SuwayomiClient {
   }
 
   private async chapterRows(id: number, selected: number[] | undefined, allowMissing: boolean,
-    onStatus?: (status: SuwayomiQueue) => void): Promise<SuwayomiChapter[]> {
+    onStatus?: (status: SuwayomiQueue, unavailable: boolean) => void, beforeDelete: boolean = false): Promise<SuwayomiChapter[]> {
     if (selected && selected.length === 0) return []
-    const extra = onStatus ? `owner:manga(id:$id){id sourceId} status:downloadStatus{${DOWNLOADS}}` : ''
+    const owner = onStatus || beforeDelete ? 'owner:manga(id:$id){id sourceId source{id}}' : ''
+    const extra = onStatus ? `${owner} status:downloadStatus{${DOWNLOADS}}` : owner
     const data = selected ? await this.queryData<SuwayomiNodes<SuwayomiChapter>>(
       `query($id:Int!,$ids:[Int!]!){result:chapters(condition:{mangaId:$id},filter:{id:{in:$ids}}){nodes{${CHAPTER}}} ${extra}}`,
       { id, ids: selected }) : await this.queryData<SuwayomiNodes<SuwayomiChapter>>(
@@ -729,64 +831,95 @@ export class SuwayomiClient {
       return checkedChapter(row, id)
     })
     if (!allowMissing && wanted && wanted.size > 0) throw invalid()
+    if (beforeDelete && chapters.some((row: SuwayomiChapter): boolean => row.isDownloaded)) {
+      // r2373 derives the folder from source.toString(). A stub uses the
+      // numeric ID instead of the old folder name. Deleting via that stub
+      // can clear the flag while leaving files behind on the server.
+      if (data.owner?.id !== id || !data.owner.sourceId) throw invalid()
+      if (data.owner.sourceId === SUWAYOMI_LOCAL_SOURCE_ID) throw new PrivateLibraryRequestError('server_operation')
+      if (data.owner.source?.id !== data.owner.sourceId) throw new PrivateLibraryRequestError('source_unavailable')
+    }
     if (onStatus) {
       if (!data.status || data.owner?.id !== id || !data.owner.sourceId) throw invalid()
-      onStatus(data.status)
+      onStatus(data.status, data.owner.source === null && data.owner.sourceId !== SUWAYOMI_LOCAL_SOURCE_ID)
       if (data.owner.sourceId === SUWAYOMI_LOCAL_SOURCE_ID) return []
     }
     return chapters
   }
 
-  async details(id: number, refresh: boolean, display: boolean = true): Promise<SuwayomiDetails> {
+  async details(id: number, refresh: boolean, display: boolean = true,
+    onSourceFailure?: (failure: PrivateLibraryRequestError) => void): Promise<SuwayomiDetails> {
     // Shelf checks overlap ordinary detail requests. A later confirmed
     // catalogue wins over a slow one, while category changes update only
     // membership. Failed requests never supersede usable chapters.
-    const read: DetailRead = { id, order: ++this.sequence }
-    this.detailReads.add(read)
+    const read = this.beginDetailRead(id)
     try {
       let response: SuwayomiDetails
       try {
-        response = await this.readDetails(read, refresh)
+        response = await this.readDetails(read, refresh, display && !!onSourceFailure)
       } catch (error) {
         if (this.closed || !read.newer) throw error as Error
         response = read.newer
       }
       if (this.closed) throw new PrivateLibraryRequestError('credentials')
       const details = read.newer ?? response
-      if (read.membership) {
-        details.manga.inLibrary = read.membership.inLibrary
-        details.manga.categories = read.membership.categories
-      }
-      if (!read.newer) {
+      if (!read.newer || read.membership) this.observeMembership(details.manga, read)
+      // A successful read of stored chapters can refresh Web edits, but
+      // cannot turn a concurrent source update into a successful check.
+      if (!read.newer && !read.superseded) {
         this.detailReads.forEach((other: DetailRead): void => {
-          if (other.id === id && other.order < read.order) other.newer = details
+          if (other.id !== id || other.order >= read.order) return
+          other.superseded = true
+          if (!read.sourceFailure) other.newer = details
         })
       }
       // Don't let a whole-shelf check evict the user's recent details.
-      if (display || this.detailFrames.has(id)) this.rememberDetails(details)
+      if (!read.superseded && (display || this.detailFrames.has(id))) this.rememberDetails(details)
+      const failure = read.newer ? undefined : read.sourceFailure
+      if (failure && failure.kind !== 'source_failed') {
+        onSourceFailure?.(failure)
+      } else if (details.manga.source === null && details.manga.sourceId &&
+        details.manga.sourceId !== SUWAYOMI_LOCAL_SOURCE_ID) {
+        // A fresh null source is more specific than a generic fetch error.
+        onSourceFailure?.(new PrivateLibraryRequestError('source_unavailable'))
+      } else if (failure) onSourceFailure?.(failure)
       return details
     } finally {
       this.detailReads.delete(read)
     }
   }
 
-  private async readDetails(read: DetailRead, refresh: boolean): Promise<SuwayomiDetails> {
-    const id = read.id
-    if (!refresh) {
-      // Keep the native first frame and avoid a second network round trip.
-      // Only the root chapters query supports SOURCE_ORDER. An absent or
-      // partial catalogue must never trigger a source refresh.
-      const data = await this.queryData<SuwayomiManga>(`query($id:Int!){
-        result:manga(id:$id){${DETAIL} chapters{totalCount}}
+  private async storedDetails(id: number): Promise<SuwayomiDetails> {
+    // Only the root chapters query supports SOURCE_ORDER. An absent or
+    // partial catalogue must never trigger a source refresh.
+    const data = await this.queryData<SuwayomiManga>(`query($id:Int!){
+        result:manga(id:$id){${DETAIL} ${this.onMembership ? SHELF_FACTS : 'chapters{totalCount}'}}
         catalogue:chapters(condition:{mangaId:$id},order:[{by:SOURCE_ORDER}]){nodes{${CHAPTER}}}}`, { id })
-      if (read.newer) return read.newer
-      if (!data.catalogue) throw invalid()
-      const detail = checkedDetails({ manga: data.result, chapters: nodes(data.catalogue) }, id)
-      if (detail.chapters.length) return detail
+    if (!data.catalogue) throw invalid()
+    return checkedDetails({ manga: data.result, chapters: nodes(data.catalogue) }, id)
+  }
+
+  private async readDetails(read: DetailRead, refresh: boolean, allowStored: boolean): Promise<SuwayomiDetails> {
+    const id = read.id
+    const stored = refresh ? undefined : await this.storedDetails(id)
+    if (read.newer) return read.newer
+    if (stored?.chapters.length) return stored
+    try {
+      return checkedDetails(await this.run<SuwayomiDetails>(`mutation($id:Int!){
+        result:fetchMangaAndChapters(input:{id:$id,fetchManga:true,fetchChapters:true}){
+          manga{${DETAIL} ${this.onMembership ? SHELF_FACTS : 'chapters{totalCount}'}} chapters{${CHAPTER}}}}`, { id }), id)
+    } catch (error) {
+      if (!allowStored || read.newer || !(error instanceof PrivateLibraryRequestError) ||
+        (error.kind !== 'source_missing' && error.kind !== 'source_unavailable' &&
+          error.kind !== 'source_failed')) throw error as Error
+      // Never accept a partial mutation or issue it again. The independent
+      // library query owns progress, bookmarks and membership even if the
+      // extension has gone away since these chapters were saved.
+      read.sourceFailure = error
+      // A separately verified zero count also owns the current membership.
+      // Locally completed downloads remain readable via retainSuwayomiChapters.
+      return stored ?? await this.storedDetails(id)
     }
-    return checkedDetails(await this.run<SuwayomiDetails>(`mutation($id:Int!){
-      result:fetchMangaAndChapters(input:{id:$id,fetchManga:true,fetchChapters:true}){
-        manga{${DETAIL} chapters{totalCount}} chapters{${CHAPTER}}}}`, { id }), id)
   }
 
   async pages(id: number, manga: number): Promise<SuwayomiPagePlan> {
@@ -830,31 +963,38 @@ export class SuwayomiClient {
     return row
   }
 
-  async setLibrary(id: number, inLibrary: boolean): Promise<SuwayomiManga> {
+  async setLibrary(id: number, inLibrary: boolean,
+    onConflict?: (current: SuwayomiManga) => void): Promise<SuwayomiManga> {
     // A lost receipt followed by a failed read leaves the actual favorite
     // unknown. The next explicit attempt must read this account first. An
     // empty chapter list is valid and never authorizes a source refresh.
-    const read = async (): Promise<SuwayomiShelfWork> => {
-      const current = await this.run<SuwayomiShelfWork>(`query($id:Int!){
-        result:manga(id:$id){${DETAIL} ${SHELF_FACTS}}}`, { id })
-      if (checkedManga(current).id !== id) throw invalid()
+    if (this.unverifiedFavorites.has(id)) {
+      const current = await this.manga(id)
       this.unverifiedFavorites.delete(id)
-      return current
+      if (current.inLibrary === inLibrary) return current
     }
-    let manga = this.unverifiedFavorites.has(id) ? await read() : undefined
-    if (!manga || manga.inLibrary !== inLibrary) {
-      this.invalidateLibrary()
-      try {
-        const result = await this.run<LibraryMembershipResult>(`mutation($id:Int!,$value:Boolean!){
-          result:updateManga(input:{id:$id,patch:{inLibrary:$value}}){manga{${DETAIL} ${SHELF_FACTS}}}}`, { id, value: inLibrary })
-        manga = result.manga
-        if (checkedManga(manga).id !== id || manga.inLibrary !== inLibrary) throw invalid()
-      } catch (_error) {
-        this.ensureCurrent()
-        this.unverifiedFavorites.add(id)
-        manga = await read()
-        if (manga.inLibrary !== inLibrary) throw new Error('favorite_not_changed')
+    this.invalidateLibrary()
+    const write = this.beginDetailRead(id)
+    let manga: SuwayomiShelfWork
+    try {
+      const result = await this.run<LibraryMembershipResult>(`mutation($id:Int!,$value:Boolean!){
+        result:updateManga(input:{id:$id,patch:{inLibrary:$value}}){manga{${DETAIL} ${SHELF_FACTS}}}}`, { id, value: inLibrary })
+      manga = result.manga
+      // A Web edit may have overtaken the receipt. Resolve the conflict
+      // with a read, not another mutation or a stale favourite marker.
+      if (write.membership || checkedManga(manga).id !== id || manga.inLibrary !== inLibrary) throw invalid()
+    } catch (_error) {
+      this.ensureCurrent()
+      this.unverifiedFavorites.add(id)
+      const current = await this.manga(id)
+      this.unverifiedFavorites.delete(id)
+      if (current.inLibrary !== inLibrary) {
+        onConflict?.(current)
+        throw new Error('favorite_not_changed')
       }
+      return current
+    } finally {
+      this.detailReads.delete(write)
     }
     const complete = inLibrary && hasShelfFacts(manga) && consistentCounts(manga)
     return this.updatedMembership(manga, complete ? manga : undefined)
@@ -862,7 +1002,8 @@ export class SuwayomiClient {
 
   // The native picker commits one delta on confirmation. Category zero is
   // virtual and is never sent as a real membership.
-  async setCategories(id: number, added: number[], removed: number[]): Promise<SuwayomiManga> {
+  async setCategories(id: number, added: number[], removed: number[],
+    onConflict?: (current: SuwayomiManga) => void): Promise<SuwayomiManga> {
     if (!positive(id) || !added.length && !removed.length ||
       added.concat(removed).some((category: number): boolean => !positive(category)) ||
       added.some((category: number): boolean => removed.includes(category))) throw invalid()
@@ -875,12 +1016,13 @@ export class SuwayomiClient {
       return added.every((item: number): boolean => memberships.has(item)) &&
         removed.every((item: number): boolean => !memberships.has(item))
     }
+    const write = this.beginDetailRead(id)
     let manga: SuwayomiManga
     try {
       const result = await this.run<MangaResult>(`mutation($id:Int!,$patch:UpdateMangaCategoriesPatchInput!){
         result:updateMangaCategories(input:{id:$id,patch:$patch}){manga{${DETAIL}}}}`, { id, patch })
       manga = checkedManga(result.manga)
-      if (!saved(manga)) throw invalid()
+      if (write.membership || !saved(manga)) throw invalid()
     } catch (_error) {
       // Both pickers must resolve a lost receipt before deciding to keep the
       // draft. Read just this book, never replay the write or compare unrelated
@@ -891,7 +1033,15 @@ export class SuwayomiClient {
       } catch (_readError) {
         throw new Error('category_unconfirmed')
       }
-      if (!saved(manga)) throw new Error('category_not_saved')
+      if (!saved(manga)) {
+        // The picker can outlive its detail preview. A successful read
+        // still owns the cloud button even when the write was rejected.
+        onConflict?.(manga)
+        throw new Error('category_not_saved')
+      }
+      return manga
+    } finally {
+      this.detailReads.delete(write)
     }
     return this.updatedMembership(manga)
   }
@@ -1175,7 +1325,9 @@ export class SuwayomiClient {
     if (!active()) return []
     const ticket = ++this.queueRequest
     const queued = new Set<number>()
-    const fresh = await this.chapterRows(manga, unique, allowDetached, (status: SuwayomiQueue): void => {
+    let sourceUnavailable = false
+    const fresh = await this.chapterRows(manga, unique, allowDetached, (status: SuwayomiQueue, unavailable: boolean): void => {
+      sourceUnavailable = unavailable
       for (const task of this.rememberQueue(ticket, status).queue) queued.add(task.chapter.id)
     })
     if (!active() || !fresh.length) return []
@@ -1183,7 +1335,11 @@ export class SuwayomiClient {
     // removed it. Only an explicitly returned chapter is eligible for enqueue.
     const available = new Set(fresh.filter((row): boolean => !row.isDownloaded && (!unreadOnly || !row.isRead))
       .map((row): number => row.id))
-    return unique.filter((id: number): boolean => available.has(id) && !queued.has(id))
+    const requested = unique.filter((id: number): boolean => available.has(id) && !queued.has(id))
+    // Existing jobs and downloads can outlive an extension. Only block a
+    // new enqueue for an unavailable source, never reading or removing files.
+    if (sourceUnavailable && requested.length) throw new PrivateLibraryRequestError('source_unavailable')
+    return requested
   }
 
   // Reconcile an uncertain enqueue against both places it may have landed.
@@ -1194,25 +1350,34 @@ export class SuwayomiClient {
     // A concurrent poll may own the latest UI frame. Only this request's
     // actual reply (or a direct read after reply loss) can confirm its writes.
     let receipt: SuwayomiQueue
+    let uncertain = false
     try {
       receipt = await this.enqueue(wanted)
     } catch (error) {
       // A transport failure can follow a committed enqueue. Never repeat it.
-      if (!active()) throw error as Error
-      receipt = await this.queue()
+      if (!active() || PrivateLibraryRequestError.isAccessDenied(error as Error) ||
+        (error instanceof PrivateLibraryRequestError && error.kind === 'source_missing')) throw error as Error
+      uncertain = true
+      try {
+        receipt = await this.queue()
+      } catch (lookup) {
+        throw new SuwayomiQueueChangeError(false, lookup as Error)
+      }
     }
     const waiting = new Set(receipt.queue.map((item): number => item.chapter.id))
     const check = wanted.filter((id: number): boolean => !waiting.has(id))
     if (check.length) {
-      const finished = await this.chapters(manga, check)
-      if (finished.length !== check.length || finished.some((row): boolean => !row.isDownloaded)) throw invalid()
+      let finished: SuwayomiChapter[]
+      try {
+        finished = await this.chapters(manga, check)
+      } catch (lookup) {
+        throw new SuwayomiQueueChangeError(false, lookup as Error)
+      }
+      if (finished.length !== check.length || finished.some((row): boolean => !row.isDownloaded)) {
+        throw new SuwayomiQueueChangeError(!uncertain)
+      }
     }
     return wanted.length
-  }
-
-  replaceChapterFrame(manga: number, chapters: SuwayomiChapter[]): void {
-    const frame = this.detailFrames.get(manga)
-    if (frame && !this.closed) this.rememberDetails({ manga: frame.manga, chapters })
   }
 
   async queue(action?: SuwayomiQueueAction, id?: number, to?: number, ids?: number[]): Promise<SuwayomiQueue> {
@@ -1294,15 +1459,38 @@ export class SuwayomiClient {
     return after
   }
 
-  async deleteDownload(id: number): Promise<void> {
-    await this.run<Object>('mutation($id:Int!){result:deleteDownloadedChapter(input:{id:$id}){clientMutationId}}', { id })
+  /** @throws 只核对同一作品的目标章。明确拒绝保留原因，回执失联后不重发删除。 */
+  async deleteDownload(manga: number, id: number, active: () => boolean): Promise<boolean> {
+    const current = await this.chapterRows(manga, [id], false, undefined, true)
+    if (!active()) return false
+    const changed = current[0].isDownloaded
+    if (changed) {
+      try {
+        await this.run<Object>('mutation($id:Int!){result:deleteDownloadedChapter(input:{id:$id}){clientMutationId}}', { id })
+      } catch (error) {
+        if (PrivateLibraryRequestError.isAccessDenied(error as Error)) throw error as Error
+        this.ensureCurrent()
+      }
+      // The mutation only echoes a client ID. Success and a lost receipt
+      // both require the same readback, independent of unrelated chapters.
+      let checked: SuwayomiChapter[]
+      try {
+        checked = await this.chapters(manga, [id])
+      } catch (_error) {
+        throw new Error('download_unconfirmed')
+      }
+      if (checked[0].isDownloaded) throw new Error('download_not_removed')
+    }
     this.ensureCurrent()
+    const cached = this.detailFrames.get(manga)?.chapters.find((row: SuwayomiChapter): boolean => row.id === id)
+    if (cached) cached.isDownloaded = false
     ++this.completedRequest
     if (this.completedFrame) this.completedFrame = {
       rows: this.completedFrame.rows.filter((row: SuwayomiDownload): boolean => row.chapter.id !== id),
       before: this.completedFrame.before }
     this.departed.delete(id)
     this.recentCompleted.delete(id)
+    return changed
   }
 
   private releaseQuery(unread: boolean, fields: string, selected: boolean = false): string {

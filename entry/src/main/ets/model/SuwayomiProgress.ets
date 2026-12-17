@@ -11,20 +11,36 @@ export function hasSuwayomiPosition(timestamp: number, index: number, pages: num
     Number.isSafeInteger(pages) && (pages <= 0 || index < pages)
 }
 
+function ownsTurn(change: SuwayomiPending, remote: SuwayomiChapter): boolean {
+  const remoteTime = Number(remote.lastReadAt) * 1000
+  const previousTurn = change.acknowledgedPage === remote.lastPageRead && change.acknowledgedTime === remoteTime
+  return previousTurn || remoteTime <= (change.pageTime ?? 0)
+}
+
+// An omitted page can mean either a newer Web turn or a temporary change
+// in the number of pages. Only the former supersedes the local edit.
+export function deferSuwayomiPage(change: SuwayomiPending, remote: SuwayomiChapter): boolean {
+  if (change.page === undefined || change.page === 0 || change.page < remote.pageCount) return false
+  if (remote.pageCount > 0 && remote.lastPageRead >= remote.pageCount) return true
+  // A Mihon import can already have a valid saved index before the count
+  // is known. Read that position, but don't write a positive index yet.
+  // Suwayomi clamps it to zero and timestamps the clamped value as a turn.
+  return ownsTurn(change, remote) && (change.page !== remote.lastPageRead || Number(remote.lastReadAt) === 0)
+}
+
 // Suwayomi lastReadAt is in whole seconds and tracks page turns only.
 // A newer remote page wins a delayed offline write. Explicit read / bookmark
 // edits have no such timestamp and are merged independently, including false.
 export function suwayomiPatch(change: SuwayomiPending, remote: SuwayomiChapter): SuwayomiChapterPatch {
   const patch: SuwayomiChapterPatch = {}
   const remoteTime = Number(remote.lastReadAt) * 1000
-  const previousTurn = change.acknowledgedPage === remote.lastPageRead && change.acknowledgedTime === remoteTime
   // An untouched chapter and one opened at page 1 both use index zero.
   // A real page edit must establish lastReadAt once, even on that first
   // page. A later readback, or a flag edit alone, must not stamp it again.
   const firstVisit = change.page === 0 && remoteTime === 0 && (change.pageTime ?? 0) > 0
   if (change.page !== undefined && (change.page !== remote.lastPageRead || firstVisit) &&
-    (previousTurn || remoteTime <= (change.pageTime ?? 0)) &&
-    (remote.pageCount <= 0 || change.page < remote.pageCount)) patch.lastPageRead = change.page
+    ownsTurn(change, remote) &&
+    !deferSuwayomiPage(change, remote)) patch.lastPageRead = change.page
   if (change.read !== undefined && change.read !== remote.isRead) patch.isRead = change.read
   if (change.bookmarked !== undefined && change.bookmarked !== remote.isBookmarked) patch.isBookmarked = change.bookmarked
   return patch

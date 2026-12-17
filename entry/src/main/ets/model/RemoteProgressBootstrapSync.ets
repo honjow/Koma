@@ -87,7 +87,9 @@ export class RemoteProgressBootstrapSync {
           }
         }, empty)
         if (!(await sessionStore.flushAsync())) throw new Error('reader_progress_save_failed')
-        RemoteProgressSyncBridge.markSuccess()
+        // A failed pass must not suppress the first foreground retry once
+        // the server becomes reachable again. Still publish partial success.
+        if (total.synced > 0 || total.failed === 0) RemoteProgressSyncBridge.markSuccess()
         console.info(`[BootstrapSync] step=done updated=${total.updated} synced=${total.synced} failed=${total.failed}`)
         return total
       })

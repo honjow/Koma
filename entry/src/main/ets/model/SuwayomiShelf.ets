@@ -12,7 +12,7 @@ import { hasSuwayomiPosition } from './SuwayomiProgress'
 import { SuwayomiSync } from './SuwayomiSync'
 import type { ServerReadBatch } from './PrivateLibraryFeedback'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
-import { SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiCategory, SuwayomiChapter, SuwayomiManga, SuwayomiShelfBatch, SuwayomiShelfWork, suwayomiChapterId,
+import { SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiCategory, SuwayomiChapter, SuwayomiManga, SuwayomiNodes, SuwayomiShelfBatch, SuwayomiShelfWork, suwayomiChapterId,
   suwayomiComicId, suwayomiCover, suwayomiId } from '../remote/SuwayomiModels'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 
@@ -227,6 +227,7 @@ export class SuwayomiShelf implements HostedShelf {
   @Trace frame?: ServerShelfSnapshot
   @Trace revision: number = 0
   private request?: Promise<void>
+  private duringLoad?: Map<number, SuwayomiManga>
   private generation: number = 0
   private loadedVersion: number = -1
   @Trace progress: string = ''
@@ -254,8 +255,9 @@ export class SuwayomiShelf implements HostedShelf {
     this.client = client
     this.sync = new SuwayomiSync(context)
     this.filters = new HostedShelfPreferences(context, client.serverId)
-    client.onMembership = (row: SuwayomiManga, added?: SuwayomiShelfWork): void => {
-      this.acceptMembership(row, added)
+    client.onMembership = (row: SuwayomiManga, added?: SuwayomiShelfWork): boolean => {
+      this.duringLoad?.set(row.id, row)
+      return this.acceptMembership(row, added)
     }
   }
 
@@ -287,7 +289,10 @@ export class SuwayomiShelf implements HostedShelf {
     if (this.request && !force) return this.request
     const ticket = ++this.generation
     const read = this.load(ticket, start).finally((): void => {
-      if (ticket === this.generation) this.request = undefined
+      if (ticket === this.generation) {
+        this.request = undefined
+        this.duringLoad = undefined
+      }
     })
     this.request = read
     return read
@@ -297,7 +302,12 @@ export class SuwayomiShelf implements HostedShelf {
   private async load(ticket: number, start?: ServerShelfStart): Promise<void> {
     await this.filters.load()
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (ticket !== this.generation) return
       const version = this.client.libraryRevision
+      const order = this.client.membershipReadOrder
+      const groups = new Map<number, SuwayomiNodes<SuwayomiCategory>>()
+      const observed = new Map<number, SuwayomiManga>()
+      this.duringLoad = observed
       const seed = attempt === 0 && start?.revision === version ? start : undefined
       const snapshot = new ServerShelfSnapshot(seed?.categories ?? await this.client.categories())
       let total = -1
@@ -317,6 +327,7 @@ export class SuwayomiShelf implements HostedShelf {
           if (row.id <= previous) break
           previous = row.id
           snapshot.include(this.client.serverId, row)
+          groups.set(row.id, row.categories!)
         }
         if (snapshot.sourceIds.size !== offset + rows.length) break
         offset += rows.length
@@ -325,9 +336,20 @@ export class SuwayomiShelf implements HostedShelf {
           continue
         }
         if (offset !== total) break
+        // A newer single-book read can confirm the visible shelf while
+        // contradicting a delayed page (A -> B -> A on the Web). Retry only
+        // if the completed snapshot actually conflicts with that read.
+        if (Array.from(observed.values()).some((row: SuwayomiManga): boolean => {
+          const saved = groups.get(row.id)
+          if (!saved || !row.inLibrary) return !!saved !== row.inLibrary
+          if (!row.categories) return false
+          const ids = new Set(row.categories.nodes.map((item: SuwayomiCategory): number => item.id))
+          return ids.size !== saved.nodes.length || saved.nodes.some((item: SuwayomiCategory): boolean => !ids.has(item.id))
+        })) break
         snapshot.finish()
         this.client.rememberCategoryCounts(snapshot.categoryCounts)
         this.filters.restoreOrders(snapshot.store)
+        this.client.rememberShelfMembership(order, groups)
         this.loadedVersion = version
         this.frame = snapshot
         this.revision++

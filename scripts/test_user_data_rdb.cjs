@@ -677,6 +677,33 @@ test('a slow Suwayomi reply cannot erase a second page turn, while a newer indep
     await new SuwayomiSync(context).sync(server, comicId)
     assert.equal(sessions.getProgress(comicId), undefined)
     assert.equal(sessions.getChapterProgress(comicId, chapterId).pageIndex, 5)
+
+    // A temporarily shorter server chapter cannot accept this turn. Its
+    // read flag can still be confirmed and subsequently undone on the Web.
+    turn(8, 160100)
+    sessions.queueSuwayomiRead(server, comicId, [chapterId], true)
+    remote.pageCount = 6
+    const partial = []
+    client.updateChapters = async (ids, manga, patch) => {
+      partial.push(patch)
+      Object.assign(remote, patch)
+      if (patch.lastPageRead !== undefined) remote.lastReadAt = '162'
+      return [{ ...remote }]
+    }
+    assert.equal((await flush()).pending, true)
+    open()
+    const [waiting] = sessions.pendingSuwayomi(server, comicId)
+    assert.equal(waiting.page, 8)
+    assert.equal(waiting.read, undefined)
+    remote.isRead = false
+    for (const pages of [6, -1, 0]) {
+      remote.pageCount = pages
+      assert.equal((await flush()).pending, true)
+    }
+    remote.pageCount = 10
+    assert.equal((await flush()).pending, false)
+    assert.deepEqual(partial, [{ isRead: true }, { lastPageRead: 8 }])
+    assert.equal(sessions.chapterReadingState(comicId, chapterId).isRead, false)
   } finally {
     env.close()
   }

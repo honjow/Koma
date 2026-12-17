@@ -333,6 +333,8 @@ export interface SuwayomiPending {
   // Only an exact echo of an earlier local turn can bypass the server clock.
   acknowledgedPage?: number
   acknowledgedTime?: number
+  // Transient receipt scope. A short page list can still confirm the flags.
+  deferPage?: boolean
   read?: boolean
   bookmarked?: boolean
 }
@@ -1207,7 +1209,7 @@ export class ReaderRdbStorage {
     // The whole-row fast path also supports journals written before field
     // revisions. A concurrent edit to a different field must not re-send the
     // acknowledged read flag or bookmark to another device.
-    const cleared = this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ? AND chapter_id = ? AND revision = ?',
+    const cleared = row.deferPage ? 0 : this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ? AND chapter_id = ? AND revision = ?',
       [row.comicId, row.chapterId, row.revision])
     if (cleared !== 1) {
       if (row.read !== undefined) this.store.executeSync(
@@ -1216,6 +1218,7 @@ export class ReaderRdbStorage {
       if (row.bookmarked !== undefined) this.store.executeSync(
         'UPDATE suwayomi_pending SET bookmarked = NULL WHERE comic_id = ? AND chapter_id = ? AND ' + BOOKMARK_REVISION + ' = ?',
         [row.comicId, row.chapterId, pendingFieldRevision(row.revision, 64)])
+      if (row.deferPage) return
       if (row.acknowledgedPage !== undefined) this.store.executeSync(
         'UPDATE suwayomi_pending SET page_index = NULL, page_time = NULL WHERE comic_id = ? AND chapter_id = ? AND ' +
         PAGE_REVISION + ' = ?', [row.comicId, row.chapterId, pendingFieldRevision(row.revision, 0)])

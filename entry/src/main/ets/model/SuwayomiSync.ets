@@ -1,12 +1,13 @@
 import { common } from '@kit.AbilityKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
+import type { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { SuwayomiChapter, SuwayomiChapterPatch, suwayomiChapterId, suwayomiComicId, SuwayomiDetails, suwayomiId } from '../remote/SuwayomiModels'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { bindSuwayomiChanges, SuwayomiPending, suwayomiReadRevision } from './ReaderRdbStorage'
 import { appReaderSessionStore, ChapterReadingState, copyReadingProgress, PersistentReaderSessionStore, ReaderChapterKey } from './ReaderSessionStore'
 import { RemoteServerStore } from './RemoteServerStore'
-import { mergeSuwayomiChapter, suwayomiPatch } from './SuwayomiProgress'
+import { deferSuwayomiPage, mergeSuwayomiChapter, suwayomiPatch } from './SuwayomiProgress'
 
 // Serialise only this manga. A stale pull must not run after a newer write
 // was acknowledged, even if a foreground pass and the detail screen overlap.
@@ -29,9 +30,9 @@ export interface SuwayomiReconciliation {
   pending: boolean
 }
 
-export interface SuwayomiDetailResult {
+export interface SuwayomiDetailResult extends SuwayomiReconciliation {
   details: SuwayomiDetails
-  pending: boolean
+  sourceFailure?: PrivateLibraryRequestError
 }
 
 interface ChapterChanges {
@@ -206,9 +207,12 @@ export class SuwayomiSync {
     const current = this.guard(comicId)
     return ordered<SuwayomiDetailResult>(comicId, async (): Promise<SuwayomiDetailResult> => {
       current()
-      const details = await client.details(id, refresh)
+      let sourceFailure: PrivateLibraryRequestError | undefined
+      const details = await client.details(id, refresh, true, (failure: PrivateLibraryRequestError): void => {
+        sourceFailure = failure
+      })
       const result = await this.reconcile(client, id, details.chapters, current)
-      return { details, pending: result.pending }
+      return { details, pending: result.pending, changed: result.changed, sourceFailure }
     })
   }
 
@@ -233,10 +237,12 @@ export class SuwayomiSync {
         bookmarkOnly.set(change.chapterId, change.erasedThrough ?? 0)
       }
       const patch = suwayomiPatch(change, rows[index])
+      change.deferPage = deferSuwayomiPage(change, rows[index])
+      if (change.deferPage && change.read === undefined && change.bookmarked === undefined) continue
       // A previous upload may have committed without returning its reply.
       // Reconfirming the pending page is not another turn. A different page
       // follows the ordinary timestamp comparison, even in the same batch.
-      if (change.page !== undefined && change.page === rows[index].lastPageRead &&
+      if (!change.deferPage && change.page !== undefined && change.page === rows[index].lastPageRead &&
         patch.lastPageRead === undefined) {
         pageReplies.set(id, change.page)
         const serverTime = Number(rows[index].lastReadAt) * 1000

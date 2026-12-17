@@ -22,6 +22,8 @@ export class SuwayomiWork {
   @Trace savedChapters?: Set<string>
   @Trace busy: boolean = false
   @Trace pending: boolean = false
+  sourceFailure?: Error
+  readingChanged: boolean = false
   @Trace comic?: Comic
   private readonly store: RemoteServerStore
   private readonly context: common.UIAbilityContext
@@ -150,7 +152,10 @@ export class SuwayomiWork {
       const selected = new Set(current.categories.nodes.map((row: SuwayomiCategory): number => row.id))
       const insert = added.filter((id: number): boolean => !selected.has(id))
       const drop = removed.filter((id: number): boolean => selected.has(id))
-      const manga = insert.length || drop.length ? await client.setCategories(this.id, insert, drop) : current
+      const manga = insert.length || drop.length ? await client.setCategories(this.id, insert, drop,
+        (confirmed: SuwayomiManga): void => {
+          if (this.live) this.manga = confirmed
+        }) : current
       if (this.live) this.manga = manga
       return manga
     } finally {
@@ -191,11 +196,13 @@ export class SuwayomiWork {
       if (comic.id !== this.comicId) throw new Error('missing_catalogue')
       this.frame = details
       this.manga = details.manga
-      // details() has verified the full directory, even if the last release
-      // vanished. A failed source refresh never reaches this point.
+      // Only a complete catalogue reaches this point. A failed source fetch
+      // may still be accompanied by a separately verified server directory.
       const retained = saved ?? this.comic
       if (retained) retainSuwayomiChapters(comic, retained, phoneChapters)
       this.pending = result.pending
+      this.sourceFailure = details === result.details && result.sourceFailure ? result.sourceFailure as Error : undefined
+      this.readingChanged = result.changed
       this.markDownloads(details.chapters)
       this.comic = comic
       return comic
@@ -211,7 +218,9 @@ export class SuwayomiWork {
     try {
       const client = await this.store.suwayomiClient(this.server)
       if (!this.live) return undefined
-      const manga = await client.setLibrary(this.id, add)
+      const manga = await client.setLibrary(this.id, add, (confirmed: SuwayomiManga): void => {
+        if (this.live) this.manga = confirmed
+      })
       if (this.live) this.manga = manga
       return manga
     } finally {
@@ -268,27 +277,14 @@ export class SuwayomiWork {
         // whole catalogue cannot revoke a confirmed enqueue on a slow link.
         return await client.enqueueMissing(this.id, ids, () => this.live, keys.length > 1, unreadOnly) > 0
       }
-      let changed = false
       if (ids.length !== 1) return false
-      const current = await client.chapters(this.id, ids)
+      const changed = await client.deleteDownload(this.id, ids[0], () => this.live)
       if (!this.live) return false
-      if (current.length === 1 && current[0].isDownloaded) {
-        try {
-          await client.deleteDownload(ids[0])
-        } catch (error) {
-          // A vanished reply does not justify a second delete.
-          const checked = await client.chapters(this.id, ids)
-          if (checked.length !== 1 || checked[0].isDownloaded) throw error as Error
-        }
-        changed = true
-      }
-      const rows = await client.chapters(this.id)
-      if (!this.live) return false
-      client.replaceChapterFrame(this.id, rows)
-      this.markDownloads(rows)
-      if (changed && !rows.some((row): boolean => row.id === ids[0] && !row.isDownloaded)) {
-        throw new Error('download_not_confirmed')
-      }
+      // A Web deletion discovered before the command also clears this
+      // badge. Never replace the full catalogue with a one-chapter query.
+      const next = new Map<string, boolean>(this.downloaded)
+      next.set(suwayomiChapterId(this.server, ids[0]), false)
+      this.downloaded = next
       return changed
     } finally {
       this.busy = false

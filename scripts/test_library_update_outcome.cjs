@@ -290,6 +290,10 @@ async function main() {
   const mixedJob = result.completedLibraryUpdateJobSnapshot(mixedCheck)
   assert.deepEqual(result.libraryUpdateFailureDetails(mixedCheck, mixedJob).results
     .map(row => [row.comicId, row.message]), [[mixedCheck.results[1].comicId, 'network_error']])
+  const missingSource = 'suwayomi_source_unavailable'
+  const diagnostic = code => result.redactLibraryUpdateFailureCode(service.safeLibraryUpdateFailureCode(code))
+  assert.equal(diagnostic(missingSource), missingSource)
+  assert.equal(diagnostic(missingSource + ' https://example.invalid/secret'), 'auth_error')
   assert.deepEqual(result.libraryUpdateFailureDetails(mixedCheck, {
     state: 'backed-off', updatedAt: mixedCheck.checkedAt + 1, failureCode: 'network_error',
   }), { results: [], checkFailureCode: 'network_error' })
