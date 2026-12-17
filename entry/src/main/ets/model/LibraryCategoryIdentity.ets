@@ -46,6 +46,7 @@ function categoryAliasesWithReferences(store: relationalStore.RdbStore): Map<str
   const rows = store.querySqlSync('SELECT old_id, category_id FROM ' + ALIASES + ' WHERE old_id IN (' +
     'SELECT category_id FROM shelf_memberships UNION ALL ' +
     'SELECT category_id FROM shelf_memberships_local UNION ALL ' +
+    'SELECT category_id FROM shelf_local_folder_categories UNION ALL ' +
     'SELECT category_id FROM shelf_category_display_strategies UNION ALL ' +
     "SELECT filter_value FROM shelf_smart_category_filters WHERE method = 'category' UNION ALL " +
     'SELECT category_id FROM shelf_sync_move_categories UNION ALL ' +
@@ -120,6 +121,9 @@ function rewriteCategoryReferences(store: relationalStore.RdbStore, oldId: strin
       ' SELECT comic_id, ?, category_occurrence, list_order FROM ' + table + ' WHERE category_id = ?', [id, oldId])
     store.executeSync('DELETE FROM ' + table + ' WHERE category_id = ?', [oldId])
   }
+  // A folder grant stays on this device, but its category ID follows the
+  // memberships. Never displace another root already linked to the winning ID.
+  store.executeSync('UPDATE OR IGNORE shelf_local_folder_categories SET category_id = ? WHERE category_id = ?', [id, oldId])
   moveDisplayStrategy(store, oldId, id)
   store.executeSync("UPDATE shelf_smart_category_filters SET filter_value = ? WHERE method = 'category' AND filter_value = ?", [id, oldId])
   // If two rules were equivalent after rekeying, keep the exclusion. A

@@ -902,13 +902,20 @@ test('the first category migration keeps memberships when reads see only committ
       comics: [{ id: workId, title: 'Work', sourceKind: 'private_library', sourceRuntimeId: 'com.rumanhua.koma',
         remoteResourceId: '/work/', categoryIds: [categoryId], chapters: [] }],
     })
+    const rootUri = 'file://docs/Comics'
+    store.executeSync('INSERT INTO shelf_local_folder_categories (root_uri, category_id) VALUES (?, ?)', [rootUri, categoryId])
 
     library.migrateCategoryIds()
     const after = library.read()
     assert.equal(after.customCategories.length, 1)
     assert.notEqual(after.customCategories[0].id, categoryId)
     assert.deepEqual(after.comics[0].categoryIds, [after.customCategories[0].id])
+    const links = [{ rootUri, categoryId: after.customCategories[0].id }]
+    assert.deepEqual(library.localFolderCategoryLinks(), links)
+    // A previous release could have updated every membership but left the folder on the old ID.
+    store.executeSync('UPDATE shelf_local_folder_categories SET category_id = ?', [categoryId])
     library.migrateCategoryIds()
+    assert.deepEqual(library.localFolderCategoryLinks(), links)
     assert.deepEqual(library.read(), after)
   } finally {
     env.close()
@@ -2469,6 +2476,76 @@ test('a first folder import remains visible on reopening, including rows saved w
     try { assert.equal(header.goToNextRow(), true) } finally { header.close() }
     db.executeSync('DELETE FROM shelf_collections WHERE id = 1')
     reopen()
+  } finally {
+    env.close()
+  }
+})
+
+test('folder import reuses an unlinked category once and keeps the directory identity across renames', async () => {
+  const env = fixture(new Map(), new Map([
+    ['@kit.ArkTS', { util: { generateRandomUUID: require('node:crypto').randomUUID } }],
+  ]))
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: '/existing-folder-category' })
+    const shelf = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(db)
+    await shelf.migrate()
+    const p = env.load('LibraryPersistence')
+    const folder = env.load('LocalLibraryFolderContract')
+    const root = 'file://docs/Download/短篇'
+    const encoded = encodeURI(root)
+    const scan = folder.scanLocalLibraryFolderEntries([{ relativePath: 'A.cbz', kind: 'file' }], '短篇')
+    let library, service
+    const reopen = () => {
+      library = new (env.load('LibraryStore').InMemoryLibraryStore)()
+      service = new p.LibraryStorePersistenceService(library, { databaseForEdits: () => shelf })
+      service.restoreForLaunch()
+    }
+    const target = uri => p.resolveLocalFolderImport(library, service, uri, '短篇')
+    reopen()
+    const category = p.createCustomCategoryAndPersistLibraryStore(library, service, '短篇')
+    assert.equal(target(encoded).existing.id, category.id)
+    // Leaving the checkbox empty imports the work without linking the category.
+    await p.upsertLocalLibraryFolderScanAndPersistLibraryStore(library, service, scan, encoded, 10, null)
+    reopen()
+    assert.deepEqual(shelf.localFolderCategoryLinks(), [])
+    const before = library.listShelfSummaries('all').map(book => book.id)
+    // Without a saved link, the picker may now give the unescaped path. A raw
+    // comparison used to classify every stored work as new and duplicate it.
+    const pickedAgain = target(root)
+    const catalog = p.localLibraryFolderImportCatalog(library, pickedAgain.rootUri, pickedAgain.linked === undefined)
+    assert.equal(catalog.rootUri, encoded)
+    const previous = folder.buildKnownLocalLibraryFolderSeriesFromComics(catalog.comics, catalog.rootUri)
+    assert.equal(previous.length, 1)
+    const selected = pickedAgain.existing
+    const associate = () => p.upsertLocalLibraryFolderRescanAndPersistLibraryStore(library, service,
+      previous, scan, catalog.rootUri, [], 20, selected)
+    env.failNextCommit()
+    await assert.rejects(associate(), /interrupted write/)
+    reopen()
+    assert.deepEqual(shelf.localFolderCategoryLinks(), [])
+    assert.equal(library.listShelfSummaries(category.id).length, 0)
+    await associate()
+    reopen()
+    assert.deepEqual(library.listCustomCategories(), [category])
+    assert.deepEqual(library.listShelfSummaries('all').map(book => book.id), before)
+    assert.deepEqual(library.listShelfSummaries(category.id).map(book => book.title), ['A'])
+    assert.equal(target('file://docs/Other/短篇').existing, undefined)
+    assert.equal(target('file://docs/Other/短篇').categoryName, '短篇 (2)')
+    p.renameCustomCategoryAndPersistLibraryStore(library, service, category.id, '选集')
+    const other = p.createCustomCategoryAndPersistLibraryStore(library, service, '短篇')
+    reopen()
+    const picked = target(root + '/')
+    assert.equal(picked.linked.id, category.id)
+    assert.equal(picked.categoryName, '选集')
+    assert.equal(picked.rootUri, encoded)
+    assert.equal(target('file://docs/Download%2F短篇').linked, undefined)
+    const next = target('file://docs/Other/短篇')
+    assert.equal(next.existing.id, other.id)
+    p.setCustomCategoryPrivacyAndPersistLibraryStore(library, service, other.id, true)
+    assert.equal(target(next.rootUri).existing, undefined)
+    await assert.rejects(p.upsertLocalLibraryFolderScanAndPersistLibraryStore(library, service, scan, next.rootUri,
+      30, next.existing), /local_folder_category_changed/)
+    assert.deepEqual(shelf.localFolderCategoryLinks(), [{ rootUri: encoded, categoryId: category.id }])
   } finally {
     env.close()
   }

@@ -277,6 +277,9 @@ import { LibraryPrivacyUnlockButton } from '../components/LibraryPrivacyUnlockBu
 import {
   AppFilesLibraryStorePersistenceAdapter,
   LibraryStorePersistenceService,
+  LocalFolderCategoryChoice,
+  LocalFolderImportCatalog,
+  LocalFolderImportTarget,
   LocalFolderRemovedWork,
   LocalFolderRestoreSelection,
   applyLibraryShelfSyncEdits,
@@ -285,12 +288,13 @@ import {
   isRemovableShelfComic,
   linkedLocalFolderCategory,
   localLibraryFolderComicsForRoot,
+  localLibraryFolderImportCatalog,
   removedLocalFolderWorks,
   removeComicAndPersistLibraryStore,
   removeComicsAndPersistLibraryStore,
   retainLibrarySourceNameAndPersist,
   retainLibrarySourceNamesAndPersist,
-  suggestLocalFolderCategoryName,
+  resolveLocalFolderImport,
   upsertComicAndPersistLibraryStore,
   upsertLocalLibraryFolderScanAndPersistLibraryStore,
   upsertLocalLibraryFolderRescanAndPersistLibraryStore,
@@ -4416,9 +4420,10 @@ struct Index {
   }
 
   @Builder
-  private LocalFolderConfirmation(folderName: string, workCount: number, categoryName: string, linked: boolean,
+  private LocalFolderConfirmation(folderName: string, workCount: number, target: LocalFolderImportTarget,
     removedWorks: LocalFolderRemovedWork[], complete: (choice?: LocalFolderImportChoice) => void) {
-    LocalFolderImportDialog({ folderName, workCount, categoryName, linked, removedWorks,
+    LocalFolderImportDialog({ folderName, workCount, categoryName: target.categoryName, linked: target.linked !== undefined,
+      reuseCategory: target.existing !== undefined, removedWorks,
       onConfirm: complete, onCancel: (): void => { complete() } })
   }
 
@@ -4427,25 +4432,26 @@ struct Index {
     showLoading: boolean = false): Promise<LocalFolderImportPersistResult | undefined> {
     const persistence = this.ensureLibraryPersistenceService()
     if (persistence === undefined) throw new Error('Local import persistence unavailable')
-    const linked = linkedLocalFolderCategory(this.libraryStore, persistence, rootUri)
     const folderName = scan.contract.rootName
-    const categoryName = linked?.name ?? suggestLocalFolderCategoryName(this.libraryStore, folderName)
-    let newCategoryName: string | undefined
+    const target = resolveLocalFolderImport(this.libraryStore, persistence, rootUri, folderName)
+    const linked = target.linked
+    let categoryChoice: LocalFolderCategoryChoice | undefined
     let restore: LocalFolderRestoreSelection | undefined
     if (scan.series.length > 0 || linked !== undefined) {
-      const removed: LocalFolderRemovedWork[] = linked === undefined ? [] : await removedLocalFolderWorks(persistence, scan, rootUri)
+      const removed: LocalFolderRemovedWork[] = linked === undefined ? [] : await removedLocalFolderWorks(persistence, scan, target.rootUri)
       if (showLoading) this.closeLocalImportDialog?.()
       const choice = await this.confirmImportChoice<LocalFolderImportChoice>((complete: (value?: LocalFolderImportChoice) => void): void => {
-        this.LocalFolderConfirmation(folderName, scan.series.length, categoryName, linked !== undefined, removed, complete)
+        this.LocalFolderConfirmation(folderName, scan.series.length, target, removed, complete)
       })
       if (choice === undefined) return undefined
-      if (choice.createCategory) newCategoryName = categoryName
       if (linked !== undefined) {
         restore = { categoryId: linked.id, relativePaths: choice.restorePaths }
+      } else {
+        categoryChoice = choice.linkCategory ? target.existing ?? target.categoryName : null
       }
     }
     if (showLoading) this.showLocalImportLoading()
-    return this.handleLocalFolderImportSucceeded(scan, rootUri, newCategoryName, restore)
+    return this.handleLocalFolderImportSucceeded(scan, target.rootUri, categoryChoice, restore)
   }
 
   @Builder
@@ -4902,6 +4908,7 @@ struct Index {
     }
   }
 
+  /** @throws 读取作品失败时由封面队列入口记录，不改变已完成的导入。 */
   private collectScannedFolderCovers(scan: LocalLibraryFolderScanResult, rootUri: string,
     persistence: LibraryStorePersistenceService): void {
     const archivePaths = new Set<string>()
@@ -4917,12 +4924,15 @@ struct Index {
   }
 
   private async handleLocalFolderImportSucceeded(scanResult: LocalLibraryFolderScanResult,
-    rootUri: string, newCategoryName?: string, restore?: LocalFolderRestoreSelection): Promise<LocalFolderImportPersistResult> {
+    rootUri: string, categoryChoice?: LocalFolderCategoryChoice, restore?: LocalFolderRestoreSelection): Promise<LocalFolderImportPersistResult> {
     const persistence = this.ensureLibraryPersistenceService()
     if (persistence === undefined) throw new Error('Local import persistence unavailable')
     const startedAt = Date.now()
-    const result = await BackupRestoreActivity.runWrite(() =>
-      this.commitLocalFolderScan(scanResult, rootUri, persistence, newCategoryName, restore))
+    const result = await BackupRestoreActivity.runWrite(() => {
+      const catalog = localLibraryFolderImportCatalog(this.libraryStore, rootUri, restore === undefined)
+      rootUri = catalog.rootUri
+      return this.commitLocalFolderScan(scanResult, catalog, persistence, categoryChoice, restore)
+    })
     DiagnosticLogger.info('local_import', 'folder_commit_complete',
       `works=${scanResult.series.length} written=${result.importedCount} elapsedMs=${Date.now() - startedAt}`)
     if (result.importedCount > 0) this.showImportedWorks()
@@ -4931,8 +4941,9 @@ struct Index {
   }
 
   private async commitLocalFolderScan(scanResult: LocalLibraryFolderScanResult,
-    rootUri: string, persistenceService: LibraryStorePersistenceService, newCategoryName?: string,
-    restore?: LocalFolderRestoreSelection): Promise<LocalFolderImportPersistResult> {
+    catalog: LocalFolderImportCatalog, persistenceService: LibraryStorePersistenceService,
+    categoryChoice?: LocalFolderCategoryChoice, restore?: LocalFolderRestoreSelection): Promise<LocalFolderImportPersistResult> {
+    const rootUri = catalog.rootUri
     let importedCount = 0
     let checkedCount = scanResult.series.length
     let addedCount = 0
@@ -4941,7 +4952,7 @@ struct Index {
     let metadataChangedCount = 0
     let rejectedEntryCount = 0
     try {
-      const previousKnownSeries = buildKnownLocalLibraryFolderSeriesFromComics(localLibraryFolderComicsForRoot(this.libraryStore, rootUri), rootUri)
+      const previousKnownSeries = buildKnownLocalLibraryFolderSeriesFromComics(catalog.comics, rootUri)
       if (previousKnownSeries.length === 0) {
         importedCount = await upsertLocalLibraryFolderScanAndPersistLibraryStore(
           this.libraryStore,
@@ -4949,7 +4960,7 @@ struct Index {
           scanResult,
           rootUri,
           Date.now(),
-          newCategoryName,
+          categoryChoice,
           restore,
         )
         rejectedEntryCount = scanResult.rejectedEntries.length
@@ -4962,7 +4973,7 @@ struct Index {
           rootUri,
           [],
           Date.now(),
-          newCategoryName,
+          categoryChoice,
           restore,
         )
         importedCount = result.upsertedCount
@@ -5059,15 +5070,15 @@ struct Index {
         result.failedRootCount += 1
         continue
       }
-      const previousKnownSeries = buildKnownLocalLibraryFolderSeriesFromComics(
-        localLibraryFolderComicsForRoot(this.libraryStore, rootUri),
-        rootUri,
-      )
-      if (previousKnownSeries.length === 0 && selectedRootUri === undefined) {
-        result.failedRootCount += 1
-        continue
-      }
       try {
+        const previousKnownSeries = buildKnownLocalLibraryFolderSeriesFromComics(
+          localLibraryFolderComicsForRoot(this.libraryStore, rootUri),
+          rootUri,
+        )
+        if (previousKnownSeries.length === 0 && selectedRootUri === undefined) {
+          result.failedRootCount += 1
+          continue
+        }
         const persisted = await BackupRestoreActivity.runWrite(() => {
           if (selectedRootUri !== undefined && linkedLocalFolderCategory(this.libraryStore, persistenceService, rootUri) === undefined) {
             throw new Error('local_folder_category_changed')

@@ -5,7 +5,7 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaDialogActionRow } from './ui/KomaTextInputDialog'
 
 export interface LocalFolderImportChoice {
-  createCategory: boolean
+  linkCategory: boolean
   restorePaths: string[]
 }
 
@@ -15,11 +15,16 @@ export struct LocalFolderImportDialog {
   @Require @Param workCount: number
   @Require @Param categoryName: string
   @Require @Param linked: boolean
+  @Require @Param reuseCategory: boolean
   @Require @Param removedWorks: LocalFolderRemovedWork[]
   @Event onConfirm: (choice: LocalFolderImportChoice) => void = () => {}
   @Event onCancel: () => void = () => {}
-  @Local private createCategory: boolean = true
+  @Local private linkCategory: boolean = true
   @Local private selected: Set<string> = new Set<string>()
+
+  private categoryLabel(): string {
+    return AppStrings.format(this.reuseCategory ? 'import_folder_confirm_reuse' : 'import_folder_confirm_category', this.categoryName)
+  }
 
   private selectWork(path: string, checked: boolean): void {
     if (this.selected.has(path) === checked) return
@@ -69,19 +74,19 @@ export struct LocalFolderImportDialog {
       } else {
         Row({ space: ThemeConstants.SPACE_XS }) {
           Checkbox({ name: 'create-local-folder-category' })
-            .id('import-folder-create-category').select(this.createCategory)
-            .accessibilityText(AppStrings.format('import_folder_confirm_category', this.categoryName))
-            .onChange((selected: boolean): void => { this.createCategory = selected })
-          Text(AppStrings.format('import_folder_confirm_category', this.categoryName))
+            .id('import-folder-create-category').select(this.linkCategory)
+            .accessibilityText(this.categoryLabel())
+            .onChange((selected: boolean): void => { this.linkCategory = selected })
+          Text(this.categoryLabel())
             .layoutWeight(1).fontColor(ThemeConstants.TEXT_PRIMARY)
-            .onClick((): void => { this.createCategory = !this.createCategory })
+            .onClick((): void => { this.linkCategory = !this.linkCategory })
         }.width('100%')
       }
       KomaDialogActionRow({
         confirmLabel: this.linked ? AppStrings.get(this.removedWorks.length > 0 ? 'common_confirm' : 'library_folder_link_rescan') :
           AppStrings.format('import_folder_confirm_add', this.workCount),
         confirm: (): void => {
-          this.onConfirm({ createCategory: !this.linked && this.createCategory, restorePaths: Array.from(this.selected) })
+          this.onConfirm({ linkCategory: !this.linked && this.linkCategory, restorePaths: Array.from(this.selected) })
         },
         cancel: this.onCancel,
       })

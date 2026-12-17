@@ -6687,6 +6687,10 @@
       "value": "별도 분류 「%s」 만들기"
     },
     {
+      "name": "import_folder_confirm_reuse",
+      "value": "기존 분류 「%s」에 연결"
+    },
+    {
       "name": "import_folder_confirm_linked",
       "value": "연결된 분류 「%s」에 추가"
     },

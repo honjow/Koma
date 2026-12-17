@@ -6687,6 +6687,10 @@
       "value": "専用カテゴリ「%s」を作成"
     },
     {
+      "name": "import_folder_confirm_reuse",
+      "value": "既存のカテゴリ「%s」に関連付ける"
+    },
+    {
       "name": "import_folder_confirm_linked",
       "value": "既存のカテゴリ「%s」に追加"
     },

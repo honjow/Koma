@@ -1757,6 +1757,7 @@
     { "name": "import_folder_confirm_found", "value": "找到 %s 本作品。" },
     { "name": "import_folder_confirm_originals", "value": "原文件会留在原处。" },
     { "name": "import_folder_confirm_category", "value": "创建独立分类「%s」" },
+    { "name": "import_folder_confirm_reuse", "value": "关联已有分类「%s」" },
     { "name": "import_folder_confirm_linked", "value": "归入已有分类「%s」" },
     { "name": "import_folder_confirm_removed", "value": "已移出的作品（勾选后重新加入）" },
     { "name": "import_folder_confirm_add", "value": "导入 %s 本" },

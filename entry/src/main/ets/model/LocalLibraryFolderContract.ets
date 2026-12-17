@@ -323,6 +323,22 @@ function decodeRelativeUriPath(relativePath: string): string {
   return relativePath.split('/').map((segment: string): string => decodeURIComponent(segment)).join('/')
 }
 
+// The picker can escape a file path differently on reselection. Compare path
+// segments once without treating an escaped slash as a directory boundary.
+// Keep the original URI for permissions, stored works and removed-work keys.
+export function localLibraryFolderRootKey(uri: string): string {
+  const root = uri.replace(/\/+$/, '')
+  if (!root.startsWith('file://') || root.includes('?') || root.includes('#')) return root
+  const path = root.indexOf('/', 'file://'.length)
+  if (path < 0) return root
+  try {
+    return root.substring(0, path) + root.substring(path).split('/')
+      .map((part: string): string => encodeURIComponent(decodeURIComponent(part))).join('/')
+  } catch (_) {
+    return root
+  }
+}
+
 export function remoteResourceSeriesRelativePath(remoteResourceId: string | undefined): string | undefined {
   if (remoteResourceId === undefined) {
     return undefined

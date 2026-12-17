@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-17T22:19:19+08:00",
+  "updatedAt": "2026-12-17T23:19:36+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -80,6 +80,45 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "LOCAL_FOLDER_EXISTING_CATEGORY_REUSE",
+      "number": 509,
+      "title": "导入文件夹时已有同名分类，仍提示新建带编号的分类",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 本地文件夹导入",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-17",
+      "reportedAtSource": "用户转述并提供英文确认弹窗截图，找到 241 本作品，默认勾选创建同名分类 (2)。",
+      "relatedItems": [
+        "LOCAL_FOLDER_REIMPORT_REMOVED",
+        "LOCAL_FOLDER_ARCHIVE_REIMPORT_DUPLICATE"
+      ],
+      "registeredAt": "2026-12-17T23:19:36+08:00",
+      "updatedAt": "2026-12-17T23:19:36+08:00",
+      "status": "197 复现旧版提示，已验证原分类复用、改名重扫和冷启动",
+      "result": "目录已有本机关联时沿用原分类，分类改名、同步归并 ID、同一文件路径转义不同都按原关系处理。没有关联时默认勾选关联唯一同名且未绑定的公开普通分类。197 确认取消勾选只导入作品，再次勾选后原分类从 0 本变成 3 本，改名后重扫新增 1 本。最终包在作品均已入库、没有关联时把 4 本归入原空分类，冷启动后分类 ID 和作品 ID 均不变。",
+      "remaining": "截图不能确定反馈者本机的原关联状态。没有自动合并历史同名分类，也不覆盖其他目录已有的关联。",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/old-confirm/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/new-confirm/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/renamed-dialog/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/four-relink-dialog/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/final-four/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/final-rescan/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/final-four-shelf/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/id-check.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/before2.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/mixed1.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/mixed3.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/edgecases.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/regression-final.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/build3.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/final-install/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/cleanup-files/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/restore-device/run-metadata.json"
+      ]
+    },
     {
       "id": "DOWNLOAD_BACKGROUND_CANCEL_PAUSES_QUEUE",
       "number": 508,
@@ -1471,7 +1510,8 @@
       ],
       "relatedItems": [
         "LOCAL_FOLDER_ARCHIVE_REIMPORT_DUPLICATE",
-        "LOCAL_MANGA_FEEDBACK_20261207"
+        "LOCAL_MANGA_FEEDBACK_20261207",
+        "LOCAL_FOLDER_EXISTING_CATEGORY_REUSE"
       ],
       "evidencePaths": [
         "entry/src/main/ets/components/LocalFolderImportDialog.ets",
@@ -2901,7 +2941,7 @@
       "updatedAt": "2026-12-05T06:19:49+08:00",
       "status": "用户确认按已解决结案，扩展名前空格导致的重复入库已修复",
       "result": "扫描将根目录归档的扩展名前空格保存在作品键，原先读回时裁掉空格。重扫识别出原目录，但把原作品记为缺失、以另一作品 ID 入库。197 用同一份 13,144,668 字节有实际页面的 ZIP，从普通书架两次选同一目录。修复前复现新增 1 本、缺失 1 本及两个独立 ID。修复后第二次显示没有新增或变更，书架保留唯一的作品卡，ID 前后一致。真实逻辑回归同时确认同名但文件名空格不同的两个独立 ZIP 分别保留自己的作品和章节 ID。 用户随后提供录屏所用的原 ZIP，62,873,410 字节、70 张 PNG，全包 CRC 与传输 SHA-256 已核对。原文件扩展名前没有空格。197 用当前签名开发候选从普通书架选择同一个「测试用」目录两次，首次导入 1 本，实际显示 ZIP 首图封面，阅读器从 1／70 翻到 2／70。再次选择完全相同的系统授权地址，增加、变更、元数据更新、缺失和写入均为 0，仍只显示一张作品卡，作品 ID 前后一致。按用户要求用引入查重修复之前的原签名候选回装同一台 197，再次用同 SHA-256 的原样本和同一个系统授权目录走两次普通导入。第一次新增 1 本，第二次新增、变更、元数据更新、缺失、跳过和写入均为 0，前后只显示原来的作品 ID。用于空格回归的另一份 ZIP 在该修复前候选曾能复现新增 1 本、缺失 1 本。 主机用原文件名回放 v1.7.2、v1.7.3 标签和修复前后的作品匹配逻辑，旧记录与新扫描的相对路径均相同，全部复用作品 ID。录屏里的新增 1 本且缺失 1 本说明原目录下已有记录未与扫描结果匹配，但录屏无法区分当时保存的旧路径和第二次扫描得到的路径。 用户补充录屏时的归档文件名末尾可能带有空格，认为很可能与已确认并修复的缺陷一致，明确按已解决结案。录屏当时的完整文件名和安装包未经独立核实。此前已重复的记录仍各自保存进度、分类和笔记。",
-      "relatedItems": ["LOCAL_FOLDER_IMPORT_CRASH_AUDIT_20261123", "KOMA_OPERATION_DEPENDENCY_REWORK"],
+      "relatedItems": ["LOCAL_FOLDER_IMPORT_CRASH_AUDIT_20261123", "KOMA_OPERATION_DEPENDENCY_REWORK", "LOCAL_FOLDER_EXISTING_CATEGORY_REUSE"],
       "evidence": [
         ".hvigor/outputs/koma440-original-user-zip-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/original-user-folder-zip-reimport/install-verified-before-deduplication-fix-and-stage-the-same-zip/run-metadata.json",
         ".hvigor/outputs/koma440-original-user-zip-20261205/device197__ALN-AL80/not-applicable/portrait-1260x2720/original-user-folder-zip-reimport/before-fix-first-import-of-the-original-user-zip/baseline-first-shelf-after-import.json",
@@ -15613,6 +15653,41 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "folder-reuse-device197-20261217",
+      "at": "2026-12-17T23:19:36+08:00",
+      "itemId": "LOCAL_FOLDER_EXISTING_CATEGORY_REUSE",
+      "kind": "verification",
+      "title": "同名普通分类沿用原 ID，改名后重扫只加新书",
+      "detail": "197 旧包 1.8.1（41）上已有同名普通分类时提示新建 (2)。用每本六页的独立 CBZ 对照，1.8.2（42）显示关联已有分类，分类改名后重选同一目录仍指向原分类。最终包在 4 本已存在时确认关联，冷启动后 4 本 ID 均保持不变，分类管理再扫描没有新增。测试作品、分类与目录已清理，设备超时和休眠已恢复。签名调试包 SHA-256 30a8fd3cda331e27ac31fae3d65d3ed169f3cfc57d250fe988097a295fbb1a09。",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/old-confirm/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/new-confirm/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/renamed-dialog/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/four-relink-dialog/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/final-four/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/final-rescan/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/final-four-shelf/now.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/id-check.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/final-install/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/cleanup-files/run-metadata.json",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/device197__ALN-AL80/not-applicable/portrait-1260x2720/reimport/restore-device/run-metadata.json"
+      ]
+    },
+    {
+      "id": "folder-reuse-diagnosis-20261217",
+      "at": "2026-12-17T23:19:36+08:00",
+      "itemId": "LOCAL_FOLDER_EXISTING_CATEGORY_REUSE",
+      "kind": "implementation",
+      "title": "先查目录关联，再判断是否可以沿用同名分类",
+      "detail": "旧版只要查不到有效关联就避开同名分类。SQLite 复现了分类 ID 合并时目录没有跟随、同一路径的转义写法不同两种情况。无关联且编码变化时，第一版候选仍把 241 条作品写成 482 条。统一从作品摘要和关联记录识别目录后，重新入库仍是原 241 条，逐个 ID 相同。未用 241 条模拟记录代替手机导入。",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/before2.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/mixed1.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/mixed3.log",
+        "/Users/honjow/git/Koma/.hvigor/outputs/folder-link-20261217/edgecases.log"
+      ]
+    },
     {
       "id": "suwayomi-source-install-20261217",
       "at": "2026-12-17T22:19:19+08:00",

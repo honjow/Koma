@@ -29,6 +29,7 @@ import { GroupedListSection, ListDivider, SectionHeader } from '../components/ui
 import { KomaTextInputDialog } from '../components/ui/KomaTextInputDialog'
 import { KomaDialogActionRow } from '../components/ui/KomaTextInputDialog'
 import { pickFolderUris } from '../import/LocalImportCoordinator'
+import { localLibraryFolderRootKey } from '../model/LocalLibraryFolderContract'
 import { activateLocalLibraryFolderAccess, persistLocalLibraryFolderAccess } from '../model/LocalLibraryFolderAccessService'
 import { LocalLibraryFolderRescanActionResult } from '../model/LocalLibraryRefreshService'
 import type { LocalFolderCategoryLink } from '../model/LibraryRdbStorage'
@@ -191,7 +192,7 @@ export struct LibraryCategoryManagementPage {
         const context = this.getUIContext().getHostContext() as common.UIAbilityContext
         const selected = (await pickFolderUris(context, 1))[0]
         if (request !== this.folderLinkRequest || selected === undefined) return
-        if (selected.replace(/\/+$/, '') !== rootUri) {
+        if (localLibraryFolderRootKey(selected) !== localLibraryFolderRootKey(rootUri)) {
           this.folderLinkMessage = s('library_folder_link_pick_original')
           return
         }

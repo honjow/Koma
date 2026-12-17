@@ -80,7 +80,10 @@ export interface LocalFolderCategoryLink {
 }
 
 export interface LocalFolderCategoryWrite extends LocalFolderCategoryLink {
+  // A new link either creates a category or attaches to the exact one shown
+  // at confirmation. A normal rescan has neither field and keeps user edits.
   category?: PersistedLibraryCategory
+  existingCategoryName?: string
   existingMembers?: LibraryMembershipEdit[]
   clearExclusions?: string[]
   keepExclusions?: string[]
@@ -1473,7 +1476,7 @@ export class LibraryRdbStorage {
 
   /** @throws 分类状态已变或数据库操作失败时向事务所有者传播。 */
   private async stageLocalFolderCategory(transaction: relationalStore.Transaction, link: LocalFolderCategoryWrite): Promise<void> {
-    if (link.category === undefined) {
+    if (link.category === undefined && link.existingCategoryName === undefined) {
       const rows = await transaction.querySql('SELECT l.category_id FROM shelf_local_folder_categories l ' +
         'INNER JOIN shelf_categories c ON c.category_id = l.category_id WHERE l.root_uri = ? AND l.category_id = ?',
         [link.rootUri, link.categoryId])
@@ -1487,13 +1490,24 @@ export class LibraryRdbStorage {
     try {
       if (existing.goToNextRow()) throw new Error('local_folder_category_changed')
     } finally { existing.close() }
-    const order = await transaction.querySql('SELECT COALESCE(MAX(list_order), -1) + 1 FROM shelf_categories')
-    try {
-      const position = order.goToNextRow() ? order.getLong(0) : 0
-      await shelfCategories.importRows(transaction, [{ order: position, entry: link.category }])
-    } finally { order.close() }
-    await transaction.execute('UPDATE shelf_collections SET has_categories = 1 WHERE id = 1')
-    await transaction.execute('INSERT OR REPLACE INTO shelf_local_folder_categories (root_uri, category_id) VALUES (?, ?)',
+    if (link.category !== undefined) {
+      const order = await transaction.querySql('SELECT COALESCE(MAX(list_order), -1) + 1 FROM shelf_categories')
+      try {
+        const position = order.goToNextRow() ? order.getLong(0) : 0
+        await shelfCategories.importRows(transaction, [{ order: position, entry: link.category }])
+      } finally { order.close() }
+      await transaction.execute('UPDATE shelf_collections SET has_categories = 1 WHERE id = 1')
+    } else {
+      const target = await transaction.querySql('SELECT category_id FROM shelf_categories ' +
+        'WHERE category_id = ? AND name = ? AND COALESCE(is_private, 0) = 0', [link.categoryId, link.existingCategoryName])
+      try {
+        if (!target.goToNextRow()) throw new Error('local_folder_category_changed')
+      } finally { target.close() }
+    }
+    // Only replace an orphan on this root. A conflict on category_id belongs to
+    // another directory and must roll back the whole import.
+    await transaction.execute('INSERT INTO shelf_local_folder_categories (root_uri, category_id) VALUES (?, ?) ' +
+      'ON CONFLICT(root_uri) DO UPDATE SET category_id = excluded.category_id',
       [link.rootUri, link.categoryId])
     for (const member of link.existingMembers ?? []) {
       await transaction.execute('UPDATE shelf_work_details SET has_categories = 1, updated_at = ? WHERE comic_id = ?',
@@ -1509,7 +1523,8 @@ export class LibraryRdbStorage {
    * @throws 创建、写入、提交或回滚事务失败时向调用者传播。 */
   async saveImportedWorks(comics: PersistedComic[], newWorks: boolean, folderCategory?: LocalFolderCategoryWrite,
     availability?: LocalFolderAvailabilityChanges): Promise<void> {
-    if (comics.length === 0 && folderCategory?.category === undefined && availability === undefined) return
+    if (comics.length === 0 && folderCategory?.category === undefined &&
+      folderCategory?.existingCategoryName === undefined && availability === undefined) return
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
     try {
       await transaction.execute('INSERT OR IGNORE INTO shelf_collections ' +

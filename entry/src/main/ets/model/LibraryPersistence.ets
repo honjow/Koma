@@ -18,7 +18,8 @@ import { writeAppTextFile } from './AppFileTextPersistence'
 import { common } from '@kit.AbilityKit'
 import type { LocalDataReader } from './LocalDataRows'
 import { LibraryMembershipEdit, LibraryRdbStorage, LibraryReadingMetadata, LibraryShelfSyncEdits,
-  LibraryShelfSyncImage, LocalFolderAvailabilityChanges, LocalFolderCategoryWrite, LocalFolderExcludedWork } from './LibraryRdbStorage'
+  LibraryShelfSyncImage, LocalFolderAvailabilityChanges, LocalFolderCategoryLink, LocalFolderCategoryWrite,
+  LocalFolderExcludedWork } from './LibraryRdbStorage'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { openUserDataDatabase } from './UserDataDatabase'
 import {
@@ -76,6 +77,7 @@ import {
   bindLocalLibraryFolderScanIdentity,
   buildComicsFromLocalLibraryFolderScan,
   folderArchiveCoverUri,
+  localLibraryFolderRootKey,
   localLibraryFolderRootUriFromComic,
   localLibraryFolderUri,
   remoteResourceSeriesRelativePath,
@@ -1781,25 +1783,104 @@ export function updateLocalLibraryMetadataAndPersistLibraryStore(
   return next
 }
 
-/** Folder discovery only needs catalogs belonging to the selected root. Calling
- * listComics here materializes every deferred online/other-folder catalog. */
-export function localLibraryFolderComicsForRoot(libraryStore: LibraryStore, rootUri: string): Comic[] {
-  const normalizedRoot = rootUri.replace(/\/+$/, '')
-  const comics: Comic[] = []
+export interface LocalFolderImportCatalog {
+  rootUri: string
+  comics: Comic[]
+}
+
+/** @throws 旧库有多个等价的目录记录时只接受精确匹配，不替用户选择。 */
+function storedFolderRoot(roots: string[], rootUri: string): string {
+  const selected = rootUri.replace(/\/+$/, '')
+  if (roots.includes(selected)) return selected
+  const key = localLibraryFolderRootKey(selected)
+  const matches = roots.filter(root => localLibraryFolderRootKey(root) === key)
+  if (matches.length > 1) throw new Error('local_folder_category_changed')
+  return matches[0] ?? selected
+}
+
+/** A previous import may have saved works without a category. Pick their stored
+ * root after confirmation using the same summary pass as normal discovery.
+ * Never open unrelated catalogs or combine two already distinct records.
+ * @throws 旧书架有多个等价来源且没有精确匹配时，停止写入。 */
+export function localLibraryFolderImportCatalog(libraryStore: LibraryStore, rootUri: string,
+  allowEquivalent: boolean): LocalFolderImportCatalog {
+  const selected = rootUri.replace(/\/+$/, '')
+  const byRoot = new Map<string, Comic[]>()
   for (const summary of libraryStore.listComicSummariesByKind([ComicSourceKind.LOCAL_FOLDER])) {
-    if (localLibraryFolderRootUriFromComic(summary)?.replace(/\/+$/, '') !== normalizedRoot) continue
+    const root = localLibraryFolderRootUriFromComic(summary)?.replace(/\/+$/, '')
+    if (root === undefined || (!allowEquivalent && root !== selected)) continue
+    const group = byRoot.get(root)
+    if (group === undefined) byRoot.set(root, [summary])
+    else group.push(summary)
+  }
+  const stored = allowEquivalent ? storedFolderRoot(Array.from(byRoot.keys()), selected) : selected
+  const comics: Comic[] = []
+  for (const summary of byRoot.get(stored) ?? []) {
     const comic = libraryStore.getComic(summary.id)
     if (comic !== undefined) comics.push(comic)
   }
-  return comics
+  return { rootUri: stored, comics }
+}
+
+/** @throws 读取目录内作品失败时由导入、重扫或封面任务分别处理。 */
+export function localLibraryFolderComicsForRoot(libraryStore: LibraryStore, rootUri: string): Comic[] {
+  return localLibraryFolderImportCatalog(libraryStore, rootUri, false).comics
+}
+
+export interface LocalFolderImportTarget {
+  rootUri: string
+  categoryName: string
+  linked?: CustomLibraryCategory
+  existing?: CustomLibraryCategory
+}
+
+// A name creates a category, an existing record selects its ID, null explicitly
+// opts out. Rescans omit the choice and use the saved link.
+export type LocalFolderCategoryChoice = string | CustomLibraryCategory | null
+
+/** @throws 同一目录有多个等价关联且没有精确匹配时，不能按返回顺序选分类。 */
+function findFolderLink(links: LocalFolderCategoryLink[], rootUri: string): LocalFolderCategoryLink | undefined {
+  const stored = storedFolderRoot(links.map(row => row.rootUri), rootUri)
+  return links.find(row => row.rootUri === stored)
 }
 
 /** @throws 分类链接查询失败时向本地文件夹导入流程传播。 */
 export function linkedLocalFolderCategory(library: LibraryStore, persistence: LibraryStorePersistenceService,
   rootUri: string): CustomLibraryCategory | undefined {
-  const key = rootUri.replace(/\/+$/, '')
-  const link = persistence.databaseForEdits()?.localFolderCategoryLinks().find(row => row.rootUri === key)
+  const link = findFolderLink(persistence.databaseForEdits()?.localFolderCategoryLinks() ?? [], rootUri)
   return link === undefined ? undefined : library.listCustomCategories().find(category => category.id === link.categoryId)
+}
+
+// A saved directory wins even when its category was renamed. Only an unambiguous,
+// public, unbound category may be offered by name. Never move another folder's link.
+function reusableFolderCategory(library: LibraryStore, links: LocalFolderCategoryLink[],
+  name: string): CustomLibraryCategory | undefined {
+  const key = libraryCategoryNameKey(name)
+  const matches = library.listCustomCategories().filter(category => libraryCategoryNameKey(category.name) === key)
+  if (matches.length !== 1 || library.listSmartCategories().some(group => libraryCategoryNameKey(group.name) === key)) {
+    return undefined
+  }
+  const match = matches[0]
+  if (match.isPrivate === true || LEGACY_LIBRARY_CATEGORIES.some(row => row.id === match.id) ||
+    links.some(row => row.categoryId === match.id)) return undefined
+  return match
+}
+
+/** @throws 关联状态不可用时停止导入，不能猜测另一个分类。 */
+export function resolveLocalFolderImport(library: LibraryStore, persistence: LibraryStorePersistenceService,
+  rootUri: string, folderName: string): LocalFolderImportTarget {
+  const database = persistence.databaseForEdits()
+  if (database === undefined) throw new Error('library_database_unavailable')
+  const links = database.localFolderCategoryLinks()
+  const link = findFolderLink(links, rootUri)
+  if (link !== undefined) {
+    const linked = library.listCustomCategories().find(category => category.id === link.categoryId)
+    if (linked === undefined) throw new Error('local_folder_category_changed')
+    return { rootUri: link.rootUri, categoryName: linked.name, linked }
+  }
+  const existing = reusableFolderCategory(library, links, folderName)
+  return { rootUri: rootUri.replace(/\/+$/, ''), categoryName: existing?.name ??
+    suggestLocalFolderCategoryName(library, folderName), existing }
 }
 
 export function suggestLocalFolderCategoryName(library: LibraryStore, folderName: string): string {
@@ -1857,14 +1938,25 @@ export async function removedLocalFolderWorks(persistence: LibraryStorePersisten
 
 /** @throws 分类链接查询失败或确认期间关联已改变时向导入或重扫流程传播。 */
 function prepareFolderCategoryWrite(library: LibraryStore, persistence: LibraryStorePersistenceService,
-  rootUri: string, newCategoryName: string | undefined, now: number,
+  rootUri: string, choice: LocalFolderCategoryChoice | undefined, now: number,
   restore?: LocalFolderRestoreSelection): LocalFolderCategoryWrite | undefined {
-  const linked = linkedLocalFolderCategory(library, persistence, rootUri)
+  const links = persistence.databaseForEdits()?.localFolderCategoryLinks() ?? []
+  const link = findFolderLink(links, rootUri)
   const key = rootUri.replace(/\/+$/, '')
-  if (restore !== undefined && linked?.id !== restore.categoryId) throw new Error('local_folder_category_changed')
-  if (linked !== undefined) return { rootUri: key, categoryId: linked.id }
-  if (newCategoryName === undefined) return undefined
-  const category = library.prepareCustomCategory(newCategoryName, now)
+  if (restore !== undefined && link?.categoryId !== restore.categoryId) throw new Error('local_folder_category_changed')
+  if (link !== undefined) {
+    if (choice !== undefined || !library.listCustomCategories().some(row => row.id === link.categoryId)) {
+      throw new Error('local_folder_category_changed')
+    }
+    return link
+  }
+  if (choice === undefined || choice === null) return undefined
+  if (typeof choice !== 'string') {
+    const existing = reusableFolderCategory(library, links, choice.name)
+    if (existing?.id !== choice.id || existing.name !== choice.name) throw new Error('local_folder_category_changed')
+    return { rootUri: key, categoryId: existing.id, existingCategoryName: existing.name }
+  }
+  const category = library.prepareCustomCategory(choice, now)
   return { rootUri: key, categoryId: category.id, category: persistLibraryCategory(category) }
 }
 
@@ -1902,7 +1994,7 @@ async function persistLocalLibraryFolderComics(libraryStore: LibraryStore,
       const latest = libraryStore.getComicSummary(member.id)
       if (latest !== undefined) libraryStore.upsertComic(includeInFolderCategory(latest, folderCategory?.categoryId))
     }
-    if (comics.length > 0 || folderCategory?.category !== undefined) signalDeviceSyncChange('shelf')
+    if (comics.length > 0 || existingMembers.length > 0 || folderCategory?.category !== undefined) signalDeviceSyncChange('shelf')
     return
   }
   throw new Error('library_database_unavailable')
@@ -1915,10 +2007,11 @@ export async function upsertLocalLibraryFolderScanAndPersistLibraryStore(
   scanResult: LocalLibraryFolderScanResult,
   rootUri: string,
   now: number = Date.now(),
-  newCategoryName?: string,
+  categoryChoice?: LocalFolderCategoryChoice,
   restore?: LocalFolderRestoreSelection
 ): Promise<number> {
-  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, newCategoryName, now, restore)
+  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, categoryChoice, now, restore)
+  rootUri = folder?.rootUri ?? rootUri
   const removed = await removedLocalFolderWorks(persistenceService, scanResult, rootUri)
   const included = localFolderScanAfterExclusions(scanResult, removed, restore)
   const known = localLibraryFolderComicsForRoot(libraryStore, rootUri)
@@ -2040,10 +2133,12 @@ export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
   rootUri: string,
   failures: LocalLibraryRescanFailure[] = [],
   now: number = Date.now(),
-  newCategoryName?: string,
+  categoryChoice?: LocalFolderCategoryChoice,
   restore?: LocalFolderRestoreSelection
 ): Promise<LocalLibraryFolderRescanPersistResult> {
-  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, newCategoryName, now, restore)
+  const folder = prepareFolderCategoryWrite(libraryStore, persistenceService, rootUri, categoryChoice, now, restore)
+  rootUri = folder?.rootUri ?? rootUri
+  const linking = folder?.category !== undefined || folder?.existingCategoryName !== undefined
   const removed = await removedLocalFolderWorks(persistenceService, freshScan, rootUri)
   const included = localFolderScanAfterExclusions(freshScan, removed, restore)
   const knownWorks = localLibraryFolderComicsForRoot(libraryStore, rootUri)
@@ -2084,10 +2179,10 @@ export async function upsertLocalLibraryFolderRescanAndPersistLibraryStore(
     .map((comic: Comic): Comic => {
       const previous = libraryStore.getComic(comic.id)
       const merged = mergeLocalLibraryRescanComic(previous, comic)
-      return previous === undefined || folder?.category !== undefined ? includeInFolderCategory(merged, folder?.categoryId) : merged
+      return previous === undefined || linking ? includeInFolderCategory(merged, folder?.categoryId) : merged
     })
   const existingMembers: Comic[] = []
-  if (folder?.category !== undefined && boundScan.series.length > 0) {
+  if (linking && folder !== undefined && boundScan.series.length > 0) {
     const writtenIds = new Set(comics.map(comic => comic.id))
     for (const series of boundScan.series) {
       if (writtenIds.has(series.id)) continue
