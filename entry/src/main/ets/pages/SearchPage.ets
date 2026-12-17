@@ -1344,10 +1344,12 @@ export struct SearchPage {
   }
 
   private resultCoverOptions(item: CrossSearchResultItem): MangaGridCoverOptions {
-    if (this.serverShelf && item.localComicId) {
-      const comic = this.libraryStore.getComicSummary(item.localComicId)
-      return { nativeImage: false, imageId: comic?.remoteResourceId ?? item.id,
-        sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: comic?.remoteServerId }
+    // Both shelf searches and the global local group contain phone favorites.
+    // A Suwayomi thumbnail is relative to the owning server, even in that group.
+    const comic = item.localComicId === undefined ? undefined : this.libraryStore.getComicSummary(item.localComicId)
+    if (comic?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
+      return { nativeImage: false, imageId: comic.remoteResourceId ?? item.id,
+        sourceKind: comic.sourceKind, remoteServerId: comic.remoteServerId }
     }
     const remoteKind = item.sourceKind === 'kavita' ? ComicSourceKind.KAVITA_REMOTE :
       item.sourceKind === 'suwayomi' ? ComicSourceKind.SUWAYOMI_REMOTE :
@@ -1358,7 +1360,8 @@ export struct SearchPage {
       nativeImage: remoteKind === undefined &&
         (item.sourceKind !== 'wasm' || (item.sourceId?.trim() ?? '').length === 0),
       imageId: item.sourceKind === 'webdav' && item.coverUri ? webDavResourceHash(item.coverUri) :
-        item.kavitaSeriesId ?? item.sourceMangaId ?? item.id,
+        item.suwayomiMangaId !== undefined ? String(item.suwayomiMangaId) :
+          item.kavitaSeriesId ?? item.sourceMangaId ?? item.id,
       folder: item.webDavIsCollection || (item.sourceKind === 'opds' && !item.opdsPublicationId),
       sourceKind: remoteKind,
       remoteServerId: item.remoteServerId,

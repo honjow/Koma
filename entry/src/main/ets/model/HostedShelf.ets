@@ -16,6 +16,13 @@ export interface ShelfPreferences {
   update(changes: LibraryFilterPreferenceChanges): Promise<LibraryFilterPreferences>
 }
 
+// Only remember per-book differences actually sent in this picker session.
+// The mixed check has no single boolean value to replay after a lost reply.
+export interface ShelfCategoryEdits {
+  rememberChange(comicId: string, category: string, previous: boolean): void
+  mixedRestorations(comicId: string): Map<string, boolean>
+}
+
 // The shelf owns rendering, navigation and selection. Only these data operations
 // are delegated. A host never receives the phone's LibraryPersistenceService.
 export interface HostedShelf {
@@ -26,7 +33,7 @@ export interface HostedShelf {
   updateTimes: Map<string, number>
   sourceIds: Map<string, string>
   sourceChoices: ShelfSourceChoice[]
-  editCategories(ids: string[], added: string[], removed: string[]): Promise<void>
+  editCategories(ids: string[], added: string[], removed: string[], edits?: ShelfCategoryEdits): Promise<void>
   remove(ids: string[]): Promise<number>
   markRead(ids: string[], read: boolean): Promise<number>
   download(ids: string[], unread: boolean): Promise<number>

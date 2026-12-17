@@ -358,7 +358,7 @@ import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
 import { AppForegroundState, connectAppForegroundState } from '../state/AppForegroundState'
 import { SecondaryShelfChrome } from '../state/SecondaryShelfChrome'
 import { RootNavigationState } from '../state/RootNavigationState'
-import { shouldSuppressKomaDeviceVerificationBackgroundSideEffects } from '../state/KomaDeviceVerificationIsolation'
+import { komaDownloadVerificationWork, shouldSuppressKomaDeviceVerificationBackgroundSideEffects } from '../state/KomaDeviceVerificationIsolation'
 import { LibraryUpdateState, connectLibraryUpdateState } from '../state/LibraryUpdateState'
 import { LibraryUpdateCategoryTarget, LibraryUpdateCheckResult,
   requestLibraryUpdateCheck } from '../model/LibraryUpdateCoordinator'
@@ -1569,10 +1569,21 @@ struct Index {
   }
 
   private resumeAutomaticDownloadQueue(): void {
-    if (!this.libraryUpdateReady || shouldSuppressKomaDeviceVerificationBackgroundSideEffects()) return
+    if (!this.libraryUpdateReady) return
+    const isolated = shouldSuppressKomaDeviceVerificationBackgroundSideEffects()
+    const work = komaDownloadVerificationWork()
+    if (this.automaticDownloads && !this.automaticDownloads.isCurrent()) {
+      this.automaticDownloads.dispose()
+      this.automaticDownloads = undefined
+    }
+    if (isolated && !work) return
     if (this.automaticDownloads === undefined) {
       this.automaticDownloads = new AutomaticDownloadController({ context: this.getUIContext().getHostContext() as common.UIAbilityContext,
-        library: this.libraryStore, registry: this.sourceRegistry }, () => { this.suwayomiSync?.schedule() })
+        library: this.libraryStore, registry: this.sourceRegistry,
+        verificationWork: isolated ? work : undefined,
+        canRun: (): boolean => shouldSuppressKomaDeviceVerificationBackgroundSideEffects() === isolated &&
+          komaDownloadVerificationWork() === work,
+      }, (): void => { if (!isolated) this.suwayomiSync?.schedule() })
     }
     this.automaticDownloads.wake()
   }
@@ -3086,7 +3097,13 @@ struct Index {
     this.appPathStack.pushPath({ name, param: target })
   }
 
-  private pushSuwayomi(target: SuwayomiRoute = {}): void {
+  private detailSearchReturn(chrome?: SourceBrowseRouteChromeState): MangaDetailSearchReturn | undefined {
+    if (!chrome?.focusedSearchFieldId || !this.detailTransition.keyboardDismissalDeferred ||
+      this.detailTransition.pendingToken() === undefined) return undefined
+    return { source: chrome, fieldId: chrome.focusedSearchFieldId }
+  }
+
+  private pushSuwayomi(target: SuwayomiRoute = {}, browse?: SourceBrowseRouteChromeState): void {
     if (target.screen === 'source' && (!target.expectedServerId || !target.source ||
       !serverFilters(target.expectedServerId).canOpenCatalog(target.source.contentWarning))) return
     // Every entry uses the same detail, including unshelved search results.
@@ -3097,7 +3114,9 @@ struct Index {
         // Gate the common detail before its first frame reads local data.
         const mangaId = suwayomiComicId(target.expectedServerId, target.mangaId)
         if (!this.canOpenLibraryComic(mangaId)) return
-        RouterHelper.pushMangaDetail({ mangaId, suwayomi: target })
+        target.initialCard = SuwayomiWork.initialCard(target.expectedServerId, target.mangaId, target.title,
+          target.author, target.source)
+        RouterHelper.pushMangaDetail({ mangaId, suwayomi: target, returnSearchFocus: this.detailSearchReturn(browse) })
       }
       return
     }
@@ -5287,7 +5306,8 @@ struct Index {
           persistenceService.restoreForLaunch(category, prepared)
           bindRemoteProgressLibrary((): LibraryStore => this.libraryStore)
           this.suwayomiSync = new SuwayomiSync(context)
-          this.suwayomiSync.bind(!shouldSuppressKomaDeviceVerificationBackgroundSideEffects())
+          this.suwayomiSync.bind(!shouldSuppressKomaDeviceVerificationBackgroundSideEffects(),
+            (comicId: string): void => { this.refreshReadingPresentation([comicId]) })
           void activateLocalLibraryFolderAccessForComics(this.libraryStore.listComicSummariesByKind([ComicSourceKind.LOCAL_FOLDER]))
             .then((summary) => {
               console.info('[LocalFolderAccess] step=restore_activate roots=' + summary.rootCount +
@@ -5302,7 +5322,7 @@ struct Index {
                 this.libraryUpdateReady = true
                 this.runLegacyZipImportMigration()
                 this.retryMihonAfterSourceChange()
-                if (!this.appForegroundState.active) this.resumeAutomaticDownloadQueue()
+                if (!this.appForegroundState.active || komaDownloadVerificationWork()) this.resumeAutomaticDownloadQueue()
                 this.runForegroundLibraryUpdate()
                 this.runForegroundAutomaticBackup()
               })
@@ -5557,10 +5577,7 @@ struct Index {
           RouterHelper.pushSourceSearch({ source: source })
         },
         onMangaTap: (manga: SourceManga) => {
-          const fieldId = param.chrome.focusedSearchFieldId
-          const returnSearchFocus: MangaDetailSearchReturn | undefined = this.detailTransition.keyboardDismissalDeferred &&
-            this.detailTransition.pendingToken() !== undefined && fieldId.length > 0
-            ? { source: param.chrome, fieldId } : undefined
+          const returnSearchFocus = this.detailSearchReturn(param.chrome)
           RouterHelper.pushMangaDetail({
             mangaId: manga.id, sourceId: manga.sourceId, initialManga: manga, returnSearchFocus,
           })
@@ -7176,7 +7193,9 @@ struct Index {
           this.appPathStack.replacePath({ name: RouteName.SUWAYOMI_SERVER })
         }
       },
-      onNavigate: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
+      onNavigate: (target: SuwayomiRoute): void => {
+        this.pushSuwayomi(target, param.screen === 'source' ? param.visibility?.browse : undefined)
+      },
     })
   }
 

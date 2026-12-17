@@ -677,10 +677,11 @@ export struct HistoryPage {
   private confirmRemoveHistoryItem(item: HistoryItem): void {
     this.showHistoryActions(item.title, false, (mode: HistoryRemoval): void => {
       this.removeHistoryItem(item, mode)
-    })
+    }, item.comicId.startsWith('suwayomi:'))
   }
 
-  private showHistoryActions(target: string, bulk: boolean, apply: (mode: HistoryRemoval) => void): void {
+  private showHistoryActions(target: string, bulk: boolean, apply: (mode: HistoryRemoval) => void,
+    includesSuwayomi: boolean): void {
     this.getUIContext().showAlertDialog(komaAlertOptions({
       title: target,
       message: s('history_remove_message'),
@@ -688,16 +689,17 @@ export struct HistoryPage {
       buttons: [
         { value: s(bulk ? 'history_remove_all' : 'history_remove_title'), action: () => { apply('dismiss') } },
         { value: s('history_erase'), fontColor: ThemeConstants.DANGER,
-          action: () => { this.confirmEraseHistory(target, apply) } },
+          action: () => { this.confirmEraseHistory(target, apply, includesSuwayomi) } },
         { value: s('common_cancel'), action: () => {} },
       ],
     }))
   }
 
-  private confirmEraseHistory(target: string, apply: (mode: HistoryRemoval) => void): void {
+  private confirmEraseHistory(target: string, apply: (mode: HistoryRemoval) => void, includesSuwayomi: boolean): void {
     this.getUIContext().showAlertDialog(komaAlertOptions({
       title: s('history_erase_title'),
-      message: target + '\n' + s('history_erase_message'),
+      message: target + '\n' + s('history_erase_message') +
+        (includesSuwayomi ? '\n' + s('suwayomi_history_erase_note') : ''),
       autoCancel: true,
       primaryButton: {
         value: s('common_cancel'),
@@ -753,7 +755,7 @@ export struct HistoryPage {
     if (confirmed.size === 0) return
     this.showHistoryActions(s('history_clear_title').replace('%s', String(confirmed.size)), true, (mode: HistoryRemoval): void => {
       this.clearHistory(confirmed, mode)
-    })
+    }, Array.from(confirmed).some((key: ComicId): boolean => key.startsWith('suwayomi:')))
   }
 
   private todayStartMs(): number {

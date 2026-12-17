@@ -3,6 +3,7 @@ import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { ShelfCategoryEdits } from '../model/HostedShelf'
 import { Comic, CustomLibraryCategory, normalizeCategoryIds } from '../model/ComicModels'
 
 type CategoryCheckState = 'none' | 'mixed' | 'all'
@@ -15,9 +16,30 @@ export interface LibraryCategoryChoice {
 
 // Navigation to management can rename/add/remove categories while a draft
 // is open. Carry only explicit changes, never an old copy of the memberships.
-export class CategoryPickerDraft {
+export class CategoryPickerDraft implements ShelfCategoryEdits {
   private edits: Map<string, CategoryCheckState> = new Map()
   private submitted: Set<string> = new Set()
+
+  private originals: Map<string, Map<string, boolean>> = new Map()
+
+  rememberChange(comicId: string, category: string, previous: boolean): void {
+    let books = this.originals.get(category)
+    if (!books) {
+      books = new Map<string, boolean>()
+      this.originals.set(category, books)
+    }
+    if (!books.has(comicId)) books.set(comicId, previous)
+  }
+
+  mixedRestorations(comicId: string): Map<string, boolean> {
+    const wanted = new Map<string, boolean>()
+    this.edits.forEach((state: CategoryCheckState, category: string): void => {
+      if (state !== 'mixed') return
+      const previous = this.originals.get(category)?.get(comicId)
+      if (previous !== undefined) wanted.set(category, previous)
+    })
+    return wanted
+  }
 
   submitting(edits: Map<string, CategoryCheckState>): void {
     this.save(edits)
@@ -32,12 +54,33 @@ export class CategoryPickerDraft {
     this.edits = new Map(edits)
   }
 
-  restore(choices: LibraryCategoryChoice[]): Map<string, CategoryCheckState> {
+  // Remounting the same picker or publishing a partial batch is not a
+  // readback. Only the owner knows when all memberships were read again.
+  membershipsConfirmed(comics: Comic[] = []): void {
     this.submitted.clear()
+    // A second save can itself have been partial. A mixed aggregate cannot
+    // tell whether the particular books the user reverted are back in place.
+    for (const id of Array.from(this.originals.keys())) {
+      const books = this.originals.get(id)!
+      // Keep only the changes still present. A readback can arrive between
+      // two taps in the same draft. It must not turn a partial write into
+      // the baseline, nor claim a later edit on a book we never changed.
+      let members = 0
+      for (const comic of comics) {
+        const present = (comic.categoryIds ?? []).includes(id)
+        if (present) members++
+        if (books.get(comic.id) === present) books.delete(comic.id)
+      }
+      if (!books.size) this.originals.delete(id)
+      else if (members > 0 && members < comics.length) this.submitted.add(id)
+    }
+  }
+
+  restore(choices: LibraryCategoryChoice[]): Map<string, CategoryCheckState> {
     const pending = new Map<string, CategoryCheckState>()
     for (const choice of choices) {
       const value = this.edits.get(choice.id)
-      if (value && value !== choice.initial) pending.set(choice.id, value)
+      if (value && (value !== choice.initial || this.awaitingRead(choice.id))) pending.set(choice.id, value)
     }
     return pending
   }
@@ -104,7 +147,7 @@ export struct LibraryCategoryPicker {
     const current = this.categoryCheck(choice)
     const next = current === 'all' ? 'none' : current === 'none' && choice.initial === 'mixed' ? 'mixed' : 'all'
     const checks = new Map<string, CategoryCheckState>(this.checks)
-    if (next === choice.initial && (!this.draft?.awaitingRead(choice.id) || next === 'mixed')) checks.delete(choice.id)
+    if (next === choice.initial && !this.draft?.awaitingRead(choice.id)) checks.delete(choice.id)
     else checks.set(choice.id, next)
     this.checks = checks
     this.draft?.save(checks)

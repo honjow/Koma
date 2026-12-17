@@ -27,6 +27,8 @@ export interface OfflineDownloadBatchRequest {
   context: common.UIAbilityContext
   library: LibraryStore
   registry: SourceRuntimeRegistry
+  verificationWork?: string
+  canRun?: () => boolean
 }
 
 export function recoverableDownloadEntry(entry: OfflineDownloadQueueEntry): boolean {
@@ -77,10 +79,12 @@ function queuedSourceKey(library: LibraryStore, entry: OfflineDownloadQueueEntry
 async function executeBatch(request: OfflineDownloadBatchRequest, queue: OfflineDownloadQueueStore,
   storageBase: string, runtimeKey: string): Promise<OfflineDownloadQueueEntry[]> {
   const restoreRevision = BackupRestoreActivity.revision()
-  const isCurrent = (): boolean => restoreRevision === BackupRestoreActivity.revision() && !BackupRestoreActivity.isRestoring()
+  const isCurrent = (): boolean => restoreRevision === BackupRestoreActivity.revision() &&
+    !BackupRestoreActivity.isRestoring() && request.canRun?.() !== false
   const canStartChapter = (): boolean => isCurrent() && !BackupRestoreActivity.isRestoreWaiting() &&
     canRunOfflineDownloadQueueNow(queue.loadPreferences())
   const canSelect = (entry: OfflineDownloadQueueEntry): boolean => entry.automatic === true &&
+    (!request.verificationWork || request.verificationWork === entry.comicId) &&
     entry.status !== OfflineDownloadStatus.DOWNLOADING && isOfflineDownloadTaskPending(entry) &&
     !OfflineDownloadRuntime.isActive(runtimeKey, entry.comicId, entry.chapterId)
   let store: OfflineDownloadStore | undefined = undefined
@@ -219,12 +223,15 @@ export function resumeAutomaticDownloads(request: OfflineDownloadBatchRequest): 
     const queue = new OfflineDownloadQueueStore(storageBase, runtimeKey)
     // Recover interrupted tasks before checking for runnable work. A cold queue
     // can contain only the chapter that was downloading when the app stopped.
+    if (request.canRun?.() === false) return
     await OfflineDownloadService.ensureQueueInitialized(storageBase, runtimeKey)
     if (!canRunOfflineDownloadQueueNow(queue.loadPreferences())) return
-    if (!queue.loadAutomaticPendingEntries().some(
-      (entry: OfflineDownloadQueueEntry): boolean => entry.status !== OfflineDownloadStatus.DOWNLOADING)) return
+    if (!queue.loadAutomaticPendingEntries().some((entry: OfflineDownloadQueueEntry): boolean =>
+      (!request.verificationWork || request.verificationWork === entry.comicId) &&
+        entry.status !== OfflineDownloadStatus.DOWNLOADING)) return
     const attempted = await BackgroundDownloadOwner.run(request.context,
       () => executeBatch(request, queue, storageBase, runtimeKey))
+    if (request.verificationWork) return
     const requests = new Map<string, string | undefined>()
     for (const target of attempted) requests.set(offlineDownloadTaskKey(target), target.requestId)
     let completed = 0

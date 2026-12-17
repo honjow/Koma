@@ -34,6 +34,10 @@ export class AutomaticDownloadController {
     })
   }
 
+  isCurrent(): boolean {
+    return !this.disposed && this.request.canRun?.() !== false
+  }
+
   wake(): void {
     if (this.disposed) return
     this.dirty = true
@@ -46,8 +50,11 @@ export class AutomaticDownloadController {
         if (this.disposed || BackupRestoreActivity.isRestoring()) return
         const restoreRevision = BackupRestoreActivity.revision()
         try {
-          await drainPendingAutomaticChapters(this.request.context, this.request.library,
-            appReaderSessionStore(this.request.context.filesDir))
+          if (!this.isCurrent()) return
+          if (!this.request.verificationWork) {
+            await drainPendingAutomaticChapters(this.request.context, this.request.library,
+              appReaderSessionStore(this.request.context.filesDir))
+          }
           if (restoreRevision === BackupRestoreActivity.revision()) await resumeAutomaticDownloads(this.request)
         } catch (error) {
           if (restoreRevision === BackupRestoreActivity.revision()) throw error as Error

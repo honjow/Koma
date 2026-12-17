@@ -1,3 +1,4 @@
+import { komaDownloadVerificationWork } from '../state/KomaDeviceVerificationIsolation'
 import { DEFAULT_DOWNLOAD_PAGE_CONCURRENCY, loadDownloadPageConcurrency, loadDownloadSaveAsCbz } from './DownloadFormatPreferences'
 import { cleanupCompletedDownload, DOWNLOAD_CBZ_INSUFFICIENT_SPACE, finishOfflineDownload,
   isDownloadCbzSpaceError } from './OfflineDownloadCbz'
@@ -256,6 +257,10 @@ export class OfflineDownloadService {
   /** Startup restores interrupted chapters only. The explicit rescan keeps the
    * full manifest scan, and opening a chapter still validates its own pages. */
   static ensureQueueInitialized(filesDir: string, runtimeKey: string = filesDir): Promise<void> {
+    // Both foreground pages and the worker call this entry. A scoped debug
+    // run must not reconcile or finish cancellations for the device queue,
+    // nor mark that queue initialized for a later ordinary launch.
+    if (komaDownloadVerificationWork()) return Promise.resolve()
     return OfflineDownloadRuntime.initialize(runtimeKey, () => BackupRestoreActivity.runWrite(async (): Promise<void> => {
       const startedAt = Date.now()
       const queue = new OfflineDownloadQueueStore(filesDir, runtimeKey)

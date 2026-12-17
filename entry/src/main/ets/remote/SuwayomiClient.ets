@@ -148,6 +148,27 @@ function invalid(): PrivateLibraryRequestError {
 function positive(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0
 }
+
+interface CountedPage<T> extends SuwayomiNodes<T> {
+  totalCount: number
+}
+
+interface LibraryResults extends SuwayomiResults {
+  totalCount: number
+}
+
+// OFFSET can shift even when the total stays the same. Re-read the
+// previous tail, verify it before publishing any row, then discard just
+// that deliberate overlap. Other duplicates are never a valid page.
+function checkWindow(ids: number[], offset: number, total: number, more: boolean, tail?: number): void {
+  if (!Number.isSafeInteger(total) || total < 0 || typeof more !== 'boolean') throw invalid()
+  const count = ids.length - (tail === undefined ? 0 : 1)
+  if ((tail !== undefined && (offset < 1 || ids[0] !== tail)) || new Set<number>(ids).size !== ids.length ||
+    (count <= 0 && (more || offset > 0)) || offset + count > total || more !== (offset + count < total)) {
+    throw new PrivateLibraryRequestError('pagination')
+  }
+}
+
 function checkedManga(manga: SuwayomiManga): SuwayomiManga {
   if (!manga || !positive(manga.id) || !manga.title?.trim() || typeof manga.inLibrary !== 'boolean') throw invalid()
   return manga
@@ -244,6 +265,9 @@ export class SuwayomiClient {
   private sequence: number = 0
   private categoryRows?: SuwayomiCategory[]
   private sourceRows?: SuwayomiSource[]
+  private sourceFilters: Map<string, SuwayomiFilter[]> = new Map()
+  private filterRequests: Map<string, number> = new Map()
+  private filterSequence: number = 0
   private extensionRows?: SuwayomiExtension[]
 
   private storeRows?: SuwayomiExtensionStore[]
@@ -335,6 +359,8 @@ export class SuwayomiClient {
     this.categoryCountsRequest = ++this.categoryRequest
     this.categoryRows = undefined
     this.sourceRows = undefined
+    this.sourceFilters.clear()
+    this.filterRequests.clear()
     this.extensionRows = undefined
     this.token = undefined
     this.refreshToken = undefined
@@ -562,7 +588,8 @@ export class SuwayomiClient {
     return batch
   }
 
-  async library(page: number, categoryId?: number, search: string = '', offset?: number): Promise<SuwayomiResults> {
+  async library(page: number, categoryId?: number, search: string = '', offset?: number,
+    tail?: number): Promise<LibraryResults> {
     const key = page === 1 && !search && !offset ? this.previewKey(undefined, undefined, categoryId) : ''
     const revision = this.beginPreview(key)
     const condition: LibraryCondition = { inLibrary: true }
@@ -574,14 +601,19 @@ export class SuwayomiClient {
     // r2373 also treats % and _ as wildcards for includesInsensitive.
     // A user-entered title is literal, including any escape characters.
     if (search) filter.title = { likeInsensitive: '%' + search.replace(/[\\%_]/g, '\\$&') + '%' }
-    const variables: GraphVariables = { condition, first: PAGE_SIZE, offset: offset ?? (page - 1) * PAGE_SIZE }
+    const start = offset ?? (page - 1) * PAGE_SIZE
+    const overlap = tail === undefined ? 0 : 1
+    const variables: GraphVariables = { condition, first: PAGE_SIZE + overlap, offset: start - overlap }
     if (filter.title || filter.categoryId) variables.filter = filter
-    const result = await this.run<SuwayomiNodes<SuwayomiManga>>(`query($condition:MangaConditionInput!,
+    const result = await this.run<CountedPage<SuwayomiManga>>(`query($condition:MangaConditionInput!,
       $filter:MangaFilterInput,$first:Int!,$offset:Int!){result:mangas(condition:$condition,filter:$filter,
-      first:$first,offset:$offset,order:[{by:TITLE},{by:ID}]){nodes{${CARD} source{${SOURCE}}} pageInfo{hasNextPage}}}`, variables)
+      first:$first,offset:$offset,order:[{by:TITLE},{by:ID}]){totalCount nodes{${CARD} source{${SOURCE}}} pageInfo{hasNextPage}}}`, variables)
     const mangas = nodes(result).map(checkedManga)
     if (typeof result.pageInfo?.hasNextPage !== 'boolean') throw invalid()
-    const rows: SuwayomiResults = { mangas, hasNextPage: result.pageInfo.hasNextPage }
+    checkWindow(mangas.map((row: SuwayomiManga): number => row.id), start, result.totalCount,
+      result.pageInfo.hasNextPage, tail)
+    const rows: LibraryResults = { mangas: mangas.slice(overlap), hasNextPage: result.pageInfo.hasNextPage,
+      totalCount: result.totalCount }
     this.remember(key, revision, rows)
     return rows
   }
@@ -697,10 +729,24 @@ export class SuwayomiClient {
     return rows
   }
 
+  knownFilters(id: string): SuwayomiFilter[] | undefined {
+    return this.sourceFilters.get(id)
+  }
+
   async filters(id: string): Promise<SuwayomiFilter[]> {
+    const ticket = ++this.filterSequence
+    this.filterRequests.set(id, ticket)
     const result = await this.run<SuwayomiSource>(`query($id:LongString!){result:source(id:$id){${SOURCE}
       filters{${FILTER} ... on GroupFilter { name filters { ${FILTER} } }}}}`, { id })
     if (result.id !== id || !Array.isArray(result.filters)) throw invalid()
+    this.ensureCurrent()
+    if (this.filterRequests.get(id) !== ticket) throw invalid()
+    this.filterRequests.delete(id)
+    const previous = this.sourceFilters.get(id)
+    if (previous && JSON.stringify(previous) === JSON.stringify(result.filters)) return previous
+    this.sourceFilters.delete(id)
+    this.sourceFilters.set(id, result.filters)
+    if (this.sourceFilters.size > 12) this.sourceFilters.delete(Array.from(this.sourceFilters.keys())[0])
     return result.filters
   }
 
@@ -774,6 +820,8 @@ export class SuwayomiClient {
     this.sourceRequest++
     this.extensionRequest++
     this.sourceRows = undefined
+    this.sourceFilters.clear()
+    this.filterRequests.clear()
     this.extensionRows = undefined
     this.previews.clear()
     this.revisions.clear()
@@ -1011,25 +1059,34 @@ export class SuwayomiClient {
   }
 
   /** @throws 同一范围的章节顺序或分页异常时不发布不完整的全选。 */
-  async releaseKeys(offset: number, unread: boolean, ids?: number[]): Promise<SuwayomiReleaseKeys> {
+  async releaseKeys(offset: number, unread: boolean, ids?: number[], tail?: number): Promise<SuwayomiReleaseKeys> {
     const query = this.releaseQuery(unread, 'totalCount nodes{id mangaId fetchedAt isRead isDownloaded}', !!ids)
-    const result = await this.run<SuwayomiReleaseKeys>(query, { first: 500, offset, ids })
+    const overlap = tail === undefined ? 0 : 1
+    const result = await this.run<SuwayomiReleaseKeys>(query, { first: 500, offset: offset - overlap, ids })
     this.ensureCurrent()
     if (!Array.isArray(result.nodes) || !Number.isSafeInteger(result.totalCount) || result.totalCount < 0 ||
       typeof result.pageInfo?.hasNextPage !== 'boolean' || result.nodes.some((row: SuwayomiReleaseKey): boolean =>
         !positive(row.id) || !positive(row.mangaId) || typeof row.isDownloaded !== 'boolean' ||
         typeof row.isRead !== 'boolean' || (unread && row.isRead))) throw invalid()
+    checkWindow(result.nodes.map((row: SuwayomiReleaseKey): number => row.id), offset, result.totalCount,
+      result.pageInfo.hasNextPage, tail)
+    if (overlap) result.nodes = result.nodes.slice(1)
     return result
   }
 
-  async releases(offset: number, unread: boolean = false, size: number = PAGE_SIZE): Promise<SuwayomiReleasePage> {
+  async releases(offset: number, unread: boolean = false, size: number = PAGE_SIZE,
+    tail?: number): Promise<SuwayomiReleasePage> {
     const ticket = !unread && offset === 0 ? ++this.releaseRequest : -1
     const query = this.releaseQuery(unread, 'totalCount nodes{id name fetchedAt isRead manga{id title source{name}}}')
-    const result = await this.run<SuwayomiReleasePage>(query, { first: size, offset })
+    const overlap = tail === undefined ? 0 : 1
+    const result = await this.run<SuwayomiReleasePage>(query, { first: size + overlap, offset: offset - overlap })
     this.ensureCurrent()
     if (!Array.isArray(result.nodes) || !Number.isSafeInteger(result.totalCount) || result.totalCount < 0 ||
       typeof result.pageInfo?.hasNextPage !== 'boolean' || result.nodes.some((entry: SuwayomiRelease): boolean => !positive(entry.id) || !positive(entry.manga?.id) ||
         typeof entry.isRead !== 'boolean' || (unread && entry.isRead))) throw invalid()
+    checkWindow(result.nodes.map((row: SuwayomiRelease): number => row.id), offset, result.totalCount,
+      result.pageInfo.hasNextPage, tail)
+    if (overlap) result.nodes = result.nodes.slice(1)
     if (ticket === this.releaseRequest) this.releaseRows = result
     return result
   }

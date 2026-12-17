@@ -1562,7 +1562,11 @@ export struct MangaDetailPage {
           downloadProgress = this.formatString('downloads_page_progress', [downloaded, summary.pageCount])
         }
       }
-      if (chapter.isRead === isRead && (chapter.isBookmarked === true) === isBookmarked &&
+      // An unfetched server chapter can have an unknown total. A complete
+      // local download already knows it without another network request.
+      const pageCount = this.chrome.suwayomi && !chapter.pageCount && isDownloaded && summary && summary.pageCount > 0
+        ? summary.pageCount : chapter.pageCount
+      if (chapter.pageCount === pageCount && chapter.isRead === isRead && (chapter.isBookmarked === true) === isBookmarked &&
         chapter.isDownloaded === isDownloaded && chapter.downloadStatus === downloadStatus &&
         chapter.downloadProgress === downloadProgress) continue
       if (updated === undefined) updated = chapters.slice()
@@ -1580,7 +1584,7 @@ export struct MangaDetailPage {
         scanlator: chapter.scanlator,
         language: chapter.language,
         dateUpload: chapter.dateUpload,
-        pageCount: chapter.pageCount,
+        pageCount,
         isRead,
         isBookmarked,
         isDownloaded,
@@ -1638,7 +1642,16 @@ export struct MangaDetailPage {
       }
       const initial = work.preview(() => this.libraryStore?.getComic(id), () => this.phoneChapters(id)) ?? work.comic
       if (initial) this.showServerDetail(initial)
-      if (!this.manga) this.sourceDetailContentState = SourceDetailContentState.LOADING
+      if (!this.manga) {
+        const card = route?.initialCard?.()
+        if (card?.id === id && card.remoteServerId === work.server) {
+          const header = mangaDetailFromComic(card, this.sourceRegistry)
+          header.isInLibrary = false
+          this.manga = header
+          this.sourceDetailDataResolved = false
+        }
+        this.sourceDetailContentState = SourceDetailContentState.LOADING
+      }
     } catch (_error) {
       this.feedbackText = s('suwayomi_change_failed')
       if (!saved) this.sourceDetailContentState = SourceDetailContentState.ERROR
@@ -1656,7 +1669,7 @@ export struct MangaDetailPage {
   }
 
   private async loadServerWork(work: SuwayomiWork, refresh: boolean): Promise<void> {
-    if (!this.manga) this.sourceDetailContentState = SourceDetailContentState.LOADING
+    if (!this.sourceDetailDataResolved) this.sourceDetailContentState = SourceDetailContentState.LOADING
     try {
       const comic = await work.load(refresh, () => this.libraryStore?.getComic(work.comicId),
         () => this.phoneChapters(work.comicId))
@@ -1679,7 +1692,7 @@ export struct MangaDetailPage {
       this.feedbackText = privateLibraryFailureMessage(error as Error, 'Suwayomi')
       // A saved phone catalogue (especially a downloaded chapter) is still
       // useful when the server is offline or a login needs repair.
-      if (!this.manga) this.sourceDetailContentState = SourceDetailContentState.ERROR
+      if (!this.sourceDetailDataResolved) this.sourceDetailContentState = SourceDetailContentState.ERROR
       this.syncTitleActions()
       const resume = this.params.suwayomi?.resumeChapterId
       if (resume && !this.triedServerResume && this.chrome.visible &&
@@ -3005,10 +3018,17 @@ export struct MangaDetailPage {
         return { id: String(row.id), name: row.name, initial: ids.has(row.id) ? 'all' : 'none' }
       })
       if (!returning) this.serverDraft = new CategoryPickerDraft()
+      else this.serverDraft.membershipsConfirmed()
       this.serverCategoryWork = work
       this.favoriteCategoryPickerShown = true
     } catch (error) {
-      if (this.chrome.visible) this.showToast(privateLibraryFailureMessage(error as Error, 'Suwayomi'))
+      if (work !== this.chrome.suwayomi || !this.chrome.visible) return
+      // A return from management still owns the previous sheet and draft.
+      // On failure keep both. Confirmation re-reads the book before editing.
+      if (returning && this.serverCategoryWork === work && work.manga?.inLibrary) {
+        this.favoriteCategoryPickerShown = true
+      }
+      this.showToast(privateLibraryFailureMessage(error as Error, 'Suwayomi'))
     }
   }
 

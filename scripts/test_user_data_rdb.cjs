@@ -278,6 +278,13 @@ test('Suwayomi edits survive offline use and late acknowledgements without re-up
     storage.saveActivityEdits(snapshot(moved))
     const first = storage.pendingSuwayomi(server, comicId)[0]
     assert.deepEqual(suwayomiPatch(first, incoming), { lastPageRead: 3 })
+    // A real server reports page zero both before opening a chapter and
+    // after stopping on its first page. Only lastReadAt distinguishes them.
+    const opened = { ...first, page: 0 }
+    const unseen = { ...incoming, lastPageRead: 0, lastReadAt: '0' }
+    assert.deepEqual(suwayomiPatch(opened, unseen), { lastPageRead: 0 })
+    assert.deepEqual(suwayomiPatch(opened, { ...unseen, lastReadAt: '124' }), {})
+    assert.deepEqual(suwayomiPatch({ bookmarked: false }, unseen), { isBookmarked: false })
     storage.saveActivityEdits(snapshot({ ...moved, bookmarked: false, updatedAt: 125000 }))
     storage.acknowledgeSuwayomi(first)
     const reopened = new ReaderRdbStorage(db)
@@ -496,7 +503,7 @@ test('a shelf read command supersedes an offline unread even if the server alrea
       updatedAt: 10200 }], progress: [], sourceHistory: [] })
     storage.applySuwayomi(at(true, false))
     storage.saveActivityEdits(at(false, true))
-    imports.set('./ReaderSessionStore', { appReaderSessionStore: () => sessions })
+    imports.set('./ReaderSessionStore', { ...env.load('ReaderSessionStore'), appReaderSessionStore: () => sessions })
     const sync = new (env.load('SuwayomiSync').SuwayomiSync)(context)
     assert.equal(await sync.markRead(client, 5, true), 1)
     await sync.sync(server, comicId, true)
@@ -587,7 +594,7 @@ test('a slow Suwayomi reply cannot erase a second page turn, while a newer indep
       sessions = new PersistentReaderSessionStore({ activityDatabase: () => storage,
         supportsPageTurnWrites: () => true, saveSnapshot: (snapshot, turns) => storage.save(snapshot, turns) })
     }
-    imports.set('./ReaderSessionStore', { appReaderSessionStore: () => sessions })
+    imports.set('./ReaderSessionStore', { ...env.load('ReaderSessionStore'), appReaderSessionStore: () => sessions })
     const { SuwayomiSync } = env.load('SuwayomiSync')
     const flush = () => new SuwayomiSync(context).sync(server, comicId, true)
     open()
@@ -603,6 +610,73 @@ test('a slow Suwayomi reply cannot erase a second page turn, while a newer indep
     assert.equal(sessions.getProgress(comicId).pageIndex, 7)
     assert.deepEqual(writes.at(-1), { lastPageRead: 3 })
     assert.equal(sessions.getRemoteHistory(comicId), undefined)
+    // A second device turned the page before this phone reopened its
+    // unchanged offline page. The later open controls history, not the page.
+    remote = { ...remote, lastPageRead: 6, lastReadAt: '115' }
+    turn(7, 120200)
+    assert.equal(sessions.flush(), true)
+    open()
+    // Reopening the same page has nothing to upload. Pull the full work
+    // as detail does, since the writes-only worker skips an empty outbox.
+    assert.equal(sessions.pendingSuwayomi(server, comicId).length, 0)
+    assert.equal((await new SuwayomiSync(context).sync(server, comicId)).pending, false)
+    open()
+    assert.equal(sessions.getProgress(comicId).pageIndex, 6)
+    assert.equal(sessions.getProgress(comicId).updatedAt, 120200)
+    assert.equal(sessions.getChapterProgress(comicId, chapterId).updatedAt, 115000)
+    assert.deepEqual(writes.at(-1), { lastPageRead: 3 })
+    // A single offline batch gets a shared server timestamp. A lost reply
+    // must not make the first chapter in the response the most recent one.
+    const next = globals.suwayomiChapterId(server, 71)
+    const other = { ...remote, id: 71, lastPageRead: 0, lastReadAt: '0' }
+    client.chapters = async () => [{ ...remote }, { ...other }]
+    let uploads = 0
+    client.updateChapters = async (ids, manga, patch) => {
+      uploads++
+      assert.deepEqual([...ids].sort(), [70, 71])
+      for (const row of [remote, other]) Object.assign(row, patch, { lastReadAt: '145' })
+      throw new Error('reply lost')
+    }
+    turn(5, 130100)
+    clock = 131200
+    sessions.saveProgress({ comicId, chapterId: next, pageIndex: 5, updatedAt: clock, totalPages: 10,
+      pageId: next + ':page:5', progressRatio: 0.6, completed: false })
+    assert.equal((await flush()).pending, true)
+    open()
+    assert.equal((await flush()).pending, false)
+    open()
+    assert.equal(uploads, 1)
+    assert.equal(sessions.getProgress(comicId).chapterId, next)
+    assert.equal(sessions.getProgress(comicId).updatedAt, 131200)
+    assert.equal(sessions.getChapterProgress(comicId, chapterId).updatedAt, 145000)
+    // A backup round trip must retain the real turn order, even when both
+    // server receipts have the same clock and the entry is later dismissed.
+    const storage = new ReaderRdbStorage(db)
+    const { parseReaderBackupSnapshot } = env.load('ReaderSessionStore')
+    const snapshot = parseReaderBackupSnapshot(JSON.stringify({ ...storage.readForBackup(db),
+      schemaVersion: env.load('ReaderSessionStore').READER_PROGRESS_PERSISTENCE_SCHEMA_VERSION }))
+    storage.save(snapshot, undefined, false, undefined, ['progress'])
+    open()
+    assert.equal(sessions.removeHistoryEntries([comicId]), true)
+    assert.equal(storage.lastPositionChapter(comicId), next)
+    assert.deepEqual(storage.pendingSuwayomi(server, comicId), [])
+    // A response from before a confirmed erase cannot repopulate chapter
+    // positions. A later explicit refresh may pull the server's own data.
+    turn(4, 151000)
+    const originalRead = client.chapters
+    client.chapters = async () => {
+      const rows = await originalRead()
+      assert.equal(sessions.removeHistoryEntries([comicId], false, 'erase'), true)
+      return rows
+    }
+    await assert.rejects(new SuwayomiSync(context).sync(server, comicId), /sync_local_busy/)
+    open()
+    assert.equal(storage.lastPositionChapter(comicId), undefined)
+    assert.equal(uploads, 1)
+    client.chapters = originalRead
+    await new SuwayomiSync(context).sync(server, comicId)
+    assert.equal(sessions.getProgress(comicId), undefined)
+    assert.equal(sessions.getChapterProgress(comicId, chapterId).pageIndex, 5)
   } finally {
     env.close()
   }

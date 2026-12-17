@@ -41,6 +41,16 @@ export class LibraryBatchDownloadQueue {
     this.queue = new OfflineDownloadQueueStore(filesDir, this.runtimeKeyValue)
   }
 
+  // A detached Suwayomi chapter can still hold offline pages and progress.
+  // It stays readable but must not become a new shelf download. Re-evaluate
+  // the current catalogue at both preview and confirmation.
+  private availableChapters(comic: Comic): Chapter[] {
+    if (comic.sourceKind !== ComicSourceKind.SUWAYOMI_REMOTE ||
+      comic.sourceMetadata?.sharedChapterIds === undefined) return comic.chapters
+    const live = new Set<string>(comic.sourceMetadata.sharedChapterIds)
+    return comic.chapters.filter((chapter: Chapter): boolean => live.has(chapter.id))
+  }
+
   private isRemoteComic(comic: Comic): boolean {
     return comic.sourceKind === ComicSourceKind.PRIVATE_LIBRARY || comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ||
       comic.sourceKind === ComicSourceKind.KOMGA_REMOTE || comic.sourceKind === ComicSourceKind.KAVITA_REMOTE ||
@@ -94,16 +104,17 @@ export class LibraryBatchDownloadQueue {
     const candidates: LibraryBatchDownloadTarget[] = []
     ids.forEach((comicId: ComicId) => {
       const comic = this.library.getComic(comicId)
-      if (comic === undefined || !this.isRemoteComic(comic) || comic.chapters.length === 0) {
+      const available = comic && this.isRemoteComic(comic) ? this.availableChapters(comic) : []
+      if (comic === undefined || available.length === 0) {
         plan.unavailableComicCount += 1
         return
       }
       const chapters = new Map<string, Chapter>()
-      comic.chapters.forEach((chapter: Chapter): void => {
+      available.forEach((chapter: Chapter): void => {
         if (!chapters.has(chapter.id)) chapters.set(chapter.id, chapter)
       })
       const isRead = unreadOnly ? this.reader.chapterReadLookup(comicId, chapters.size) : undefined
-      const chapterIds = selectedChapterIdsInReadingOrder(comic.chapters, Array.from(chapters.keys()))
+      const chapterIds = selectedChapterIdsInReadingOrder(available, Array.from(chapters.keys()))
       chapterIds.forEach((chapterId: string): void => {
         const chapter = chapters.get(chapterId)
         if (chapter === undefined || chapter.id.length === 0 || isRead?.(chapter.id)) {
@@ -157,8 +168,9 @@ export class LibraryBatchDownloadQueue {
       })
       // Never reuse the plan's read flags across queue initialization.
       const isRead = unreadOnly ? this.reader.chapterReadLookup(comicId, byChapter.size) : undefined
-      const chapterIds = selectedChapterIdsInReadingOrder(comic.chapters, Array.from(byChapter.keys()))
-      const catalogIds = new Set<string>(comic.chapters.map((chapter: Chapter): string => chapter.id))
+      const available = this.availableChapters(comic)
+      const chapterIds = selectedChapterIdsInReadingOrder(available, Array.from(byChapter.keys()))
+      const catalogIds = new Set<string>(available.map((chapter: Chapter): string => chapter.id))
       chapterIds.forEach((chapterId: string): void => {
         const target = byChapter.get(chapterId)
         if (target === undefined || !catalogIds.has(chapterId) ||

@@ -207,6 +207,28 @@ test('queue receipts distinguish cancellation and fast completion, including ret
   assert.equal(client.knownCompleted, undefined)
 })
 
+test('same-size insertions and removals must not splice offset pages from different lists', async () => {
+  let firstId = 200
+  const client = new globals.SuwayomiClient({ server: { id: 'suwayomi-test', baseUrl: 'http://127.0.0.1', authKind: 'none' } },
+    { async request({ body }) {
+      const { first, offset } = JSON.parse(body).variables
+      const rows = Array.from({ length: 100 }, (_, index) => ({ id: firstId - index, inLibrary: true,
+        title: 'Sample ' + index, mangaId: 1, manga: { id: 1 }, isRead: false, isDownloaded: false }))
+      const result = { totalCount: rows.length, nodes: rows.slice(offset, offset + first),
+        pageInfo: { hasNextPage: offset + first < rows.length } }
+      return { status: 200, body: JSON.stringify({ data: { result } }) }
+    } })
+  const previous = (await client.releases(0)).nodes.at(-1).id
+  for (const read of [async () => (await client.library(2, undefined, 'Sample', 50, previous)).mangas,
+    async () => (await client.releases(50, false, 50, previous)).nodes,
+    async () => (await client.releaseKeys(50, false, undefined, previous)).nodes]) {
+    for (firstId of [201, 199]) await assert.rejects(read(), error => error.kind === 'pagination')
+    firstId = 200
+    const stable = await read()
+    assert.deepEqual(stable.map(row => row.id), Array.from({ length: 50 }, (_, n) => 150 - n))
+  }
+})
+
 test('a second batch without a receipt is reconciled by query, then only actual failures are retried', async () => {
   const { applyServerPackages, pendingServerPackages, verifyServerPackages } =
     evaluate(withoutImports(read('model/SuwayomiExtensions.ets')), globals)
@@ -216,6 +238,7 @@ test('a second batch without a receipt is reconciled by query, then only actual 
   const catalog = new Map(entries.map(item => [item.pkgName,item]))
   let lost = false
   const client = {
+    get knownExtensions() { return [...catalog.values()] },
     async extension(id) { return catalog.get(id) },
     async extensions(refresh, verifyOnly) {
       assert.equal(refresh, false)
@@ -234,6 +257,9 @@ test('a second batch without a receipt is reconciled by query, then only actual 
   lost = true
   await assert.rejects(apply(entries), /offline/)
   assert.equal(pendingServerPackages(client).action, 'install')
+  // The server has accepted b, but its list is unreachable. Only a was
+  // verified before this batch. A re-open must distinguish those states.
+  assert.deepEqual(pendingServerPackages(client).catalog.map(row => row.isInstalled), [true,false,false])
   assert.equal(pendingServerPackages({}), undefined)
   await assert.rejects(verifyServerPackages(client), /offline/)
   await assert.rejects(apply([entries[2]]))

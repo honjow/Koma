@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit'
-import { SuwayomiManga, SuwayomiCategory, SuwayomiChapter, retainSuwayomiChapters, suwayomiChapterId, suwayomiComic,
+import { SuwayomiManga, SuwayomiCategory, SuwayomiSource, SuwayomiChapter, retainSuwayomiChapters, suwayomiChapterId, suwayomiComic,
   suwayomiId } from '../remote/SuwayomiModels'
 import { Comic } from './ComicModels'
 import { RemoteServerStore } from './RemoteServerStore'
@@ -27,6 +27,17 @@ export class SuwayomiWork {
     this.server = server
     this.comicId = comicId
     this.id = suwayomiId(comicId, server, 'manga')
+  }
+
+  // Capture only the tapped card. It can paint the native pending header
+  // but cannot supply membership, chapters, sync, or offline actions.
+  static initialCard(server: string, id: number, title?: string, author?: string,
+    source?: SuwayomiSource): (() => Comic | undefined) | undefined {
+    const client = RemoteServerStore.currentSuwayomiSession(server)
+    if (!client || !title?.trim()) return undefined
+    const card: SuwayomiManga = { id, title, author, source, inLibrary: false }
+    return (): Comic | undefined => RemoteServerStore.currentSuwayomiSession(server) === client
+      ? suwayomiComic(server, { manga: card, chapters: [] }) : undefined
   }
 
   // Called synchronously by the shared native detail's initial seed, before
@@ -106,7 +117,12 @@ export class SuwayomiWork {
       if (!this.live) return undefined
       const saved = current()
       const comic = suwayomiComic(this.server, result.details, saved)
-      if (comic.id !== this.comicId || (!comic.chapterCount && (saved?.chapterCount ?? 0) > 0)) {
+      if (comic.id !== this.comicId) throw new Error('missing_catalogue')
+      if (!comic.chapterCount && (saved?.chapterCount ?? 0) > 0) {
+        // A validated empty catalogue cannot authorize any per-chapter
+        // server action. Keep the phone catalogue and files on screen.
+        this.markDownloads(result.details.chapters)
+        client.rememberDetails(result.details)
         throw new Error('missing_catalogue')
       }
       const retained = saved ?? this.comic

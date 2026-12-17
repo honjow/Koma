@@ -561,12 +561,16 @@ export class CrossSearchService {
       const client = this.remoteStore.createSuwayomiClient(record)
       const matches: CrossSearchResultItem[] = []
       const seen = new Set<number>()
+      let tail: number | undefined
+      let total = -1
       for (let page = 1; ; page++) {
-        const result = await client.library(page, undefined, query)
+        const result = await client.library(page, undefined, query, seen.size, tail)
         if (run.cancelled) throw new Error('search_cancelled')
-        const size = seen.size
+        if (total < 0) total = result.totalCount
+        if (total !== result.totalCount) throw new Error('pagination')
         for (const row of result.mangas) {
-          if (seen.has(row.id)) continue
+          if (seen.has(row.id)) throw new Error('pagination')
+          tail = row.id
           seen.add(row.id)
           matches.push({ id: suwayomiComicId(client.serverId, row.id), title: row.title,
             subtitle: row.author || row.artist || label, sourceKind: 'suwayomi', sourceLabel: label,
@@ -574,8 +578,9 @@ export class CrossSearchService {
             suwayomiSourceName: row.source?.name })
         }
         if (!result.hasNextPage) break
-        if (seen.size === size) throw new Error('pagination')
+        if (!result.mangas.length) throw new Error('pagination')
       }
+      if (seen.size !== total) throw new Error('pagination')
       return { section: this.section('suwayomi', label, 'suwayomi', this.sortSearchResultItems(query, matches, run.matchMode)) }
     } catch (error) {
       return { section: this.errorSection('suwayomi', label, 'suwayomi', safeSearchDiagnostic(error as Error, 'Suwayomi')) }

@@ -2,8 +2,9 @@ import { SourceFilter } from '../model/SourceModels'
 import { SourceFilterControlValue, SourceFilterControlValues } from '../components/SourceFilterControls'
 import { SourceFiltersSheetScaffold } from '../components/SourceFiltersSheetScaffold'
 import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
+import { komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
 import { AppStrings } from '../i18n/AppStrings'
-import { SuwayomiClient } from '../remote/SuwayomiClient'
+import { SuwayomiSourceFeed } from '../viewmodel/SuwayomiSourceFeed'
 import { SuwayomiFilter, SuwayomiFilterChange, SuwayomiTriState } from '../remote/SuwayomiModels'
 
 function s(key: string): string {
@@ -19,9 +20,7 @@ interface FilterRow {
 
 @ComponentV2
 export struct SuwayomiFilters {
-  @Require @Param sourceId: string
-  @Require @Param initial: SuwayomiFilterChange[]
-  @Require @Param client: SuwayomiClient
+  @Require @Param feed: SuwayomiSourceFeed
   @Event onClose: () => void = () => {}
   @Event onApply: (changes: SuwayomiFilterChange[]) => void = () => {}
   @Local private status: PrivateLibraryStatus = new PrivateLibraryStatus('Suwayomi')
@@ -29,32 +28,54 @@ export struct SuwayomiFilters {
   @Local private changes: SuwayomiFilterChange[] = []
   @Local private loading: boolean = true
   private epoch: number = 0
+  private schema?: SuwayomiFilter[]
+  @Local private confirming: boolean = false
 
   aboutToAppear(): void {
-    this.changes = this.initial.slice()
-    void this.load()
+    this.changes = this.feed.filters.slice()
+    const known = this.feed.openFilters()
+    if (known !== undefined) {
+      this.setRows(known)
+      this.loading = false
+      const epoch = this.epoch
+      void this.feed.validatingFilters()?.then((): void => {
+        if (this.epoch === epoch && !this.confirming) this.refreshRows()
+      })
+    } else {
+      void this.load()
+    }
   }
 
   aboutToDisappear(): void {
     this.epoch++
   }
 
+  private setRows(filters: SuwayomiFilter[]): void {
+    this.changes = this.changes.filter((change): boolean => this.feed.filterStillMatches(change, this.schema))
+    this.schema = filters
+    const rows: FilterRow[] = []
+    // Position is the original index, including headers and separators.
+    // A group can submit multiple independent child changes.
+    filters.forEach((item: SuwayomiFilter, position: number): void => {
+      // A new field at the same position must not inherit the old input
+      // draft, menu options, or the previous control's event closure.
+      const key = position + ':' + JSON.stringify(item)
+      rows.push({ key, item, position })
+      item.filters?.forEach((child: SuwayomiFilter, index: number): void => {
+        const childKey = position + '.' + index + ':' + JSON.stringify([item.name, JSON.stringify(child)])
+        rows.push({ key: childKey, item: child, position: index, group: position })
+      })
+    })
+    this.rows = rows
+  }
+
   private async load(): Promise<void> {
     const epoch = ++this.epoch
     this.loading = true
     try {
-      const filters = await this.client.filters(this.sourceId)
+      const filters = await this.feed.readFilters()
       if (epoch !== this.epoch) return
-      const rows: FilterRow[] = []
-      // Position is the original index, including headers and separators.
-      // A group can submit multiple independent child changes.
-      filters.forEach((item: SuwayomiFilter, position: number): void => {
-        rows.push({ key: String(position), item, position })
-        item.filters?.forEach((child: SuwayomiFilter, index: number): void => {
-          rows.push({ key: position + '.' + index, item: child, position: index, group: position })
-        })
-      })
-      this.rows = rows
+      this.setRows(filters)
     } catch (error) {
       if (epoch === this.epoch) this.status.fail('common_load_failed', () => this.load(), error as Error)
     } finally {
@@ -161,7 +182,26 @@ export struct SuwayomiFilters {
     } else if (filter.type === 'select') this.set(row, { position, selectState: Number(value) })
   }
 
-  private submit(text: Record<string, string>): void {
+  private refreshRows(): boolean {
+    const latest = this.feed.openFilters()
+    if (latest === this.schema) return false
+    if (latest) this.setRows(latest)
+    else void this.load()
+    komaShowToast(this.getUIContext(), komaToastOptions({ message: s('suwayomi_filters_changed') }))
+    return true
+  }
+
+  private async submit(text: Record<string, string>): Promise<void> {
+    if (this.confirming) return
+    const check = this.feed.validatingFilters()
+    if (check) {
+      const epoch = this.epoch
+      this.confirming = true
+      await check
+      if (this.epoch !== epoch) return
+      this.confirming = false
+    }
+    if (this.refreshRows()) return
     for (const row of this.rows) {
       if (row.item.__typename === 'TextFilter' && text[row.key] !== undefined) {
         this.set(row, { position: row.position, textState: text[row.key] })
@@ -180,9 +220,10 @@ export struct SuwayomiFilters {
   build() {
     SourceFiltersSheetScaffold({ title: s('common_filter'), filters: this.controls, values: this.values,
       emptyContent: (): void => { this.Empty() }, showReset: this.controls.length > 0,
-      resetLabel: s('common_reset'), resetEnabled: !this.loading && !this.status.blocking() && this.controls.length > 0,
-      submitLabel: this.controls.length ? s('tab_search') : undefined, onClose: this.onClose,
+      resetLabel: s('common_reset'), resetEnabled: !this.loading && !this.confirming && !this.status.blocking() &&
+        (this.controls.length > 0 || this.feed.filters.length > 0),
+      submitLabel: this.controls.length ? s('tab_search') : this.feed.filters.length ? s('common_reset') : undefined, onClose: this.onClose,
       onFilterChange: (filter: SourceFilter, value: SourceFilterControlValue | undefined): void => { this.change(filter, value) },
-      onReset: (): void => { this.changes = [] }, onSubmit: (text: Record<string, string>): void => { this.submit(text) } })
+      onReset: (): void => { this.changes = [] }, onSubmit: (text: Record<string, string>): void => { void this.submit(text) } })
   }
 }

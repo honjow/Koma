@@ -4,7 +4,7 @@ import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SuwayomiChapter, SuwayomiChapterPatch, suwayomiChapterId, suwayomiComicId, SuwayomiDetails, suwayomiId } from '../remote/SuwayomiModels'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { bindSuwayomiChanges, SuwayomiPending, suwayomiReadRevision } from './ReaderRdbStorage'
-import { appReaderSessionStore, ChapterReadingState, PersistentReaderSessionStore, ReaderChapterKey } from './ReaderSessionStore'
+import { appReaderSessionStore, ChapterReadingState, copyReadingProgress, PersistentReaderSessionStore, ReaderChapterKey } from './ReaderSessionStore'
 import { RemoteServerStore } from './RemoteServerStore'
 import { mergeSuwayomiChapter, suwayomiPatch } from './SuwayomiProgress'
 
@@ -48,6 +48,7 @@ export class SuwayomiSync {
   private timer: number = -1
   private sending: boolean = false
   private again: boolean = false
+  private onReconciled?: (comicId: string) => void
 
   constructor(context: common.UIAbilityContext) {
     this.context = context
@@ -56,7 +57,8 @@ export class SuwayomiSync {
 
   // Isolated verification suppresses unsolicited work on launch. Keep
   // explicit chapter actions and ordinary user launches on the real path.
-  bind(sendOnLaunch: boolean): void {
+  bind(sendOnLaunch: boolean, onReconciled?: (comicId: string) => void): void {
+    this.onReconciled = onReconciled
     bindSuwayomiChanges((): void => { this.schedule() })
     if (sendOnLaunch) this.schedule()
   }
@@ -86,7 +88,10 @@ export class SuwayomiSync {
       for (const row of changes) works.add(row.comicId)
       for (const comicId of Array.from(works)) {
         try {
-          await this.sync(server, comicId, true)
+          const result = await this.sync(server, comicId, true)
+          // A read receipt can also carry a bookmark from another device.
+          // Publish only the reconciled work, after the RDB commit.
+          if (result.changed) this.onReconciled?.(comicId)
         } catch (_error) {
           DiagnosticLogger.warn('suwayomi', 'write_pending', '[Suwayomi] retained local edits')
         }
@@ -102,13 +107,26 @@ export class SuwayomiSync {
     }
   }
 
+  // Capture at admission, before waiting for a prior request on this work.
+  // Erasing one work invalidates its stale responses, not other works.
+  private guard(comicId: string): () => void {
+    const revision = BackupRestoreActivity.revision()
+    const erased = this.sessions.suwayomiEraseRevision(comicId)
+    return (): void => {
+      if (BackupRestoreActivity.isRestoring() || BackupRestoreActivity.revision() !== revision ||
+        this.sessions.suwayomiEraseRevision(comicId) !== erased) throw new Error('sync_local_busy')
+    }
+  }
+
   /** @throws 同步失败时由后台任务保留本机记录，待下次联网重试。 */
   async sync(server: string, comicId: string, writesOnly: boolean = false): Promise<SuwayomiReconciliation> {
     const id = suwayomiId(comicId, server, 'manga')
+    const current = this.guard(comicId)
     return ordered<SuwayomiReconciliation>(comicId, async (): Promise<SuwayomiReconciliation> => {
+      current()
       const client = await new RemoteServerStore(this.context).suwayomiClient(server)
-      const revision = BackupRestoreActivity.revision()
-      if (!writesOnly) return this.reconcile(client, id, await client.chapters(id), revision)
+      current()
+      if (!writesOnly) return this.reconcile(client, id, await client.chapters(id), current)
       // A page turn only needs the touched chapters. Never fetch or hydrate
       // a long series to send a bookmark.
       const changes = this.sessions.pendingSuwayomi(server, comicId)
@@ -118,7 +136,7 @@ export class SuwayomiSync {
       for (let i = 0; i < ids.length; i += CHAPTER_BATCH) {
         rows.push(...await client.chapters(id, ids.slice(i, i + CHAPTER_BATCH), true))
       }
-      return this.reconcile(client, id, rows, revision, true)
+      return this.reconcile(client, id, rows, current, true, true)
     })
   }
 
@@ -130,8 +148,9 @@ export class SuwayomiSync {
     active: () => boolean = (): boolean => true): Promise<number> {
     const server = client.serverId
     const comicId = suwayomiComicId(server, manga)
+    const current = this.guard(comicId)
     return ordered<number>(comicId, async (): Promise<number> => {
-      const revision = BackupRestoreActivity.revision()
+      current()
       if (!active() || BackupRestoreActivity.isRestoring()) throw new Error('sync_local_busy')
       const before = this.sessions.pendingSuwayomi(server, comicId)
       const rows: SuwayomiChapter[] = []
@@ -142,7 +161,8 @@ export class SuwayomiSync {
           rows.push(...await client.chapters(manga, selected.slice(i, i + CHAPTER_BATCH)))
         }
       }
-      if (!active() || BackupRestoreActivity.revision() !== revision) throw new Error('sync_local_busy')
+      current()
+      if (!active()) throw new Error('sync_local_busy')
       const now = this.sessions.pendingSuwayomi(server, comicId)
       const old = new Map<string, SuwayomiPending>()
       for (const item of before) old.set(item.chapterId, item)
@@ -159,7 +179,7 @@ export class SuwayomiSync {
       }
       if (keys.length) this.sessions.queueSuwayomiRead(server, comicId, keys, read)
       if (!rows.length) return 0
-      const result = await this.reconcile(client, manga, rows, revision, true)
+      const result = await this.reconcile(client, manga, rows, current, true)
       if (result.pending) {
         const wanted = new Set(keys)
         const unsent = this.sessions.pendingSuwayomi(server, comicId)
@@ -176,35 +196,47 @@ export class SuwayomiSync {
   }
 
   async details(client: SuwayomiClient, id: number, refresh: boolean): Promise<SuwayomiDetailResult> {
-    return ordered<SuwayomiDetailResult>(suwayomiComicId(client.serverId, id), async (): Promise<SuwayomiDetailResult> => {
-      const revision = BackupRestoreActivity.revision()
+    const comicId = suwayomiComicId(client.serverId, id)
+    const current = this.guard(comicId)
+    return ordered<SuwayomiDetailResult>(comicId, async (): Promise<SuwayomiDetailResult> => {
+      current()
       const details = await client.details(id, refresh)
-      const result = await this.reconcile(client, id, details.chapters, revision)
+      const result = await this.reconcile(client, id, details.chapters, current)
       return { details, pending: result.pending }
     })
   }
 
   /** @throws 本机状态读取失败或恢复中断时由调用方保留待发送记录。 */
   private async reconcile(client: SuwayomiClient, manga: number, rows: SuwayomiChapter[],
-    revision: number, scoped: boolean = false): Promise<SuwayomiReconciliation> {
+    current: () => void, scoped: boolean = false, writesOnly: boolean = false): Promise<SuwayomiReconciliation> {
     const server = client.serverId
     const comicId = suwayomiComicId(server, manga)
-    const current = (): void => {
-      if (BackupRestoreActivity.isRestoring() || BackupRestoreActivity.revision() !== revision) {
-        throw new Error('sync_local_busy')
-      }
-    }
     current()
     const pending = this.sessions.pendingSuwayomi(server, comicId)
     const indices = new Map<number, number>()
     rows.forEach((row: SuwayomiChapter, index: number): void => { indices.set(row.id, index) })
     const grouped = new Map<string, ChapterChanges>()
+    const pageReplies = new Map<number, number>()
     const confirmed: SuwayomiPending[] = []
+    const bookmarkOnly = new Set<string>()
     for (const change of pending) {
       const id = suwayomiId(change.chapterId, server, 'chapter')
       const index = indices.get(id)
       if (index === undefined) continue
+      if (writesOnly && change.page === undefined && change.read === undefined) bookmarkOnly.add(change.chapterId)
       const patch = suwayomiPatch(change, rows[index])
+      // A previous upload may have committed without returning its reply.
+      // Reconfirming the pending page is not another turn. A different page
+      // follows the ordinary timestamp comparison, even in the same batch.
+      if (change.page !== undefined && change.page === rows[index].lastPageRead &&
+        patch.lastPageRead === undefined) {
+        pageReplies.set(id, change.page)
+        const serverTime = Number(rows[index].lastReadAt) * 1000
+        if (Number.isSafeInteger(serverTime) && serverTime > 0) {
+          change.acknowledgedPage = change.page
+          change.acknowledgedTime = serverTime
+        }
+      }
       if (patch.lastPageRead === undefined && patch.isRead === undefined && patch.isBookmarked === undefined) {
         confirmed.push(change)
         continue
@@ -230,6 +262,7 @@ export class SuwayomiSync {
               const reply = rows[indices.get(id)!]
               const time = Number(reply.lastReadAt) * 1000
               if (group.patch.lastPageRead === reply.lastPageRead && Number.isSafeInteger(time) && time > 0) {
+                pageReplies.set(id, reply.lastPageRead)
                 change.acknowledgedPage = reply.lastPageRead
                 change.acknowledgedTime = time
               }
@@ -255,14 +288,34 @@ export class SuwayomiSync {
     const changes: ChapterReadingState[] = []
     for (const remote of rows) {
       const key = suwayomiChapterId(server, remote.id)
-      const state = mergeSuwayomiChapter(comicId, key, remote, this.sessions.chapterReadingState(comicId, key),
-        remaining.get(key))
+      const previous = this.sessions.chapterReadingState(comicId, key)
+      // Erase keeps pending bookmarks. Their background acknowledgements
+      // must not bring back cleared progress, even after a cold restart.
+      if (bookmarkOnly.has(key) && previous && !previous.position && !previous.isRead &&
+        Number(remote.lastReadAt) * 1000 <= previous.updatedAt) continue
+      const state = mergeSuwayomiChapter(comicId, key, remote, previous, remaining.get(key))
       if (!state) continue
       changes.push(state)
       // A removed history stays removed. Chapter resume remains available
       // from detail, and only actually opening the reader creates history.
-      if (recent && state.position && (recent.chapterId === key || state.position.updatedAt > recent.updatedAt)) {
-        recent = state.position
+      // Suwayomi stamps offline uploads with the time of the request.
+      // Keep those stamps on each chapter for conflict resolution. Neither
+      // an upload receipt nor a flag-only edit is another reading session.
+      if (!recent || !state.position) continue
+      // A flag response can include a turn made after our earlier page read.
+      const moved = pageReplies.get(remote.id) !== remote.lastPageRead &&
+        (previous?.position?.pageIndex !== state.position.pageIndex ||
+        previous?.position?.updatedAt !== state.position.updatedAt) &&
+        (previous?.position?.pageIndex !== state.position.pageIndex ||
+          !this.sessions.suwayomiUploadMatches(comicId, key, state.position.pageIndex, state.position.updatedAt))
+      if (recent.chapterId === key || (moved && state.position.updatedAt > recent.updatedAt)) {
+        if (!moved || recent.updatedAt > state.position.updatedAt) {
+          const stamp = recent.updatedAt
+          recent = copyReadingProgress(state.position)
+          recent.updatedAt = stamp
+        } else {
+          recent = state.position
+        }
       }
     }
     if (changes.length) {

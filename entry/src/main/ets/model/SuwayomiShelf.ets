@@ -5,7 +5,7 @@ import { InMemoryLibraryStore } from './LibraryStore'
 import { InMemoryReaderSessionStore } from './ReaderSessionStore'
 import type { ShelfChapterFacts } from './ReaderRdbStorage'
 import { libraryServerSourceFilter } from './LibraryFilterStore'
-import { HostedShelf, HostedShelfPreferences, ShelfSourceChoice } from './HostedShelf'
+import { HostedShelf, HostedShelfPreferences, ShelfCategoryEdits, ShelfSourceChoice } from './HostedShelf'
 import { ContinueReadingCardViewModel, createLibraryContinueReadingCard } from './MockLibraryData'
 import { OfflineDownloadStatus } from './OfflineDownloadStore'
 import { hasSuwayomiPosition } from './SuwayomiProgress'
@@ -302,19 +302,24 @@ export class SuwayomiShelf implements HostedShelf {
       let offset = 0
       let previous = 0
       while (ticket === this.generation && version === this.client.libraryRevision) {
-        const batch = seed && !offset ? seed.batch : await this.client.shelfBatch(offset)
+        // The server can lose one book before our cursor and gain one
+        // after it without changing totalCount. Recheck the boundary and
+        // restart the snapshot on a gap instead of showing a partial shelf.
+        const batch = seed && !offset ? seed.batch : await this.client.shelfBatch(Math.max(0, offset - 1))
         if (ticket !== this.generation) return
         if (total < 0) total = batch.totalCount
         if (version !== this.client.libraryRevision || batch.totalCount !== total) break
-        for (const row of batch.nodes) {
+        if (offset && batch.nodes[0]?.id !== previous) break
+        const rows = offset ? batch.nodes.slice(1) : batch.nodes
+        for (const row of rows) {
           if (row.id <= previous) break
           previous = row.id
           snapshot.include(this.client.serverId, row)
         }
-        if (snapshot.sourceIds.size !== offset + batch.nodes.length) break
-        offset += batch.nodes.length
+        if (snapshot.sourceIds.size !== offset + rows.length) break
+        offset += rows.length
         if (batch.pageInfo?.hasNextPage) {
-          if (!batch.nodes.length || offset >= total) break
+          if (!rows.length || offset >= total) break
           continue
         }
         if (offset !== total) break
@@ -366,18 +371,27 @@ export class SuwayomiShelf implements HostedShelf {
   }
 
   /** @throws 保留未完成的分类选择，由书架刷新已提交的归属。 */
-  async editCategories(ids: string[], added: string[], removed: string[]): Promise<void> {
+  async editCategories(ids: string[], added: string[], removed: string[], edits?: ShelfCategoryEdits): Promise<void> {
     const add = added.map(serverCategoryNumber)
     const drop = removed.map(serverCategoryNumber)
-    if (!add.length && !drop.length) return
+    if (!add.length && !drop.length && !edits) return
     await this.mutate(ids, async (id: number): Promise<number> => {
       const row = await this.client.manga(id)
       if (!row.inLibrary || !row.categories) throw new PrivateLibraryRequestError('response')
       const current = new Set(row.categories.nodes.map((category): number => category.id))
       const insert = add.filter((key): boolean => !current.has(key))
       const erase = drop.filter((key): boolean => current.has(key))
+      const key = suwayomiComicId(this.client.serverId, id)
+      edits?.mixedRestorations(key).forEach((wanted: boolean, category: string): void => {
+        const numeric = serverCategoryNumber(category)
+        if (wanted !== current.has(numeric)) (wanted ? insert : erase).push(numeric)
+      })
       this.checkBatch()
-      if (insert.length || erase.length) await this.client.setCategories(id, insert, erase)
+      if (insert.length || erase.length) {
+        for (const category of insert) edits?.rememberChange(key, serverShelfCategory(category), false)
+        for (const category of erase) edits?.rememberChange(key, serverShelfCategory(category), true)
+        await this.client.setCategories(id, insert, erase)
+      }
       return 1
     })
   }

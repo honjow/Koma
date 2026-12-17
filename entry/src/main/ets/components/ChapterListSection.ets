@@ -778,7 +778,8 @@ export struct ChapterListSection {
             ? 'downloads_action_delete_files' : 'downloads_clear_task') })
             .onClick(() => { this.onRemoveChapterDownload(ri.item.id, false) })
         }
-        MenuItem({ content: s('route_downloads_title') }).onClick(() => { RouterHelper.pushDownloads() })
+        MenuItem({ content: s(this.serverDownloads ? 'suwayomi_phone_downloads_title' : 'route_downloads_title') })
+          .onClick(() => { RouterHelper.pushDownloads() })
       }
     }
   }

@@ -686,6 +686,42 @@
       "value": "拡張機能の操作結果"
     },
     {
+      "name": "suwayomi_install_incomplete",
+      "value": "インストールが完了していません"
+    },
+    {
+      "name": "suwayomi_update_incomplete",
+      "value": "更新が完了していません"
+    },
+    {
+      "name": "suwayomi_uninstall_incomplete",
+      "value": "アンインストールが完了していません"
+    },
+    {
+      "name": "suwayomi_server_settings",
+      "value": "サーバー設定"
+    },
+    {
+      "name": "suwayomi_selection_changed",
+      "value": "すべてのチャプターを確認できませんでした。更新履歴を再読み込みして再試行しますか？"
+    },
+    {
+      "name": "suwayomi_selection_removed",
+      "value": "一覧から外れたチャプターがあります。選択を確認してください"
+    },
+    {
+      "name": "suwayomi_filters_changed",
+      "value": "ソースの絞り込み項目が変更されました。条件を確認してから検索してください"
+    },
+    {
+      "name": "suwayomi_phone_downloads_title",
+      "value": "端末のダウンロード管理"
+    },
+    {
+      "name": "suwayomi_history_erase_note",
+      "value": "Suwayomi サーバー上の進捗は残ります。作品を再度開くと同期されることがあります。"
+    },
+    {
       "name": "suwayomi_library",
       "value": "サーバーのライブラリ"
     },

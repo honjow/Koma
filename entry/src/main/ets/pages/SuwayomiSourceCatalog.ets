@@ -36,10 +36,26 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 
 function s(key: string): string { return AppStrings.get(key) }
 
-interface ServerCard extends SourceManagerCard {
-  remote: SuwayomiSource | SuwayomiExtension
-  source?: SuwayomiSource
-  extension?: SuwayomiExtension
+// A mounted pair may keep its original card argument when the section
+// and both IDs stay put. Refresh the observable entry behind that ID so
+// its version, icon and action all advance together without remounting.
+@ObservedV2
+class ServerCard implements SourceManagerCard {
+  readonly id: string
+  @Trace source?: SuwayomiSource = undefined
+  @Trace extension?: SuwayomiExtension = undefined
+
+  constructor(id: string) { this.id = id }
+
+  get remote(): SuwayomiSource | SuwayomiExtension { return this.extension ?? this.source! }
+}
+
+// Only a completed catalog read can classify an unmet target. When the
+// read itself fails, keep the pending operation and offer verification only.
+function packageFailureKey(action: SuwayomiExtensionAction): string {
+  if (action === 'install') return 'suwayomi_install_incomplete'
+  if (action === 'update') return 'suwayomi_update_incomplete'
+  return 'suwayomi_uninstall_incomplete'
 }
 
 function serverLanguage(lang: string): string {
@@ -70,6 +86,7 @@ export struct SuwayomiSourceCatalog {
   @Local private loading: boolean = true
   @Local private busy: boolean = false
   @Local private pending: string = ''
+  @Local private awaiting: Set<string> = new Set<string>()
   @Local private cards: ServerCard[] = []
   @Local private filters: SourceCatalogFilterState = new SourceCatalogFilterState()
   @Local private filterSheet: KomaSheetPresentation = createKomaSheetPresentation()
@@ -110,7 +127,12 @@ export struct SuwayomiSourceCatalog {
     this.styleState.reset(this.filters.listStyle)
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     void this.filters.prepare(context).catch((): void => { if (this.live) this.toast('source_catalog_filter_save_failed') })
-    if (this.extensions && this.client.knownExtensions) this.setExtensions(this.client.knownExtensions)
+    if (this.extensions) {
+      const check = pendingServerPackages(this.client)
+      if (check) this.awaiting = new Set(check.offers.map((row: SuwayomiExtension): string => row.pkgName))
+      const rows = check?.catalog ?? this.client.knownExtensions ?? check?.offers
+      if (rows) this.setExtensions(rows)
+    }
     if (!this.extensions && this.client.knownSources) this.setSources(this.client.knownSources)
     this.publishCount()
     this.filtersChanged()
@@ -145,7 +167,8 @@ export struct SuwayomiSourceCatalog {
   @Computed
   private get selectableIds(): string[] {
     if (!this.extensions) return []
-    return this.filtered(this.available).map((row: ServerCard): string => row.id)
+    return this.filtered(this.available).filter((row: ServerCard): boolean => !this.awaiting.has(row.id))
+      .map((row: ServerCard): string => row.id)
   }
 
   @Monitor('selectableIds', 'route.catalog.selecting', 'route.catalog.selectedSourceIds')
@@ -227,14 +250,29 @@ export struct SuwayomiSourceCatalog {
     this.styleState.set(this.getUIContext(), this.filters.listStyle, (): boolean => this.route.shown)
   }
 
+  private currentCards(): Map<string, ServerCard> {
+    const previous = new Map<string, ServerCard>()
+    for (const card of this.cards) previous.set(card.id, card)
+    return previous
+  }
+
   private setExtensions(rows: SuwayomiExtension[]): void {
-    this.cards = rows.map((entry: SuwayomiExtension): ServerCard =>
-      ({ id: entry.pkgName, remote: entry, extension: entry }))
+    const previous = this.currentCards()
+    this.cards = rows.map((entry: SuwayomiExtension): ServerCard => {
+      const card = previous.get(entry.pkgName) ?? new ServerCard(entry.pkgName)
+      card.extension = entry
+      return card
+    })
     this.loading = false
   }
 
   private setSources(rows: SuwayomiSource[]): void {
-    this.cards = rows.map((entry: SuwayomiSource): ServerCard => ({ id: entry.id, remote: entry, source: entry }))
+    const previous = this.currentCards()
+    this.cards = rows.map((entry: SuwayomiSource): ServerCard => {
+      const card = previous.get(entry.id) ?? new ServerCard(entry.id)
+      card.source = entry
+      return card
+    })
     this.loading = false
   }
 
@@ -308,10 +346,14 @@ export struct SuwayomiSourceCatalog {
     return choices
   }
 
+  private canUpdate(row: ServerCard): boolean {
+    return row.extension?.hasUpdate === true && !this.awaiting.has(row.id)
+  }
+
   @Computed
   private get updateCount(): number {
     return this.extensions ? this.filtered(false, '').filter((row: ServerCard): boolean =>
-      row.extension?.hasUpdate === true).length : 0
+      this.canUpdate(row)).length : 0
   }
 
   @Monitor('updateCount')
@@ -348,17 +390,26 @@ export struct SuwayomiSourceCatalog {
         s('browse_pinned_sources_heading'), this.disclosure, undefined)
     }
     if (this.extensions && !available) {
-      appendCatalogSection(rows, 'updates', cards.filter((card: ServerCard): boolean => card.extension?.hasUpdate === true),
+      appendCatalogSection(rows, 'updates', cards.filter((card: ServerCard): boolean => this.canUpdate(card)),
         s('source_pkg_update_available'), this.disclosure, undefined, undefined, true)
     }
     const grouped = cards.filter((card: ServerCard): boolean => this.extensions ?
-      !card.extension?.hasUpdate || available : !!search || !this.filters.pinnedSourceIds.includes(card.id))
+      !this.canUpdate(card) || available : !!search || !this.filters.pinnedSourceIds.includes(card.id))
     groupSourcesByLanguage(grouped, (card: ServerCard): string => serverLanguage(card.remote.lang))
       .forEach((group: SourceLanguageGroup<ServerCard>): void => {
         appendCatalogSection(rows, (available ? 'available:' : 'installed:') + group.language, group.items,
           suwayomiLanguage(group.language), this.disclosure,
           this.filters.languageGroupExpanded(group.language, search, available), group.language)
       })
+    // Keep the displayed language count inclusive, but a read-only
+    // package cannot take part in either half of a group toggle.
+    if (this.awaiting.size) {
+      for (const row of rows) {
+        if (!row.sourceIds) continue
+        const selectable = row.sourceIds.filter((id: string): boolean => !this.awaiting.has(id))
+        row.sourceIds = selectable.length ? selectable : undefined
+      }
+    }
     return rows
   }
 
@@ -471,7 +522,7 @@ export struct SuwayomiSourceCatalog {
   private eligible(action: SuwayomiExtensionAction, all: boolean = false): SuwayomiExtension[] {
     const targets: SuwayomiExtension[] = []
     for (const row of this.filtered(this.available)) {
-      if (!row.extension || (!all && !this.route.catalog.selectedSourceIds.has(row.id))) continue
+      if (!row.extension || this.awaiting.has(row.id) || (!all && !this.route.catalog.selectedSourceIds.has(row.id))) continue
       if (action === 'uninstall' ? row.extension.isInstalled : this.extensionAction(row.extension) === action) {
         targets.push(row.extension)
       }
@@ -559,10 +610,11 @@ export struct SuwayomiSourceCatalog {
           if (batch) this.batch.completed = done
         })
       if (!this.live) return
+      this.awaiting = new Set<string>()
       this.setExtensions(result.packages)
       this.status.failure = undefined
       if (!batch) {
-        if (result.failed.length) this.toast('suwayomi_change_failed')
+        if (result.failed.length) this.toast(packageFailureKey(action))
         return
       }
       this.failedPackages = result.failed
@@ -570,16 +622,17 @@ export struct SuwayomiSourceCatalog {
         singleName: rows.length === 1 ? rows[0].name : undefined,
         succeeded: rows.length - result.failed.length - result.skipped, refreshFailed: false,
         failures: result.failed.map((item: SuwayomiExtension): SourcePackageBatchFailure => {
-          return { id: item.pkgName, name: item.name, reason: s('suwayomi_change_failed') }
+          return { id: item.pkgName, name: item.name, reason: s(packageFailureKey(action)) }
         }) }
       this.route.hasBatchResult = true
       if (present && this.route.shown) this.presentBatchResult()
     } catch (error) {
       if (!this.live) return
       this.loading = false
-      this.status.fail('suwayomi_pending_packages', () => this.load(), error as Error)
+      this.status.fail('suwayomi_pending_packages', () => this.checkResult(true), error as Error)
       const check = pendingServerPackages(this.client)
       if (check) {
+        this.awaiting = new Set(check.offers.map((row: SuwayomiExtension): string => row.pkgName))
         this.failedPackages = []
         this.batch.result = { action: check.action === 'uninstall' ? 'delete' : check.action,
           singleName: check.offers.length === 1 ? check.offers[0].name : undefined,
@@ -637,14 +690,18 @@ export struct SuwayomiSourceCatalog {
           subtitle: 'v' + row.extension.versionName + ' · ' + suwayomiLanguage(serverLanguage(row.remote.lang)),
           adult: row.remote.contentWarning === 'NSFW', detailed: this.styleState.detailed,
           description: row.extension.isObsolete ? s('suwayomi_obsolete') : '',
-          selectionChecked: this.route.catalog.selecting ? this.route.catalog.selectedSourceIds.has(row.id) : undefined,
-          button: !row.extension.isInstalled || row.extension.hasUpdate ?
+          selectionChecked: this.route.catalog.selecting && !this.awaiting.has(row.id) ?
+            this.route.catalog.selectedSourceIds.has(row.id) : undefined,
+          button: this.awaiting.has(row.id) ? s('suwayomi_verify_packages') : !row.extension.isInstalled || row.extension.hasUpdate ?
             (row.id === this.pending ? s(row.extension.isInstalled ? 'source_pkg_action_updating' : 'source_pkg_installing') :
               this.extensionLabel(this.extensionAction(row.extension))) : '',
           busy: this.busy, pending: row.id === this.pending,
-          action: (): void => { this.changeExtension(row.extension!, this.extensionAction(row.extension!)) },
+          action: (): void => {
+            if (this.awaiting.has(row.id)) void this.checkResult(true)
+            else this.changeExtension(row.extension!, this.extensionAction(row.extension!))
+          },
           open: (): void => {
-            if (this.route.catalog.selecting) this.route.catalog.toggleSelection([row.id])
+            if (this.route.catalog.selecting && !this.awaiting.has(row.id)) this.route.catalog.toggleSelection([row.id])
             else this.showInfo(row.extension!)
           } })
       } else if (row.source) {
@@ -662,7 +719,7 @@ export struct SuwayomiSourceCatalog {
     .id((available ? this.offers : this.installed).id(slot, row.id))
     .attributeModifier((available ? this.offers : this.installed).cell(row.id))
     .gesture(LongPressGesture({ repeat: false }).onAction((): void => {
-      if (!this.extensions || this.busy || this.route.catalog.selecting) return
+      if (!this.extensions || this.busy || this.route.catalog.selecting || this.awaiting.has(row.id)) return
       this.route.catalog.enterSourceSelection(row.id)
       playLongPressHaptic()
     }))
@@ -671,7 +728,11 @@ export struct SuwayomiSourceCatalog {
   @Builder
   private Empty(available: boolean) {
     ListItem() {
-      if (this.loading || this.status.failure) {
+      if (this.status.failure && this.awaiting.size) {
+        PrivateLibraryState({ inline: true, icon: $r('sys.symbol.arrow_clockwise'),
+          title: s('suwayomi_pending_packages'), message: this.status.failure.message,
+          emptyActionLabel: s('suwayomi_verify_packages'), onEmptyAction: (): void => { void this.status.retry() } })
+      } else if (this.loading || this.status.failure) {
         PrivateLibraryState({ inline: true, loading: this.loading, failure: this.status.failure,
           icon: $r('sys.symbol.arrow_clockwise'), onRetry: (): void => { void this.status.retry() } })
       } else if (this.query(available)) {
@@ -779,11 +840,14 @@ export struct SuwayomiSourceCatalog {
       }
       ListItem() {
         GroupedListSection({ inModal: true }) {
-          if (!entry.isInstalled || entry.hasUpdate) {
+          if (this.awaiting.has(entry.pkgName)) {
+            ConciseListRow({ title: s('suwayomi_verify_packages'), showChevron: false, isEnabled: !this.busy,
+              action: (): void => { this.infoSheet.requestClose(); void this.checkResult(true) } })
+          } else if (!entry.isInstalled || entry.hasUpdate) {
             ConciseListRow({ title: this.extensionLabel(this.extensionAction(entry)), showChevron: false, isEnabled: !this.busy,
               action: (): void => { this.infoSheet.requestClose(); this.changeExtension(entry, this.extensionAction(entry)) } })
           }
-          if (entry.isInstalled) {
+          if (entry.isInstalled && !this.awaiting.has(entry.pkgName)) {
             if (entry.hasUpdate) ListDivider()
             ConciseListRow({ title: s('suwayomi_uninstall'), showChevron: false, isEnabled: !this.busy,
               primaryColor: ThemeConstants.DANGER,

@@ -84,12 +84,16 @@ export struct SuwayomiBrowsePage {
     const request = ++this.request
     try {
       await shelf.refresh(force)
-      if (request === this.request) this.status.failure = undefined
+      if (request === this.request) {
+        this.status.failure = undefined
+        this.repairConnection = false
+      }
     } catch (error) {
       if (request !== this.request) return
-      if (!shelf.frame) {
-        this.failed(error as Error, () => this.refresh())
-      } else if (this.routeVisibility.shown) {
+      // A rejected login needs the same configuration path with or
+      // without a frame. Keep a usable shelf mounted during recovery.
+      this.failed(error as Error, () => this.refresh(true))
+      if (shelf.frame && this.routeVisibility.shown) {
         komaShowToast(this.getUIContext(), komaToastOptions({
           message: privateLibraryFailureMessage(error as Error, 'Suwayomi') }))
       }
@@ -115,7 +119,9 @@ export struct SuwayomiBrowsePage {
     const shelf = this.shelf
     if (!shelf?.frame || !shelf.sourceIds.has(key)) return
     const serverId = shelf.client.serverId
+    const card = shelf.frame.store.getComicSummary(key)
     this.onNavigate({ screen: 'manga', expectedServerId: serverId, mangaId: suwayomiId(key, serverId, 'manga'),
+      title: card?.title, author: card?.author,
       resumeChapterId: resume ? shelf.frame.sessions.getProgress(key)?.chapterId : undefined,
       onMangaChanged: (row: SuwayomiManga): void => {
         void shelf.acceptDetail(row).catch((): void => {
@@ -136,6 +142,7 @@ export struct SuwayomiBrowsePage {
     // cards and revision in the same existing LibraryPage instance.
     LibraryPage({
       host: shelf, libraryStore: shelf.frame!.store, readerSessionStore: shelf.frame!.sessions,
+      serverRepairAvailable: this.repairConnection, onRepairServer: (): void => { this.onRepair() },
       libraryRevision: shelf.revision, readerProgressRevision: shelf.revision, modernHeader: chrome.header,
       libraryScroller: chrome.scroller, rootNavigation: chrome.navigation,
       continueReadingCard: shelf.frame!.cards[0] ?? createLibraryContinueReadingCard([]),
@@ -172,6 +179,7 @@ export struct SuwayomiBrowsePage {
       SourceBrowsePage({ chrome: this.routeVisibility.browse, viewModel: this.feed.presentation, feed: this.feed,
         onMangaTap: (manga: SourceManga): void => {
           this.onNavigate({ screen: 'manga', mangaId: Number(manga.id), title: manga.title,
+            author: manga.author, source: this.feed?.source,
             expectedServerId: this.client?.serverId,
             onMangaChanged: (row: SuwayomiManga): void => { this.feed?.changed(row) } })
         },

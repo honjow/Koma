@@ -314,6 +314,13 @@ function hasPendingCapture(rows: relationalStore.ResultSet, acknowledged: (row: 
   }
 }
 
+interface SuwayomiTurn {
+  key: string
+  page: number
+  stamp: number
+  turn: number
+}
+
 export interface SuwayomiPending {
   comicId: string
   chapterId: string
@@ -424,10 +431,40 @@ export class ReaderRdbStorage {
   }
 
   /** @throws 读取备份数据失败时向调用者传播，不把失败视为空记录。 */
-  readForBackup(reader: LocalDataReader): ReaderSessionDocumentSnapshot {
-    return { progress: readerPositions.read(reader), sourceHistory: readerSourceHistory.read(reader),
+  readForBackup(reader?: LocalDataReader): ReaderSessionDocumentSnapshot {
+    const snapshot: ReaderSessionDocumentSnapshot = reader === undefined ? this.read() : {
+      progress: readerPositions.read(reader), sourceHistory: readerSourceHistory.read(reader),
       chapters: readerChapterStates.read(reader), remoteHistory: readRemoteHistory(reader),
       readingSessions: readerSessions.read(reader).map(row => row.session) }
+    const db = reader ?? this.store
+    if (!snapshot.chapters.some((item): boolean => item.comicId.startsWith('suwayomi:')) ||
+      !this.hasUploadTimes(db)) return snapshot
+    // Keep both clocks across a restore. Replacing the conflict timestamp
+    // with the actual turn would make our own next readback appear newer.
+    const turns = new Map<string, SuwayomiTurn>()
+    const rows = collectLocalRows(db.querySqlSync(
+      'SELECT comic_id, chapter_id, page_index, server_time, turn_time FROM suwayomi_upload_times'),
+      (row: relationalStore.ResultSet): SuwayomiTurn => ({
+        key: chapterStateKey(row.getString(0), row.getString(1)), page: row.getLong(2),
+        stamp: row.getLong(3), turn: row.getLong(4),
+      }))
+    for (const row of rows) turns.set(row.key, row)
+    for (const item of snapshot.chapters) {
+      if (!item.position || !item.comicId.startsWith('suwayomi:')) continue
+      const turn = turns.get(chapterStateKey(item.comicId, item.chapterId))
+      if (!turn || turn.page !== item.position.pageIndex ||
+        (turn.stamp !== item.position.updatedAt && turn.turn !== item.position.updatedAt)) continue
+      item.position.updatedAt = turn.stamp
+      item.suwayomiTurnAt = turn.turn
+    }
+    return snapshot
+  }
+
+  /** @throws 查表失败时中止读取，不能误判为旧库。 */
+  private hasUploadTimes(reader: LocalDataReader): boolean {
+    return collectLocalRows(reader.querySqlSync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'suwayomi_upload_times'"),
+      (row: relationalStore.ResultSet): string => row.getString(0)).length > 0
   }
 
   /** @throws 读取阅读进度失败时向调用者传播。 */
@@ -551,6 +588,18 @@ export class ReaderRdbStorage {
    * or read flag must not make an older chapter the last one read.
    * @throws 读取失败时不以第一章覆盖已保存的位置。 */
   lastPositionChapter(comicId: string): string | undefined {
+    if (comicId.startsWith('suwayomi:') && this.hasUploadTimes(this.store)) {
+      // An offline upload can acquire a later server clock than the actual
+      // next chapter. Acknowledge that clock for conflicts, but rank the
+      // original turn after removing history. A different page or stamp
+      // automatically supersedes the receipt.
+      return collectLocalRows(this.store.querySqlSync(
+        'SELECT c.chapter_id FROM reader_chapter_states_all c LEFT JOIN suwayomi_upload_times t ' +
+        'ON t.comic_id = c.comic_id AND t.chapter_id = c.chapter_id AND t.page_index = c.page_index ' +
+        'AND t.server_time = c.saved_at WHERE c.comic_id = ? AND c.has_position = 1 ' +
+        'ORDER BY coalesce(t.turn_time,c.saved_at) DESC, c.storage_order DESC LIMIT 1', [comicId]),
+        (row: relationalStore.ResultSet): string => row.getString(0), true)[0]
+    }
     return collectLocalRows(this.store.querySqlSync(
       'SELECT chapter_id FROM reader_chapter_states_all WHERE comic_id = ? AND has_position = 1 ' +
       'ORDER BY saved_at DESC, storage_order DESC LIMIT 1', [comicId]),
@@ -1012,6 +1061,9 @@ export class ReaderRdbStorage {
     // needs to survive process death, without upgrading an existing outbox.
     this.store.executeSync('CREATE TABLE IF NOT EXISTS suwayomi_page_receipts (comic_id TEXT NOT NULL, ' +
       'chapter_id TEXT NOT NULL, page_index INTEGER NOT NULL, page_time INTEGER NOT NULL, PRIMARY KEY (comic_id, chapter_id))')
+    this.store.executeSync('CREATE TABLE IF NOT EXISTS suwayomi_upload_times (comic_id TEXT NOT NULL, ' +
+      'chapter_id TEXT NOT NULL, page_index INTEGER NOT NULL, server_time INTEGER NOT NULL, turn_time INTEGER NOT NULL, ' +
+      'PRIMARY KEY (comic_id, chapter_id))')
   }
 
   // A server-shelf or update-list command is also an explicit local edit.
@@ -1049,6 +1101,18 @@ export class ReaderRdbStorage {
       if (!moved && read === undefined && bookmark === undefined) continue
       if (!changed) this.ensureSuwayomiJournal()
       changed = true
+      // editedChapterState deliberately keeps the original reading time
+      // when marking unread. Move its existing receipt along with that reset.
+      const reset = moved && !row.isRead && position?.pageIndex === 0 && position.pageId === undefined &&
+        position.updatedAt === previous?.position?.updatedAt
+      if (reset) {
+        this.store.executeSync('UPDATE suwayomi_upload_times SET page_index = 0 WHERE comic_id = ? AND chapter_id = ? ' +
+          'AND server_time = ? AND page_index = ?',
+          [row.comicId, row.chapterId, position!.updatedAt, previous!.position!.pageIndex])
+      } else if (moved) {
+        this.store.executeSync('DELETE FROM suwayomi_upload_times WHERE comic_id = ? AND chapter_id = ?',
+          [row.comicId, row.chapterId])
+      }
       this.store.executeSync('INSERT INTO suwayomi_pending (server_id, comic_id, chapter_id, revision, ' +
         'page_index, page_time, is_read, bookmarked) VALUES (?, ?, ?, hex(randomblob(48)), ?, ?, ?, ?) ' +
         'ON CONFLICT(server_id, comic_id, chapter_id) DO UPDATE SET revision = ' +
@@ -1058,7 +1122,11 @@ export class ReaderRdbStorage {
         'page_index = coalesce(excluded.page_index, page_index), page_time = coalesce(excluded.page_time, page_time), ' +
         'is_read = coalesce(excluded.is_read, is_read), bookmarked = coalesce(excluded.bookmarked, bookmarked)',
         [match[1], row.comicId, row.chapterId, moved ? position!.pageIndex : null,
-          moved ? (read === false ? row.updatedAt : position!.updatedAt) : null, booleanValue(read), booleanValue(bookmark)])
+          // Explicitly resetting a partly read chapter moves to page zero
+          // even if it was already marked unread. Keep the history time
+          // unchanged, but compare the reset at the time it was requested.
+          moved ? (reset || read === false ? row.updatedAt : position!.updatedAt) : null,
+          booleanValue(read), booleanValue(bookmark)])
     }
     return changed
   }
@@ -1079,9 +1147,32 @@ export class ReaderRdbStorage {
       }))
   }
 
+  // ACK and state application are separate commits. If the latter failed,
+  // the next process can still distinguish our upload from a remote turn.
+  /** @throws 无法核对回执时不推进最近阅读。 */
+  suwayomiUploadMatches(comicId: string, chapterId: string, page: number, time: number): boolean {
+    return collectLocalRows(this.store.querySqlSync(
+      'SELECT page_index FROM suwayomi_upload_times WHERE comic_id = ? AND chapter_id = ? ' +
+      'AND page_index = ? AND server_time = ?', [comicId, chapterId, page, time]),
+      (row: relationalStore.ResultSet): number => row.getLong(0)).length > 0
+  }
+
   // A late response can only acknowledge the exact change sent in that request.
   /** @throws 删除回执失败时保留记录，下一轮重新核对远端。 */
   acknowledgeSuwayomi(row: SuwayomiPending): void {
+    if (row.page !== undefined && row.acknowledgedPage === row.page && row.acknowledgedTime !== undefined) {
+      // Keep only exact receipts from the still-current local turn. Never
+      // recreate timing metadata after an erase or supersede a later turn.
+      this.store.executeSync('INSERT OR REPLACE INTO suwayomi_upload_times ' +
+        '(comic_id, chapter_id, page_index, server_time, turn_time) ' +
+        'SELECT p.comic_id, p.chapter_id, p.page_index, ?, coalesce(t.turn_time,c.saved_at) FROM suwayomi_pending p ' +
+        'JOIN reader_chapter_states_all c ON c.comic_id = p.comic_id AND c.chapter_id = p.chapter_id ' +
+        'LEFT JOIN suwayomi_upload_times t ON t.comic_id = c.comic_id AND t.chapter_id = c.chapter_id ' +
+        'AND t.page_index = c.page_index AND t.server_time = c.saved_at ' +
+        'WHERE p.comic_id = ? AND p.chapter_id = ? AND substr(p.revision,1,32) = ? ' +
+        'AND c.has_position = 1 AND c.page_index = p.page_index AND c.saved_at < ?',
+        [row.acknowledgedTime, row.comicId, row.chapterId, pendingFieldRevision(row.revision, 0), row.acknowledgedTime])
+    }
     // The whole-row fast path also supports journals written before field
     // revisions. A concurrent edit to a different field must not re-send the
     // acknowledged read flag or bookmark to another device.
@@ -1122,6 +1213,17 @@ export class ReaderRdbStorage {
       const scope = new ReadingScope(reading)
       for (const chapter of reading.chapters) this.putChapter(chapter, scope)
       for (const position of reading.progress) this.putPosition(position, scope)
+      // Once a different page or newer remote turn was observed, an older
+      // receipt must never match again, even on a same-second round trip.
+      if (reading.chapters.length && this.hasUploadTimes(this.store)) {
+        const ids = new Set<string>(reading.chapters.map((row: ChapterReadingState): string => row.comicId))
+        for (const id of Array.from(ids)) {
+          this.store.executeSync('DELETE FROM suwayomi_upload_times WHERE comic_id = ? AND EXISTS (' +
+            'SELECT 1 FROM reader_chapter_states_all c WHERE c.comic_id = suwayomi_upload_times.comic_id ' +
+            'AND c.chapter_id = suwayomi_upload_times.chapter_id AND (c.has_position = 0 OR ' +
+            'c.page_index <> suwayomi_upload_times.page_index OR c.saved_at > suwayomi_upload_times.server_time))', [id])
+        }
+      }
     })
   }
 
@@ -1142,6 +1244,7 @@ export class ReaderRdbStorage {
           this.store.executeSync('UPDATE suwayomi_pending SET page_index = NULL, page_time = NULL, ' +
             'is_read = NULL WHERE comic_id = ?', [comicId])
           this.store.executeSync('DELETE FROM suwayomi_page_receipts WHERE comic_id = ?', [comicId])
+          this.store.executeSync('DELETE FROM suwayomi_upload_times WHERE comic_id = ?', [comicId])
         }
       }
       this.putSelectedChapters(reading.chapters, scope)
@@ -1251,16 +1354,31 @@ export class ReaderRdbStorage {
   // pending edits for other chapters. Ordinary saves and peer sync are not
   // backup restores and never invalidate the local Suwayomi journal here.
   /** @throws 待发与回执变更必须跟阅读快照一起回滚。 */
-  private reconcileRestoredJournal(parts: string[]): void {
+  private reconcileRestoredJournal(parts: string[], chapters: ChapterReadingState[]): void {
     const progress = parts.includes('progress')
     const bookmarks = parts.includes('bookmarks')
     if (!progress && !bookmarks) return
     const tables = collectLocalRows(this.store.querySqlSync(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'suwayomi_pending'"),
       (row: relationalStore.ResultSet): string => row.getString(0))
-    if (!tables.length) return
+    if (!tables.length && !(progress && chapters.some((row): boolean => row.suwayomiTurnAt !== undefined))) return
     this.ensureSuwayomiJournal()
-    if (progress) this.store.executeSync('DELETE FROM suwayomi_page_receipts')
+    if (progress) {
+      this.store.executeSync('DELETE FROM suwayomi_page_receipts')
+      this.store.executeSync('DELETE FROM suwayomi_upload_times')
+      for (const chapter of chapters) {
+        const turn = chapter.suwayomiTurnAt
+        const at = chapter.position
+        if (turn === undefined || !at || !Number.isSafeInteger(turn) || turn <= 0 || turn >= at.updatedAt ||
+          !Number.isSafeInteger(at.updatedAt) || !Number.isSafeInteger(at.pageIndex) || at.pageIndex < 0 ||
+          at.comicId !== chapter.comicId || at.chapterId !== chapter.chapterId) continue
+        const match = /^suwayomi:(suwayomi-[^:]+):manga:[1-9]\d*$/.exec(chapter.comicId)
+        if (!match || !chapter.chapterId.startsWith('suwayomi:' + match[1] + ':chapter:')) continue
+        this.store.executeSync('INSERT OR REPLACE INTO suwayomi_upload_times ' +
+          '(comic_id, chapter_id, page_index, server_time, turn_time) VALUES (?, ?, ?, ?, ?)',
+          [chapter.comicId, chapter.chapterId, at.pageIndex, at.updatedAt, turn])
+      }
+    }
     if (progress && bookmarks) {
       this.store.executeSync('DELETE FROM suwayomi_pending')
       return
@@ -1289,7 +1407,7 @@ export class ReaderRdbStorage {
         readerRemotePaths.replace(this.store, remotePathRows(remote))
         readerChapterStates.replace(this.store, snapshot.chapters, (row: ChapterReadingState): boolean => this.sharesChapter(row, scope))
         readerSessions.replace(this.store, orderedReaderSessions(snapshot.readingSessions ?? []))
-        if (restoredParts) this.reconcileRestoredJournal(restoredParts)
+        if (restoredParts) this.reconcileRestoredJournal(restoredParts, snapshot.chapters)
       } else {
         // The chapter position, current position and outbox advance together.
         changed = this.stageSuwayomi(pageTurns)

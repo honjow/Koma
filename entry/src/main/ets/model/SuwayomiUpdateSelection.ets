@@ -23,8 +23,9 @@ export async function collectUpdateSelection(client: SuwayomiClient, unread: boo
   const ids = selected && selected.size <= 500 ? Array.from(selected.values()).map(
     (item: LibraryChapterUpdate): number => suwayomiId(item.chapterId, client.serverId, 'chapter')) : undefined
   let total: number = -1
+  let tail: number | undefined
   while (active()) {
-    const page = await client.releaseKeys(result.size, unread, ids)
+    const page = await client.releaseKeys(result.size, unread, ids, tail)
     if (!active()) return undefined
     if (total < 0) total = page.totalCount
     if (page.totalCount !== total || (!page.nodes.length && page.pageInfo?.hasNextPage)) {
@@ -37,6 +38,7 @@ export async function collectUpdateSelection(client: SuwayomiClient, unread: boo
       const key = updateRowKey(target)
       if (result.has(key)) throw new PrivateLibraryRequestError('pagination')
       result.set(key, target)
+      tail = item.id
     }
     if ((result.size < total) !== !!page.pageInfo?.hasNextPage || result.size > total) {
       throw new PrivateLibraryRequestError('pagination')

@@ -1,3 +1,4 @@
+import type { Comic } from '../model/ComicModels'
 import { LibraryUpdatesChrome } from './LibraryUpdatesChrome'
 import { LibraryCategoryManagementChrome } from '../model/HostedCategories'
 import { SecondaryShelfChrome } from './SecondaryShelfChrome'
@@ -74,6 +75,8 @@ export interface SuwayomiRoute extends PrivateLibraryRoute {
   screen?: SuwayomiScreen
   visibility?: SuwayomiVisibility
   title?: string
+  author?: string
+  initialCard?: () => Comic | undefined
   expectedServerId?: string
   available?: boolean
   mangaId?: number

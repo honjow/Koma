@@ -469,6 +469,8 @@ export struct LibraryPage {
   @Param rootNavigation: RootNavigationState = new RootNavigationState()
   @Param privateShelf: boolean = false
   @Param host?: HostedShelf = undefined
+  @Param serverRepairAvailable: boolean = false
+  @Event onRepairServer: () => void = () => {}
   @Event onOpenSourcesRequested: () => void = () => {}
   @Event onOpenExtensionsRequested: () => void = () => {}
 
@@ -559,6 +561,7 @@ export struct LibraryPage {
   @Local private categoryEditorShown: boolean = false
   @Local private categoryChoices: LibraryCategoryChoice[] = []
   private categoryDraft: CategoryPickerDraft = new CategoryPickerDraft()
+  private submittedCategoryStore?: LibraryStore
   private returningToCategories: boolean = false
   @Local private savingCategories: boolean = false
   private categoryEditComicIds: ComicId[] = []
@@ -1493,11 +1496,20 @@ export struct LibraryPage {
         // write removed books from the current category or selection.
         const current = this.categoryEditComicIds.map((id: ComicId): Comic | undefined =>
           this.libraryStore.getComicSummary(id)).filter((item): boolean => item !== undefined) as Comic[]
-        if (current.length) this.categoryChoices = libraryCategoryChoices(this.libraryStore.listCustomCategories(), current)
-      } else if (this.returningToCategories && this.rootNavigation.visible) {
-        this.returningToCategories = false
-        this.openCategoryEditor(true)
+        if (current.length !== this.categoryEditComicIds.length) {
+          this.closeMissingCategoryTargets()
+        } else {
+          this.confirmCategoryRead(current)
+          this.categoryChoices = libraryCategoryChoices(this.libraryStore.listCustomCategories(), current)
+        }
       }
+    }
+    // Returning from server category management is a navigation event.
+    // A failed refresh publishes no new revision; keep the submitted
+    // changes editable against the old frame until a full read succeeds.
+    if (this.host && this.returningToCategories && this.rootNavigation.visible && !this.categoryEditorShown) {
+      this.returningToCategories = false
+      this.openCategoryEditor(true)
     }
     // Only a live data change within the same visible shelf can reuse its
     // old positions. Tab activation, category switches and detail return
@@ -3006,6 +3018,9 @@ export struct LibraryPage {
   }
 
   private removeMissingSelectedComics(): void {
+    // A successful assignment may hide an edited book from the current tab.
+    // Keep the title count and picker on the same batch until it closes.
+    if (this.host && (this.categoryEditorShown || this.returningToCategories)) return
     if (this.selectedIds.size === 0) {
       return
     }
@@ -3050,6 +3065,8 @@ export struct LibraryPage {
   }
 
   private exitSelectionMode(): void {
+    this.returningToCategories = false
+    this.submittedCategoryStore = undefined
     this.host?.cancelBatch()
     this.suppressOpenComicId = ''
     this.closeTitleMenu()
@@ -3256,15 +3273,50 @@ export struct LibraryPage {
     }
   }
 
+  @Monitor('categoryEditorShown')
+  private categoryEditorVisibilityChanged(): void {
+    if (!this.host || this.categoryEditorShown || this.returningToCategories || !this.selectionMode) return
+    this.removeMissingSelectedComics()
+    if (!this.selectedIds.size) this.exitSelectionMode()
+  }
+
+  private closeMissingCategoryTargets(): void {
+    // Leaving a category is safe. A book leaving the library or a change
+    // of account must never turn a pending save into a smaller batch.
+    this.categoryEditorShown = false
+    this.exitSelectionMode()
+    this.showToast(s('suwayomi_change_failed'))
+  }
+
   private openCategoryEditor(returning: boolean = false): void {
-    if (!returning) this.categoryDraft = new CategoryPickerDraft()
-    const comics = Array.from(this.selectedIds)
-      .map((id: ComicId): Comic | undefined => this.libraryStore.getComicSummary(id))
+    if (!returning) {
+      this.categoryDraft = new CategoryPickerDraft()
+      this.submittedCategoryStore = undefined
+    }
+    const ids = returning ? this.categoryEditComicIds : Array.from(this.selectedIds)
+    const comics = ids.map((id: ComicId): Comic | undefined => this.libraryStore.getComicSummary(id))
       .filter((comic: Comic | undefined): boolean => comic !== undefined) as Comic[]
+    if (this.host && comics.length !== ids.length) {
+      this.closeMissingCategoryTargets()
+      return
+    }
     if (comics.length === 0) return
+    if (returning) {
+      this.selectedIds = new Set<ComicId>(ids)
+      this.confirmCategoryRead(comics)
+    }
     this.categoryEditComicIds = comics.map((comic: Comic): ComicId => comic.id)
     this.categoryChoices = libraryCategoryChoices(this.libraryStore.listCustomCategories(), comics)
     this.categoryEditorShown = true
+  }
+
+  private confirmCategoryRead(comics: Comic[]): void {
+    // A hosted shelf replaces its store only after a complete read. Its
+    // display revision also advances for partial writes on a failed read.
+    if (!this.submittedCategoryStore || this.submittedCategoryStore === this.libraryStore ||
+      comics.length !== this.categoryEditComicIds.length) return
+    this.categoryDraft.membershipsConfirmed(comics)
+    this.submittedCategoryStore = undefined
   }
 
   private async saveCategoryEditor(added: string[], removed: string[]): Promise<void> {
@@ -3279,13 +3331,15 @@ export struct LibraryPage {
     try {
       if (this.host) {
         this.savingCategories = true
-        await this.host.editCategories(selected, added, removed)
+        this.submittedCategoryStore = this.libraryStore
+        await this.host.editCategories(selected, added, removed, this.categoryDraft)
+        this.submittedCategoryStore = undefined
       }
       else this.onEditCategoriesRequested(selected, added, removed)
       this.categoryEditorShown = false
       this.exitSelectionMode()
     } catch (_error) {
-      this.showToast(s('library_category_save_failed'))
+      this.showToast(s(this.host ? 'suwayomi_change_failed' : 'library_category_save_failed'))
     } finally {
       this.savingCategories = false
     }
@@ -3750,6 +3804,9 @@ export struct LibraryPage {
         serverActions.push({ label: s('suwayomi_updates'), action: () => { this.onOpenUpdatesRequested() } })
       }
       serverActions.push({ label: s('suwayomi_downloads'), action: () => { this.onOpenDownloadsRequested() } })
+      if (this.serverRepairAvailable) {
+        serverActions.push({ label: s('suwayomi_server_settings'), action: () => { this.onRepairServer() } })
+      }
       groups.unshift({ id: 'server', items: serverActions })
     }
     return groups
@@ -3864,7 +3921,7 @@ export struct LibraryPage {
             })
             ListDivider()
             ConciseListRow({
-              title: s('library_filter_availability_title'),
+              title: s(this.host ? 'suwayomi_downloads' : 'library_filter_availability_title'),
               trailingText: this.availabilityLabel(),
               trailingDropdown: true,
               dropdownMenuEnabled: true,

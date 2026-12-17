@@ -867,7 +867,7 @@ export struct SourceBrowsePage {
   private SourceFiltersSheet() {
     if (this.feed) {
       SuwayomiFilters({
-        client: this.feed.client, sourceId: this.feed.source.id, initial: this.feed.filters,
+        feed: this.feed,
         onClose: (): void => { this.closeFilters() },
         onApply: (changes: SuwayomiFilterChange[]): void => {
           this.closeFilters()

@@ -22,7 +22,7 @@ import { groupedListRowRadius, GroupedListSection, ListDivider } from '../compon
 import { AppStrings } from '../i18n/AppStrings'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SuwayomiRoute, SuwayomiVisibility } from '../state/SuwayomiNavigation'
-import { komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
+import { komaAlertOptions, komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
 function s(key: string): string {
@@ -64,6 +64,7 @@ export struct SuwayomiUpdates {
   // identities independently of mounted cards or fetched presentation rows.
   private targets = new Map<string, LibraryChapterUpdate>()
   private totalReleases: number = 0
+  private shiftedWindow: boolean = false
   @Local private categories: SuwayomiCategory[] = []
   @Local private more: boolean = false
   @Local private loadingMore: boolean = false
@@ -183,12 +184,15 @@ export struct SuwayomiUpdates {
 
   // Refresh and polling are read-only. Only the explicit title action may start a job.
   private async reload(poll: boolean = false, command?: () => Promise<void>,
-    unread: boolean = this.chrome.unreadOnly): Promise<void> {
+    unread: boolean = this.chrome.unreadOnly, retryPage: boolean = false): Promise<void> {
     if (!this.live || this.routeVisibility.busy || this.chrome.busy) return
     this.stopTimer()
     const ticket = ++this.epoch
     if (!poll) this.routeVisibility.busy = true
-    this.loadingMore = false
+    // status.retry clears its failure before calling us. Preserve the
+    // measured footer until the replacement page and its successor arrive.
+    const refill = this.more && (retryPage || !!this.status.failure?.nextPage) && unread === this.chrome.unreadOnly
+    this.loadingMore = refill
     let statusReceived = false
     try {
       let uncertain = false
@@ -205,7 +209,11 @@ export struct SuwayomiUpdates {
       if (!poll || !status.jobsInfo.isRunning && !this.chrome.selecting) {
         // A full selection can cover far more chapters than the viewport.
         // Refresh only through the visible range and one look-ahead page.
-        const wanted = Math.min(this.chapters.length, Math.max(50, this.viewport.firstVisible + 50))
+        // If a failed continuation is replaced by the same 50 rows, removing
+        // its footer shifts the last row and the list is already at its end.
+        // Refill beyond that boundary before publishing the recovered window.
+        const limit = this.chapters.length + (this.more ? 50 : 0)
+        const wanted = refill ? limit : Math.min(limit, Math.max(50, this.viewport.firstVisible + 50))
         const result: SuwayomiRelease[] = []
         const unique = new Set<number>()
         const groups = new ChapterUpdateGroups()
@@ -214,16 +222,15 @@ export struct SuwayomiUpdates {
         let more = true
         let total = -1
         do {
-          const page = await this.client.releases(offset, unread, wanted > 50 ? 200 : 50)
+          const page = await this.client.releases(offset, unread, wanted > 50 ? 200 : 50, result[offset - 1]?.id)
           if (ticket !== this.epoch) return
           if (total < 0) total = page.totalCount
           if (total !== page.totalCount) throw new PrivateLibraryRequestError('pagination')
-          const added = this.uniqueReleases(page.nodes, unique)
+          this.includeReleases(page.nodes, unique)
           more = page.pageInfo?.hasNextPage === true
-          if (more && !added.length) throw new PrivateLibraryRequestError('pagination')
           offset += page.nodes.length
-          result.push(...added)
-          this.appendRows(groups, added, format)
+          result.push(...page.nodes)
+          this.appendRows(groups, page.nodes, format)
         } while (more && result.length < wanted)
         // Do not silently select new arrivals or forget checked rows that
         // are outside this page. Recheck membership before publishing.
@@ -233,6 +240,11 @@ export struct SuwayomiUpdates {
           if (ticket !== this.epoch) return
           if (retained && current()) this.replaceTargets(retained, total)
         }
+        // An unchanged prefix is an append. Reorder defers the new rows
+        // until after the footer has collapsed, shifting the old last row.
+        const extending = refill && result.length > this.chapters.length &&
+          this.chapters.every((row: SuwayomiRelease, index: number): boolean => result[index].id === row.id)
+        this.shiftedWindow = false
         this.totalReleases = total
         this.chapters = result
         this.nextReleaseOffset = offset
@@ -247,18 +259,20 @@ export struct SuwayomiUpdates {
           if (this.routeVisibility.shown) komaShowToast(this.getUIContext(), komaToastOptions({
             message: s(unread ? 'library_updates_showing_unread' : 'library_updates_showing_all') }))
         }
-        this.publishRows(false)
+        this.publishRows(extending)
       }
       this.status.failure = undefined
     } catch (error) {
       if (ticket === this.epoch) {
+        if (error instanceof PrivateLibraryRequestError && error.kind === 'pagination') this.shiftedWindow = true
         if (!statusReceived) this.routeVisibility.updateStateKnown = false
         // Retry the requested view, never a possibly committed update job.
         this.status.fail(command ? 'suwayomi_change_failed' : 'common_load_failed',
-          () => this.reload(false, undefined, unread), error as Error)
+          () => this.reload(false, undefined, unread, refill), error as Error, '', refill)
       }
     } finally {
       if (ticket === this.epoch) {
+        this.loadingMore = false
         this.routeVisibility.busy = false
         this.watch()
       }
@@ -271,22 +285,29 @@ export struct SuwayomiUpdates {
     const ticket = ++this.epoch
     this.loadingMore = true
     try {
-      const page = await this.client.releases(this.nextReleaseOffset, this.chrome.unreadOnly)
+      const page = await this.client.releases(this.nextReleaseOffset, this.chrome.unreadOnly, 50,
+        this.chapters[this.nextReleaseOffset - 1]?.id)
       if (ticket !== this.epoch) return
       if (page.totalCount !== this.totalReleases) {
         this.loadingMore = false
-        await this.reload()
+        await this.reload(false, undefined, this.chrome.unreadOnly, true)
         return
       }
-      const added = this.uniqueReleases(page.nodes, this.chapterIds)
-      if (page.pageInfo?.hasNextPage && !added.length) throw new PrivateLibraryRequestError('pagination')
+      this.includeReleases(page.nodes, this.chapterIds)
       this.nextReleaseOffset += page.nodes.length
-      this.appendRows(this.groups, added, this.dateFormat())
-      this.chapters.push(...added)
+      this.appendRows(this.groups, page.nodes, this.dateFormat())
+      this.chapters.push(...page.nodes)
       this.more = page.pageInfo?.hasNextPage ?? false
       this.publishRows(true)
     } catch (error) {
-      if (ticket === this.epoch) this.status.fail('common_load_failed', () => this.loadMore(), error as Error, '', true)
+      if (ticket === this.epoch) {
+        // A shifted boundary needs a fresh window, not the same stale
+        // offset. Never loop if the server keeps changing during a refresh.
+        const shifted = error instanceof PrivateLibraryRequestError && error.kind === 'pagination'
+        if (shifted) this.shiftedWindow = true
+        this.status.fail('common_load_failed', () => shifted ?
+          this.reload(false, undefined, this.chrome.unreadOnly, true) : this.loadMore(), error as Error, '', true)
+      }
     } finally {
       if (ticket === this.epoch) {
         this.loadingMore = false
@@ -295,12 +316,11 @@ export struct SuwayomiUpdates {
     }
   }
 
-  private uniqueReleases(rows: SuwayomiRelease[], ids: Set<number>): SuwayomiRelease[] {
-    return rows.filter((row: SuwayomiRelease): boolean => {
-      if (ids.has(row.id)) return false
-      ids.add(row.id)
-      return true
-    })
+  private includeReleases(rows: SuwayomiRelease[], ids: Set<number>): void {
+    // The client has validated this page in isolation. Check its entire
+    // intersection with earlier pages before mutating the live ID set.
+    if (rows.some((row: SuwayomiRelease): boolean => ids.has(row.id))) throw new PrivateLibraryRequestError('pagination')
+    for (const row of rows) ids.add(row.id)
   }
 
   private dateFormat(): Intl.DateTimeFormat {
@@ -413,20 +433,56 @@ export struct SuwayomiUpdates {
     void this.prepareSelection(all, this.chrome.action === 'download')
   }
 
+  // Title actions can be requested anywhere. Never put their only failure
+  // message at the list's distant end. Retry only the read-only preview.
+  private retrySelection(all: boolean, download: boolean): void {
+    this.getUIContext().showAlertDialog(komaAlertOptions({
+      title: s('common_load_failed'), message: s('suwayomi_selection_changed'), autoCancel: true,
+      primaryButton: { value: s('common_cancel'), action: (): void => {} },
+      secondaryButton: { value: s('common_retry'), fontColor: ThemeConstants.BRAND_PRIMARY, action: (): void => {
+        if (!this.live || !this.routeVisibility.shown || !this.chrome.selecting ||
+          this.routeVisibility.busy || this.chrome.busy) return
+        void this.prepareSelection(all, download)
+      } },
+    }))
+  }
+
   private async prepareSelection(all: boolean, download: boolean): Promise<void> {
+    // Do not label an obsolete list "all selected". A transport failure
+    // alone still allows selecting the rows that were already loaded.
+    if (this.shiftedWindow) {
+      await this.reload()
+      if (!this.live || !this.routeVisibility.shown || !this.chrome.selecting ||
+        this.routeVisibility.busy || this.chrome.busy) return
+      if (this.shiftedWindow) {
+        this.retrySelection(all, download)
+        return
+      }
+    }
     this.chrome.busy = true
     this.stopTimer()
     const ticket = ++this.epoch
     this.loadingMore = false
     this.routeVisibility.selectionProgress = s('common_loading')
     const current = (): boolean => this.live && this.routeVisibility.shown && this.chrome.selecting && ticket === this.epoch
+    let scopeChanged = false
     try {
       const checked = await collectUpdateSelection(this.client, this.chrome.unreadOnly, current,
         (done: number, total: number): void => { this.routeVisibility.selectionProgress = done + ' / ' + total },
         all ? undefined : this.targets)
       if (!checked || !current()) return
       if (all) {
+        const server = this.client.serverId
+        if (checked.size !== this.totalReleases || this.chapters.some((chapter: SuwayomiRelease): boolean =>
+          !checked.has(updateRowKey(releaseRow(server, chapter))))) throw new PrivateLibraryRequestError('pagination')
         this.replaceTargets(checked, checked.size)
+        return
+      }
+      // A book can leave the library (or a chapter the unread scope) while
+      // selected. Never confirm a smaller batch against obsolete visible rows.
+      if (checked.size !== this.targets.size) {
+        this.replaceTargets(checked, this.totalReleases)
+        scopeChanged = true
         return
       }
       const pending = new Map<string, boolean>()
@@ -451,13 +507,19 @@ export struct SuwayomiUpdates {
       }
       confirmUpdateChapters(this.getUIContext(), s(download ? 'suwayomi_server_download' : 'chapter_list_menu_mark_read'),
         download, rows.length, (): void => { void this.applySelection(rows, download) }, checked.size)
-    } catch (_error) {
-      if (current()) komaShowToast(this.getUIContext(), komaToastOptions({ message: s('common_load_failed') }))
+    } catch (error) {
+      if (current() && error instanceof PrivateLibraryRequestError && error.kind === 'pagination') {
+        this.shiftedWindow = true
+        this.retrySelection(all, download)
+      } else if (current()) komaShowToast(this.getUIContext(), komaToastOptions({ message: s('common_load_failed') }))
     } finally {
       if (ticket === this.epoch) {
         this.routeVisibility.selectionProgress = ''
         this.chrome.busy = false
-        this.watch()
+        if (scopeChanged && current()) {
+          komaShowToast(this.getUIContext(), komaToastOptions({ message: s('suwayomi_selection_removed') }))
+          await this.reload()
+        } else this.watch()
       }
     }
   }

@@ -68,6 +68,7 @@ export struct SourceFiltersSheetScaffold {
               vertical: true,
               textDraft: this.textDraft,
               onTextDraftChange: (id: string, value: string) => {
+                if (this.onSubmit && !this.resetEnabled) return
                 const next: Record<string, string> = {}
                 Object.keys(this.textDraft).forEach((key: string) => { next[key] = this.textDraft[key] })
                 next[id] = value
@@ -75,9 +76,12 @@ export struct SourceFiltersSheetScaffold {
               },
               onTextSubmit: () => { this.applyText() },
               onFilterChange: (filter: SourceFilter, value: SourceFilterControlValue | undefined) => {
-                this.onFilterChange(filter, value)
+                if (!this.onSubmit || this.resetEnabled) this.onFilterChange(filter, value)
               },
             })
+            // An atomic confirmation owns both the text and option values
+            // while a source is revalidating. Keep Close available.
+            .enabled(!this.onSubmit || this.resetEnabled)
           }
         }
         if (this.showReset) {

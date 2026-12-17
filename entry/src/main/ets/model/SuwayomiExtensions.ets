@@ -11,6 +11,9 @@ export interface ServerPackageResult {
 export interface ServerPackageAttempt {
   action: SuwayomiExtensionAction
   offers: SuwayomiExtension[]
+  // A write invalidates live offers. Preserve the last verified rows only
+  // for this client's unresolved operation, never as targets for a retry.
+  catalog?: SuwayomiExtension[]
   skipped: Set<string>
   running?: Promise<ServerPackageResult>
 }
@@ -66,7 +69,8 @@ export async function applyServerPackages(client: SuwayomiClient, confirmed: Suw
   if (outstanding.has(client)) throw new PrivateLibraryRequestError('response')
   const unique = new Map<string, SuwayomiExtension>()
   for (const item of confirmed) unique.set(item.pkgName, item)
-  const check: ServerPackageAttempt = { offers: Array.from(unique.values()), action, skipped: new Set<string>() }
+  const check: ServerPackageAttempt = { offers: Array.from(unique.values()), action, skipped: new Set<string>(),
+    catalog: client.knownExtensions }
   outstanding.set(client, check)
   return follow(client, check, changePackages(client, check, active, progress))
 }

@@ -75,6 +75,9 @@ export interface ChapterReadingState extends ChapterReadingFlags {
   chapterId: ChapterId
   sourceIdentity?: SyncReadingSource
   position?: ReadingProgress
+  // Backup-only companion to the server timestamp on this exact position.
+  // Pending uploads and their request revisions never travel with it.
+  suwayomiTurnAt?: number
   updatedAt: number
 }
 
@@ -104,7 +107,7 @@ export interface ChapterReadCommitResult {
 export type ComicReadingState = 'unread' | 'reading' | 'completed'
 export type HistoryRemoval = 'dismiss' | 'erase'
 
-function copyReadingProgress(progress: ReadingProgress): ReadingProgress {
+export function copyReadingProgress(progress: ReadingProgress): ReadingProgress {
   return {
     comicId: progress.comicId,
     chapterId: progress.chapterId,
@@ -556,7 +559,7 @@ export function publishLiveCloudReading(filesDir: string, scope: ReaderSyncWorkS
 /** @throws 阅读记录或旧文件读取失败时向备份流程传播，不能当作没有记录。 */
 export function readReaderBackupDocument(filesDir: string): ReaderSessionDocumentSnapshot | undefined {
   const storage = liveReaderStorage.get(filesDir)
-  if (storage !== undefined) return storage.read()
+  if (storage !== undefined) return storage.readForBackup()
   const path = normalizeReaderSessionFilePath(filesDir)
   return fs.accessSync(path) ? new AppFilesReaderSessionPersistenceAdapter(filesDir).loadSnapshot(fs.readTextSync(path)) : undefined
 }
@@ -1499,8 +1502,16 @@ export abstract class ReaderSessionStore {
     const history = this.getSourceHistory(progress.comicId)
     const identity: SyncReadingSource | undefined = history === undefined ? old?.sourceIdentity :
       { source: history.sourceId, work: history.mangaId }
+    // A Suwayomi position competes with the other reader's last page turn.
+    // Reopening that same page advances recency only. Keep the chapter clock
+    // aligned with the page write staged by ReaderRdbStorage, even after ACK.
+    let position = progress
+    if (progress.comicId.startsWith('suwayomi:') && old?.position?.pageIndex === progress.pageIndex) {
+      position = copyReadingProgress(progress)
+      position.updatedAt = old.position.updatedAt
+    }
     const state: ChapterReadingState = { comicId: progress.comicId, chapterId: progress.chapterId,
-      sourceIdentity: identity, position: progress, isRead: old?.isRead === true || progress.completed === true,
+      sourceIdentity: identity, position, isRead: old?.isRead === true || progress.completed === true,
       bookmarked: old?.bookmarked,
       updatedAt: progress.updatedAt }
     this.chapterStates.set(key, state)
@@ -2143,6 +2154,19 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.restoreSnapshot(true, snapshot)
   }
 
+  /** @throws 确认页位读取失败时停止本次回读。 */
+  suwayomiUploadMatches(comicId: string, chapterId: string, page: number, time: number): boolean {
+    return this.adapter.activityDatabase?.()?.suwayomiUploadMatches(comicId, chapterId, page, time) === true
+  }
+
+  // An in-flight fetch or edit began before the user erased local history.
+  // Only a later explicit pull may read that server's progress back.
+  private readonly suwayomiErases: Map<string, number> = new Map()
+
+  suwayomiEraseRevision(comicId: string): number {
+    return this.suwayomiErases.get(comicId) ?? 0
+  }
+
   /** @throws 读取失败时让同步任务退出，待下次连接重试。 */
   pendingSuwayomi(server: string, comicId?: string): SuwayomiPending[] {
     const database = this.adapter.activityDatabase?.()
@@ -2582,7 +2606,15 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   removeHistoryEntries(comicIds: ComicId[], clear: boolean = false, mode: HistoryRemoval = 'dismiss'): boolean {
     const ids = new Set<ComicId>(comicIds)
     const database = this.adapter.activityDatabase?.()
-    if (database !== undefined) return this.removeDatabaseHistory(database, ids, clear, mode)
+    if (database !== undefined) {
+      const removed = this.removeDatabaseHistory(database, ids, clear, mode)
+      if (removed && mode === 'erase') {
+        for (const id of Array.from(ids)) {
+          if (id.startsWith('suwayomi:')) this.suwayomiErases.set(id, this.suwayomiEraseRevision(id) + 1)
+        }
+      }
+      return removed
+    }
     const hasHistory = this.listProgress().some((row: ReadingProgress): boolean => ids.has(row.comicId)) ||
       this.listSourceHistory().some((row: SourceReadHistoryEntry): boolean => ids.has(row.comicId)) ||
       this.listRemoteHistory().some((row: RemoteReadHistoryEntry): boolean => ids.has(row.comicId)) ||
@@ -3304,7 +3336,9 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       for (const turn of pageTurns) {
         works.add(turn.comicId)
         const current = this.progressByComicId.get(turn.comicId)
-        if (current !== undefined && current.chapterId === turn.chapterId && current.updatedAt === turn.position?.updatedAt) {
+        if (current !== undefined && current.chapterId === turn.chapterId &&
+          (current.updatedAt === turn.position?.updatedAt || (turn.comicId.startsWith('suwayomi:') &&
+          current.updatedAt === turn.updatedAt && current.pageIndex === turn.position?.pageIndex))) {
           rows.push(current)
         }
       }

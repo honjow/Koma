@@ -1,9 +1,10 @@
+import { AppStrings } from '../i18n/AppStrings'
 import { SourceManga } from '../model/SourceModels'
 import { sourceLibraryKey } from '../model/SourceLibraryProjection'
 import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
-import { SuwayomiFilterChange, SuwayomiListing, SuwayomiManga, SuwayomiSource, suwayomiCover } from '../remote/SuwayomiModels'
+import { SuwayomiFilter, SuwayomiFilterChange, SuwayomiListing, SuwayomiManga, SuwayomiSource, suwayomiCover } from '../remote/SuwayomiModels'
 import { SourceBrowseRouteChromeState } from '../state/SourceRouteChromeState'
 import { BrowseContentState, BrowseLoadIntent, BrowseViewModel, SourceListingDescriptor } from './BrowseViewModel'
 
@@ -29,6 +30,34 @@ export class SuwayomiSourceFeed {
   animateResults: boolean = false
   private updates: Map<number, boolean> = new Map()
   private failedSearchPage: boolean = false
+  // Extensions address fields by position, including headers and groups.
+  // Remember which definitions the applied values came from. A new
+  // request must never treat an old position as a new filter or option.
+  private definitions?: SuwayomiFilter[]
+  private revalidation?: Promise<void>
+
+  openFilters(): SuwayomiFilter[] | undefined {
+    return this.client.knownFilters(this.source.id)
+  }
+
+  validatingFilters(): Promise<void> | undefined {
+    return this.revalidation
+  }
+
+  filterStillMatches(change: SuwayomiFilterChange, previous: SuwayomiFilter[] | undefined = this.definitions): boolean {
+    const known = this.openFilters()
+    if (!previous || previous === known) return true
+    const old = previous[change.position]
+    const next = known?.[change.position]
+    if (!old || !next || old.name !== next.name || old.__typename !== next.__typename) return false
+    const child = change.groupChange?.position
+    if (child === undefined) return JSON.stringify(old) === JSON.stringify(next)
+    return !!old.filters?.[child] && JSON.stringify(old.filters[child]) === JSON.stringify(next.filters?.[child])
+  }
+
+  async readFilters(): Promise<SuwayomiFilter[]> {
+    return this.client.filters(this.source.id)
+  }
 
   constructor(client: SuwayomiClient, source: SuwayomiSource, chrome: SourceBrowseRouteChromeState) {
     this.client = client
@@ -59,6 +88,13 @@ export class SuwayomiSourceFeed {
   attach(): void {
     this.mounted = true
     void this.load(false)
+    if (this.definitions === undefined && this.client.knownFilters(this.source.id) !== undefined) {
+      // A failed revalidation leaves the previous controls (including a
+      // confirmed empty result) available, just like a native source.
+      this.revalidation = this.readFilters().then((): void => {}, (): void => {}).finally((): void => {
+        this.revalidation = undefined
+      })
+    }
   }
 
   dispose(): void {
@@ -91,7 +127,10 @@ export class SuwayomiSourceFeed {
   search(value: string, filters?: SuwayomiFilterChange[]): void {
     const query = value.trim()
     const previous = this.filters
-    if (filters) this.filters = filters
+    if (filters) {
+      this.definitions = this.openFilters()
+      this.filters = filters
+    }
     this.chrome.filterCount = this.filters.length
     const model = this.presentation
     if (!query && !this.filters.length) {
@@ -215,6 +254,11 @@ export class SuwayomiSourceFeed {
     }
     try {
       while (true) {
+        if (search && this.filters.some((change): boolean => !this.filterStillMatches(change))) {
+          this.failedSearchPage = more
+          vm.searchErrorMessage = AppStrings.get('suwayomi_filters_changed')
+          return
+        }
         const result = await this.client.browse(this.source.id, kind, page, vm.searchQuery, search ? this.filters : [])
         if (ticket !== this.epoch) return
         const count = rows.length

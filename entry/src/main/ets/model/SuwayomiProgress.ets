@@ -18,7 +18,11 @@ export function suwayomiPatch(change: SuwayomiPending, remote: SuwayomiChapter):
   const patch: SuwayomiChapterPatch = {}
   const remoteTime = Number(remote.lastReadAt) * 1000
   const previousTurn = change.acknowledgedPage === remote.lastPageRead && change.acknowledgedTime === remoteTime
-  if (change.page !== undefined && change.page !== remote.lastPageRead &&
+  // An untouched chapter and one opened at page 1 both use index zero.
+  // A real page edit must establish lastReadAt once, even on that first
+  // page. A later readback, or a flag edit alone, must not stamp it again.
+  const firstVisit = change.page === 0 && remoteTime === 0 && (change.pageTime ?? 0) > 0
+  if (change.page !== undefined && (change.page !== remote.lastPageRead || firstVisit) &&
     (previousTurn || remoteTime <= (change.pageTime ?? 0)) &&
     (remote.pageCount <= 0 || change.page < remote.pageCount)) patch.lastPageRead = change.page
   if (change.read !== undefined && change.read !== remote.isRead) patch.isRead = change.read

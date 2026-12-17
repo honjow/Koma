@@ -1,3 +1,4 @@
+import { komaDownloadVerificationWork } from '../state/KomaDeviceVerificationIsolation'
 import { common } from '@kit.AbilityKit'
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit'
 import { notificationManager } from '@kit.NotificationKit'
@@ -23,7 +24,9 @@ export class BackgroundDownloadOwner {
   }
 
   static async run<T>(context: common.UIAbilityContext | undefined, operation: () => Promise<T>): Promise<T> {
-    if (context === undefined) return operation()
+    // Cancelling the system's shared transfer notification pauses the
+    // entire queue. A foreground check of one isolated work cannot own it.
+    if (context === undefined || komaDownloadVerificationWork()) return operation()
     await BackgroundDownloadOwner.change(async (): Promise<void> => {
       BackgroundDownloadOwner.count += 1
       if (BackgroundDownloadOwner.count !== 1) return

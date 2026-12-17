@@ -2,6 +2,7 @@ import { appMotion } from '../state/AppMotion'
 import { beginAppMotion } from '../state/RootScrollActivity'
 import { screenCornerRadii } from '../utils/ScreenCorners'
 import { RouteName } from '../common/Constants'
+import type { SuwayomiRoute } from '../state/SuwayomiNavigation'
 import { MangaDetailRouteParam, RouterHelper, SourceBrowseRouteParam } from '../common/RouterHelper'
 import { MangaDetailTransitionCoverSource, sameTransitionCover } from '../state/MangaDetailTransitionCoverSource'
 import { connectLayoutSafeArea } from '../state/LayoutSafeAreaState'
@@ -1022,9 +1023,11 @@ export class MangaDetailTransitionCoordinator {
       transitionSerial === MangaDetailTransitionCoordinator.transitionSerial
     const duration = detailMotionDuration(isPush)
     let releaseMotion: (() => void) | undefined
-    const returnSearchFocus = isPop && to.name === RouteName.SOURCE_BROWSE
+    const serverRoute = isPop && to.name === RouteName.SUWAYOMI_BROWSE ? to.param as SuwayomiRoute : undefined
+    const returnSearchFocus = isPop && (to.name === RouteName.SOURCE_BROWSE || serverRoute?.screen === 'source')
       ? (from.param as MangaDetailRouteParam).returnSearchFocus : undefined
-    const returnSource = returnSearchFocus === undefined ? undefined : (to.param as SourceBrowseRouteParam | undefined)?.chrome
+    const returnSource = returnSearchFocus === undefined ? undefined : serverRoute
+      ? serverRoute.visibility?.browse : (to.param as SourceBrowseRouteParam | undefined)?.chrome
     let previousReturnAvoidMode: KeyboardAvoidMode | undefined = undefined
     const restoreReturnAvoidance = (): void => {
       if (previousReturnAvoidMode === undefined) return
