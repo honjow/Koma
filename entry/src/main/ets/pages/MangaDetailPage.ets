@@ -494,6 +494,7 @@ export struct MangaDetailPage {
   private readonly serverDownloadButtonId: string = 'manga-detail-server-download-button'
   private unsubscribeDownloads?: () => void
   private downloadRefreshTimer: number = -1
+  private serverDownloadSnapshot?: OfflineDownloadQueueSnapshot
   @Local private localRefreshText: string = ''
   @Local private feedbackText: string = ''
   // Non-empty only when this route cannot resolve its source package. The
@@ -1492,7 +1493,8 @@ export struct MangaDetailPage {
   }
 
   private scheduleDownloadRefresh(): void {
-    if (!this.chrome.visible || this.chapters.length === 0 || this.downloadRefreshTimer >= 0) return
+    if (!this.chrome.visible || (this.chapters.length === 0 && !this.chrome.suwayomi?.comic) ||
+      this.downloadRefreshTimer >= 0) return
     this.downloadRefreshTimer = setTimeout(() => {
       this.downloadRefreshTimer = -1
       if (this.chrome.visible) this.applyChapterStatesToCurrent()
@@ -1538,6 +1540,7 @@ export struct MangaDetailPage {
         const queue = this.downloadQueue()
         downloadRuntimeKey = queue.runtimeKey()
         const snapshot = downloadSnapshot ?? queue.loadComicSnapshot(comicId)
+        if (this.chrome.suwayomi?.comicId === comicId) this.serverDownloadSnapshot = snapshot
         wait = downloadBlockedReason(snapshot.preferences)
         snapshot.entries.forEach((entry: OfflineDownloadQueueEntry) => {
           summaries.set(entry.chapterId, entry)
@@ -1612,20 +1615,48 @@ export struct MangaDetailPage {
     return updated ?? chapters
   }
 
-  private applyChapterStatesToCurrent(): void {
-    const previous = UIUtils.getTarget(this.chapters)
-    const chapters = this.decorateChapterStates(previous)
-    if (chapters !== previous) this.chapters = chapters
+  @Monitor('libraryRevision')
+  private serverShelfChanged(): void {
+    if (this.chrome.visible && this.chrome.suwayomi?.comic) this.applyChapterStatesToCurrent()
   }
 
-  private showServerDetail(comic: Comic): void {
+  private applyChapterStatesToCurrent(): boolean {
+    const work = this.chrome.suwayomi
+    let fresh = true
+    let snapshot: OfflineDownloadQueueSnapshot | undefined = undefined
+    if (work?.comic) {
+      try {
+        snapshot = this.downloadQueue().loadComicSnapshot(work.comicId)
+        // The last removal produces no rows to decorate. Record that empty
+        // snapshot before a delayed queue notification can fall back to it.
+        this.serverDownloadSnapshot = snapshot
+      } catch (error) {
+        // Absence of queue evidence is not a successful deletion.
+        DiagnosticLogger.exception('manga_detail_page', 'download_snapshot_failed', error as Error)
+        snapshot = this.serverDownloadSnapshot
+        if (!snapshot) return false
+        fresh = false
+      }
+      const changed = work.projectDownloads(snapshot.entries, () => this.libraryStore?.getComic(work.comicId))
+      if (changed) {
+        this.showServerDetail(changed, snapshot)
+        return fresh
+      }
+    }
+    const previous = UIUtils.getTarget(this.chapters)
+    const chapters = this.decorateChapterStates(previous, snapshot)
+    if (chapters !== previous) this.chapters = chapters
+    return fresh
+  }
+
+  private showServerDetail(comic: Comic, snapshot?: OfflineDownloadQueueSnapshot): void {
     this.activeLibraryComicId = comic.id
     this.isInLibrary = this.libraryStore?.getComicSummary(comic.id) !== undefined
     const manga = mangaDetailFromComic(comic, this.sourceRegistry)
     manga.isInLibrary = this.isInLibrary
     this.manga = manga
     this.chapters = this.decorateChapterStates(comic.chapters.map((chapter: Chapter): MangaChapterItem =>
-      mangaChapterItemFromComicChapter(chapter, comic.sourceKind)))
+      mangaChapterItemFromComicChapter(chapter, comic.sourceKind)), snapshot)
     this.sourceDetailDataResolved = true
     this.sourceDetailContentState = SourceDetailContentState.LOCAL
   }
@@ -1639,10 +1670,10 @@ export struct MangaDetailPage {
     const route = this.params.suwayomi
     const saved = this.libraryStore?.getComicSummary(id)
     if (!route && saved?.sourceKind !== ComicSourceKind.SUWAYOMI_REMOTE) return false
-    if (saved) this.loadLocalOrMissingManga(id)
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
       const work = new SuwayomiWork(context, route?.expectedServerId ?? saved?.remoteServerId ?? '', id)
+      this.serverDownloadSnapshot = undefined
       this.chrome.suwayomi = work
       this.serverCatalogFilters = serverFilters(work.server)
       void this.serverCatalogFilters.prepare(context).catch((): void => {
@@ -1658,7 +1689,16 @@ export struct MangaDetailPage {
         }
       }
       const initial = work.preview(() => this.libraryStore?.getComic(id), () => this.phoneChapters(id)) ?? work.comic
-      if (initial) this.showServerDetail(initial)
+      if (initial) {
+        this.showServerDetail(initial)
+      } else if (saved) {
+        // The shelf keeps personal rows even after a confirmed empty check.
+        // Project its chapter summaries before the very first offline frame.
+        const stored = copyComicShell(saved)
+        stored.chapters = this.libraryStore?.listComicChapterSummaries(saved) ?? saved.chapters
+        stored.chapterCatalogDeferred = undefined
+        this.showServerDetail(work.fromShelf(stored, () => this.phoneChapters(id)))
+      }
       if (!this.manga) {
         const card = route?.initialCard?.()
         if (card?.id === id && card.remoteServerId === work.server) {
@@ -1670,6 +1710,7 @@ export struct MangaDetailPage {
         this.sourceDetailContentState = SourceDetailContentState.LOADING
       }
     } catch (_error) {
+      if (saved) this.loadLocalOrMissingManga(id)
       this.feedbackText = s('suwayomi_change_failed')
       if (!saved) this.sourceDetailContentState = SourceDetailContentState.ERROR
     }
@@ -1679,9 +1720,11 @@ export struct MangaDetailPage {
   private phoneChapters(id: string): Set<string> | undefined {
     try {
       const entries = this.downloadQueue().loadComicSnapshot(id).entries
-      return new Set<string>(entries.map((item: OfflineDownloadQueueEntry): string => item.chapterId))
+      return SuwayomiWork.completedChapters(entries)
     } catch (_error) {
-      return undefined
+      if (this.currentComicId() !== id) return undefined
+      return new Set(this.chapters.filter((row: MangaChapterItem): boolean =>
+        row.isDownloaded === true).map((row: MangaChapterItem): string => row.id))
     }
   }
 
@@ -3312,6 +3355,11 @@ export struct MangaDetailPage {
   }
 
   private openDetailChapter(chapterId: string, fromButton: boolean): void {
+    if (this.chrome.suwayomi) this.applyChapterStatesToCurrent()
+    if (this.chrome.suwayomi && !this.chapters.some((row: MangaChapterItem): boolean => row.id === chapterId)) {
+      this.showToast(s('suwayomi_missing_chapter'))
+      return
+    }
     const useWorkResumePoint = fromButton && this.progressChapterId() === chapterId
     const comicId = this.currentComicId()
     // A direct choice to reread keeps read status and bookmarks, but opens
@@ -3424,7 +3472,9 @@ export struct MangaDetailPage {
 
   private batchDownloadChapterIds(chapterIds: string[], mode: ChapterBatchDownloadMode): string[] {
     const targets = new Set(chapterIds)
+    const catalogue = this.chrome.suwayomi?.downloaded ?? this.chrome.suwayomi?.savedChapters
     return UIUtils.getTarget(this.chapters).filter((chapter: MangaChapterItem): boolean => {
+      if (catalogue && !catalogue.has(chapter.id)) return false
       if (!targets.has(chapter.id) || chapter.isDownloaded || chapter.downloadStatus === 'queued' ||
         chapter.downloadStatus === 'downloading' || chapter.downloadStatus === 'waiting_wifi' ||
         chapter.downloadStatus === 'paused' || chapter.downloadStatus === 'waiting_network' ||
@@ -3478,6 +3528,16 @@ export struct MangaDetailPage {
       await OfflineDownloadService.ensureQueueInitialized(storageBase, komaRuntimeStorageKey(context))
       const queueReadyAt = Date.now()
       if (!this.chrome.visible || comicId !== this.currentComicId()) return
+      if (work && !this.applyChapterStatesToCurrent()) {
+        this.showToast(s('library_download_enqueue_failed'))
+        return
+      }
+      const catalogue = work?.downloaded ?? work?.savedChapters
+      if (work && (this.chrome.suwayomi !== work ||
+        (catalogue && chapterIds.some((key: string): boolean => !catalogue.has(key))))) {
+        this.showToast(s('suwayomi_missing_chapter'))
+        return
+      }
       const manga = this.manga
       let shelved = this.libraryStore?.getComic(comicId)
       if (work && work.comic && shelved && this.libraryStore) {
@@ -5342,6 +5402,7 @@ export struct MangaDetailPage {
         downloadActionsAvailable: this.chrome.chapterDownloadAvailable,
         serverWork: !!this.chrome.suwayomi,
         serverDownloads: this.chrome.suwayomi?.downloaded,
+        savedServerChapters: this.chrome.suwayomi?.savedChapters,
         serverDownloadable: this.chrome.suwayomi?.acceptsServerDownloads ?? false,
         onServerDownload: (id: string, remove: boolean): void => { this.requestServerDownload(id, remove) },
         comicId: this.currentComicId(),

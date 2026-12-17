@@ -1,7 +1,10 @@
 import { common } from '@kit.AbilityKit'
-import { SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiManga, SuwayomiCategory, SuwayomiSource, SuwayomiChapter, retainSuwayomiChapters, suwayomiChapterId, suwayomiComic,
-  suwayomiId } from '../remote/SuwayomiModels'
-import { Comic } from './ComicModels'
+import { SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiManga, SuwayomiCategory, SuwayomiSource, SuwayomiChapter, SuwayomiDetails,
+  retainSuwayomiChapters, suwayomiChapterId, suwayomiComic,
+  suwayomiId, suwayomiSavedCatalogue, suwayomiDownloadedComic } from '../remote/SuwayomiModels'
+import { Chapter, Comic, copyComicShell } from './ComicModels'
+import { OfflineDownloadQueueEntry } from './OfflineDownloadQueueStore'
+import { OfflineDownloadStatus } from './OfflineDownloadStore'
 import { RemoteServerStore } from './RemoteServerStore'
 import { SuwayomiSync } from './SuwayomiSync'
 
@@ -14,12 +17,16 @@ export class SuwayomiWork {
   readonly comicId: string
   @Trace manga?: SuwayomiManga
   @Trace downloaded?: Map<string, boolean>
+  // A previous shelf check identifies local copies for display. Only the
+  // live session's download map can enable server mutations.
+  @Trace savedChapters?: Set<string>
   @Trace busy: boolean = false
   @Trace pending: boolean = false
   @Trace comic?: Comic
   private readonly store: RemoteServerStore
   private readonly context: common.UIAbilityContext
   private live: boolean = true
+  private frame?: SuwayomiDetails
 
   constructor(context: common.UIAbilityContext, server: string, comicId: string) {
     this.context = context
@@ -40,16 +47,68 @@ export class SuwayomiWork {
       ? suwayomiComic(server, { manga: card, chapters: [] }) : undefined
   }
 
+  // Queued, failed and partial tasks keep their own records but can't
+  // replace a missing server chapter in a readable sequence.
+  static completedChapters(rows: OfflineDownloadQueueEntry[]): Set<string> {
+    return new Set(rows.filter((row: OfflineDownloadQueueEntry): boolean =>
+      row.status === OfflineDownloadStatus.DOWNLOADED && row.pageCount > 0)
+      .map((row: OfflineDownloadQueueEntry): string => row.chapterId))
+  }
+
+  fromShelf(stored: Comic, phoneChapters: () => Set<string> | undefined): Comic {
+    const ids = stored.sourceMetadata?.sharedChapterIds
+    this.savedChapters = ids === undefined ? undefined : new Set(ids)
+    this.comic = suwayomiSavedCatalogue(stored, phoneChapters)
+    return this.comic
+  }
+
+  // Queue events can retire the final local copy, or supply the first one.
+  // Update the detail and its reader snapshot together, even while offline.
+  projectDownloads(rows: OfflineDownloadQueueEntry[], saved: () => Comic | undefined): Comic | undefined {
+    const before = this.comic
+    if (!before) return undefined
+    const completed = SuwayomiWork.completedChapters(rows)
+    // A shelf check may have finished with this screen still open.
+    const latest = RemoteServerStore.currentSuwayomiSession(this.server)?.detailsPreview(this.id)
+    if (latest && latest !== this.frame) return this.preview(saved, () => completed)
+    if (!this.frame) {
+      // A cold open can fail while a shelf check succeeds. Only consult
+      // the persisted sequence when no live detail has superseded it.
+      const stored = saved()
+      const ids = stored?.sourceMetadata?.sharedChapterIds
+      const old = before.sourceMetadata?.sharedChapterIds
+      if (stored && ids && (!old || ids.length !== old.length || ids.some((id: string, i: number): boolean => id !== old[i]))) {
+        return this.fromShelf(stored, () => completed)
+      }
+    }
+    const live = this.downloaded ?? this.savedChapters
+    const shown = new Set(before.chapters.map((row: Chapter): string => row.id))
+    if (!live && before.sourceMetadata?.sharedChapterIds === undefined && saved()) return undefined
+    const removed = before.chapters.some((row: Chapter): boolean => !live?.has(row.id) && !completed.has(row.id))
+    const added = Array.from(completed).some((id: string): boolean => !shown.has(id))
+    if (!removed && !added) return undefined
+    const next = copyComicShell(before, 'shallow')
+    // Always rebuild the local tail in saved order, not completion order.
+    next.chapters = next.chapters.filter((row: Chapter): boolean => live?.has(row.id) === true)
+    next.pageCount = next.chapters.reduce((sum: number, row: Chapter): number => sum + row.pageCount, 0)
+    const retained = saved() ?? suwayomiDownloadedComic(this.comicId,
+      rows.filter((row: OfflineDownloadQueueEntry): boolean => completed.has(row.chapterId)))
+    if (retained) retainSuwayomiChapters(next, retained, () => completed)
+    if (!live) next.chapterCount = next.chapters.length
+    this.comic = next
+    return next
+  }
+
   // Called synchronously by the shared native detail's initial seed, before
   // the navigation transition. Keep the phone's saved catalogue authoritative.
   preview(current?: () => Comic | undefined, phoneChapters?: () => Set<string> | undefined): Comic | undefined {
     const initial = RemoteServerStore.currentSuwayomiSession(this.server)?.detailsPreview(this.id)
     if (!initial) return undefined
     const saved = current?.()
-    if (!initial.chapters.length && (saved?.chapterCount ?? 0) > 0) return undefined
     const merged = suwayomiComic(this.server, initial, saved)
     const retained = saved ?? this.comic
     if (retained) retainSuwayomiChapters(merged, retained, phoneChapters)
+    this.frame = initial
     this.manga = initial.manga
     this.markDownloads(initial.chapters)
     this.comic = merged
@@ -122,21 +181,18 @@ export class SuwayomiWork {
       const result = await new SuwayomiSync(this.context).details(client, this.id, refresh)
       if (!this.live) return undefined
       const saved = current()
-      const comic = suwayomiComic(this.server, result.details, saved)
+      // A shelf check can finish while progress is being reconciled.
+      const details = client.detailsPreview(this.id) ?? result.details
+      const comic = suwayomiComic(this.server, details, saved)
       if (comic.id !== this.comicId) throw new Error('missing_catalogue')
-      this.manga = result.details.manga
-      if (!comic.chapterCount && (saved?.chapterCount ?? 0) > 0) {
-        // A validated empty catalogue cannot authorize any per-chapter
-        // server action. Keep the phone catalogue and files on screen.
-        this.markDownloads(result.details.chapters)
-        client.rememberDetails(result.details)
-        throw new Error('missing_catalogue')
-      }
+      this.frame = details
+      this.manga = details.manga
+      // details() has verified the full directory, even if the last release
+      // vanished. A failed source refresh never reaches this point.
       const retained = saved ?? this.comic
       if (retained) retainSuwayomiChapters(comic, retained, phoneChapters)
-      client.rememberDetails(result.details)
       this.pending = result.pending
-      this.markDownloads(result.details.chapters)
+      this.markDownloads(details.chapters)
       this.comic = comic
       return comic
     } finally {

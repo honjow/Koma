@@ -951,7 +951,7 @@ test('ordinary first-read owners keep explicit chapter and resume before earlies
    'primaryReadChapterValue','primaryReadChapterId'],globals)
  // Detail consumes the decorated flags. Update them with the same read facts.
  for (const row of comic.chapters) Object.defineProperty(row,'isRead',{get:()=>read.has(row.id),enumerable:true})
- const detail=new Detail();Object.assign(detail,{readerSessionStore:store,manga:{sourceId:'declared'},chapters:comic.chapters,
+ const detail=new Detail();Object.assign(detail,{chrome:{},readerSessionStore:store,manga:{sourceId:'declared'},chapters:comic.chapters,
   chapterPresentation:{},currentComicId:()=>comic.id,progressChapterId:()=>undefined})
  assert.equal(detail.primaryReadChapterId(),'down');read.clear();assert.equal(detail.primaryReadChapterId(),'up')
  assert.deepEqual([...detail.downloadUnreadChapterIds(5)],['up','down'])
@@ -986,7 +986,7 @@ test('detail chapter selection rereads completed chapters while continue keeps a
   const open = (route, chapterId, intent) => opened.push([route, chapterId,
     store.openPageIndex({ comicId: 'work', chapterId, totalPages: 10 }, intent)])
   Object.assign(detail, {
-    currentComicId: () => 'work', chapters: catalogs, manga: { sourceId: 'declared' }, chapterPresentation: {},
+    chrome: {}, currentComicId: () => 'work', chapters: catalogs, manga: { sourceId: 'declared' }, chapterPresentation: {},
     readerSessionStore: store, isInLibrary: true,
     sourceReaderSessionRequest: chapterId => ({ chapterId }),
     onOpenReader: (_comicId, chapterId, intent) => open('library', chapterId, intent),

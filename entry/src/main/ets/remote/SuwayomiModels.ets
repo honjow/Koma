@@ -49,6 +49,7 @@ export interface SuwayomiManga {
   thumbnailUrl?: string
   status?: string
   categories?: SuwayomiNodes<SuwayomiCategory>
+  chapters?: SuwayomiCount
 }
 // Shelf summaries are not complete catalogues. A missing lastReadChapter or
 // source is legal after a server-side purge or removal of an extension.
@@ -380,12 +381,35 @@ export function retainSuwayomiChapters(next: Comic, saved: Comic,
   if (!missing.length) return
   const keep = references?.()
   for (const item of missing) {
-    if (keep && !keep.has(item.id)) continue
+    // Persistence keeps every historical identity. A display projection
+    // needs positive evidence of a completed copy even if queue I/O failed.
+    if (references && !keep?.has(item.id)) continue
     const chapter = copyChapter(item)
     chapter.index = next.chapters.length
     next.chapters.push(chapter)
     next.pageCount += chapter.pageCount
   }
+}
+
+// A shelf keeps rows referenced by progress, bookmarks and unfinished jobs.
+// Its last confirmed catalogue (including []) and finished offline copies,
+// not those extra rows, form the chapter sequence for detail and Reader.
+export function suwayomiSavedCatalogue(saved: Comic, downloads: () => Set<string> | undefined): Comic {
+  const shared = saved.sourceMetadata?.sharedChapterIds
+  if (shared === undefined || saved.sourceKind !== ComicSourceKind.SUWAYOMI_REMOTE) return saved
+  const current = new Set(shared)
+  if (saved.chapters.every((row: Chapter): boolean => current.has(row.id))) return saved
+  const local = downloads()
+  const visible = saved.chapters.filter((row: Chapter): boolean => current.has(row.id) || local?.has(row.id) === true)
+  if (visible.length === saved.chapters.length) return saved
+  const comic = copyComicShell(saved)
+  comic.chapters = visible.map((row: Chapter, index: number): Chapter => {
+    const chapter = copyChapter(row)
+    chapter.index = index
+    return chapter
+  })
+  comic.pageCount = comic.chapters.reduce((sum: number, row: Chapter): number => sum + row.pageCount, 0)
+  return comic
 }
 
 // Saving one new release must not acknowledge the rest of the server's

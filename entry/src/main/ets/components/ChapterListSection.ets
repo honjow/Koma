@@ -115,6 +115,7 @@ export struct ChapterListSection {
   // Local badges and download filters always describe files on this device.
   @Param serverWork: boolean = false
   @Param serverDownloads?: Map<string, boolean> = undefined
+  @Param savedServerChapters?: Set<string> = undefined
   @Param serverDownloadable: boolean = false
   @Event onServerDownload: (id: string, remove: boolean) => void = () => {}
   @Event onDisplayOrderChange: (chapters: MangaChapterItem[]) => void = (_chapters: MangaChapterItem[]) => {}
@@ -425,7 +426,8 @@ export struct ChapterListSection {
     const parts: string[] = []
     // A republished chapter may have the same name and date as a retained
     // local copy. Disambiguate by confirmed identity, never by title.
-    if (this.serverDownloads && !this.serverDownloads.has(chapter.id) && chapter.isDownloaded) {
+    const catalogue = this.serverDownloads ?? this.savedServerChapters
+    if (catalogue && !catalogue.has(chapter.id) && chapter.isDownloaded) {
       parts.push(s('suwayomi_local_copy'))
     } else if (this.serverDownloads?.get(chapter.id)) {
       parts.push(s('suwayomi_server_copy'))

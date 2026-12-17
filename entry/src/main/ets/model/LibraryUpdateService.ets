@@ -958,13 +958,12 @@ export class LibraryUpdateService {
       const client = await this.remoteServerStore.suwayomiClient(comic.remoteServerId)
       const id = suwayomiId(comic.id, client.serverId, 'manga')
       if (String(id) !== comic.remoteResourceId) return result
-      const details = await client.details(id, true)
+      const details = await client.details(id, true, false)
       const live = this.libraryStore.getComic(comic.id)
       if (!live || !sameComicIdentity(comic, live)) {
         return this.skippedResult(comic, previousChapterCount, 'library_update_no_new_chapters')
       }
       const next = suwayomiComic(client.serverId, details, live)
-      if (!next.chapters.length && live.chapters.length) return result
       const previous = live.sourceMetadata?.sharedChapterIds ?? live.chapters.map((chapter: Chapter): string => chapter.id)
       const known = new Set<string>(previous)
       const added = next.chapters.filter((chapter: Chapter): boolean => !known.has(chapter.id))

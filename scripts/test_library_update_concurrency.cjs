@@ -165,6 +165,21 @@ test('downloading a new Suwayomi chapter before a shelf check preserves its upda
   server.retainSuwayomiChapters(detail, live, () => new Set([key(12)]))
   assert.ok(detail.chapters.some(row => row.id === key(12)))
   assert.equal(live.personalNotes, 'Keep this')
+
+  // A successful refresh can remove even the last chapter. The phone still
+  // owns the historical identities, but they are no longer server releases.
+  const previous = live.chapters.map(row => row.id)
+  remote = { manga, chapters: [] }
+  const emptied = (await update.checkLibraryUpdates()).results[0]
+  assert.equal(emptied.status, 'unchanged')
+  assert.equal(emptied.newChapterCount, 0)
+  assert.deepEqual(live.sourceMetadata.sharedChapterIds, [])
+  assert.deepEqual(live.chapters.map(row => row.id), previous)
+  assert.equal(live.personalNotes, 'Keep this')
+  assert.deepEqual(server.suwayomiSavedCatalogue(live, () => new Set([key(12)])).chapters.map(row => row.id), [key(12)])
+  assert.deepEqual(live.chapters.map(row => row.id), previous)
+  remote = { manga, chapters: [chapter(13)] }
+  assert.deepEqual((await update.checkLibraryUpdates()).results[0].addedChapterIds, [key(13)])
 })
 
 test('library checks reuse fresh chapter context and only skip a confirmed recent status', async () => {

@@ -165,6 +165,13 @@ interface LibraryResults extends SuwayomiResults {
   totalCount: number
 }
 
+interface DetailRead {
+  id: number
+  order: number
+  newer?: SuwayomiDetails
+  membership?: SuwayomiManga
+}
+
 // OFFSET can shift even when the total stays the same. Re-read the
 // previous tail, verify it before publishing any row, then discard just
 // that deliberate overlap. Other duplicates are never a valid page.
@@ -202,6 +209,9 @@ function checkedChapter(chapter: SuwayomiChapter, mangaId: number): SuwayomiChap
 }
 function checkedDetails(result: SuwayomiDetails, id: number): SuwayomiDetails {
   if (checkedManga(result.manga).id !== id || !Array.isArray(result.chapters)) throw invalid()
+  // A truncated response must never retire a whole phone catalogue. Verify
+  // the count in the same response before accepting a new set of IDs.
+  if (result.manga.chapters?.totalCount !== result.chapters.length) throw invalid()
   const ids = new Set<number>()
   for (const chapter of result.chapters) {
     if (ids.has(checkedChapter(chapter, id).id)) throw invalid()
@@ -248,6 +258,7 @@ export class SuwayomiClient {
   // refresh. No credentials, search terms or server results are written to disk.
   // Never seed the view from a different account, even at the same URL.
   private readonly detailFrames = new Map<number, SuwayomiDetails>()
+  private readonly detailReads = new Set<DetailRead>()
   private membershipRevision: number = 0
 
   get libraryRevision(): number { return this.membershipRevision }
@@ -273,6 +284,9 @@ export class SuwayomiClient {
       for (const item of list.mangas) if (item.id === row.id) item.inLibrary = row.inLibrary
     }
     this.revisions.clear()
+    this.detailReads.forEach((read: DetailRead): void => {
+      if (read.id === row.id) read.membership = row
+    })
     const frame = this.detailFrames.get(row.id)
     if (frame) this.rememberDetails({ manga: row, chapters: frame.chapters })
     this.onMembership?.(row, added)
@@ -373,6 +387,7 @@ export class SuwayomiClient {
     this.recentCompleted.clear()
     this.updateFrame = undefined
     this.detailFrames.clear()
+    this.detailReads.clear()
     this.previews.clear()
     this.revisions.clear()
     this.categoryCountsRequest = ++this.categoryRequest
@@ -686,21 +701,56 @@ export class SuwayomiClient {
     return chapters
   }
 
-  async details(id: number, refresh: boolean): Promise<SuwayomiDetails> {
+  async details(id: number, refresh: boolean, display: boolean = true): Promise<SuwayomiDetails> {
+    // Shelf checks overlap ordinary detail requests. A later confirmed
+    // catalogue wins over a slow one, while category changes update only
+    // membership. Failed requests never supersede usable chapters.
+    const read: DetailRead = { id, order: ++this.sequence }
+    this.detailReads.add(read)
+    try {
+      let response: SuwayomiDetails
+      try {
+        response = await this.readDetails(read, refresh)
+      } catch (error) {
+        if (this.closed || !read.newer) throw error as Error
+        response = read.newer
+      }
+      if (this.closed) throw new PrivateLibraryRequestError('credentials')
+      const details = read.newer ?? response
+      if (read.membership) {
+        details.manga.inLibrary = read.membership.inLibrary
+        details.manga.categories = read.membership.categories
+      }
+      if (!read.newer) {
+        this.detailReads.forEach((other: DetailRead): void => {
+          if (other.id === id && other.order < read.order) other.newer = details
+        })
+      }
+      // Don't let a whole-shelf check evict the user's recent details.
+      if (display || this.detailFrames.has(id)) this.rememberDetails(details)
+      return details
+    } finally {
+      this.detailReads.delete(read)
+    }
+  }
+
+  private async readDetails(read: DetailRead, refresh: boolean): Promise<SuwayomiDetails> {
+    const id = read.id
     if (!refresh) {
       // Keep the native first frame and avoid a second network round trip.
       // Only the root chapters query supports SOURCE_ORDER. An absent or
       // partial catalogue must never trigger a source refresh.
       const data = await this.queryData<SuwayomiManga>(`query($id:Int!){
-        result:manga(id:$id){${DETAIL}}
+        result:manga(id:$id){${DETAIL} chapters{totalCount}}
         catalogue:chapters(condition:{mangaId:$id},order:[{by:SOURCE_ORDER}]){nodes{${CHAPTER}}}}`, { id })
+      if (read.newer) return read.newer
       if (!data.catalogue) throw invalid()
       const detail = checkedDetails({ manga: data.result, chapters: nodes(data.catalogue) }, id)
       if (detail.chapters.length) return detail
     }
     return checkedDetails(await this.run<SuwayomiDetails>(`mutation($id:Int!){
       result:fetchMangaAndChapters(input:{id:$id,fetchManga:true,fetchChapters:true}){
-        manga{${DETAIL}} chapters{${CHAPTER}}}}`, { id }), id)
+        manga{${DETAIL} chapters{totalCount}} chapters{${CHAPTER}}}}`, { id }), id)
   }
 
   async pages(id: number, manga: number): Promise<SuwayomiPagePlan> {

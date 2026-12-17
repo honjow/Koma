@@ -188,7 +188,8 @@ import { SOURCE_BROWSE_TITLE_BOTTOM_HEIGHT, SourceBrowseTitleFieldContentBuilder
 import { KomgaSeriesPage, KomgaSeriesRouteParam } from './KomgaSeriesPage'
 import { SuwayomiBrowsePage } from './SuwayomiBrowsePage'
 import { SuwayomiServerPage } from './SuwayomiServerPage'
-import { SuwayomiChapter, SuwayomiManga, suwayomiComicId, suwayomiDownloadedComic, SuwayomiDownloadIdentity } from '../remote/SuwayomiModels'
+import { SuwayomiChapter, SuwayomiManga, suwayomiComicId, suwayomiDownloadedComic, suwayomiDownloadIdentity,
+  SuwayomiDownloadIdentity, suwayomiSavedCatalogue } from '../remote/SuwayomiModels'
 import { SuwayomiRoute, SuwayomiScreen, SuwayomiVisibility } from '../state/SuwayomiNavigation'
 import { KavitaBrowsePage, KavitaBrowseRouteParam } from './KavitaBrowsePage'
 import { OpdsBrowsePage, OpdsBrowseRouteParam } from './OpdsBrowsePage'
@@ -2662,6 +2663,22 @@ struct Index {
     if (comicSnapshot !== undefined) this.activeReaderComicSnapshot = comicSnapshot
     else if (this.activeReaderComicSnapshot?.id !== comicId) this.activeReaderComicSnapshot = undefined
     let comic = this.readerComicForOpen(comicId)
+    if (!comicSnapshot && comic?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE && comic.remoteServerId) {
+      // Direct opens from downloads, the shelf and history need the same
+      // sequence as the detail. A validated local file wins even when the
+      // queue or the server is unavailable. Never mutate the saved shelf.
+      const saved = this.libraryStore.getComic(comicId) ?? comic
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      const completed = (): Set<string> | undefined =>
+        this.completedServerChapters(context, comicId, validatedDownload)
+      const preview = new SuwayomiWork(context, comic.remoteServerId, comicId)
+      try {
+        comic = preview.preview(() => saved, completed) ?? suwayomiSavedCatalogue(saved, completed)
+        this.activeReaderComicSnapshot = comic
+      } finally {
+        preview.dispose()
+      }
+    }
     let targetChapterId = comic === undefined ? chapterId : this.readerChapterIdForOpen(comic, chapterId)
     if (comic?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE && comic.remoteServerId && targetChapterId &&
       !validatedDownload && !comic.chapters.some((row: Chapter): boolean => row.id === targetChapterId)) {
@@ -7084,6 +7101,21 @@ struct Index {
     }
   }
 
+  private completedServerChapters(context: common.UIAbilityContext, id: string,
+    validation?: OfflineDownloadManifestValidation): Set<string> | undefined {
+    const manifest = validation?.manifest
+    const verified = validation?.status === OfflineDownloadedChapterStatus.DOWNLOADED &&
+      manifest?.comicId === id && suwayomiDownloadIdentity(id, manifest.chapterId) ? manifest.chapterId : undefined
+    try {
+      const queue = new OfflineDownloadQueueStore(komaContentStorageBase(context), komaRuntimeStorageKey(context))
+      const completed = SuwayomiWork.completedChapters(queue.loadComicSnapshot(id).entries)
+      if (verified) completed.add(verified)
+      return completed
+    } catch (_error) {
+      return verified ? new Set([verified]) : undefined
+    }
+  }
+
   // A release opened from the updates page can be newer than the phone
   // shelf's last accepted catalogue. Recover its complete chapter sequence
   // without marking the phone shelf as updated or adding an unshelved book.
@@ -7092,14 +7124,8 @@ struct Index {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     const work = new SuwayomiWork(context, server, comicId)
     try {
-      return await work.load(false, () => this.libraryStore.getComic(comicId), (): Set<string> | undefined => {
-        try {
-          const queue = new OfflineDownloadQueueStore(komaContentStorageBase(context), komaRuntimeStorageKey(context))
-          return new Set(queue.loadComicSnapshot(comicId).entries.map((row): string => row.chapterId))
-        } catch (_error) {
-          return undefined
-        }
-      })
+      return await work.load(false, () => this.libraryStore.getComic(comicId),
+        () => this.completedServerChapters(context, comicId))
     } finally {
       work.dispose()
     }
