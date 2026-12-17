@@ -93,6 +93,10 @@ assert.ok(!JSON.stringify([...metadata]).includes('rotated-secret'))
 assert.ok(!JSON.stringify(await store.exportConfiguration()).includes('rotated-secret'))
 await assert.rejects(() => store.saveSuwayomi(server + '/other', 'basic', '', ''))
 const priorSession = await store.suwayomiClient(suwayomi.server.id)
+for (const invalid of ['http://127.0.0.1:0', 'https://[::1]:65536/library']) {
+  await assert.rejects(() => store.saveSuwayomi(invalid, 'none', '', ''))
+  assert.equal((await store.loadSuwayomi()).credential.password, 'rotated-secret')
+}
 const other = await store.saveSuwayomi(server, 'login', 'different', 'fixture-pass')
 assert.notEqual(other.server.id, suwayomi.server.id)
 await assert.rejects(() => priorSession.imageHeaders(), e => e.kind === 'credentials')

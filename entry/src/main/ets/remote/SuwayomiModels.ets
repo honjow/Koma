@@ -156,11 +156,13 @@ export interface SuwayomiFilterChange {
 // Suwayomi resolves a legacy index.min.json to repo.json when the
 // repository supplies that descriptor. Protobuf indices and signed query
 // strings are separate identities. A common origin alone is never enough.
-export function sameSuwayomiStore(left: string, right: string): boolean {
-  if (left === right) return true
+export function suwayomiStoreKey(url: string): string {
   const legacy = '/index.min.json'
-  if (left.endsWith(legacy)) return left.slice(0, -legacy.length) + '/repo.json' === right
-  return right.endsWith(legacy) && right.slice(0, -legacy.length) + '/repo.json' === left
+  return url.endsWith(legacy) ? url.slice(0, -legacy.length) + '/repo.json' : url
+}
+
+export function sameSuwayomiStore(left: string, right: string): boolean {
+  return suwayomiStoreKey(left) === suwayomiStoreKey(right)
 }
 
 export interface SuwayomiExtensionStore {
@@ -184,6 +186,13 @@ export interface SuwayomiExtension {
   extensionStore?: SuwayomiExtensionStore
 }
 export type SuwayomiExtensionAction = 'install' | 'update' | 'uninstall'
+
+// A withdrawn offer can leave hasUpdate set on the installed package
+// (Suwayomi 2.4.2373). Keep the installed source and its uninstall action.
+export function suwayomiUpdateAvailable(entry: SuwayomiExtension): boolean {
+  return entry.isInstalled && entry.hasUpdate && !entry.isObsolete
+}
+
 export interface SuwayomiDownload {
   position: number
   state: string
@@ -261,9 +270,26 @@ export function normalizeSuwayomiUrl(input: string): string {
   return privateLibraryHttpUrl(input.trim().replace(/\/+$/, '').replace(/\/api\/graphql$/, ''))
 }
 
-export function validSuwayomiUrl(base: string): boolean {
+// Older builds accepted an out-of-range numeric port. Let the owner read
+// and correct such a saved draft, without connecting or saving it again.
+export function readableSuwayomiUrl(base: string): boolean {
   return privateLibraryOrigin(base).length > 0 && !/[\s\\?#\u0000-\u001f]/.test(base) &&
     !/(?:^|\/)\.{1,2}(?:\/|$)/.test(base) && !/%(?:2f|2e|5c)/i.test(base)
+}
+
+function validSuwayomiPort(url: string): boolean {
+  // The normalized origin always ends with the effective port, including IPv6.
+  const origin = privateLibraryOrigin(url)
+  const port = Number(origin.slice(origin.lastIndexOf(':') + 1))
+  return port > 0 && port <= 65535
+}
+
+export function validSuwayomiUrl(base: string): boolean {
+  return readableSuwayomiUrl(base) && validSuwayomiPort(base)
+}
+
+export function validSuwayomiStoreUrl(url: string): boolean {
+  return /^https?:\/\/[^\s/\?#@]+\/[^\s#]+$/i.test(url) && validSuwayomiPort(url)
 }
 
 export function suwayomiComicId(server: string, id: number): string {

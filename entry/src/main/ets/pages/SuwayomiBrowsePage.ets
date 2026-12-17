@@ -6,7 +6,7 @@ import { SuwayomiShelf } from '../model/SuwayomiShelf'
 import { createLibraryContinueReadingCard } from '../model/MockLibraryData'
 import { RouterHelper } from '../common/RouterHelper'
 import { SecondaryShelfChrome } from '../state/SecondaryShelfChrome'
-import { SuwayomiManga, suwayomiId } from '../remote/SuwayomiModels'
+import { SuwayomiManga, suwayomiId, validSuwayomiUrl } from '../remote/SuwayomiModels'
 import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
 import { komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
 import { SuwayomiDownloads } from './SuwayomiDownloads'
@@ -108,6 +108,11 @@ export struct SuwayomiBrowsePage {
       if (epoch !== this.epoch) return
       if (!record || (this.params.expectedServerId && this.params.expectedServerId !== record.server.id)) {
         throw new PrivateLibraryRequestError('credentials')
+      }
+      if (!validSuwayomiUrl(record.server.baseUrl)) {
+        this.repairConnection = !!this.routeVisibility.shelf
+        this.status.fail('common_load_failed', () => this.connect(), undefined, 'suwayomi_invalid_url')
+        return
       }
       this.attach(store.createSuwayomiClient(record))
     } catch (error) {

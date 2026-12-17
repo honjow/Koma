@@ -5,7 +5,8 @@ import {
   SuwayomiRecord, SuwayomiCategory, SuwayomiChapter, SuwayomiChapterPatch, SuwayomiDetails,
   SuwayomiExtension, SuwayomiExtensionStore, SuwayomiExtensionAction, SuwayomiFilter, SuwayomiFilterChange, SuwayomiListing,
   SuwayomiManga, SuwayomiNodes, SuwayomiPagePlan, SuwayomiQueue, SuwayomiDownload, SuwayomiCompletedPage, SuwayomiResults, SuwayomiSource,
-  SuwayomiRelease, SuwayomiReleasePage, SuwayomiReleaseKey, SuwayomiReleaseKeys, SuwayomiShelfBatch, SuwayomiShelfWork, SuwayomiUpdates, validSuwayomiUrl,
+  SuwayomiRelease, SuwayomiReleasePage, SuwayomiReleaseKey, SuwayomiReleaseKeys, SuwayomiShelfBatch, SuwayomiShelfWork,
+  SuwayomiUpdates, sameSuwayomiStore, suwayomiStoreKey, validSuwayomiUrl, validSuwayomiStoreUrl,
 } from './SuwayomiModels'
 
 interface DownloadedChapter {
@@ -165,6 +166,13 @@ interface LibraryResults extends SuwayomiResults {
   totalCount: number
 }
 
+interface StoreAddition {
+  before: string[]
+  pending: boolean
+  accepted?: string
+  candidates?: string[]
+}
+
 interface DetailRead {
   id: number
   order: number
@@ -199,6 +207,19 @@ function hasShelfFacts(row: SuwayomiShelfWork): boolean {
 function consistentCounts(row: SuwayomiShelfWork): boolean {
   return row.unreadCount <= row.chapters.totalCount && row.downloadCount <= row.chapters.totalCount
 }
+
+function consistentShelfBatch(batch: SuwayomiShelfBatch, offset: number): boolean {
+  if (!batch.nodes.every(consistentCounts)) return false
+  // The connection form consumes the first page before the full shelf runs.
+  // Later pages are checked together with the previous tail by SuwayomiShelf.
+  if (offset !== 0) return true
+  const size = batch.nodes.length
+  return size <= batch.totalCount && (size > 0 || batch.totalCount === 0) &&
+    batch.pageInfo?.hasNextPage === (size < batch.totalCount) &&
+    batch.nodes.every((item: SuwayomiShelfWork, index: number): boolean =>
+      index === 0 || item.id > batch.nodes[index - 1].id)
+}
+
 function checkedChapter(chapter: SuwayomiChapter, mangaId: number): SuwayomiChapter {
   if (!chapter || !positive(chapter.id) || chapter.mangaId !== mangaId || !chapter.name?.trim() ||
     !Number.isInteger(chapter.pageCount) || !Number.isInteger(chapter.sourceOrder) ||
@@ -304,6 +325,7 @@ export class SuwayomiClient {
   private extensionRows?: SuwayomiExtension[]
 
   private storeRows?: SuwayomiExtensionStore[]
+  private readonly storeAdds = new Map<string, StoreAddition>()
   private queueFrame?: SuwayomiQueue
   private completedFrame?: SuwayomiCompletedPage
   private completedRequest: number = 0
@@ -315,6 +337,7 @@ export class SuwayomiClient {
   private storesChanged: boolean = false
   private sourceRequest: number = 0
   private extensionRequest: number = 0
+  private storeRequest: number = 0
   private queueRequest: number = 0
   private updateRequest: number = 0
   private awaitingUpdateStart: boolean = false
@@ -380,6 +403,7 @@ export class SuwayomiClient {
     this.closed = true
     this.onMembership = undefined
     this.storeRows = undefined
+    this.storeAdds.clear()
     this.releaseRows = undefined
     this.queueFrame = undefined
     this.completedFrame = undefined
@@ -615,12 +639,12 @@ export class SuwayomiClient {
   // Cross-search still uses the small server-filtered, title-ordered library().
   async shelfBatch(offset: number): Promise<SuwayomiShelfBatch> {
     const first = await this.readShelfBatch(offset)
-    if (first.nodes.every(consistentCounts)) return first
+    if (consistentShelfBatch(first, offset)) return first
     // Suwayomi reads the chapter count and its flags in separate transactions.
     // Retry just this slice once if a concurrent chapter edit split the counts.
     // The caller still verifies the total, previous tail and revision.
     const second = await this.readShelfBatch(offset)
-    if (!second.nodes.every(consistentCounts)) throw invalid()
+    if (!consistentShelfBatch(second, offset)) throw invalid()
     return second
   }
 
@@ -902,27 +926,78 @@ export class SuwayomiClient {
     return result
   }
 
+  // Store descriptors may resolve to a different index. Only a server
+  // receipt can establish that link. It stays with this connection when
+  // the user leaves the editor and is forgotten when the index disappears.
+  storeAddress(url: string): string {
+    return this.storeAdds.get(suwayomiStoreKey(url))?.accepted ?? url
+  }
+
+  unresolvedStoreAdd(url: string): boolean {
+    const attempt = this.storeAdds.get(suwayomiStoreKey(url))
+    return attempt !== undefined && !attempt.accepted
+  }
+
   async extensionStores(): Promise<SuwayomiExtensionStore[]> {
+    const ticket = ++this.storeRequest
     const rows = nodes(await this.run<SuwayomiNodes<SuwayomiExtensionStore>>(
       '{result:extensionStores{nodes{indexUrl name}}}'))
     this.ensureCurrent()
-    this.storeRows = rows
+    if (ticket === this.storeRequest) {
+      this.storeRows = rows
+      this.storeAdds.forEach((attempt: StoreAddition, url: string): void => {
+        if (attempt.pending) return
+        const accepted = attempt.accepted
+        if (accepted) {
+          if (!rows.some((row: SuwayomiExtensionStore): boolean => sameSuwayomiStore(row.indexUrl, accepted))) {
+            this.storeAdds.delete(url)
+          }
+        } else if (rows.some((row: SuwayomiExtensionStore): boolean => sameSuwayomiStore(row.indexUrl, url))) {
+          this.storeAdds.delete(url)
+        } else {
+          // Only the first successful read after a lost receipt can identify
+          // possible redirects. Later unrelated additions must not keep a
+          // removed candidate blocked, and are never evidence for removal.
+          const candidates = attempt.candidates
+          attempt.candidates = rows.map((row: SuwayomiExtensionStore): string => row.indexUrl)
+            .filter((index: string): boolean => candidates === undefined ?
+              !attempt.before.some((old: string): boolean => sameSuwayomiStore(old, index)) :
+              candidates.some((old: string): boolean => sameSuwayomiStore(old, index)))
+          attempt.before = []
+          if (!attempt.candidates.length) this.storeAdds.delete(url)
+        }
+      })
+    }
     return rows
   }
 
   async changeStore(indexUrl: string, add: boolean): Promise<string> {
     const input: StoreInput = { indexUrl: indexUrl.trim() }
-    if (!/^https?:\/\/[^\s/\?#@]+\/[^\s#]+$/i.test(input.indexUrl)) throw invalid()
+    if (!validSuwayomiStoreUrl(input.indexUrl)) throw invalid()
+    const key = suwayomiStoreKey(input.indexUrl)
+    if (add && this.storeAdds.has(key)) throw invalid()
     const mutation = add ? 'addExtensionStore' : 'removeExtensionStore'
     const type = add ? 'AddExtensionStoreInput!' : 'RemoveExtensionStoreInput!'
+    const ticket = ++this.storeRequest
     this.extensionRequest++
     this.storesChanged = true
-    const result = await this.run<ExtensionStoreResult>(`mutation($input:${type}){
-      result:${mutation}(input:$input){extensionStore{name indexUrl}}}`, { input })
-    if (add && !result.extensionStore?.indexUrl) throw invalid()
-    this.storeRows = undefined
-    this.extensionRows = undefined
-    return result.extensionStore?.indexUrl ?? input.indexUrl
+    const attempt: StoreAddition = { pending: true,
+      before: this.storeRows?.map((row: SuwayomiExtensionStore): string => row.indexUrl) ?? [] }
+    if (add) this.storeAdds.set(key, attempt)
+    try {
+      const result = await this.run<ExtensionStoreResult>(`mutation($input:${type}){
+        result:${mutation}(input:$input){extensionStore{name indexUrl}}}`, { input })
+      if (add && !result.extensionStore?.indexUrl) throw invalid()
+      if (add) {
+        attempt.accepted = result.extensionStore?.indexUrl
+        attempt.before = []
+      }
+      if (ticket === this.storeRequest) this.storeRows = undefined
+      this.extensionRows = undefined
+      return result.extensionStore?.indexUrl ?? input.indexUrl
+    } finally {
+      attempt.pending = false
+    }
   }
 
   async changeExtension(id: string, action: SuwayomiExtensionAction): Promise<void> {

@@ -1,7 +1,7 @@
 import { withLocalNameFallback } from '../remote/LocalNameRequest'
 import { requestSourceRcpHop, sourceRcpResponseText } from '../sourceRuntime/SourceRcpTransport'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
-import { normalizeSuwayomiUrl, validSuwayomiUrl, SuwayomiAuth, SuwayomiCredential, SuwayomiRecord, SuwayomiServer } from '../remote/SuwayomiModels'
+import { normalizeSuwayomiUrl, readableSuwayomiUrl, validSuwayomiUrl, SuwayomiAuth, SuwayomiCredential, SuwayomiRecord, SuwayomiServer } from '../remote/SuwayomiModels'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { WebDavLibraryClient } from './WebDavLibraryClient'
@@ -589,6 +589,7 @@ export class RemoteServerStore {
       } else if (kind === 'suwayomi') {
         const record = await this.loadSuwayomi()
         if (!record) return 'missing'
+        if (!validSuwayomiUrl(record.server.baseUrl)) return 'repair'
         if (record.server.authKind !== 'none' && !record.credential) return 'repair'
       } else if (kind === 'webdav') {
         const record = await this.loadWebDav()
@@ -735,7 +736,7 @@ export class RemoteServerStore {
     const raw = await store.get(SUWAYOMI_SERVER_KEY, '') as string
     if (!raw) return undefined
     const server = JSON.parse(raw) as SuwayomiServer
-    if (!validSuwayomiUrl(server.baseUrl) || !server.id?.startsWith('suwayomi-') ||
+    if (!readableSuwayomiUrl(server.baseUrl) || !server.id?.startsWith('suwayomi-') ||
       !['none', 'basic', 'login', 'simple'].includes(server.authKind)) throw new PrivateLibraryRequestError('response')
     if (server.authKind === 'none') return { server }
     const payload = await this.readCredentialAssetPayload('suwayomi', SUWAYOMI_REF)

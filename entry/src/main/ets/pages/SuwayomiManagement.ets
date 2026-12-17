@@ -2,7 +2,7 @@ import { KomaTextInputDialog } from '../components/ui/KomaTextInputDialog'
 import { komaCustomDialogOptions } from '../theme/KomaPopupOptions'
 import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
 import { privateLibraryOrigin } from '../remote/PrivateLibraryRequest'
-import { sameSuwayomiStore, SuwayomiExtensionStore } from '../remote/SuwayomiModels'
+import { sameSuwayomiStore, SuwayomiExtensionStore, validSuwayomiStoreUrl } from '../remote/SuwayomiModels'
 import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
 import { PullRefreshListScaffold } from '../components/PullRefreshListScaffold'
 import { SubscriptionRow } from '../components/SubscriptionRow'
@@ -137,12 +137,20 @@ export struct SuwayomiManagement {
   }
 
   private hasUrl(url: string): boolean {
-    const address = this.submitted === url && this.acceptedUrl ? this.acceptedUrl : url
+    const address = this.submitted === url && this.acceptedUrl ? this.acceptedUrl : this.client.storeAddress(url)
     return this.stores.some((row: SuwayomiExtensionStore): boolean => sameSuwayomiStore(row.indexUrl, address))
   }
 
+  // A descriptor can redirect the server to a different index. If the add
+  // receipt was lost, a new, unrelated-looking URL is not proof of either
+  // failure or success. Recheck on retry without adding twice or deleting
+  // the original URL. A changed draft starts a new, separately checked add.
+  private unresolvedAdd(url: string): boolean {
+    return this.client.unresolvedStoreAdd(url)
+  }
+
   private async saveStore(url: string): Promise<boolean> {
-    if (!privateLibraryOrigin(url) || !/^https?:\/\/[^\s/\?#@]+\/[^\s#]+$/i.test(url)) {
+    if (!validSuwayomiStoreUrl(url)) {
       this.draftError = s('source_pkg_reason_invalid_url')
       return false
     }
@@ -158,6 +166,10 @@ export struct SuwayomiManagement {
       return false
     }
     if (!this.live || !this.routeVisibility.shown) return false
+    if (this.unresolvedAdd(url)) {
+      this.draftError = s('suwayomi_store_unconfirmed')
+      return false
+    }
     if (this.hasUrl(url) && url !== this.submitted) {
       this.draftError = s('suwayomi_store_duplicate')
       return false
@@ -171,6 +183,7 @@ export struct SuwayomiManagement {
       // The returned URL, not the display name, identifies a canonical
       // repository. Never use a different existing one as the replacement.
       if (this.hasUrl(accepted) && !sameSuwayomiStore(url, accepted)) {
+        this.submitted = ''
         this.draftError = s('suwayomi_store_duplicate')
         return false
       }
@@ -190,6 +203,7 @@ export struct SuwayomiManagement {
   // A successful read distinguishes an absent repository from an edit
   // that added the replacement but failed to remove the previous URL.
   private storeResultError(value: string): string {
+    if (this.unresolvedAdd(value)) return s('suwayomi_store_unconfirmed')
     return s(this.hasUrl(value) ? 'suwayomi_store_partial' : 'suwayomi_store_add_failed')
   }
 

@@ -25,7 +25,7 @@ import { groupSourcesByLanguage, sourceCatalogLanguage, sourceMatchesCatalogFilt
   sourceMatchesCatalogSearch, SourceCatalogRating, SourceLanguageGroup } from '../model/SourceCatalogPresentation'
 import { privateLibraryOrigin } from '../remote/PrivateLibraryRequest'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
-import { SuwayomiExtension, SuwayomiExtensionAction, SuwayomiSource } from '../remote/SuwayomiModels'
+import { SuwayomiExtension, SuwayomiExtensionAction, SuwayomiSource, suwayomiUpdateAvailable } from '../remote/SuwayomiModels'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { serverFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
 import { LibraryGridFrame } from '../state/LibraryGridMotion'
@@ -159,9 +159,10 @@ export struct SuwayomiSourceCatalog {
     else void this.load()
   }
 
-  @Monitor('filters.languages', 'filters.rating')
+  @Monitor('filters.languages', 'filters.rating', 'hasAdult')
   private filtersChanged(): void {
-    this.route.filterCount = (this.filters.languages === undefined ? 0 : 1) + (this.filters.rating === 'all' ? 0 : 1)
+    const effective = this.filters.filtersForCatalog(this.hasAdult)
+    this.route.filterCount = (effective.languages === undefined ? 0 : 1) + (effective.rating === 'all' ? 0 : 1)
   }
 
   @Computed
@@ -347,7 +348,7 @@ export struct SuwayomiSourceCatalog {
   }
 
   private canUpdate(row: ServerCard): boolean {
-    return row.extension?.hasUpdate === true && !this.awaiting.has(row.id)
+    return row.extension !== undefined && suwayomiUpdateAvailable(row.extension) && !this.awaiting.has(row.id)
   }
 
   @Computed
@@ -365,7 +366,7 @@ export struct SuwayomiSourceCatalog {
   private filtered(available: boolean, term: string = this.query(available)): ServerCard[] {
     const filters = this.filters.filtersForCatalog(this.hasAdult)
     return this.cards.filter((card: ServerCard): boolean => {
-      if (card.extension && card.extension.isInstalled === available) return false
+      if (card.extension && (card.extension.isInstalled === available || (available && card.extension.isObsolete))) return false
       const row = card.remote
       const language = serverLanguage(row.lang)
       if (!sourceMatchesCatalogFilters(language, row.contentWarning === 'NSFW', ratingOf(row.contentWarning), filters)) return false
@@ -653,7 +654,7 @@ export struct SuwayomiSourceCatalog {
   }
 
   private extensionAction(item: SuwayomiExtension): SuwayomiExtensionAction {
-    return !item.isInstalled ? 'install' : (item.hasUpdate ? 'update' : 'uninstall')
+    return !item.isInstalled ? 'install' : (suwayomiUpdateAvailable(item) ? 'update' : 'uninstall')
   }
 
   private extensionLabel(action: SuwayomiExtensionAction): string {
@@ -692,7 +693,7 @@ export struct SuwayomiSourceCatalog {
           description: row.extension.isObsolete ? s('suwayomi_obsolete') : '',
           selectionChecked: this.route.catalog.selecting && !this.awaiting.has(row.id) ?
             this.route.catalog.selectedSourceIds.has(row.id) : undefined,
-          button: this.awaiting.has(row.id) ? s('suwayomi_verify_packages') : !row.extension.isInstalled || row.extension.hasUpdate ?
+          button: this.awaiting.has(row.id) ? s('suwayomi_verify_packages') : !row.extension.isInstalled || this.canUpdate(row) ?
             (row.id === this.pending ? s(row.extension.isInstalled ? 'source_pkg_action_updating' : 'source_pkg_installing') :
               this.extensionLabel(this.extensionAction(row.extension))) : '',
           busy: this.busy, pending: row.id === this.pending,
@@ -843,12 +844,12 @@ export struct SuwayomiSourceCatalog {
           if (this.awaiting.has(entry.pkgName)) {
             ConciseListRow({ title: s('suwayomi_verify_packages'), showChevron: false, isEnabled: !this.busy,
               action: (): void => { this.infoSheet.requestClose(); void this.checkResult(true) } })
-          } else if (!entry.isInstalled || entry.hasUpdate) {
+          } else if ((!entry.isInstalled && !entry.isObsolete) || suwayomiUpdateAvailable(entry)) {
             ConciseListRow({ title: this.extensionLabel(this.extensionAction(entry)), showChevron: false, isEnabled: !this.busy,
               action: (): void => { this.infoSheet.requestClose(); this.changeExtension(entry, this.extensionAction(entry)) } })
           }
           if (entry.isInstalled && !this.awaiting.has(entry.pkgName)) {
-            if (entry.hasUpdate) ListDivider()
+            if (suwayomiUpdateAvailable(entry)) ListDivider()
             ConciseListRow({ title: s('suwayomi_uninstall'), showChevron: false, isEnabled: !this.busy,
               primaryColor: ThemeConstants.DANGER,
               action: (): void => { this.infoSheet.requestClose(); this.changeExtension(entry, 'uninstall') } })

@@ -84,6 +84,10 @@ test('extension retries require the confirmed origin and a real installed versio
     } }
   const apply = () => applyServerPackages(client, [offer], 'update', () => true, () => {})
   assert.deepEqual((await apply()).failed, [offer])
+  // Suwayomi 2.4.2373 keeps hasUpdate set if a pending release is withdrawn.
+  current = { ...offer, isObsolete: true }
+  assert.deepEqual((await applyServerPackages(client, [current], 'update', () => true, () => {})).failed, [current])
+  assert.equal(calls, 1)
   current = { ...offer, storeIndexUrl: 'https://changed.example/index.pb' }
   assert.deepEqual((await apply()).failed, [offer])
   current = { ...offer, hasUpdate: false, versionCodeLong: '9007199254740993' }

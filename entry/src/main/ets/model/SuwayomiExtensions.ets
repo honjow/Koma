@@ -1,5 +1,5 @@
 import { SuwayomiClient } from '../remote/SuwayomiClient'
-import { SuwayomiExtension, SuwayomiExtensionAction } from '../remote/SuwayomiModels'
+import { SuwayomiExtension, SuwayomiExtensionAction, suwayomiUpdateAvailable } from '../remote/SuwayomiModels'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 
 export interface ServerPackageResult {
@@ -47,8 +47,7 @@ async function follow(client: SuwayomiClient, check: ServerPackageAttempt,
 }
 
 // GraphQL uses a LongString. Compare decimal codes without narrowing them
-// to double precision. Removing a release from the index also clears
-// hasUpdate and must never count as an installed upgrade.
+// to double precision. A change of offer flags alone is not an upgrade.
 function newer(candidate: string, installed: string): boolean {
   if (!/^\d+$/.test(candidate) || !/^\d+$/.test(installed)) return false
   return candidate.length === installed.length ? candidate > installed : candidate.length > installed.length
@@ -90,7 +89,7 @@ async function changePackages(client: SuwayomiClient, check: ServerPackageAttemp
       else if (row.isInstalled === item.isInstalled && row.storeIndexUrl === item.storeIndexUrl &&
         row.versionCodeLong === item.versionCodeLong && row.versionName === item.versionName &&
         row.isObsolete === item.isObsolete && row.contentWarning === item.contentWarning &&
-        (action !== 'update' || row.hasUpdate)) {
+        (action === 'uninstall' || (action === 'install' ? !row.isObsolete : suwayomiUpdateAvailable(row)))) {
         await client.changeExtension(id, action)
       }
     } catch (_error) {

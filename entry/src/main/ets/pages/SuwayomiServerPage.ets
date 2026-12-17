@@ -92,10 +92,6 @@ export struct SuwayomiServerPage {
       let record: SuwayomiRecord
       try {
         record = await store.saveSuwayomi(this.baseUrl, this.authKind, this.username, this.password)
-        this.savedBase = record.server.baseUrl
-        this.savedAuth = record.server.authKind
-        this.username = ''
-        this.password = ''
       } catch (error) {
         this.setStatus(remoteServerDraftErrorKey(error as Object) || 'server_status_save_failed')
         return
@@ -118,7 +114,12 @@ export struct SuwayomiServerPage {
         this.setStatus('suwayomi_connection_failed', [privateLibraryFailureMessage(error as Error, 'Suwayomi')])
         DiagnosticLogger.error('suwayomi', 'test_failed', privateLibraryDiagnostic(error as Error))
       } finally {
-        // The initial result and Remove action enter together, at their final positions.
+        // Inserting the saved-login hint during the request moves the pressed
+        // button. Publish it once, together with the result and Remove action.
+        this.savedBase = record.server.baseUrl
+        this.savedAuth = record.server.authKind
+        this.username = ''
+        this.password = ''
         this.hasSavedConfig = true
       }
     } finally {
@@ -187,6 +188,7 @@ export struct SuwayomiServerPage {
       ForEach(['basic', 'login', 'simple', 'none'], (kind: SuwayomiAuth) => {
         MenuItem({ content: this.authLabel(kind) + ' · ' + this.serverMode(kind) })
           .selected(this.authKind === kind)
+          .selectIcon(true)
           .onClick((): void => {
             this.authMenuOpen = false
             if (this.formBusy() || this.authKind === kind) return
