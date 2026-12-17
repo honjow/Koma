@@ -217,7 +217,7 @@ export struct SuwayomiDownloads {
     if (this.taskPaused(item)) return $r('sys.symbol.pause')
     if (item.state === 'ERROR') return $r('sys.symbol.exclamationmark_triangle')
     if (item.state === 'FINISHED') return $r('sys.symbol.checkmark_circle')
-    if (item.state === 'DOWNLOADING') return $r('sys.symbol.arrow_down_to_line')
+    if (item.state === 'DOWNLOADING') return ThemeConstants.SERVER_DOWNLOAD_ICON
     return $r('sys.symbol.clock')
   }
 
@@ -329,13 +329,13 @@ export struct SuwayomiDownloads {
       if (!this.loading && !this.status.failure && !this.completionStatus.failure && this.filter === 'common_all' &&
         !this.downloads.queue.length && !this.finished.length) {
         ListItem() {
-          PrivateLibraryState({ inline: true, icon: $r('sys.symbol.arrow_down_to_line'),
+          PrivateLibraryState({ inline: true, icon: ThemeConstants.SERVER_DOWNLOAD_ICON,
             title: s('suwayomi_no_tasks'), message: s('suwayomi_downloads_hint') })
         }
       } else if (this.downloads.queue.length || this.finished.length ||
         (!this.loading && !this.status.failure && this.filter !== 'common_all')) {
         ListItem() {
-          DownloadQueueHeader({ summary: this.overview }) {
+          DownloadQueueHeader({ summary: this.overview, icon: ThemeConstants.SERVER_DOWNLOAD_ICON }) {
             Row() {
               KomaMenuChip({ label: AppStrings.format('downloads_filter_chip', s(this.filter)),
                 active: this.filter !== 'common_all' })

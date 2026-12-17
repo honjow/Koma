@@ -502,7 +502,7 @@ export struct SuwayomiUpdates {
       const rows = actionableUpdates(Array.from(checked.values()), pending, queued)
       if (!rows.length) {
         komaShowToast(this.getUIContext(), komaToastOptions({
-          message: s(download ? 'manga_detail_no_matching_chapters' : 'manga_detail_no_markable_chapters') }))
+          message: s(download ? 'suwayomi_no_pending_downloads' : 'manga_detail_no_markable_chapters') }))
         return
       }
       confirmUpdateChapters(this.getUIContext(), s(download ? 'suwayomi_server_download' : 'chapter_list_menu_mark_read'),
@@ -549,7 +549,7 @@ export struct SuwayomiUpdates {
       if (!this.live) return
       if (count) this.chrome.exitSelection(this.getUIContext())
       const message = count ? AppStrings.format(download ? 'library_download_enqueued' : 'manga_detail_marked_count_read', String(count)) :
-        s(download ? 'manga_detail_no_matching_chapters' : 'manga_detail_no_markable_chapters')
+        s(download ? 'suwayomi_no_pending_downloads' : 'manga_detail_no_markable_chapters')
       komaShowToast(this.getUIContext(), komaToastOptions({ message }))
     } catch (error) {
       const reason = (error as Error).message === 'suwayomi_sync_pending' ? 'suwayomi_sync_pending' : 'suwayomi_change_failed'

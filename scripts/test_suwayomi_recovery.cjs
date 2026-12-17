@@ -21,7 +21,7 @@ test('refreshing a paged selection retains deep chapters by identity and recheck
   const { collectUpdateSelection, actionableUpdates } =
     evaluate(withoutImports(read('model/SuwayomiUpdateSelection.ets')), { ...globals, ...presentation })
   const data = Array.from({ length: 513 }, (_, n) => ({
-    mangaId: n % 4 + 1, id: 900 - n, fetchedAt: '1001', isRead: n === 0, isDownloaded: n === 1 }))
+    mangaId: n % 4 + 1, manga: {sourceId: '33'}, id: 900 - n, fetchedAt: '1001', isRead: n === 0, isDownloaded: n === 1 }))
   const client = {
     serverId: 'suwayomi-test',
     async releaseKeys(offset, unread, ids) {
@@ -95,6 +95,7 @@ test('a stale chapter badge, missing chapter and a lost reply cannot cause a dup
   const chapters = [1, 2, 3].map(id => ({ id, mangaId: 10, name: 'C' + id, pageCount: 4, lastPageRead: 0,
     lastReadAt: '0', sourceOrder: id, isDownloaded: id === 1, isRead: false, isBookmarked: false }))
   const order = [2, 9]
+  let sourceId = '33'
   const queue = () => ({ state: 'STOPPED', queue: order.map((id, position) => ({
     position, progress: 0, state: 'QUEUED', chapter: { id, name: 'C' + id },
     manga: { id: id === 9 ? 12 : 10, title: 'sample' },
@@ -104,7 +105,14 @@ test('a stale chapter badge, missing chapter and a lost reply cannot cause a dup
     { async request({ body }) {
       const { query, variables } = JSON.parse(body)
       const reply = result => ({ status: 200, body: JSON.stringify({ data: { result } }) })
-      if (query.includes('result:chapters(')) return reply({ nodes: chapters.filter(c => variables.ids.includes(c.id)) })
+      if (query.includes('result:chapters(')) {
+        // The server resolves the chapter projection and optional downloadStatus
+        // in a single GraphQL response, including when a mutation reply was lost.
+        const result = { nodes: chapters.filter(c => variables.ids.includes(c.id)) }
+        const status = query.includes('status:downloadStatus') ? queue() : undefined
+        const owner = {id: variables.id, sourceId}
+        return { status: 200, body: JSON.stringify({ data: { result, status, owner } }) }
+      }
       if (query.includes('result:downloadStatus')) return reply(queue())
       writes.push(variables.input)
       if (query.includes('result:enqueueChapterDownloads')) order.push(...variables.input.ids)
@@ -123,6 +131,11 @@ test('a stale chapter badge, missing chapter and a lost reply cannot cause a dup
   // The detail screen can retain a phone-only chapter (42) after delisting.
   const mixed = await client.missingDownloads(10, [42, 3, 2, 1], () => true, true)
   assert.deepEqual(mixed, [3])
+  // A local source can report isDownloaded=false even though Suwayomi
+  // skips it. Recheck the owning source just before trying to enqueue.
+  sourceId = '0'
+  assert.equal(await client.enqueueMissing(10, [3], () => true), 0)
+  sourceId = '33'
   assert.deepEqual(writes, [])
   assert.equal(await client.enqueueMissing(10, [3, 2, 1, 3], () => true), 1)
   assert.equal(await client.enqueueMissing(10, [3, 2, 1], () => true), 0)
@@ -213,7 +226,7 @@ test('same-size insertions and removals must not splice offset pages from differ
     { async request({ body }) {
       const { first, offset } = JSON.parse(body).variables
       const rows = Array.from({ length: 100 }, (_, index) => ({ id: firstId - index, inLibrary: true,
-        title: 'Sample ' + index, mangaId: 1, manga: { id: 1 }, isRead: false, isDownloaded: false }))
+        title: 'Sample ' + index, mangaId: 1, manga: { id: 1, sourceId: '33' }, isRead: false, isDownloaded: false }))
       const result = { totalCount: rows.length, nodes: rows.slice(offset, offset + first),
         pageInfo: { hasNextPage: offset + first < rows.length } }
       return { status: 200, body: JSON.stringify({ data: { result } }) }

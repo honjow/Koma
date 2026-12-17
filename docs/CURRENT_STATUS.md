@@ -20,7 +20,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-17T08:30:10+08:00",
+  "updatedAt": "2026-12-17T10:25:05+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -197,8 +197,8 @@
         "KOMGA_BROWSE_COMPATIBILITY",
         "KOMA_BACKUP_LOCAL_EXPORT_PERMISSION"
       ],
-      "updatedAt": "2026-12-17T08:30:10+08:00",
-      "status": "手机与服务端共用书架、搜索、详情、图源、扩展、队列和更新组件。201 大库和 237 隔离样本分开核对。详情、多选中的服务端高频操作与清除痕迹的并发回执待复核。",
+      "updatedAt": "2026-12-17T10:25:05+08:00",
+      "status": "已按用户方案统一下载和远程下载，书架多选支持分类、远程下载、已读与未读。201 大库与 237 隔离样本已复核。其余连接、交互与恢复边界见工作时间线和独立复核。",
       "result": "已配置入口直接显示服务端书库，手机书架与服务端书库各自保留数据。201 大库和 237 隔离样本的复核进展见 12 月 17 日时间线。以下为重写前的验证记录，仅作历史回查。使用本机独立 Suwayomi-Server 2.4.2373、自制样书和扩展。237 首包验证 Basic、账号登录、无认证和在线阅读。197 验证简单登录及留空沿用已存凭据。五个私库入口采用用户选的第二版图标，书库按服务器记住列表或网格。详情复用 Koma 原生作品页，手机与服务端的书架、下载操作分开。197 续读第 2/4 页、翻至第 3 页、返回详情、取消书签和标为已读，服务端一致。服务端改回第 2 页、未读和有书签，刷新后正确。普通包确认加入手机书架并入队。第一轮临时包将第 2 话四页写进独立测试目录，断开测试服务并冷启动后从书架读完，复连重开作品后服务端为 4/4 已读。该试验未经用户确认，不能用来证明系统下载目录可写，相关下载和临时目录已清除。普通包断线冷启动仍显示缓存封面。197 安装本机样本扩展，热门两页、最新和关键字检索通过。组合条件能选中，偶数卷筛选生效，恢复默认后角标消失并显示全部卷。将《Atlas 2》加入服务端书库，创建、重命名、多选和删除临时分类后既有归属不变。取消再勾回同一分类时退回列表曾漏书，改为返回时核最后一次服务端归属，原词和结果均已复测。四章批量入队、暂停、移到顶部和底部、单项取消、清空均已和真服务对照。另两章由暂停恢复到下载完成，逐章删除后服务端均显示未下载。验证扩展从 1.4.1 更新至 1.4.3 后卸载，按分类和整库更新，手动停止后再启动，服务端最终完成 1/1、跳过 10 本。第二轮在 197 使用系统 DOWNLOAD。普通包入队，验机隔离会暂停自动队列，诊断包只放行测试章并记录实际目录操作，普通包展开失败任务显示“无法写入下载目录”。列表和网格复测了无筛选、单项和组合筛选，筛选与左侧选中项同为 32 vp 高、16 vp 圆角，40 vp 点击区上下边缘均能打开。已移除测试连接、样书和对应任务，原有 9 项保留。已核对当时保留的 device30 和对应的 103 个输入文件。备份导出与恢复、迁移检查和发布前检查通过。Suwayomi 地址从普通备份恢复后能读回，口令不进普通备份。合成 v4 数据库升级重开只启用现用队列，坏的沙箱队列不干扰启动，现用队列同样损坏时会报错。本地 master 已提交下载清理 82a835e72、两期 Suwayomi 32b35efdd。扩大回归中发现的两项详情刷新失败已在 89a7cbaf3 修复，保留原测试期望。补查并修正下载错误处理 f9f2c6b5c。创建 downloads 失败会保留进度并允许重试，首章目录失败后复用已创建的作品目录，写章节清单被拒时不会再报取图失败。三处均在本地用修正前代码复现，真实设备未注入故障。普通开发包 device33 构建通过，合并回归 365 项及发布前检查 118 项通过。使用普通开发包 device35 在 197、201、237 对照。197 在重装前创建本地备份和前台自动保存都失败，下载示例章节时网络已返回成功，但系统拒绝在 DOWNLOAD 创建作品目录。201 和 237 在同包保存并打开本地备份预览成功，取消后只删除这次新建的一份，原列表中的时间、大小均与之前匹配。两台设备把自制样书《雾岛来信》第 02 话下载到手机，断开测试服务器后各自读完 4 页。用户在 197 自行重新安装并恢复数据后，手动触发自动备份成功。沿用用户安装的 1.8.1（41）现装包复核，本地保存 6 MB 备份、打开预览、正常队列下载 4/4 页和断开服务后逐页读取均通过。随后针对独立的启动错误修正 ad2b7da81。平铺 CBZ 旁的隐藏清单已能标识完成打包的章节，不能再枚举并不存在的同名散图目录。197 恢复后连续两次冷启动各报 78 次 13900002，同签更新 device38 后 failures=0，下一次启动未重跑。保持服务断开，从下载管理重新打开第 02 话的 4 个文件均读到。按用户选择保留主仓 v21 数据库和新版。最终普通包 device47 在 197 重新下载同章，14:32:43 记录 4/4 页成功。移除端口映射后，服务端显示连接失败，已下载章节从第 2 页打开，回到第 1 页后逐页读至第 4 页。详情首次退到桌面时还有一处单独的 ArkUI 重渲染错误。3c9183884 让独立组件挂载浮动续读按钮，保留原显示条件和交接。对照跟踪和进程日志确认修正后首次按 Home、滚动后退后台均未再报错。翻到第 2 页返回，按钮显示第 2/4 页，再点续读落在第 2 页。201 和 237 清理样本历史时，列表更新后按先前位置误开了用户作品，均当即返回，未翻页。最近阅读时间和足迹可能受影响。另一次 201 的移除弹窗标题不符，已取消。后续核对本次连接 ID、书名、章节，连续两次确认行位置，并复核弹窗标题，仅清除本次样书。三台设备的测试连接、端口映射已清理，原前台、10 秒超时与休眠已恢复，租约已释放。197 保留 device47，201、237 交还时均为 device35。",
       "remaining": "重写后的真机结果、未覆盖路径和边界逐项记录在时间线。197 系统默认下载目录的历史拒写见 #471，重装由用户完成，首次拒写原因无法追溯。未推送或发布。",
       "evidence": [
@@ -15613,6 +15613,87 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "suwayomi-repository-retry-20261217",
+      "at": "2026-12-17T10:25:05+08:00",
+      "itemId": "SUWAYOMI_NATIVE_LIBRARY",
+      "kind": "verification",
+      "title": "扩展仓库读取、添加和回执不明分别处理",
+      "detail": "复核 G3、B7。独立评审在 62 发现编辑框把预读失败和已确认未添加都显示为操作未确认，并要求使用框内不存在的刷新。63 先查后写再核实。64 首进 503 时，加号已启用但编辑器要求列表已就绪，237 实点无响应。65 复用原对话框直接允许草稿，保存仍先读。在 Mac 自建 Suwayomi 2.4.2373 隔离样本上，首次及保存前两次 503 均未写。再试时仓库路径返回 404，外层接口为 200，回读仍未加，提示和输入不丢失。原框改正地址后新仓库可见，编辑时先确认替换项再移除临时旧项。最终只删除新增的样本，刷新后原始列表一致。这组不推断用户此前 GitHub 地址第一次失败的原因。65 仅增加首次失败后的编辑与恢复，和 64 同签，237 保留数据覆盖。201 的 63 已保留。未发布。",
+      "evidence": [
+        ".hvigor/outputs/suwayomi-11/review-237/phase64",
+        ".hvigor/outputs/suwayomi-11/review-237/phase65",
+        ".hvigor/outputs/suwayomi-11/review-237/interaction-coverage-62.md",
+        ".hvigor/outputs/suwayomi-11/review-201/coverage-61.md",
+        ".hvigor/outputs/suwayomi-11/integration-r2/stores64to65.log",
+        ".hvigor/outputs/suwayomi-11/integration-r2/stores-rejected65.json",
+        ".hvigor/outputs/suwayomi-11/integration-r2/stores-Removed65.json",
+        ".hvigor/outputs/suwayomi-11/integration-r2/enqueue41to65.log",
+        ".hvigor/outputs/suwayomi-11/reconnect65.json"
+      ]
+    },
+    {
+      "id": "suwayomi-selection-targets-20261217",
+      "at": "2026-12-17T10:17:36+08:00",
+      "itemId": "SUWAYOMI_NATIVE_LIBRARY",
+      "kind": "verification",
+      "title": "书架四项悬浮操作与下载去向按用户实机选择统一",
+      "detail": "按用户 09:41、09:44、10:01 和 10:02 的选择更新 G2、A6、B9。保留两端下载单行与收藏图标，A 版机架图标取代先前的硬盘，悬浮栏原宽。用户随后指定本机按钮仅写「下载」以兼容平板。章节为下载、远程下载、已读、未读，书架首项换分类，移出仍在更多中确认。自动档已拿到整本目录时直接显示，显式流畅优先保留。201 LMR-AL00 1068 本，62 末本勾选 1→2→1，63 复查首行、章节选择和书架；237 VDE-AL00 63 同验网格和列表，触底后末行距背板 72 和 96 像素，末本可选可取消。普通页到底再长按时保留原位置，不再上滑会挡部分书名。服务端本地图源不支持排队，61 的第 2 章空入队已重现。62 混选 3 本只提交在线书缺的 628–631，63 读回本机三份 CBZ 与此前逐一相同，确认框列明跳过 2 部的原因。目录身份仍能标注同名旧章。64 修正非空下载概览漏用本机图标，在已有完成记录、无活跃任务时实见机架。不同候选、窗口和实测范围分开记录。",
+      "evidence": [
+        ".hvigor/outputs/suwayomi-11/review-201/regular-56-58.md",
+        ".hvigor/outputs/suwayomi-11/review-237/phase61/native-check.md",
+        ".hvigor/outputs/suwayomi-11/review-237/interaction-coverage-62.md",
+        ".hvigor/outputs/suwayomi-11/review-237/phase62",
+        ".hvigor/outputs/suwayomi-11/review-237/phase63",
+        ".hvigor/outputs/suwayomi-11/review-237/phase64",
+        ".hvigor/outputs/suwayomi-11/real-device/shelf-rack-237.png",
+        ".hvigor/outputs/suwayomi-11/real-device/shelf-list-end-237.png",
+        ".hvigor/outputs/suwayomi-11/real-device/queue-rack-237.png",
+        ".hvigor/outputs/suwayomi-11/integration-r2/ToolbarPost62.json",
+        ".hvigor/outputs/suwayomi-11/integration-r2/Unmarked62.json",
+        ".hvigor/outputs/suwayomi-11/reconnect63.json",
+        ".hvigor/outputs/suwayomi-11/reconnect64.json"
+      ]
+    },
+    {
+      "id": "suwayomi-receipts-20261217",
+      "at": "2026-12-17T09:33:24+08:00",
+      "itemId": "SUWAYOMI_NATIVE_LIBRARY",
+      "kind": "verification",
+      "title": "核对清除和恢复期间的旧进度、空目录与队列实际入队对象",
+      "detail": "清除后同一事务中失效的旧页写入只保留防重放所需的信息，不保留页位。独立评审执行并发与 SQLite 导出恢复，核对书签和新翻页不受旧回执影响。客户端一次读取作品和有序目录，下载两次预检均合并读取目录与队列，嵌套错误不自动重放写入。独立受控网络复核身份切换、错误回复和分批计数，负数拒绝，计数跨快照只补读相应批次一次，持续异常保留原帧。237 第 61 版从真实空队列混选两章，提交仅含 id 40，完成后原位显示服务端状态。并发客户端在预检后到服务端入队前仍可能更新同一章节，接口没有原子条件写入。",
+      "evidence": [
+        ".hvigor/outputs/suwayomi-11/review-237/interaction-review-57.md",
+        ".hvigor/outputs/suwayomi-11/review-237/interaction-queue-combined.md",
+        ".hvigor/outputs/suwayomi-11/review-237/interaction-queue-post56.md",
+        ".hvigor/outputs/suwayomi-11/integration-r2/merged-details58.json",
+        ".hvigor/outputs/suwayomi-11/integration-r2/merged-query58.json",
+        ".hvigor/outputs/suwayomi-11/integration-r2/beforeQueue61.json",
+        ".hvigor/outputs/suwayomi-11/review-237/phase61/device237__VDE-AL00/unfolded/portrait-1320x2120/ordinary/r61-MixedAsk61/now.png",
+        ".hvigor/outputs/suwayomi-11/review-237/phase61/device237__VDE-AL00/unfolded/portrait-1320x2120/ordinary/r61-QueueJoined61/now.png",
+        ".hvigor/outputs/suwayomi-11/review-237/phase61/device237__VDE-AL00/unfolded/portrait-1320x2120/ordinary/r61-ReturnDone61/now.png"
+      ]
+    },
+    {
+      "id": "suwayomi-native-detail-choice-20261217",
+      "at": "2026-12-17T09:27:18+08:00",
+      "itemId": "SUWAYOMI_NATIVE_LIBRARY",
+      "kind": "verification",
+      "title": "用户选择单行双下载，手机书签和云朵分别管收藏",
+      "detail": "201 常规比例 56 与 58 的详情首屏内容区域逐像素相同。56 上手机收藏新增、离开重进和撤回后，服务端收藏保持。58 上多选时两枚整书下载同时禁用，底部到手机、到服务器、已读、未读均可用，退出后复原。云朵和右上角共用移出服务端书库确认。201 原有收藏只打开确认后取消，动作为手机和服务端各自独立。237 实际增删本次样书。58 暴露丢失回执叠加空目录时移出成功却仍显示面板，59 改为只核对原作品归属及书架统计。相同故障下已确认移出就关闭，写入被拦截则保留原草稿。237 两章混选实际只下载仍可用的一章，原队列一项也被服务器启动。原手机三份 CBZ 与下载后的内容、文件摘要一致。",
+      "evidence": [
+        ".hvigor/outputs/suwayomi-11/review-201/regular-56-58.md",
+        ".hvigor/outputs/suwayomi-11/review-201/offline-237-54/actions-review.md",
+        ".hvigor/outputs/suwayomi-11/review-201/offline-237-55/review.md",
+        ".hvigor/outputs/suwayomi-11/review-201/offline-237-56/review.md",
+        ".hvigor/outputs/suwayomi-11/real-device/detail.html",
+        ".hvigor/outputs/suwayomi-11/real-device/mixed-hosted-confirm.png",
+        ".hvigor/outputs/suwayomi-11/integration-r2/readback-EmptyLost58.json",
+        ".hvigor/outputs/suwayomi-11/integration-r2/readback-EmptyLost59.json",
+        ".hvigor/outputs/suwayomi-11/integration-r2/doneAfterQueue59.json",
+        ".hvigor/outputs/suwayomi-11/review-237/phase59/device237__VDE-AL00/unfolded/portrait-1320x2120/ordinary/r59-AfterQueueFiles59/verified-origin.json"
+      ]
+    },
     {
       "id": "suwayomi-scope-offline-20261217",
       "at": "2026-12-17T08:30:10+08:00",

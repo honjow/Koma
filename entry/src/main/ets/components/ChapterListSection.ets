@@ -113,7 +113,9 @@ export struct ChapterListSection {
   @Local private downloadMenuChapterId: string = ''
   @Param downloadActionsAvailable: boolean = true
   // Local badges and download filters always describe files on this device.
+  @Param serverWork: boolean = false
   @Param serverDownloads?: Map<string, boolean> = undefined
+  @Param serverDownloadable: boolean = false
   @Event onServerDownload: (id: string, remove: boolean) => void = () => {}
   @Event onDisplayOrderChange: (chapters: MangaChapterItem[]) => void = (_chapters: MangaChapterItem[]) => {}
   @Param chapterCommentsAvailable: boolean = false
@@ -202,7 +204,12 @@ export struct ChapterListSection {
   private rebuildDataSource(): void {
     this.ensureMetadataFiltersAvailable()
     if (this.presentation.selectedChapterIds.size > 0) {
-      this.presentation.selectedChapterIds = new Set<string>(this.selectedIdsInFilter())
+      // A phone progress refresh can rebuild rows during a server preview.
+      // Preserve this selection's identity unless an ID really left the filter.
+      const kept = this.selectedIdsInFilter()
+      if (kept.length !== this.presentation.selectedChapterIds.size) {
+        this.presentation.selectedChapterIds = new Set<string>(kept)
+      }
     }
   }
 
@@ -212,7 +219,8 @@ export struct ChapterListSection {
   }
 
   private setChapterSelected(chapterId: string, selected: boolean): void {
-    if (!this.presentation.selectionMode || !this.sortedChapterIdSet.has(chapterId)) {
+    if (!this.presentation.selectionMode || !this.sortedChapterIdSet.has(chapterId) ||
+      this.presentation.selectedChapterIds.has(chapterId) === selected) {
       return
     }
     const next = new Set<string>(this.presentation.selectedChapterIds)
@@ -415,6 +423,13 @@ export struct ChapterListSection {
 
   private chapterSubtitle(chapter: MangaChapterItem): string {
     const parts: string[] = []
+    // A republished chapter may have the same name and date as a retained
+    // local copy. Disambiguate by confirmed identity, never by title.
+    if (this.serverDownloads && !this.serverDownloads.has(chapter.id) && chapter.isDownloaded) {
+      parts.push(s('suwayomi_local_copy'))
+    } else if (this.serverDownloads?.get(chapter.id)) {
+      parts.push(s('suwayomi_server_copy'))
+    }
     if (chapter.scanlator !== undefined && chapter.scanlator.length > 0) {
       parts.push(chapter.scanlator)
     }
@@ -607,6 +622,17 @@ export struct ChapterListSection {
   @Builder
   private ReadStateMenu(ri: RepeatItem<MangaChapterItem>) {
     Menu() {
+      if (this.serverWork) {
+        MenuItem({ content: s('suwayomi_select_chapter') }).onClick(() => {
+          if (this.presentation.selectionMode || !this.sortedChapterIdSet.has(ri.item.id)) return
+          this.presentation.setSelectionMode(true, this.getUIContext())
+          this.setChapterSelected(ri.item.id, true)
+        })
+      }
+      if (this.serverDownloadable && this.serverDownloads?.has(ri.item.id)) {
+        MenuItem({ content: s(this.serverDownloads?.get(ri.item.id) ? 'suwayomi_delete_download' : 'suwayomi_server_download') })
+          .onClick(() => { this.onServerDownload(ri.item.id, this.serverDownloads?.get(ri.item.id) === true) })
+      }
       if (this.chapterCommentsAvailable) {
         MenuItem({ content: s('source_comments_chapter') }).onClick(() => {
           this.onChapterComments(ri.item.id, ri.item.title)
@@ -628,10 +654,6 @@ export struct ChapterListSection {
           const ids = previousUnreadChapterIds(this.chapters, ri.item.id)
           this.onMarkFilteredChaptersReadState(ids, true, ChapterBatchScope.PREVIOUS)
         })
-      if (this.serverDownloads?.has(ri.item.id)) {
-        MenuItem({ content: s(this.serverDownloads?.get(ri.item.id) ? 'suwayomi_delete_download' : 'suwayomi_server_download') })
-          .onClick(() => { this.onServerDownload(ri.item.id, this.serverDownloads?.get(ri.item.id) === true) })
-      }
       if (ri.item.localReadingIndex !== undefined ||
         (ri.item.isDownloaded && (ri.item.downloadStatus === undefined || ri.item.downloadStatus === 'downloaded'))) {
         MenuItem({ content: s('chapter_export_cbz') }).enabled(!this.archiveBusy)
@@ -778,7 +800,7 @@ export struct ChapterListSection {
             ? 'downloads_action_delete_files' : 'downloads_clear_task') })
             .onClick(() => { this.onRemoveChapterDownload(ri.item.id, false) })
         }
-        MenuItem({ content: s(this.serverDownloads ? 'suwayomi_phone_downloads_title' : 'route_downloads_title') })
+        MenuItem({ content: s(this.serverWork ? 'suwayomi_device_downloads_title' : 'route_downloads_title') })
           .onClick(() => { RouterHelper.pushDownloads() })
       }
     }
@@ -816,7 +838,7 @@ export struct ChapterListSection {
       .backgroundColor(Color.Transparent)
       .enabled(!this.presentation.selectionMode)
       .accessibilityText(s(ri.item.isDownloaded ? 'downloads_status_downloaded' :
-        this.serverDownloads ? 'suwayomi_phone_download' : 'manga_detail_action_download_chapter'))
+        this.serverWork ? 'suwayomi_device_download' : 'manga_detail_action_download_chapter'))
       .onClick(() => {
         if (!this.presentation.selectionMode && !ri.item.isDownloaded) {
           this.onDownloadChapter(ri.item.id)

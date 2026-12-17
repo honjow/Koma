@@ -11,7 +11,7 @@ import { OfflineDownloadStatus } from './OfflineDownloadStore'
 import { hasSuwayomiPosition } from './SuwayomiProgress'
 import { SuwayomiSync } from './SuwayomiSync'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
-import { SuwayomiCategory, SuwayomiChapter, SuwayomiManga, SuwayomiShelfBatch, SuwayomiShelfWork, suwayomiChapterId,
+import { SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiCategory, SuwayomiChapter, SuwayomiManga, SuwayomiShelfBatch, SuwayomiShelfWork, suwayomiChapterId,
   suwayomiComicId, suwayomiCover, suwayomiId } from '../remote/SuwayomiModels'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 
@@ -73,7 +73,8 @@ export class ServerShelfSessions extends InMemoryReaderSessionStore {
     const read = Math.max(0, count - work.unreadCount)
     const last = work.lastReadChapter
     const time = Number(last?.lastReadAt) * 1000
-    const valid = !!last && hasSuwayomiPosition(time, last.lastPageRead, last.pageCount) &&
+    const valid = !!last && typeof last.isRead === 'boolean' &&
+      hasSuwayomiPosition(time, last.lastPageRead, last.pageCount) &&
       Number.isSafeInteger(last.id) && last.id > 0
     const facts: ShelfChapterFacts = { comicId: comic.id, storedRows: count, chapterCount: count,
       readCount: read, started: read > 0 || time > 0, reading: read < count && (read > 0 || time > 0),
@@ -409,12 +410,19 @@ export class SuwayomiShelf implements HostedShelf {
     return this.mutate(ids, (id: number): Promise<number> => this.sync.markRead(this.client, id, read, undefined, (): boolean => !this.cancelled))
   }
 
+  canDownload(id: string): boolean {
+    const source = this.frame?.sourceIds.get(id)
+    return !!source && source !== SUWAYOMI_LOCAL_SOURCE_ID
+  }
+
   /** @throws 入队中断时重新核对服务端，不重放已入队的任务。 */
   async download(ids: string[], unread: boolean): Promise<number> {
-    return this.mutate(ids, async (id: number): Promise<number> => {
+    const eligible = ids.filter((key: string): boolean => this.canDownload(key))
+    if (!eligible.length) return 0
+    return this.mutate(eligible, async (id: number): Promise<number> => {
       const wanted = (await this.client.chapters(id)).filter((c: SuwayomiChapter): boolean =>
         !c.isDownloaded && (!unread || !c.isRead)).map((c): number => c.id)
-      return this.client.enqueueMissing(id, wanted, () => this.changing && !this.cancelled)
+      return this.client.enqueueMissing(id, wanted, () => this.changing && !this.cancelled, false, unread)
     })
   }
 }

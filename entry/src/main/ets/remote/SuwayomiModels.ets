@@ -31,7 +31,13 @@ export interface SuwayomiCategory {
   mangas?: SuwayomiCount
 }
 export interface SuwayomiCount { totalCount: number }
+// Suwayomi's Local source files already live under the server's local
+// directory. Its downloader immediately discards this source's jobs. Never
+// confuse those originals with deletable downloads or the phone's CBZs.
+export const SUWAYOMI_LOCAL_SOURCE_ID: string = '0'
+
 export interface SuwayomiManga {
+  sourceId?: string
   source?: SuwayomiSource
   id: number
   title: string
@@ -213,8 +219,12 @@ export interface SuwayomiRelease {
 export interface SuwayomiReleasePage extends SuwayomiNodes<SuwayomiRelease> {
   totalCount: number
 }
+export interface SuwayomiMangaSource {
+  sourceId: string
+}
 export interface SuwayomiReleaseKey {
   id: number
+  manga: SuwayomiMangaSource
   isDownloaded: boolean
   mangaId: number
   fetchedAt: string

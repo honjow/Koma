@@ -6,6 +6,9 @@ export class ThemeConstants {
   static get BRAND_PRIMARY(): ResourceStr {
     return appearanceAccentValue(connectAppearanceState().accentColor, $r('app.color.koma_accent'))
   }
+  // #506: use the rack for the server queue across shelf, detail, and
+  // updates. The plain arrow downloads onto the device, including tablets.
+  static readonly SERVER_DOWNLOAD_ICON: Resource = $r('sys.symbol.externaldrive_3')
   static readonly BRAND_ACCENT: ResourceColor = $r('sys.color.font_secondary')
   static readonly TEXT_ON_BRAND: ResourceColor = $r('app.color.koma_text_on_brand')
   static readonly TEXT_PRIMARY: ResourceColor = $r('app.color.koma_text_primary')

@@ -26,6 +26,7 @@ import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic } fr
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
 import { ColorMetrics, curves, ListModifier, SymbolGlyphModifier, UIUtils } from '@kit.ArkUI'
 import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
+import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from '../components/ui/KomaSelectionToolbar'
 import { KomaMenuController, KomaMenuGroup, KomaMenuAction as LibraryTitleMenuItem, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import {
   COMIC_COVER_ASPECT_RATIO, ComicCoverCard, ComicCoverInfo, COVER_SUBTITLE_FONT_SIZE, COVER_TITLE_FONT_SIZE,
@@ -340,6 +341,7 @@ interface LibraryCheckboxBuilderParams {
   layoutId: string
 }
 
+const HOSTED_DOWNLOAD_BUTTON = 'hosted-shelf-selection-download'
 const LIBRARY_SELECTION_CHECKBOX_SIZE = 20
 const LIBRARY_SELECTION_CHECKBOX_HIT_INSET =
   (ThemeConstants.TOUCH_TARGET_SM - LIBRARY_SELECTION_CHECKBOX_SIZE) / 2
@@ -476,6 +478,9 @@ export struct LibraryPage {
 
   private get secondaryShelf(): boolean { return this.privateShelf || this.host !== undefined }
   private get tabClearance(): number { return this.host ? 0 : ThemeConstants.FLOATING_TAB_BAR_CLEARANCE }
+  private get shelfTailClearance(): number {
+    return this.host && this.selectionMode ? SELECTION_TOOLBAR_CLEARANCE : this.tabClearance
+  }
 
   private get active(): boolean {
     return this.rootNavigation.libraryTabActive
@@ -616,6 +621,8 @@ export struct LibraryPage {
   @Monitor('selectionMode', 'selectedIds', 'viewMode', 'batchDownloadBusy', 'hostedProgress',
     'hostedUpdatesInTitle', 'languageState.effectiveLocale')
   private publishTitleBar(): void {
+    const downloadIcon = this.host ? ThemeConstants.SERVER_DOWNLOAD_ICON : $r('sys.symbol.arrow_down_to_line')
+    const allowDownload = this.selectionMode && this.canDownloadSelection()
     const items: HdsNavigationMenuItemOptions[] = this.selectionMode ? [
       this.titleMenuItem(s('library_action_select_all'), $r('sys.symbol.checkmark_square'),
         () => { this.selectAllVisibleComics() }, this.hasVisibleLibraryContent),
@@ -627,10 +634,10 @@ export struct LibraryPage {
         () => { this.markSelectedReadState(false) }, this.selectedCount() > 0),
       this.titleMenuItem(s(this.host ? 'suwayomi_remove_library' : 'common_remove'), $r('sys.symbol.trash'),
         () => { this.showBatchRemoveConfirmation() }, this.selectedRemovableCount() > 0),
-      this.titleMenuItem(s(this.host ? 'suwayomi_enqueue_unread' : 'library_download_unread'), $r('sys.symbol.arrow_down_to_line'),
-        () => { void this.confirmSelectedComicsDownload(true) }, this.selectedCount() > 0 && !this.batchDownloadBusy),
-      this.titleMenuItem(s(this.host ? 'suwayomi_enqueue_all' : 'library_download_all'), $r('sys.symbol.arrow_down_to_line'),
-        () => { void this.confirmSelectedComicsDownload(false) }, this.selectedCount() > 0 && !this.batchDownloadBusy),
+      this.titleMenuItem(s(this.host ? 'suwayomi_enqueue_unread' : 'library_download_unread'), downloadIcon,
+        () => { void this.confirmSelectedComicsDownload(true) }, allowDownload),
+      this.titleMenuItem(s(this.host ? 'suwayomi_enqueue_all' : 'library_download_all'), downloadIcon,
+        () => { void this.confirmSelectedComicsDownload(false) }, allowDownload),
     ] : this.secondaryShelf ? [
       this.titleMenuItem(s('tab_search'), $r('sys.symbol.magnifyingglass'),
         () => { this.onSearchRequested() }, true, 'private-shelf-search'),
@@ -647,6 +654,14 @@ export struct LibraryPage {
     if (!this.selectionMode && this.hostedUpdatesInTitle) {
       items.splice(1, 0, this.titleMenuItem(s('suwayomi_updates'), $r('sys.symbol.bell'),
         () => { this.onOpenUpdatesRequested() }, true, 'private-shelf-updates'))
+    }
+    if (this.selectionMode && this.host) {
+      // Keep select-all and categories in their native slots. In overflow,
+      // place both server download scopes before the destructive action.
+      const downloads = items.splice(-2)
+      const remove = items.pop()
+      items.splice(2, 0, ...downloads)
+      if (remove) items.push(remove)
     }
     if (this.selectionMode && !this.host) {
       items.splice(2, 0, this.titleMenuItem(s('migration_title'), $r('sys.symbol.arrow_right'), () => {
@@ -3031,7 +3046,7 @@ export struct LibraryPage {
         nextSelectedIds.add(comicId)
       }
     })
-    this.selectedIds = nextSelectedIds
+    if (nextSelectedIds.size !== this.selectedIds.size) this.selectedIds = nextSelectedIds
   }
 
   private showSelection(selected?: Set<ComicId>): void {
@@ -3453,25 +3468,80 @@ export struct LibraryPage {
     return lines.join('\n\n')
   }
 
+  private canDownloadSelection(): boolean {
+    if (this.batchDownloadBusy || !this.selectedIds.size) return false
+    const host = this.host
+    return !host || (!host.progress && Array.from(this.selectedIds).some((id: string): boolean => host.canDownload(id)))
+  }
+
+  // Keep the title actions. The four floating shortcuts use the same handlers
+  // and the same destination icons as chapter selection, with a work-level
+  // category editor in the first slot instead of a phone download.
+  @Computed
+  private get hostedSelectionActions(): KomaSelectionToolbarAction[] {
+    const enabled = this.selectedIds.size > 0 && !this.batchDownloadBusy && !this.hostedProgress
+    return [{ id: 'hosted-shelf-selection-categories', icon: $r('sys.symbol.folder'),
+      label: s('library_action_categories'), accessibilityText: s('library_action_categories'), enabled,
+      onClick: (): void => { this.openCategoryEditor() },
+    }, { id: HOSTED_DOWNLOAD_BUTTON, icon: ThemeConstants.SERVER_DOWNLOAD_ICON,
+      label: s('suwayomi_to_server_short'), accessibilityText: s('suwayomi_server_download'),
+      enabled: this.canDownloadSelection(),
+      onClick: (): void => {
+        this.titleMenu.open(this.getUIContext(), HOSTED_DOWNLOAD_BUTTON, () => [{
+          id: 'download-scope',
+          items: [
+            { label: s('suwayomi_enqueue_unread'), action: () => { void this.confirmSelectedComicsDownload(true) } },
+            { label: s('suwayomi_enqueue_all'), action: () => { void this.confirmSelectedComicsDownload(false) } },
+          ],
+        }], () => { this.showToast(s('common_unavailable')) })
+      },
+    }, { id: 'hosted-shelf-selection-mark-read', icon: $r('sys.symbol.checkmark_circle'),
+      label: s('chapter_list_filter_read'), accessibilityText: s('library_batch_mark_read'), enabled,
+      onClick: (): void => { this.markSelectedReadState(true) },
+    }, { id: 'hosted-shelf-selection-mark-unread', icon: $r('sys.symbol.circle'),
+      label: s('chapter_list_filter_unread'), accessibilityText: s('library_batch_mark_unread'), enabled,
+      onClick: (): void => { this.markSelectedReadState(false) },
+    }]
+  }
+
   private async confirmSelectedComicsDownload(unreadOnly: boolean): Promise<void> {
     if (this.batchDownloadBusy || this.selectedIds.size === 0) {
       return
     }
     const host = this.host
     if (host) {
-      const selected = Array.from(this.selectedIds)
+      const scope = UIUtils.getTarget(this.selectedIds)
+      const ids = Array.from(scope)
+      if (ids.some((id: string): boolean => !host.sourceIds.has(id))) {
+        this.showToast(s('suwayomi_shelf_changed'))
+        return
+      }
+      const selected = ids.filter((id: string): boolean => host.canDownload(id))
+      if (!selected.length) {
+        this.showToast(s('suwayomi_no_pending_downloads'))
+        return
+      }
+      const current = (): boolean => this.selectionMode && this.active && this.host === host &&
+        UIUtils.getTarget(this.selectedIds) === scope
       this.getUIContext().showAlertDialog(komaAlertOptions({
         title: s(unreadOnly ? 'suwayomi_enqueue_unread' : 'suwayomi_enqueue_all'),
-        message: AppStrings.format('suwayomi_enqueue_works', String(selected.length)), autoCancel: true,
+        message: selected.length === ids.length ? AppStrings.format('suwayomi_enqueue_works', selected.length) :
+          AppStrings.format('suwayomi_enqueue_subset', ids.length, ids.length - selected.length, selected.length),
+        autoCancel: true,
         primaryButton: { value: s('common_cancel'), action: () => {} },
         secondaryButton: { value: s('suwayomi_server_download'), action: (): void => {
-          if (this.batchDownloadBusy) return
+          if (this.batchDownloadBusy || !current()) return
           this.batchDownloadBusy = true
           void host.download(selected, unreadOnly).then((count: number): void => {
+            if (!current()) return
+            if (!count) {
+              this.showToast(s('suwayomi_no_pending_downloads'))
+              return
+            }
             this.showToast(AppStrings.format('library_download_enqueued', String(count)))
             this.exitSelectionMode()
           }).catch((error: Error): void => {
-            if (error.message !== 'shelf_batch_cancelled') this.showToast(s('suwayomi_change_failed'))
+            if (current() && error.message !== 'shelf_batch_cancelled') this.showToast(s('suwayomi_change_failed'))
           })
             .finally((): void => { this.batchDownloadBusy = false })
         } },
@@ -3803,7 +3873,7 @@ export struct LibraryPage {
       if (!this.hostedUpdatesInTitle) {
         serverActions.push({ label: s('suwayomi_updates'), action: () => { this.onOpenUpdatesRequested() } })
       }
-      serverActions.push({ label: s('suwayomi_downloads'), action: () => { this.onOpenDownloadsRequested() } })
+      serverActions.push({ label: s('suwayomi_manage_downloads'), action: () => { this.onOpenDownloadsRequested() } })
       if (this.serverRepairAvailable) {
         serverActions.push({ label: s('suwayomi_server_settings'), action: () => { this.onRepairServer() } })
       }
@@ -4337,7 +4407,7 @@ export struct LibraryPage {
       Blank()
         .height(this.layoutSafeArea.bottomAvoidHeight + ThemeConstants.SPACE_XL +
           ThemeConstants.SPACE_LG - this.libraryGridRowGap() +
-          this.tabClearance + Math.max(0, this.layoutSafeArea.keyboardHeight))
+          this.shelfTailClearance + Math.max(0, this.layoutSafeArea.keyboardHeight))
         .width('100%')
     }
     .width('100%')
@@ -4954,7 +5024,7 @@ export struct LibraryPage {
         horizontalPadding: this.viewMode === 'list' ? ThemeConstants.SPACE_MD : this.libraryHorizontalInset(),
         contentClipMode: this.gridMotion.cardClipMode(this.libraryScroller),
         bottomPadding: this.simpleCategoryEmpty ? 0 : ThemeConstants.SPACE_XL,
-        floatingTabTailPadding: this.simpleCategoryEmpty ? 0 : this.tabClearance,
+        floatingTabTailPadding: this.simpleCategoryEmpty ? 0 : this.shelfTailClearance,
       }) {
         if (this.simpleCategoryEmpty) {
           ListItem() { this.SimpleEmptyContent() }
@@ -5037,7 +5107,7 @@ export struct LibraryPage {
       contentClipMode: ContentClipMode.BOUNDARY,
       surfaceColor: Color.Transparent,
       bottomPadding: ThemeConstants.SPACE_XL,
-      floatingTabTailPadding: this.tabClearance,
+      floatingTabTailPadding: this.shelfTailClearance,
       deferPrefetch: !pane.current,
     }) {
       ListItemGroup({ header: this.ModernPaneLeadSpace(), space: this.libraryListSpace() }) {
@@ -5216,6 +5286,9 @@ export struct LibraryPage {
           .width('100%').height('100%')
           .transition(TransitionEffect.OPACITY)
         }
+      }
+      if (this.host && this.selectionMode && !this.hostedProgress) {
+        KomaSelectionToolbar({ actions: this.hostedSelectionActions, bottomInset: this.layoutSafeArea.bottomAvoidHeight })
       }
       }
       .width('100%').height('100%')

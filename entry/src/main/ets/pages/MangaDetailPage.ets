@@ -440,6 +440,8 @@ export struct MangaDetailPage {
   private detailMountGeneration: number = 0
   @Local private isInLibrary: boolean = false
   @Local private favoriteCategoryPickerShown: boolean = false
+  private categoryRequest: number = 0
+  private serverActionRevision: number = 0
   @Local private serverCategoryWork?: SuwayomiWork
   @Local private serverCatalogFilters?: SourceCatalogFilterState
   private serverDraft: CategoryPickerDraft = new CategoryPickerDraft()
@@ -489,6 +491,7 @@ export struct MangaDetailPage {
   @Local private personalizationBusy: boolean = false
   private readonly downloadMenu: KomaMenuController = new KomaMenuController()
   private readonly downloadButtonId: string = 'manga-detail-download-button'
+  private readonly serverDownloadButtonId: string = 'manga-detail-server-download-button'
   private unsubscribeDownloads?: () => void
   private downloadRefreshTimer: number = -1
   @Local private localRefreshText: string = ''
@@ -922,7 +925,14 @@ export struct MangaDetailPage {
       const token = transition.routeToken
       const ui = this.getUIContext()
       const entryMode = connectAppearanceState().detailEntryMode
-      if (this.prefersLightweightDetailEntry(entryMode)) {
+      // #506: AUTO may use the ordinary full-layout transition when this
+      // destination already owns its real catalogue. A title card alone is
+      // still pending. Explicit Smooth / Standard and all other sources keep
+      // their original policies. Do not teach AUTO from this forced choice.
+      const readyServerEntry = entryMode === MangaDetailEntryMode.AUTO && !!this.chrome.suwayomi &&
+        this.sourceDetailDataResolved && this.shouldRenderChapterList() &&
+        (this.chapters.length > 0 || !!this.chrome.suwayomi.manga)
+      if (!readyServerEntry && this.prefersLightweightDetailEntry(entryMode)) {
         if (entryMode === MangaDetailEntryMode.AUTO) {
           hiTraceMeter.traceByValue(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaDetailAutoUsesLearnedSmooth',
             mangaDetailEntryPerformance.usesSmooth(transition.mode) ? 1 : 0)
@@ -937,7 +947,9 @@ export struct MangaDetailPage {
           transition.markDetailLayoutReady(token)
         }))
       } else {
-        if (entryMode === MangaDetailEntryMode.AUTO) mangaDetailEntryPerformance.start(token, transition.mode)
+        if (entryMode === MangaDetailEntryMode.AUTO && !readyServerEntry) {
+          mangaDetailEntryPerformance.start(token, transition.mode)
+        }
         // The standard motion waits for the real layout so a list won't mount
         // partway through the animation.
         ui.postFrameCallback(new DetailBodyAfterFrame((): void => {
@@ -1103,7 +1115,11 @@ export struct MangaDetailPage {
     // The library/memory snapshot supplies the first frame. Start revalidation
     // from the destination's actual shown lifecycle. Keep one monitor for this
     // exact path so another visibility callback cannot replace the initial load.
-    if (!this.chrome.visible) return
+    if (!this.chrome.visible) {
+      this.categoryRequest++
+      this.serverActionRevision++
+      return
+    }
     if (!this.initialDetailLoadStarted) {
       this.initialDetailLoadStarted = true
       void this.loadMangaDetail()
@@ -1564,7 +1580,8 @@ export struct MangaDetailPage {
       }
       // An unfetched server chapter can have an unknown total. A complete
       // local download already knows it without another network request.
-      const pageCount = this.chrome.suwayomi && !chapter.pageCount && isDownloaded && summary && summary.pageCount > 0
+      const pageCount = (comic?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE || this.chrome.suwayomi) &&
+        !chapter.pageCount && isDownloaded && summary && summary.pageCount > 0
         ? summary.pageCount : chapter.pageCount
       if (chapter.pageCount === pageCount && chapter.isRead === isRead && (chapter.isBookmarked === true) === isBookmarked &&
         chapter.isDownloaded === isDownloaded && chapter.downloadStatus === downloadStatus &&
@@ -1710,34 +1727,77 @@ export struct MangaDetailPage {
         action: (): void => { if (this.chrome.visible) action() } } }))
   }
 
+  // The title menu and cloud picker share the same server-only confirmation.
+  // Dismissing it must leave pending checks untouched. Never commit them as
+  // part of removal or apply the confirmation to a subsequently opened sheet.
+  private requestServerRemoval(work: SuwayomiWork | undefined, fromPicker: boolean): void {
+    if (!work || !work.manga?.inLibrary || work.busy || this.chrome.suwayomi !== work) return
+    const request = this.categoryRequest
+    const target = work.manga.source?.name ? work.manga.title + ' · ' + work.manga.source.name : work.manga.title
+    this.confirmServerChange(s('suwayomi_remove_library'), target, (): void => {
+      if (this.chrome.suwayomi !== work || this.categoryRequest !== request ||
+        (fromPicker && (!this.favoriteCategoryPickerShown || this.serverCategoryWork !== work))) return
+      void this.changeServerLibrary(work, false)
+    })
+  }
+
   private async changeServerLibrary(work: SuwayomiWork, add: boolean): Promise<void> {
     try {
       const result = await work.setLibrary(add)
-      if (!result) return
+      if (!result || this.chrome.suwayomi !== work) return
       this.params.suwayomi?.onMangaChanged?.(result)
+      if (!add && this.serverCategoryWork === work) this.favoriteCategoryPickerShown = false
       if (this.chrome.visible) this.showToast(s(add ? 'suwayomi_added' : 'suwayomi_detached'))
     } catch (_error) {
-      if (this.chrome.visible) this.showToast(s('suwayomi_change_failed'))
-      // Read the actual state before offering another write.
-      await this.loadServerWork(work, false)
+      // The client already attempted a targeted read. Keep the sheet and
+      // unsaved checks when neither response confirmed the requested state.
+      if (this.chrome.suwayomi === work && this.chrome.visible) this.showToast(s('suwayomi_change_failed'))
     }
   }
 
-  private async changeServerDownloads(work: SuwayomiWork, keys: string[], remove: boolean): Promise<void> {
+  private serverDownloadGuard(work: SuwayomiWork, selection?: Set<string>): () => boolean {
+    const route = this.serverActionRevision
+    return (): boolean => this.chrome.visible && this.chrome.suwayomi === work &&
+      route === this.serverActionRevision && (selection ? this.chapterPresentation.selectionMode &&
+      selection === UIUtils.getTarget(this.chapterPresentation.selectedChapterIds) : !this.chapterPresentation.selectionMode)
+  }
+
+  private serverDownloadResult(work: SuwayomiWork, keys: string[]): void {
+    // A paused or failed chapter is still in the server queue. Offer its
+    // existing controls instead of reporting a missing search result.
+    if (work.hasQueued(keys)) {
+      this.getUIContext().showAlertDialog(komaAlertOptions({
+        title: s('suwayomi_server_download'), message: s('suwayomi_in_queue'), autoCancel: true,
+        primaryButton: { value: s('common_cancel'), action: () => {} },
+        secondaryButton: { value: s('suwayomi_manage_downloads'), action: (): void => {
+          if (this.chrome.visible && work === this.chrome.suwayomi) {
+            this.serverAction(MangaDetailTitleAction.SERVER_QUEUE, work)
+          }
+        } },
+      }))
+    } else this.showToast(s('suwayomi_no_pending_downloads'))
+  }
+
+  private async changeServerDownloads(work: SuwayomiWork, keys: string[], remove: boolean,
+    selection?: Set<string>, unreadOnly: boolean = false): Promise<void> {
+    const current = this.serverDownloadGuard(work, selection)
+    if (!current() || work.busy) return
     try {
-      const changed = await work.download(keys, remove)
-      if (!this.chrome.visible) return
+      const changed = await work.download(keys, remove, unreadOnly)
+      if (!current()) return
       if (!changed) {
-        this.showToast(s('manga_detail_no_matching_chapters'))
+        if (remove) this.showToast(s('manga_detail_no_matching_chapters'))
+        else this.serverDownloadResult(work, keys)
         return
       }
       if (remove) this.showToast(s('suwayomi_download_deleted'))
       else {
-        if (this.chapterPresentation.selectionMode) this.chapterPresentation.setSelectionMode(false, this.getUIContext())
-        this.onOpenSuwayomi({ screen: 'downloads', title: s('suwayomi_downloads'), expectedServerId: work.server })
+        if (selection) this.chapterPresentation.setSelectionMode(false, this.getUIContext())
+        this.serverAction(MangaDetailTitleAction.SERVER_QUEUE, work)
       }
     } catch (_error) {
-      if (this.chrome.visible) this.showToast(s('suwayomi_change_failed'))
+      if (!current()) return
+      this.showToast(s('suwayomi_change_failed'))
       await this.loadServerWork(work, false)
     }
   }
@@ -1756,12 +1816,8 @@ export struct MangaDetailPage {
   private serverAction(action: MangaDetailTitleAction, work: SuwayomiWork): boolean {
     if (action === MangaDetailTitleAction.SERVER_LIBRARY) {
       if (!work.manga || work.busy) return true
-      if (work.manga.inLibrary) {
-        const target = work.manga.source?.name ? work.manga.title + ' · ' + work.manga.source.name : work.manga.title
-        this.confirmServerChange(s('suwayomi_remove_library'), target, (): void => {
-          void this.changeServerLibrary(work, false)
-        })
-      } else void this.changeServerLibrary(work, true)
+      if (work.manga.inLibrary) this.requestServerRemoval(work, false)
+      else void this.changeServerLibrary(work, true)
     } else if (action === MangaDetailTitleAction.SERVER_CATEGORIES) {
       void this.openServerCategories(work)
     } else if (action === MangaDetailTitleAction.SERVER_QUEUE) {
@@ -1773,20 +1829,36 @@ export struct MangaDetailPage {
   }
 
   private async confirmSelectedServerDownloads(work: SuwayomiWork): Promise<void> {
-    if (work.busy) return
-    const selected = this.selectedChapterIds()
+    if (!this.chapterPresentation.selectionMode) return
+    await this.confirmServerDownloads(work, this.selectedChapterIds(), UIUtils.getTarget(this.chapterPresentation.selectedChapterIds))
+  }
+
+  private async confirmServerDownloads(work: SuwayomiWork, candidates: string[], selection?: Set<string>,
+    unreadOnly: boolean = false, limit?: number): Promise<void> {
+    if (work.busy || !candidates.length) return
+    // Every selection change replaces the Set, including exit and re-entry
+    // with the same IDs. A reply belongs to the originating set only.
+    const current = this.serverDownloadGuard(work, selection)
     try {
-      const keys = await work.previewDownloads(selected)
-      const current = this.chapterPresentation.selectedChapterIds
-      if (!this.chrome.visible || this.chrome.suwayomi !== work || !this.chapterPresentation.selectionMode ||
-        current.size !== selected.length || selected.some((key: string): boolean => !current.has(key))) return
-      if (!keys.length) this.showToast(s('manga_detail_no_matching_chapters'))
-      else this.confirmServerChange(s('suwayomi_server_download'),
-        (work.manga?.title ?? '') + ' · ' + this.formatString('manga_detail_chapter_count', [keys.length]), (): void => {
-          void this.changeServerDownloads(work, keys, false)
-        }, false)
-    } catch (_error) {
-      if (this.chrome.visible) this.showToast(s('common_load_failed'))
+      const available = await work.previewDownloads(candidates, unreadOnly)
+      if (!current()) return
+      // Limit after checking the server queue and downloads, independently
+      // of files and queued jobs on the phone.
+      const keys = limit === undefined ? available : this.nextUnreadChapterIds(new Set(available), limit)
+      if (!keys.length) {
+        this.serverDownloadResult(work, candidates)
+        return
+      }
+      const subset = selection && candidates.length > keys.length
+      const chapter = keys.length === 1 ? work.comic?.chapters.find((c: Chapter): boolean => c.id === keys[0]) : undefined
+      const title = (work.manga?.title ?? '') + (chapter?.title ? ' · ' + chapter.title : '')
+      const count = subset ? this.formatString('suwayomi_download_subset', [candidates.length, keys.length]) :
+        this.formatString('manga_detail_chapter_count', [keys.length])
+      this.confirmServerChange(s('suwayomi_server_download'), title + (subset ? '\n' : ' · ') + count, (): void => {
+        if (current()) void this.changeServerDownloads(work, keys, false, selection, unreadOnly)
+      }, false)
+    } catch (error) {
+      if (current()) this.showToast(privateLibraryFailureMessage(error as Error, 'Suwayomi'))
     }
   }
 
@@ -2889,6 +2961,9 @@ export struct MangaDetailPage {
   private handleLibraryBookmark(): void {
     if (this.favoriteChangePending || this.favoriteMatchesShown || this.favoriteCategoryPickerShown ||
       !this.canAddCurrentMangaToLibrary()) return
+    // An in-flight server category request must not replace (or reopen)
+    // the phone picker, even when the phone picker was already dismissed.
+    this.categoryRequest++
     const comicId = this.currentComicId()
     const existing = this.libraryStore?.getComicSummary(comicId)
     if (existing !== undefined) {
@@ -2917,6 +2992,7 @@ export struct MangaDetailPage {
 
   private openFavoriteCategoryPicker(existing?: Comic): void {
     if (!this.canAddCurrentMangaToLibrary() || (existing === undefined && this.isInLibrary)) return
+    this.categoryRequest++
     const categories = this.libraryStore?.listCustomCategories() ?? []
     if (categories.length === 0 && existing === undefined) {
       this.handleAddToLibrary()
@@ -3008,11 +3084,15 @@ export struct MangaDetailPage {
   }
 
   private async openServerCategories(work: SuwayomiWork, returning: boolean = false): Promise<void> {
-    if (work.busy || !work.manga?.inLibrary ||
+    if (work.busy || !work.manga?.inLibrary || this.favoriteChangePending || this.favoriteMatchesShown ||
       this.favoriteCategoryPickerShown && (!returning || work !== this.serverCategoryWork)) return
+    const request = ++this.categoryRequest
+    const current = (): boolean => request === this.categoryRequest && work === this.chrome.suwayomi &&
+      this.chrome.visible && !this.favoriteMatchesShown && !this.favoriteChangePending &&
+      (!this.favoriteCategoryPickerShown || (returning && this.serverCategoryWork === work))
     try {
       const rows = await work.categories()
-      if (work !== this.chrome.suwayomi || !this.chrome.visible || !work.manga?.inLibrary) return
+      if (!current() || !work.manga?.inLibrary) return
       const ids = new Set(work.manga.categories?.nodes.map((row: SuwayomiCategory): number => row.id) ?? [])
       this.serverChoices = rows.map((row: SuwayomiCategory): LibraryCategoryChoice => {
         return { id: String(row.id), name: row.name, initial: ids.has(row.id) ? 'all' : 'none' }
@@ -3022,7 +3102,7 @@ export struct MangaDetailPage {
       this.serverCategoryWork = work
       this.favoriteCategoryPickerShown = true
     } catch (error) {
-      if (work !== this.chrome.suwayomi || !this.chrome.visible) return
+      if (!current()) return
       // A return from management still owns the previous sheet and draft.
       // On failure keep both. Confirmation re-reads the book before editing.
       if (returning && this.serverCategoryWork === work && work.manga?.inLibrary) {
@@ -3060,6 +3140,8 @@ export struct MangaDetailPage {
         title: s('suwayomi_membership'), confirmLabel: s('common_save'),
         managementLabel: s('suwayomi_categories'), choices: this.serverChoices, draft: this.serverDraft,
         saving: this.serverCategoryWork.busy,
+        removalLabel: s('suwayomi_remove_library'),
+        onRequestRemoval: (): void => { this.requestServerRemoval(this.serverCategoryWork, true) },
         onConfirm: (added: string[], removed: string[]): void => { void this.confirmServerCategories(added, removed) },
         onClose: (): void => { this.favoriteCategoryPickerShown = false },
         onManageCategories: (): void => {
@@ -3087,7 +3169,8 @@ export struct MangaDetailPage {
         this.favoriteCategoryPickerShown = false
         this.onManageCategories()
       },
-      canRemoveFavorite: !!this.editingFavoriteId && isRemovableShelfComic(this.libraryStore?.getComicSummary(this.editingFavoriteId)),
+      removalLabel: this.editingFavoriteId && isRemovableShelfComic(this.libraryStore?.getComicSummary(this.editingFavoriteId)) ?
+        s('library_action_remove_from_library') : '',
       onRequestRemoval: (): void => { this.requestFavoriteRemoval() },
     })
   }
@@ -3352,7 +3435,7 @@ export struct MangaDetailPage {
   }
 
   private downloadActionTitle(): string {
-    return s(this.chrome.suwayomi ? 'suwayomi_phone_download' : 'manga_detail_action_download_chapter')
+    return s(this.chrome.suwayomi ? 'chapter_list_selection_download' : 'manga_detail_action_download_chapter')
   }
 
   private confirmDownloadFilteredChapters(chapterIds: string[], mode: ChapterBatchDownloadMode,
@@ -3380,7 +3463,7 @@ export struct MangaDetailPage {
     const work = this.chrome.suwayomi
     if (work && !this.libraryStore?.getComicSummary(work.comicId)) {
       if (!work.comic) return
-      this.confirmServerChange(s('suwayomi_phone_download'), s('downloads_add_to_library_prompt'), (): void => {
+      this.confirmServerChange(this.downloadActionTitle(), s('downloads_add_to_library_prompt'), (): void => {
         if (this.handleAddToLibrary(false)) void this.requestDownloads(chapterIds)
       }, false)
       return
@@ -3480,6 +3563,12 @@ export struct MangaDetailPage {
       }
       return ids
     }
+    return this.nextUnreadChapterIds(eligible, limit)
+  }
+
+  private nextUnreadChapterIds(eligible: Set<string>, limit: number): string[] {
+    const chapters = UIUtils.getTarget(this.chapters)
+    const ids: string[] = []
     if (eligible.size === 0 || limit <= 0) return ids
     const sourceOrder = sourceChapterOrderFor(this.manga?.sourceId)
     const sort = chapterReadingSortFor(this.currentComicId())
@@ -3490,6 +3579,33 @@ export struct MangaDetailPage {
       eligible.delete(chapter.id)
     }
     return ids
+  }
+
+  private serverDownloadMenuGroups(work: SuwayomiWork): KomaMenuGroup[] {
+    const chapters = UIUtils.getTarget(this.chapters).filter((c: MangaChapterItem): boolean => work.downloaded?.has(c.id) === true)
+    const unread = chapters.filter((c: MangaChapterItem): boolean => !c.isRead)
+    const remaining = unread.filter((c: MangaChapterItem): boolean => work.downloaded?.get(c.id) === false).length
+    const request = (unreadOnly: boolean, limit?: number): void => {
+      const keys = (unreadOnly ? unread : chapters).map((chapter: MangaChapterItem): string => chapter.id)
+      void this.confirmServerDownloads(work, keys, undefined, unreadOnly, limit)
+    }
+    const items: KomaMenuAction[] = [
+      { label: s('downloads_next_unread_one'), isEnabled: remaining > 0,
+        action: () => { request(true, 1) } },
+    ]
+    if (remaining > 1) {
+      const count = Math.min(remaining, 5)
+      items.push({ label: this.formatString('downloads_next_unread_many', [count]), action: () => { request(true, count) } })
+    }
+    items.push({ label: s('library_download_unread'), isEnabled: remaining > 0, action: () => { request(true) } })
+    items.push({ label: s('library_download_all'),
+      isEnabled: chapters.some((c: MangaChapterItem): boolean => work.downloaded?.get(c.id) === false),
+      action: () => { request(false) } })
+    items.push({ label: s('chapter_list_menu_enter_selection'), isEnabled: chapters.length > 0,
+      action: () => { this.chapterPresentation.setSelectionMode(true, this.getUIContext()) } })
+    items.push({ label: s('suwayomi_manage_downloads'),
+      action: () => { this.serverAction(MangaDetailTitleAction.SERVER_QUEUE, work) } })
+    return [{ id: 'server-downloads', items }]
   }
 
   private detailDownloadMenuGroups(): KomaMenuGroup[] {
@@ -4183,18 +4299,59 @@ export struct MangaDetailPage {
     }
   }
 
+  // The approved Suwayomi row keeps both downloads visible, then tracking,
+  // phone bookmark and server library (cloud). Do not collapse the destinations
+  // into a shared toggle or derive the cloud state from the phone shelf.
+  @Builder
+  private ServerDownloadButton(work: SuwayomiWork) {
+    KomaActionButton({
+      componentId: this.serverDownloadButtonId,
+      label: s('suwayomi_to_server_short'),
+      kind: 'secondary',
+      horizontalPadding: ThemeConstants.SPACE_XS,
+      fill: true,
+      compact: true,
+      controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
+      isEnabled: !this.chapterPresentation.selectionMode && !work.busy && work.acceptsServerDownloads,
+      action: () => {
+        this.downloadMenu.open(this.getUIContext(), this.serverDownloadButtonId, () => this.serverDownloadMenuGroups(work),
+          () => { DiagnosticLogger.warn('manga_detail_page', 'server_download_menu_open_failed', 'result=failed') })
+      },
+    })
+  }
+
+  @Builder
+  private ServerBookmarkButton(work: SuwayomiWork) {
+    KomaIconButton({
+      icon: $r('sys.symbol.cloud'),
+      accessibilityLabel: s(!work.manga ? 'suwayomi_library' :
+        (work.manga.inLibrary ? 'suwayomi_membership' : 'suwayomi_add_library')),
+      kind: work.manga?.inLibrary ? 'primary' : 'secondary',
+      controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
+      iconSize: ThemeConstants.FONT_SIZE_TITLE,
+      iconWeight: FontWeight.Bold,
+      isEnabled: !!work.manga && !work.busy && !this.favoriteCategoryPickerShown && !this.favoriteMatchesShown,
+      action: () => {
+        this.serverAction(work.manga?.inLibrary ? MangaDetailTitleAction.SERVER_CATEGORIES :
+          MangaDetailTitleAction.SERVER_LIBRARY, work)
+      },
+    })
+  }
+
   @Builder
   private SecondaryActions() {
-    Row({ space: ThemeConstants.SPACE_MD }) {
+    Row({ space: this.chrome.suwayomi ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_MD }) {
       KomaActionButton({
         componentId: this.downloadButtonId,
         label: this.downloadActionTitle(),
         kind: 'secondary',
-        icon: $r('sys.symbol.arrow_down_to_line'),
+        icon: this.chrome.suwayomi ? undefined : $r('sys.symbol.arrow_down_to_line'),
+        horizontalPadding: this.chrome.suwayomi ? ThemeConstants.SPACE_XS : undefined,
         fill: true,
         compact: true,
         controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
-        isEnabled: this.chrome.chapterDownloadAvailable && this.chapters.length > 0 && !this.downloadBusy,
+        isEnabled: this.chrome.chapterDownloadAvailable && this.chapters.length > 0 && !this.downloadBusy &&
+          (!this.chrome.suwayomi || !this.chapterPresentation.selectionMode),
         action: () => {
           // Attach to the native Button. A modifier on the custom component
           // wraps it and loses the layout weight used by this action row.
@@ -4202,7 +4359,9 @@ export struct MangaDetailPage {
             () => { DiagnosticLogger.warn('manga_detail_page', 'download_menu_open_failed', 'result=failed') })
         },
       })
-
+      if (this.chrome.suwayomi) {
+        this.ServerDownloadButton(this.chrome.suwayomi)
+      }
       if (this.sourceCommentsAvailable('manga')) {
         KomaIconButton({
           icon: $r('sys.symbol.topic_message'),
@@ -4236,6 +4395,9 @@ export struct MangaDetailPage {
           accessibilityLabel: s(this.isInLibrary ? 'library_action_categories' : 'common_add_to_library'),
           action: () => { this.handleLibraryBookmark() },
         })
+        if (this.chrome.suwayomi) {
+          this.ServerBookmarkButton(this.chrome.suwayomi)
+        }
       }
     }
     .width('100%')
@@ -5178,7 +5340,9 @@ export struct MangaDetailPage {
         chapterCommentsAvailable: this.sourceCommentsAvailable('chapter'),
         onChapterComments: (chapterId: string, title: string) => { this.openSourceComments(chapterId, title) },
         downloadActionsAvailable: this.chrome.chapterDownloadAvailable,
+        serverWork: !!this.chrome.suwayomi,
         serverDownloads: this.chrome.suwayomi?.downloaded,
+        serverDownloadable: this.chrome.suwayomi?.acceptsServerDownloads ?? false,
         onServerDownload: (id: string, remove: boolean): void => { this.requestServerDownload(id, remove) },
         comicId: this.currentComicId(),
         presentation: this.chapterPresentation,
@@ -5435,20 +5599,24 @@ export struct MangaDetailPage {
   }
 
   @Monitor('chrome.chapterPresentation.selectionMode', 'chrome.chapterPresentation.selectedChapterIds',
-    'chrome.chapterDownloadAvailable', 'downloadBusy')
+    'chrome.chapterDownloadAvailable', 'downloadBusy', 'chapters')
   private syncChapterSelectionActions(): void {
     const hasSelection = this.chapterPresentation.selectionMode && this.chapterPresentation.selectedChapterIds.size > 0
-    this.chrome.selectedChapterDownloadEnabled = hasSelection && this.chrome.chapterDownloadAvailable && !this.downloadBusy
+    this.chrome.selectedChapterDownloadEnabled = hasSelection && this.chrome.chapterDownloadAvailable && !this.downloadBusy &&
+      (!this.chrome.suwayomi || this.batchDownloadChapterIds(Array.from(this.chapterPresentation.selectedChapterIds),
+        ChapterBatchDownloadMode.NOT_DOWNLOADED).length > 0)
   }
 
   @Computed
   private get chapterToolbarActions(): KomaSelectionToolbarAction[] {
-    const hasSelection = this.chapterPresentation.selectedChapterIds.size > 0
-    return [
+    const selected = this.chapterPresentation.selectedChapterIds
+    const hasSelection = selected.size > 0
+    const work = this.chrome.suwayomi
+    const actions: KomaSelectionToolbarAction[] = [
       { id: 'detail-selected-download', icon: $r('sys.symbol.arrow_down_to_line'),
-        label: s(this.chrome.suwayomi ? 'suwayomi_to_phone_short' : 'chapter_list_selection_download'),
-        accessibilityText: this.downloadActionTitle(),
-        enabled: hasSelection && this.chrome.chapterDownloadAvailable && !this.downloadBusy,
+        label: s('chapter_list_selection_download'),
+        accessibilityText: this.chrome.suwayomi ? s('suwayomi_device_download') : this.downloadActionTitle(),
+        enabled: this.chrome.selectedChapterDownloadEnabled,
         onClick: (): void => { this.downloadSelectedChapters() } },
       { id: 'detail-selected-mark-read', icon: $r('sys.symbol.checkmark_circle'),
         label: s('chapter_list_filter_read'), accessibilityText: s('chapter_list_menu_mark_read'), enabled: hasSelection,
@@ -5457,6 +5625,12 @@ export struct MangaDetailPage {
         label: s('chapter_list_filter_unread'), accessibilityText: s('chapter_list_menu_mark_unread'), enabled: hasSelection,
         onClick: (): void => { this.markSelectedChaptersRead(false) } },
     ]
+    if (work) {
+      actions.splice(1, 0, { id: 'detail-selected-server-download', icon: ThemeConstants.SERVER_DOWNLOAD_ICON,
+        label: s('suwayomi_to_server_short'), accessibilityText: s('suwayomi_server_download'),
+        enabled: work.canDownload(selected), onClick: (): void => { void this.confirmSelectedServerDownloads(work) } })
+    }
+    return actions
   }
 
   @Builder

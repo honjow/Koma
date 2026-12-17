@@ -4,13 +4,14 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 @ComponentV2
 export struct DownloadQueueHeader {
   @Param @Require summary: string[]
+  @Param icon: Resource = $r('sys.symbol.arrow_down_to_line')
   @BuilderParam @Require controls: () => void
 
   build() {
     Column({ space: ThemeConstants.SPACE_MD }) {
       Row({ space: ThemeConstants.SPACE_MD }) {
         Stack({ alignContent: Alignment.Center }) {
-          SymbolGlyph($r('sys.symbol.arrow_down_to_line'))
+          SymbolGlyph(this.icon)
             .fontSize(ThemeConstants.FONT_SIZE_H2)
             .fontColor([ThemeConstants.BRAND_PRIMARY])
         }

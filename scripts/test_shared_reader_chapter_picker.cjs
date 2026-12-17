@@ -947,7 +947,7 @@ test('ordinary first-read owners keep explicit chapter and resume before earlies
  assert.equal(index.readerChapterIdForOpen(phone,'up'),'up')
  progress=undefined
  const Detail=subject('../pages/MangaDetailPage.ets','MangaDetailPage',
-  ['downloadUnreadChapterIds','batchDownloadChapterIds','readingChaptersValue','firstUnreadChapterValue','firstUnreadChapterId',
+  ['downloadUnreadChapterIds','nextUnreadChapterIds','batchDownloadChapterIds','readingChaptersValue','firstUnreadChapterValue','firstUnreadChapterId',
    'primaryReadChapterValue','primaryReadChapterId'],globals)
  // Detail consumes the decorated flags. Update them with the same read facts.
  for (const row of comic.chapters) Object.defineProperty(row,'isRead',{get:()=>read.has(row.id),enumerable:true})

@@ -1,5 +1,6 @@
 import { KomaTextInputDialog } from '../components/ui/KomaTextInputDialog'
 import { komaCustomDialogOptions } from '../theme/KomaPopupOptions'
+import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
 import { privateLibraryOrigin } from '../remote/PrivateLibraryRequest'
 import { sameSuwayomiStore, SuwayomiExtensionStore } from '../remote/SuwayomiModels'
 import { PrivateLibraryState, PrivateLibraryStatus } from '../components/PrivateLibraryState'
@@ -61,27 +62,33 @@ export struct SuwayomiManagement {
     if (!this.live) return
     this.stores = rows
     this.ready = true
+    this.status.failure = undefined
   }
 
   // A missing mutation reply is ambiguous. Retry always reads before offering another change.
   private async reload(remove?: string): Promise<void> {
     if (this.routeVisibility.busy || !this.live) return
     this.menu.close()
+    let sent = false
     this.routeVisibility.busy = true
     try {
       await this.read()
       if (remove && this.live && this.routeVisibility.shown && this.hasUrl(remove)) {
         // Even when a response is lost, the next action is always a read.
         // A successful reply also needs to match the actual repository list.
+        sent = true
         try { await this.client.changeStore(remove, false) } catch (_error) {}
         if (!this.live) return
         await this.read()
-        if (this.hasUrl(remove)) throw new Error('repository_still_present')
+        if (!this.live) return
+        if (this.hasUrl(remove)) {
+          this.status.fail('suwayomi_stores', () => this.reload(), undefined, 'suwayomi_store_remove_failed')
+          return
+        }
       }
-      this.status.failure = undefined
     } catch (error) {
       if (this.live) {
-        this.status.fail(remove ? 'suwayomi_change_failed' : 'common_load_failed', () => this.reload(), error as Error)
+        this.status.fail(sent ? 'suwayomi_change_failed' : 'common_load_failed', () => this.reload(), error as Error)
       }
     } finally {
       if (this.live) this.routeVisibility.busy = false
@@ -102,7 +109,9 @@ export struct SuwayomiManagement {
   }
 
   private edit(url?: string): void {
-    if (this.dialogOpening || this.dialog >= 0 || this.saving || this.routeVisibility.busy || !this.ready) return
+    // Like the subscription editor, creation accepts a draft even if the
+    // first list request failed. saveStore must still read before writing.
+    if (this.dialogOpening || this.dialog >= 0 || this.saving || this.routeVisibility.busy) return
     this.submitted = ''
     this.acceptedUrl = ''
     this.editingUrl = url
@@ -139,8 +148,16 @@ export struct SuwayomiManagement {
     }
     const before = this.editingUrl
     if (before && sameSuwayomiStore(url, before)) return true
-    await this.read()
-    if (!this.live) return false
+    // Read before writing, including retries after a lost reply. If this
+    // lookup fails we know the current attempt sent no mutation.
+    try {
+      await this.read()
+    } catch (error) {
+      if (this.live) this.draftError = s('suwayomi_store_read_failed') + ' · ' +
+        privateLibraryFailureMessage(error as Error, 'Suwayomi')
+      return false
+    }
+    if (!this.live || !this.routeVisibility.shown) return false
     if (this.hasUrl(url) && url !== this.submitted) {
       this.draftError = s('suwayomi_store_duplicate')
       return false
@@ -163,10 +180,17 @@ export struct SuwayomiManagement {
     if (!this.live || !this.hasUrl(url)) return false
     if (before && sameSuwayomiStore(before, this.acceptedUrl)) return true
     if (before && this.hasUrl(before)) {
+      if (!this.routeVisibility.shown) return false
       await this.client.changeStore(before, false)
       await this.read()
     }
     return this.hasUrl(url) && (!before || !this.hasUrl(before))
+  }
+
+  // A successful read distinguishes an absent repository from an edit
+  // that added the replacement but failed to remove the previous URL.
+  private storeResultError(value: string): string {
+    return s(this.hasUrl(value) ? 'suwayomi_store_partial' : 'suwayomi_store_add_failed')
   }
 
   private async save(): Promise<void> {
@@ -178,22 +202,20 @@ export struct SuwayomiManagement {
     try {
       const confirmed = await this.saveStore(value)
       if (!this.live) return
-      if (confirmed) {
-        this.status.failure = undefined
-        this.closeDialog()
-      } else if (!this.draftError) this.draftError = s('suwayomi_change_failed')
-    } catch (error) {
+      if (confirmed) this.closeDialog()
+      else if (!this.draftError) this.draftError = this.storeResultError(value)
+    } catch (_error) {
       if (!this.live) return
       try {
         await this.read()
         if (!this.live) return
         const saved = this.hasUrl(value) && (!this.editingUrl || !this.hasUrl(this.editingUrl))
         if (saved) this.closeDialog()
-        else this.draftError = s(this.hasUrl(value) ? 'suwayomi_store_partial' : 'suwayomi_change_failed')
+        else this.draftError = this.storeResultError(value)
       } catch (_readError) {
         // Keep the draft. A subsequent Save first checks whether the server
         // already added the requested URL or removed the old one.
-        if (this.live) this.draftError = s('suwayomi_change_failed')
+        if (this.live) this.draftError = s('suwayomi_store_unconfirmed')
       }
     } finally {
       if (this.live) {

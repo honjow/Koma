@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit'
-import { SuwayomiManga, SuwayomiCategory, SuwayomiSource, SuwayomiChapter, retainSuwayomiChapters, suwayomiChapterId, suwayomiComic,
+import { SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiManga, SuwayomiCategory, SuwayomiSource, SuwayomiChapter, retainSuwayomiChapters, suwayomiChapterId, suwayomiComic,
   suwayomiId } from '../remote/SuwayomiModels'
 import { Comic } from './ComicModels'
 import { RemoteServerStore } from './RemoteServerStore'
@@ -99,6 +99,12 @@ export class SuwayomiWork {
     this.live = false
   }
 
+  // The local source already lives on the server. Keep its confirmed
+  // chapter identities for phone-only subtitles, but never enqueue or delete.
+  get acceptsServerDownloads(): boolean {
+    return this.downloaded !== undefined && (this.manga?.sourceId ?? this.manga?.source?.id) !== SUWAYOMI_LOCAL_SOURCE_ID
+  }
+
   private markDownloads(chapters: SuwayomiChapter[]): void {
     const flags = new Map<string, boolean>()
     for (const chapter of chapters) flags.set(suwayomiChapterId(this.server, chapter.id), chapter.isDownloaded)
@@ -118,6 +124,7 @@ export class SuwayomiWork {
       const saved = current()
       const comic = suwayomiComic(this.server, result.details, saved)
       if (comic.id !== this.comicId) throw new Error('missing_catalogue')
+      this.manga = result.details.manga
       if (!comic.chapterCount && (saved?.chapterCount ?? 0) > 0) {
         // A validated empty catalogue cannot authorize any per-chapter
         // server action. Keep the phone catalogue and files on screen.
@@ -129,7 +136,6 @@ export class SuwayomiWork {
       if (retained) retainSuwayomiChapters(comic, retained, phoneChapters)
       client.rememberDetails(result.details)
       this.pending = result.pending
-      this.manga = result.details.manga
       this.markDownloads(result.details.chapters)
       this.comic = comic
       return comic
@@ -153,16 +159,31 @@ export class SuwayomiWork {
     }
   }
 
+  // Keep the toolbar and title menu on the same per-destination eligibility.
+  // A locally retained chapter missing from the server map is never a target.
+  canDownload(keys: Set<string>): boolean {
+    return !this.busy && this.acceptsServerDownloads &&
+      Array.from(keys).some((key: string): boolean => this.downloaded?.get(key) === false)
+  }
+
+  hasQueued(keys: string[]): boolean {
+    const queue = RemoteServerStore.currentSuwayomiSession(this.server)?.knownQueue
+    if (!queue) return false
+    const selected = new Set(keys)
+    return queue.queue.some((row): boolean =>
+      row.manga.id === this.id && selected.has(suwayomiChapterId(this.server, row.chapter.id)))
+  }
+
   /** @throws 目录或队列无法核实时保留选择，不发出下载请求。 */
-  async previewDownloads(keys: string[]): Promise<string[]> {
-    if (!this.live || this.busy || !this.downloaded) return []
+  async previewDownloads(keys: string[], unreadOnly: boolean = false): Promise<string[]> {
+    if (!this.live || this.busy || !this.acceptsServerDownloads) return []
     this.busy = true
     try {
       const client = await this.store.suwayomiClient(this.server)
       if (!this.live) return []
       const ids = keys.filter((key: string): boolean => this.downloaded?.has(key) === true)
         .map((key: string): number => suwayomiId(key, this.server, 'chapter'))
-      const wanted = await client.missingDownloads(this.id, ids, () => this.live, true)
+      const wanted = await client.missingDownloads(this.id, ids, () => this.live, true, unreadOnly)
       return wanted.map((id: number): string => suwayomiChapterId(this.server, id))
     } finally {
       this.busy = false
@@ -170,8 +191,8 @@ export class SuwayomiWork {
   }
 
   /** @throws 下载变更未确认时由详情保留原选择并回读。 */
-  async download(keys: string[], remove: boolean): Promise<boolean> {
-    if (!this.live || this.busy || !keys.length || !this.comic || !this.downloaded) return false
+  async download(keys: string[], remove: boolean, unreadOnly: boolean = false): Promise<boolean> {
+    if (!this.live || this.busy || !keys.length || !this.comic || !this.downloaded || !this.acceptsServerDownloads) return false
     const valid = new Set<string>(this.comic.chapters.map((chapter): string => chapter.id))
     if (keys.some((key: string): boolean => !valid.has(key))) return false
     const downloads = this.downloaded
@@ -182,29 +203,30 @@ export class SuwayomiWork {
     try {
       const client = await this.store.suwayomiClient(this.server)
       if (!this.live) return false
+      if (!remove) {
+        // The validated mutation receipt is authoritative. Refreshing a
+        // whole catalogue cannot revoke a confirmed enqueue on a slow link.
+        return await client.enqueueMissing(this.id, ids, () => this.live, keys.length > 1, unreadOnly) > 0
+      }
       let changed = false
-      if (remove) {
-        if (ids.length !== 1) return false
-        const current = await client.chapters(this.id, ids)
-        if (!this.live) return false
-        if (current.length === 1 && current[0].isDownloaded) {
-          try {
-            await client.deleteDownload(ids[0])
-          } catch (error) {
-            // A vanished reply does not justify a second delete.
-            const checked = await client.chapters(this.id, ids)
-            if (checked.length !== 1 || checked[0].isDownloaded) throw error as Error
-          }
-          changed = true
+      if (ids.length !== 1) return false
+      const current = await client.chapters(this.id, ids)
+      if (!this.live) return false
+      if (current.length === 1 && current[0].isDownloaded) {
+        try {
+          await client.deleteDownload(ids[0])
+        } catch (error) {
+          // A vanished reply does not justify a second delete.
+          const checked = await client.chapters(this.id, ids)
+          if (checked.length !== 1 || checked[0].isDownloaded) throw error as Error
         }
-      } else {
-        changed = await client.enqueueMissing(this.id, ids, () => this.live, keys.length > 1) > 0
+        changed = true
       }
       const rows = await client.chapters(this.id)
       if (!this.live) return false
       client.replaceChapterFrame(this.id, rows)
       this.markDownloads(rows)
-      if (remove && changed && !rows.some((row): boolean => row.id === ids[0] && !row.isDownloaded)) {
+      if (changed && !rows.some((row): boolean => row.id === ids[0] && !row.isDownloaded)) {
         throw new Error('download_not_confirmed')
       }
       return changed

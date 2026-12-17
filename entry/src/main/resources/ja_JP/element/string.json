@@ -594,6 +594,22 @@
       "value": "新しいリポジトリを追加しました。以前のリポジトリは別途削除してください。"
     },
     {
+      "name": "suwayomi_store_read_failed",
+      "value": "リポジトリ一覧を読み込めませんでした"
+    },
+    {
+      "name": "suwayomi_store_add_failed",
+      "value": "リポジトリは追加されていません。URL とサーバーからのアクセスを確認して、もう一度お試しください。"
+    },
+    {
+      "name": "suwayomi_store_unconfirmed",
+      "value": "変更を確認できませんでした。再試行時にまずリポジトリ一覧を確認します。"
+    },
+    {
+      "name": "suwayomi_store_remove_failed",
+      "value": "リポジトリはまだ一覧にあります。確認してからもう一度削除してください。"
+    },
+    {
       "name": "suwayomi_store_placeholder",
       "value": "https://example.com/index.pb"
     },
@@ -646,8 +662,12 @@
       "value": "%s 件の作品をサーバーのキューに追加しますか？ダウンロード済みまたは待機中の話はスキップされます。"
     },
     {
-      "name": "suwayomi_to_phone_short",
-      "value": "端末保存"
+      "name": "suwayomi_enqueue_subset",
+      "value": "選択した %s 件のうち %s 件はサーバー上のローカル作品です。残り %s 件のチャプターをキューに追加しますか？ダウンロード済みまたは待機中のものは除きます。"
+    },
+    {
+      "name": "suwayomi_shelf_changed",
+      "value": "ライブラリから削除された作品があります。更新してから選び直してください。"
     },
     {
       "name": "suwayomi_verify_packages",
@@ -714,12 +734,44 @@
       "value": "ソースの絞り込み項目が変更されました。条件を確認してから検索してください"
     },
     {
-      "name": "suwayomi_phone_downloads_title",
+      "name": "suwayomi_device_downloads_title",
       "value": "端末のダウンロード管理"
     },
     {
       "name": "suwayomi_history_erase_note",
       "value": "Suwayomi サーバー上の進捗は残ります。作品を再度開くと同期されることがあります。"
+    },
+    {
+      "name": "suwayomi_to_server_short",
+      "value": "遠隔保存"
+    },
+    {
+      "name": "suwayomi_manage_downloads",
+      "value": "サーバーのダウンロード管理"
+    },
+    {
+      "name": "suwayomi_in_library",
+      "value": "サーバー登録済み"
+    },
+    {
+      "name": "suwayomi_in_queue",
+      "value": "チャプターはすでにサーバーのキューにあります。ダウンロード管理で進捗の確認や再試行ができます。"
+    },
+    {
+      "name": "suwayomi_no_pending_downloads",
+      "value": "サーバーにダウンロードするチャプターはありません"
+    },
+    {
+      "name": "suwayomi_select_chapter",
+      "value": "このチャプターを選択"
+    },
+    {
+      "name": "suwayomi_local_copy",
+      "value": "端末のみ"
+    },
+    {
+      "name": "suwayomi_server_copy",
+      "value": "サーバー保存済み"
     },
     {
       "name": "suwayomi_library",
@@ -774,7 +826,7 @@
       "value": "操作を確認できません。再読み込みして結果を確認してください"
     },
     {
-      "name": "suwayomi_phone_download",
+      "name": "suwayomi_device_download",
       "value": "端末にダウンロード"
     },
     {
@@ -831,7 +883,7 @@
     },
     {
       "name": "suwayomi_downloads_hint",
-      "value": "章のメニューから「サーバーにダウンロード」を選択してください"
+      "value": "作品詳細の「遠隔保存」からチャプターを追加できます"
     },
     {
       "name": "suwayomi_status",

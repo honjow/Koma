@@ -1740,12 +1740,16 @@ struct Index {
         'isEnabled': canChange, 'action': (): void => { chrome.request('toggleAll') },
       }
       const enabled = chrome.selectedKeys.size > 0 && canChange
-      const download: Record<string, Object> = { 'label': AppStrings.get(server ? 'suwayomi_server_download' : 'manga_detail_action_download_chapter'),
+      const download: Record<string, Object> = { 'label': AppStrings.get(server ? 'suwayomi_to_server_short' : 'manga_detail_action_download_chapter'),
         'isEnabled': enabled, 'action': (): void => { chrome.request('download') } }
       const mark: Record<string, Object> = { 'label': AppStrings.get('chapter_list_menu_mark_read'),
         'isEnabled': enabled, 'action': (): void => { chrome.request('markRead') } }
       const items: Record<string, Object>[] = [{ 'content': select }, { 'content': download }, { 'content': mark }]
-      content['menu'] = { 'value': items, 'maxCount': 2 } as Record<string, Object>
+      if (server) {
+        download['icon'] = ThemeConstants.SERVER_DOWNLOAD_ICON
+        mark['icon'] = $r('sys.symbol.checkmark_circle')
+      }
+      content['menu'] = { 'value': items, 'maxCount': server ? 3 : 2 } as Record<string, Object>
       return options
     }
     // The dot follows the unread-only view, independently of the shelf's new-update badge.
@@ -8346,14 +8350,12 @@ struct Index {
       const hasSelection = count > 0
       // The native selection title already carries the selected count. On a
       // Suwayomi work each destination can skip a different set of chapters.
-      add(items, chrome.suwayomi ? 'suwayomi_phone_download' : 'chapter_list_menu_download_selected',
+      add(items, chrome.suwayomi ? 'chapter_list_selection_download' : 'chapter_list_menu_download_selected',
         MangaDetailTitleAction.DOWNLOAD_SELECTED_CHAPTERS,
         hasSelection && chrome.selectedChapterDownloadEnabled, chrome.suwayomi ? undefined : count)
-      if (chrome.suwayomi?.downloaded) {
-        const remote = chrome.suwayomi.downloaded
-        const eligible = Array.from(chrome.chapterPresentation.selectedChapterIds)
-          .some((id: string): boolean => remote.get(id) === false)
-        add(items, 'suwayomi_server_download', MangaDetailTitleAction.SERVER_DOWNLOAD_SELECTED, eligible && !chrome.suwayomi.busy)
+      if (chrome.suwayomi) {
+        add(items, 'suwayomi_server_download', MangaDetailTitleAction.SERVER_DOWNLOAD_SELECTED,
+          chrome.suwayomi.canDownload(chrome.chapterPresentation.selectedChapterIds))
       }
       add(items, 'chapter_list_menu_mark_read', MangaDetailTitleAction.MARK_SELECTED_CHAPTERS_READ, hasSelection)
       add(items, 'chapter_list_menu_mark_unread', MangaDetailTitleAction.MARK_SELECTED_CHAPTERS_UNREAD, hasSelection)
@@ -8392,7 +8394,7 @@ struct Index {
         const downloads: KomaMenuAction[] = []
         add(downloads, 'chapter_list_menu_download_incomplete', MangaDetailTitleAction.DOWNLOAD_INCOMPLETE)
         add(downloads, 'chapter_list_menu_retry_failed', MangaDetailTitleAction.RETRY_FAILED_DOWNLOADS)
-        chapters.push({ label: AppStrings.get(chrome.suwayomi ? 'suwayomi_phone_download' : 'manga_detail_action_download_chapter'),
+        chapters.push({ label: AppStrings.get(chrome.suwayomi ? 'chapter_list_selection_download' : 'manga_detail_action_download_chapter'),
           children: downloads, action: (): void => {} })
       }
     }
@@ -8400,7 +8402,7 @@ struct Index {
     if (remote?.manga) {
       const server: KomaMenuAction[] = []
       if (remote.manga.inLibrary) add(server, 'suwayomi_membership', MangaDetailTitleAction.SERVER_CATEGORIES, !remote.busy)
-      add(server, 'suwayomi_downloads', MangaDetailTitleAction.SERVER_QUEUE)
+      add(server, 'suwayomi_manage_downloads', MangaDetailTitleAction.SERVER_QUEUE)
       add(server, remote.manga.inLibrary ? 'suwayomi_remove_library' : 'suwayomi_add_library',
         MangaDetailTitleAction.SERVER_LIBRARY, !remote.busy)
       return [{ id: 'server', items: server }, { id: 'chapters', items: chapters },

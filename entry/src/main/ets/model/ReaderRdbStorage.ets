@@ -327,6 +327,9 @@ export interface SuwayomiPending {
   revision: string
   page?: number
   pageTime?: number
+  // With no pending page, the same nullable clock may fence a posting
+  // racing an erase. It never contains a page index or a reading time.
+  erasedThrough?: number
   // Only an exact echo of an earlier local turn can bypass the server clock.
   acknowledgedPage?: number
   acknowledgedTime?: number
@@ -337,6 +340,12 @@ export interface SuwayomiPending {
 // A single row can contain independent edits made during a request. Store
 // one 128-bit revision per field in the existing TEXT key. Existing journals
 // have one 32-character revision, shared until each field is edited again.
+// A bookmark that survived an erase or a progress-only restore can
+// still be waiting for its own ACK. Keep only a late-response cutoff,
+// never a page or its reading time.
+const CLEAR_PENDING_READING = 'UPDATE suwayomi_pending SET page_time = ' +
+  'CASE WHEN page_index IS NULL AND bookmarked IS NOT NULL THEN page_time ELSE NULL END, ' +
+  'page_index = NULL, is_read = NULL'
 const PAGE_REVISION = 'substr(revision,1,32)'
 const READ_REVISION = 'substr(revision || revision,33,32)'
 const BOOKMARK_REVISION = 'substr(revision || revision || revision,65,32)'
@@ -1142,9 +1151,31 @@ export class ReaderRdbStorage {
       comicId === undefined ? [server] : [server, comicId]),
       (row: relationalStore.ResultSet): SuwayomiPending => ({
         comicId: row.getString(0), chapterId: row.getString(1), revision: row.getString(2),
-        page: integerColumn(row, 3), pageTime: integerColumn(row, 4), read: booleanColumn(row, 5),
+        page: integerColumn(row, 3), pageTime: row.isColumnNull(3) ? undefined : integerColumn(row, 4),
+        erasedThrough: row.isColumnNull(3) ? integerColumn(row, 4) : undefined, read: booleanColumn(row, 5),
         bookmarked: booleanColumn(row, 6), acknowledgedPage: integerColumn(row, 7), acknowledgedTime: integerColumn(row, 8),
       }))
+  }
+
+  // Only a retained bookmark can trigger an unsolicited read after an
+  // erase. Until that bookmark is settled, remember the *end* of a stale
+  // upload, including reply loss. Never retain the erased page or flag.
+  // A new page replaces both fields, and a bookmark ACK drops the row.
+  /** @throws 写入失败时中断过期的同步。 */
+  fenceErasedSuwayomiUploads(rows: SuwayomiPending[], keepOverlap: boolean): void {
+    const now = Date.now()
+    writeUserRecords(this.store, (): void => {
+      for (const row of rows) {
+        if (row.page === undefined && row.read === undefined) continue
+        this.store.executeSync('UPDATE suwayomi_pending SET page_time = MAX(IFNULL(page_time, 0), ?) ' +
+          'WHERE comic_id = ? AND chapter_id = ? AND page_index IS NULL AND is_read IS NULL ' +
+          'AND bookmarked IS NOT NULL AND ' + PAGE_REVISION + ' = ?',
+          [row.acknowledgedTime ?? now, row.comicId, row.chapterId, pendingFieldRevision(row.revision, 0)])
+        // A real turn after the erase owns a different revision. Only a
+        // matching reply to the old upload can explain its late timestamp.
+        if (keepOverlap && row.page !== undefined && row.acknowledgedPage === row.page) this.retainOverlappingReceipt(row)
+      }
+    })
   }
 
   // ACK and state application are separate commits. If the latter failed,
@@ -1193,8 +1224,13 @@ export class ReaderRdbStorage {
     }
     this.store.executeSync('DELETE FROM suwayomi_page_receipts WHERE comic_id = ? AND chapter_id = ?',
       [row.comicId, row.chapterId])
-    if (cleared === 1 || row.acknowledgedPage === undefined || row.acknowledgedTime === undefined) return
-    this.store.executeSync('INSERT INTO suwayomi_page_receipts (comic_id, chapter_id, page_index, page_time) ' +
+    if (cleared !== 1) this.retainOverlappingReceipt(row)
+  }
+
+  /** @throws 重叠上传的回执无法保留时回滚同步事务。 */
+  private retainOverlappingReceipt(row: SuwayomiPending): void {
+    if (row.acknowledgedPage === undefined || row.acknowledgedTime === undefined) return
+    this.store.executeSync('INSERT OR REPLACE INTO suwayomi_page_receipts (comic_id, chapter_id, page_index, page_time) ' +
       'SELECT comic_id, chapter_id, ?, ? FROM suwayomi_pending WHERE comic_id = ? AND chapter_id = ? ' +
       'AND page_index IS NOT NULL AND page_time < ?',
       [row.acknowledgedPage, row.acknowledgedTime, row.comicId, row.chapterId, row.acknowledgedTime])
@@ -1241,8 +1277,7 @@ export class ReaderRdbStorage {
           // History erase explicitly preserves bookmarks. A pending removal
           // (bookmarked = 0) matters just as much as an offline addition.
           this.store.executeSync('DELETE FROM suwayomi_pending WHERE comic_id = ? AND bookmarked IS NULL', [comicId])
-          this.store.executeSync('UPDATE suwayomi_pending SET page_index = NULL, page_time = NULL, ' +
-            'is_read = NULL WHERE comic_id = ?', [comicId])
+          this.store.executeSync(CLEAR_PENDING_READING + ' WHERE comic_id = ?', [comicId])
           this.store.executeSync('DELETE FROM suwayomi_page_receipts WHERE comic_id = ?', [comicId])
           this.store.executeSync('DELETE FROM suwayomi_upload_times WHERE comic_id = ?', [comicId])
         }
@@ -1384,7 +1419,7 @@ export class ReaderRdbStorage {
       return
     }
     if (progress) {
-      this.store.executeSync('UPDATE suwayomi_pending SET page_index = NULL, page_time = NULL, is_read = NULL')
+      this.store.executeSync(CLEAR_PENDING_READING)
     } else {
       this.store.executeSync('UPDATE suwayomi_pending SET bookmarked = NULL WHERE bookmarked = 0 AND EXISTS (' +
         'SELECT 1 FROM reader_chapter_states_all c WHERE c.comic_id = suwayomi_pending.comic_id ' +

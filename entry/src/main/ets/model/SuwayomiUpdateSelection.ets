@@ -2,11 +2,12 @@ import { LibraryChapterUpdate } from './LibraryChapterUpdates'
 import { updateRowKey } from './LibraryUpdatePresentation'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import type { SuwayomiClient } from '../remote/SuwayomiClient'
-import { suwayomiChapterId, suwayomiComicId, suwayomiId } from '../remote/SuwayomiModels'
+import { SUWAYOMI_LOCAL_SOURCE_ID, suwayomiChapterId, suwayomiComicId, suwayomiId } from '../remote/SuwayomiModels'
 
 export interface SuwayomiUpdateTarget extends LibraryChapterUpdate {
   read: boolean
   downloaded: boolean
+  localSource: boolean
 }
 
 // "All" is a snapshot of identities, not an instruction to mount the full
@@ -34,7 +35,8 @@ export async function collectUpdateSelection(client: SuwayomiClient, unread: boo
     for (const item of page.nodes) {
       const target: SuwayomiUpdateTarget = {
         comicId: suwayomiComicId(client.serverId, item.mangaId), chapterId: suwayomiChapterId(client.serverId, item.id),
-        discoveredAt: Number(item.fetchedAt) * 1000, read: item.isRead, downloaded: item.isDownloaded }
+        discoveredAt: Number(item.fetchedAt) * 1000, read: item.isRead, downloaded: item.isDownloaded,
+        localSource: item.manga.sourceId === SUWAYOMI_LOCAL_SOURCE_ID }
       const key = updateRowKey(target)
       if (result.has(key)) throw new PrivateLibraryRequestError('pagination')
       result.set(key, target)
@@ -60,5 +62,5 @@ export async function collectUpdateSelection(client: SuwayomiClient, unread: boo
 export function actionableUpdates(rows: SuwayomiUpdateTarget[], pendingRead: Map<string, boolean>,
   queued?: Set<string>): SuwayomiUpdateTarget[] {
   return rows.filter((item: SuwayomiUpdateTarget): boolean => queued ?
-    !item.downloaded && !queued.has(item.chapterId) : !(pendingRead.get(item.chapterId) ?? item.read))
+    !item.localSource && !item.downloaded && !queued.has(item.chapterId) : !(pendingRead.get(item.chapterId) ?? item.read))
 }

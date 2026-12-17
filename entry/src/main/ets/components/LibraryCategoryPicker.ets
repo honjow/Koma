@@ -118,8 +118,9 @@ export struct LibraryCategoryPicker {
   @Event onClose: () => void = () => {}
   @Event onManageCategories: () => void = () => {}
   // ArkUI can supply a no-op @Event when the caller omits the callback.
-  // Only the phone's editable favorite owns its removal confirmation.
-  @Param canRemoveFavorite: boolean = false
+  // Only a single editable favorite supplies the destination-specific row.
+  // The phone and server own separate confirmations. Batch pickers omit both.
+  @Param removalLabel: string = ''
   @Event onRequestRemoval?: () => void
   @Local private checks: Map<string, CategoryCheckState> = new Map<string, CategoryCheckState>()
 
@@ -204,11 +205,11 @@ export struct LibraryCategoryPicker {
           }
         }
       }
-      if (this.canRemoveFavorite) {
+      if (this.removalLabel) {
         ListItem() {
           GroupedListSection({ inModal: true }) {
-            ConciseListRow({ title: AppStrings.get('library_action_remove_from_library'),
-              showChevron: false, destructive: true, action: (): void => { this.onRequestRemoval?.() } })
+            ConciseListRow({ title: this.removalLabel, showChevron: false, destructive: true,
+              isEnabled: !this.saving, action: (): void => { if (!this.saving) this.onRequestRemoval?.() } })
           }
         }
       }

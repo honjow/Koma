@@ -36,6 +36,7 @@ export interface HostedShelf {
   editCategories(ids: string[], added: string[], removed: string[], edits?: ShelfCategoryEdits): Promise<void>
   remove(ids: string[]): Promise<number>
   markRead(ids: string[], read: boolean): Promise<number>
+  canDownload(id: string): boolean
   download(ids: string[], unread: boolean): Promise<number>
 }
 

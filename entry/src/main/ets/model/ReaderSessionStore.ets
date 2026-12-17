@@ -2181,6 +2181,14 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     database.queueSuwayomiRead(server, comicId, keys, read)
   }
 
+  /** @throws 未能隔离迟到回执时终止当前请求。 */
+  fenceErasedSuwayomiUploads(rows: SuwayomiPending[], keepOverlap: boolean): void {
+    // A genuine new turn after erase can still be waiting in the debounce
+    // window. Persist it before matching this older upload's receipt.
+    if (!this.flush()) throw new Error('sync_local_busy')
+    this.adapter.activityDatabase?.()?.fenceErasedSuwayomiUploads(rows, keepOverlap)
+  }
+
   /** @throws 回执失败时保留待发记录，下次同步先对照服务端。 */
   acknowledgeSuwayomi(changes: SuwayomiPending[]): void {
     // A turn made during the network request may still be debounced. Commit it

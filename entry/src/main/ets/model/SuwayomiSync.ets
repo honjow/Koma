@@ -109,12 +109,18 @@ export class SuwayomiSync {
 
   // Capture at admission, before waiting for a prior request on this work.
   // Erasing one work invalidates its stale responses, not other works.
-  private guard(comicId: string): () => void {
+  private guard(comicId: string): (sent?: SuwayomiPending[]) => void {
     const revision = BackupRestoreActivity.revision()
     const erased = this.sessions.suwayomiEraseRevision(comicId)
-    return (): void => {
-      if (BackupRestoreActivity.isRestoring() || BackupRestoreActivity.revision() !== revision ||
-        this.sessions.suwayomiEraseRevision(comicId) !== erased) throw new Error('sync_local_busy')
+    return (sent?: SuwayomiPending[]): void => {
+      if (BackupRestoreActivity.isRestoring()) throw new Error('sync_local_busy')
+      const restored = BackupRestoreActivity.revision() !== revision
+      const cleared = this.sessions.suwayomiEraseRevision(comicId) !== erased
+      if (!restored && !cleared) return
+      // Never attach an old page receipt to imported state. A retained
+      // bookmark is still protected by its exact outbox revision.
+      if (sent && cleared) this.sessions.fenceErasedSuwayomiUploads(sent, !restored)
+      throw new Error('sync_local_busy')
     }
   }
 
@@ -208,7 +214,7 @@ export class SuwayomiSync {
 
   /** @throws 本机状态读取失败或恢复中断时由调用方保留待发送记录。 */
   private async reconcile(client: SuwayomiClient, manga: number, rows: SuwayomiChapter[],
-    current: () => void, scoped: boolean = false, writesOnly: boolean = false): Promise<SuwayomiReconciliation> {
+    current: (sent?: SuwayomiPending[]) => void, scoped: boolean = false, writesOnly: boolean = false): Promise<SuwayomiReconciliation> {
     const server = client.serverId
     const comicId = suwayomiComicId(server, manga)
     current()
@@ -218,12 +224,14 @@ export class SuwayomiSync {
     const grouped = new Map<string, ChapterChanges>()
     const pageReplies = new Map<number, number>()
     const confirmed: SuwayomiPending[] = []
-    const bookmarkOnly = new Set<string>()
+    const bookmarkOnly = new Map<string, number>()
     for (const change of pending) {
       const id = suwayomiId(change.chapterId, server, 'chapter')
       const index = indices.get(id)
       if (index === undefined) continue
-      if (writesOnly && change.page === undefined && change.read === undefined) bookmarkOnly.add(change.chapterId)
+      if (writesOnly && change.page === undefined && change.read === undefined) {
+        bookmarkOnly.set(change.chapterId, change.erasedThrough ?? 0)
+      }
       const patch = suwayomiPatch(change, rows[index])
       // A previous upload may have committed without returning its reply.
       // Reconfirming the pending page is not another turn. A different page
@@ -253,10 +261,11 @@ export class SuwayomiSync {
     for (const group of Array.from(grouped.values())) {
       for (let i = 0; i < group.ids.length; i += CHAPTER_BATCH) {
         current()
+        const sent = group.writes.slice(i, i + CHAPTER_BATCH)
         try {
           const updated = await client.updateChapters(group.ids.slice(i, i + CHAPTER_BATCH), manga, group.patch)
           for (const row of updated) rows[indices.get(row.id)!] = row
-          for (const change of group.writes.slice(i, i + CHAPTER_BATCH)) {
+          for (const change of sent) {
             if (group.patch.lastPageRead !== undefined) {
               const id = suwayomiId(change.chapterId, server, 'chapter')
               const reply = rows[indices.get(id)!]
@@ -272,6 +281,8 @@ export class SuwayomiSync {
         } catch (_error) {
           // Keep unconfirmed edits and still import unrelated server changes.
           continue
+        } finally {
+          current(sent)
         }
       }
     }
@@ -291,8 +302,10 @@ export class SuwayomiSync {
       const previous = this.sessions.chapterReadingState(comicId, key)
       // Erase keeps pending bookmarks. Their background acknowledgements
       // must not bring back cleared progress, even after a cold restart.
-      if (bookmarkOnly.has(key) && previous && !previous.position && !previous.isRead &&
-        Number(remote.lastReadAt) * 1000 <= previous.updatedAt) continue
+      const erasedThrough = bookmarkOnly.get(key)
+      if (erasedThrough !== undefined && !previous?.position && !previous?.isRead &&
+        (previous || erasedThrough > 0) && Number(remote.lastReadAt) * 1000 <=
+        Math.max(previous?.updatedAt ?? 0, erasedThrough)) continue
       const state = mergeSuwayomiChapter(comicId, key, remote, previous, remaining.get(key))
       if (!state) continue
       changes.push(state)
