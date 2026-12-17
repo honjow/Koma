@@ -1045,10 +1045,15 @@ export class ReaderRdbStorage {
   /** @throws 路径和历史记录一起提交，失败时调用者保留原内存记录 */
   saveRemoteHistoryEntry(comicId: string, entry?: RemoteReadHistoryEntry): void {
     writeUserRecords(this.store, (): void => {
-      if (entry === undefined) readerRemoteHistory.remove(this.store, [comicId])
-      else readerRemoteHistory.put(this.store, remoteHistoryRows([entry])[0])
-      readerRemotePaths.replace(this.store, remotePathRows(entry === undefined ? [] : [entry]), 'comic_id', comicId)
+      this.putRemoteHistory(comicId, entry)
     })
+  }
+
+  /** @throws 定位或路径写入失败须由调用方回滚整个阅读事务。 */
+  private putRemoteHistory(comicId: string, entry?: RemoteReadHistoryEntry): void {
+    if (entry === undefined) readerRemoteHistory.remove(this.store, [comicId])
+    else readerRemoteHistory.put(this.store, remoteHistoryRows([entry])[0])
+    readerRemotePaths.replace(this.store, remotePathRows(entry === undefined ? [] : [entry]), 'comic_id', comicId)
   }
 
   /** @throws 删除事务失败时调用者不得标记记录已移除 */
@@ -1252,6 +1257,7 @@ export class ReaderRdbStorage {
       const scope = new ReadingScope(reading)
       for (const chapter of reading.chapters) this.putChapter(chapter, scope)
       for (const position of reading.progress) this.putPosition(position, scope)
+      for (const entry of reading.remoteHistory ?? []) this.putRemoteHistory(entry.comicId, entry)
       // Once a different page or newer remote turn was observed, an older
       // receipt must never match again, even on a same-second round trip.
       if (reading.chapters.length && this.hasUploadTimes(this.store)) {
@@ -1456,6 +1462,7 @@ export class ReaderRdbStorage {
           this.putPosition(position, scope)
         }
         for (const history of snapshot.sourceHistory) readerSourceHistory.put(this.store, history, sharedHistory(history))
+        for (const entry of snapshot.remoteHistory ?? []) this.putRemoteHistory(entry.comicId, entry)
         appendReaderSessions(this.store, snapshot.readingSessions ?? [])
       }
       new ReaderOutboxRows(snapshot.syncPositions ?? [], snapshot.syncActions ?? [],

@@ -9,7 +9,8 @@ import { formatRemoteImageCacheSize } from '../model/RemoteImageCacheStore'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { Comic, ComicSourceKind } from '../model/ComicModels'
 import { webDavResourceHash } from '../model/WebDavNames'
-import { installWebDavReading, webDavComic, webDavItemTitle } from '../model/WebDavReading'
+import { privateFootprint } from '../model/PrivateLibraryWork'
+import { webDavReading, webDavComic, webDavItemTitle } from '../model/WebDavReading'
 import { LibraryStore } from '../model/LibraryStore'
 import {
   LibraryStorePersistenceService,
@@ -31,6 +32,8 @@ function s(name: string): string {
 export interface WebDavBrowseRouteParam extends PrivateLibraryRoute {
   expectedServerId?: string
   expectedRootUrl?: string
+  expectedDirectoryKey?: string
+  expectedImageChapter?: string
   pathSegments?: string[]
   resumeChapterId?: string
 }
@@ -88,7 +91,11 @@ export struct WebDavBrowsePage {
         return
       }
       const client = this.store().createWebDavClient(saved)
-      if (this.params.expectedRootUrl !== undefined && client.buildUrl() !== this.params.expectedRootUrl) {
+      // A server ID can survive a change of root directory. Verify the
+      // recorded parent before sending even the directory request.
+      const directoryKey = webDavResourceHash(client.buildUrl(path))
+      if ((this.params.expectedRootUrl !== undefined && client.buildUrl() !== this.params.expectedRootUrl) ||
+        (this.params.expectedDirectoryKey !== undefined && directoryKey !== this.params.expectedDirectoryKey)) {
         this.status.fail(stage, () => this.loadInitial(), undefined, 'remote_history_server_mismatch')
         return
       }
@@ -99,16 +106,27 @@ export struct WebDavBrowsePage {
       this.pathSegments = path.slice()
       this.folders = directory.folders
       this.images = directory.images
+      if (this.params.expectedDirectoryKey && this.images.length === 0) {
+        this.status.fail(stage, () => this.loadInitial(), undefined, 'server_missing_work')
+        return
+      }
+      // A history cover opens the parent directory. Confirm that this is
+      // still the parent of the recorded image before publishing a visit.
+      if (this.params.expectedImageChapter && !this.imageForChapter(client, saved.server.id, this.params.expectedImageChapter)) {
+        this.status.fail(stage, () => this.loadInitial(), undefined, 'server_missing_work')
+        return
+      }
+      if (this.images.length > 0 && !this.params.resumeChapterId) {
+        const comicId = 'webdav:' + saved.server.id + ':comic:' + directoryKey
+        this.params.display?.present(privateFootprint(comicId, this.currentTitle(), { pathSegments: path, directoryKey }))
+      }
       if (this.params.resumeChapterId) {
         const chapterId = this.params.resumeChapterId
         const prefix = `webdav:${saved.server.id}:chapter:`
         if (prefix + webDavResourceHash(client.buildUrl(path)) === chapterId && this.images.length > 0) {
           this.openReader()
         } else {
-          const image = this.images.find((item: DavResource): boolean => {
-            const segments = client.relativeSegments(item.href)
-            return !!segments && prefix + 'image:' + webDavResourceHash(client.buildUrl(segments)) === chapterId
-          })
+          const image = this.imageForChapter(client, saved.server.id, chapterId)
           if (image) this.openReader(image)
           else this.status.fail('server_error_directory', () => this.loadInitial(), undefined, 'server_missing_work')
         }
@@ -118,6 +136,13 @@ export struct WebDavBrowsePage {
     } finally {
       if (epoch === this.pageEpoch) this.loading = false
     }
+  }
+
+  private imageForChapter(client: WebDavClient, serverId: string, chapterId: string): DavResource | undefined {
+    return this.images.find((item: DavResource): boolean => {
+      const segments = client.relativeSegments(item.href)
+      return !!segments && 'webdav:' + serverId + ':chapter:image:' + webDavResourceHash(client.buildUrl(segments)) === chapterId
+    })
   }
 
   private visit(item: PrivateLibraryItem): void {
@@ -140,9 +165,10 @@ export struct WebDavBrowsePage {
     const title = selectedImage === undefined ? this.currentTitle() : webDavItemTitle(selectedImage)
     const singleImage = selectedImage !== undefined
     const comic = webDavComic(record.server.id, client, this.pathSegments, title, images, singleImage)
-    installWebDavReading(this.getUIContext().getHostContext() as common.UIAbilityContext, comic, this.pathSegments, singleImage)
+    const config = webDavReading(this.getUIContext().getHostContext() as common.UIAbilityContext,
+      comic, client, this.pathSegments, singleImage)
     console.info(`[WebDAV] step=open_reader pages=${images.length}`)
-    RouterHelper.pushReader()
+    RouterHelper.pushReader(config)
   }
 
   private currentDirectoryUrl(): string {

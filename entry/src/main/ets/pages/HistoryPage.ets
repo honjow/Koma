@@ -42,11 +42,12 @@ import {
   sourceReaderSessionRequestFromHistory,
 } from '../model/SourceReaderSession'
 import { AppStrings } from '../i18n/AppStrings'
-import { PRIVATE_HISTORY_COVER } from '../model/CoverImageCacheService'
+import { privateHistoryAlbum, privateLibraryName, privateWorkCover } from '../model/PrivateLibraryWork'
 import { RemoteReadHistoryEntry } from '../model/RemoteReaderSession'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { RootNavigationState } from '../state/RootNavigationState'
+import { AppForegroundState, connectAppForegroundState } from '../state/AppForegroundState'
 import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 
@@ -187,6 +188,10 @@ export struct HistoryPage {
   @Param readerProgressRevision: number = 0
   @Param readingPresentationChange?: ReadingPresentationChange = undefined
   @Local private languageState: LanguageState = connectLanguageState()
+  @Local private foreground: AppForegroundState = connectAppForegroundState()
+  @Local private relativeNow: number = Date.now()
+  private clockTimer: number = -1
+  private mounted: boolean = false
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private remoteProgress: RemoteProgressSyncState = connectRemoteProgressSyncState()
   @Local private scrollEnabled: boolean = true
@@ -272,7 +277,11 @@ export struct HistoryPage {
   }
 
   private canShowHistory(comicId: ComicId, visibleCategoryId: string, missing?: Set<ComicId>): boolean {
-    return showLibraryComic(this.libraryStore.getComicSummary(comicId, missing), this.privateCategoryIds, visibleCategoryId)
+    const categories = this.privateCategoryIds
+    if (!showLibraryComic(this.libraryStore.getComicSummary(comicId, missing), categories, visibleCategoryId)) return false
+    if (!categories.size || !comicId.startsWith('webdav:') || !comicId.includes(':comic:image:')) return true
+    const album = privateHistoryAlbum(this.readerSessionStore?.getRemoteHistory(comicId), this.libraryStore, categories, visibleCategoryId)
+    return !album || showLibraryComic(this.libraryStore.getComicSummary(album, missing), categories, visibleCategoryId)
   }
 
   private currentMissingBooks(): Set<ComicId> | undefined {
@@ -287,12 +296,25 @@ export struct HistoryPage {
     const missing = this.currentMissingBooks()
     const library = this.libraryStore
     if (missing === undefined) {
-      const hidden = library.matchingMembershipIds(items.map((item: HistoryItem): string => item.comicId),
+      const ids = items.map((item: HistoryItem): string => item.comicId)
+      const parents = new Map<ComicId, ComicId>()
+      for (const item of items) {
+        const album = privateHistoryAlbum(item.remoteHistory, library, categories, unlocked)
+        if (album) {
+          parents.set(item.comicId, album)
+          ids.push(album)
+        }
+      }
+      const hidden = library.matchingMembershipIds(ids,
         (ids: string[] | undefined): boolean => !visibleLibraryMembership(ids, categories, unlocked))
-      return items.filter((item: HistoryItem): boolean => !hidden.has(item.comicId))
+      return items.filter((item: HistoryItem): boolean =>
+        !hidden.has(item.comicId) && !hidden.has(parents.get(item.comicId) ?? ''))
     }
-    return items.filter((item: HistoryItem): boolean =>
-      showLibraryComic(library.getComicSummary(item.comicId, missing), categories, unlocked))
+    return items.filter((item: HistoryItem): boolean => {
+      const album = privateHistoryAlbum(item.remoteHistory, library, categories, unlocked)
+      return showLibraryComic(library.getComicSummary(item.comicId, missing), categories, unlocked) &&
+        (!album || showLibraryComic(library.getComicSummary(album, missing), categories, unlocked))
+    })
   }
 
   private createReaderSessionStore(): ReaderSessionStore | undefined {
@@ -472,24 +494,19 @@ export struct HistoryPage {
     const rows: HistoryItem[] = []
     if (history !== undefined) rows.push(this.sourceHistoryItem(store, history, progress, names))
     const remote = store.getRemoteHistory(id)
-    if (remote?.chapterId === progress.chapterId) rows.push(this.remoteHistoryItem(remote, progress))
+    const album = privateHistoryAlbum(remote, this.libraryStore, this.privateCategoryIds, this.privacy.visibleCategoryId)
+    if (remote?.chapterId === progress.chapterId && (!album ||
+      showLibraryComic(this.libraryStore.getComicSummary(album, missing), this.privateCategoryIds, this.privacy.visibleCategoryId))) {
+      rows.push(this.remoteHistoryItem(remote, progress))
+    }
     return rows
   }
 
   private remoteHistoryItem(entry: RemoteReadHistoryEntry, progress: ReadingProgress): HistoryItem {
-    // Komga and Suwayomi reuse stable catalog thumbnails. The other
-    // providers first look up artwork already seen for this work.
-    const sourceKind = entry.kind === 'komga' ? ComicSourceKind.KOMGA_REMOTE :
-      entry.kind === 'suwayomi' ? ComicSourceKind.SUWAYOMI_REMOTE :
-      entry.kind === 'kavita' ? ComicSourceKind.KAVITA_REMOTE :
-      entry.kind === 'opds' ? ComicSourceKind.OPDS_REMOTE : ComicSourceKind.WEBDAV_REMOTE
-    const coverUri = entry.kind === 'suwayomi' ? 'api/v1/manga/' + entry.resourceId + '/thumbnail' :
-      entry.kind === 'komga' ? 'api/v1/series/' + encodeURIComponent(entry.resourceId) + '/thumbnail' :
-      PRIVATE_HISTORY_COVER
-    const sourceImageId = entry.kind === 'komga' ? 'series:' + entry.resourceId :
-      entry.kind === 'kavita' || entry.kind === 'suwayomi' ? entry.resourceId : entry.comicId
-    return { id: `remote-history:${entry.comicId}`, comicId: entry.comicId, sourceKind, coverUri, sourceImageId,
-      title: entry.title, sourceName: '', remoteServerId: entry.serverId, chapterCount: 1,
+    const cover = privateWorkCover(entry.kind, entry.serverId, entry.resourceId, entry.comicId)
+    return { id: `remote-history:${entry.comicId}`, comicId: entry.comicId, sourceKind: cover.sourceKind,
+      coverUri: cover.coverUri, sourceImageId: cover.sourceImageId, title: entry.title,
+      sourceName: privateLibraryName(cover.sourceKind), remoteServerId: entry.serverId, chapterCount: 1,
       pageCount: progress.totalPages, lastReadAt: progress.updatedAt, progress, remoteHistory: entry }
   }
 
@@ -501,7 +518,7 @@ export struct HistoryPage {
       title: item.title,
       coverUri: item.coverUri || history?.coverUri,
       sourceRuntimeId: item.sourceRuntimeId,
-      sourceName: names.resolve(item.sourceRuntimeId, savedName,
+      sourceName: privateLibraryName(item.sourceKind) || names.resolve(item.sourceRuntimeId, savedName,
         history?.sourceId === item.sourceRuntimeId ? history?.sourceName : undefined),
       sourceMangaUrl: item.sourcePath,
       sourceImageId: item.sourceImageId,
@@ -536,11 +553,30 @@ export struct HistoryPage {
     }
   }
 
-  private relativeTime(timestampMs: number | undefined): string {
+  // The history can reuse every row when navigating back from footprints.
+  // Invalidate the time text independently, without querying or reordering
+  // the books. A change of calendar day also needs new group headings.
+  @Monitor('active', 'rootNavigation.visible', 'foreground.active')
+  private updateClock(): void {
+    if (this.clockTimer !== -1) {
+      clearInterval(this.clockTimer)
+      this.clockTimer = -1
+    }
+    if (!this.mounted || !this.active || !this.rootNavigation.visible || !this.foreground.active) return
+    this.refreshTime()
+    this.clockTimer = setInterval((): void => { this.refreshTime() }, MS_PER_MINUTE)
+  }
+
+  private refreshTime(): void {
+    this.relativeNow = Date.now()
+    if (this.publishedDay !== undefined && this.publishedDay !== this.todayStartMs()) this.publishHistoryRows()
+  }
+
+  private relativeTime(timestampMs: number | undefined, now: number): string {
     if (timestampMs === undefined || timestampMs <= 0) {
       return ''
     }
-    const diff = Math.max(0, Date.now() - timestampMs)
+    const diff = Math.max(0, now - timestampMs)
     if (diff < MS_PER_MINUTE) {
       return s('history_relative_just_now')
     }
@@ -1032,7 +1068,7 @@ export struct HistoryPage {
           .flexShrink(1)
       }
       if ((row.item.item!.lastReadAt ?? 0) > 0) {
-        Text((row.item.item!.sourceName.length > 0 ? ' · ' : '') + this.relativeTime(row.item.item!.lastReadAt))
+        Text((row.item.item!.sourceName.length > 0 ? ' · ' : '') + this.relativeTime(row.item.item!.lastReadAt, this.relativeNow))
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
           .maxLines(1)
@@ -1133,10 +1169,14 @@ export struct HistoryPage {
   }
 
   aboutToAppear(): void {
+    this.mounted = true
+    this.updateClock()
     this.reloadHistory('appear')
   }
 
   aboutToDisappear(): void {
+    this.mounted = false
+    this.updateClock()
     this.pendingRows = undefined
     this.rowMotion.reset()
     this.historyPreparation = undefined
@@ -1191,6 +1231,7 @@ export struct HistoryPage {
           try {
             await this.onRefresh()
           } finally {
+            this.relativeNow = Date.now()
             this.reloadHistory('pull_refresh')
           }
         },

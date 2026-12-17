@@ -18,17 +18,35 @@ export interface RemoteReadHistoryEntry {
   opdsRootFeed?: boolean
   opdsFeedPath?: string
   opdsSearchQuery?: string
+  opdsNavigation?: string[]
 }
 
 export interface OpdsHistoryLocator {
   opdsRootFeed?: boolean
   opdsFeedPath?: string
   opdsSearchQuery?: string
+  opdsNavigation?: string[]
 }
 
 export function validRemoteHistorySegments(segments: string[]): boolean {
   return segments.every((segment: string): boolean => typeof segment === 'string' &&
     segment.length > 0 && segment !== '.' && segment !== '..' && !/[\/\\\u0000-\u001f\u007f]/.test(segment))
+}
+
+// A folder's work id already identifies its directory. A single image
+// uses its file for the work id and its parent for the history locator.
+// For legacy "image" privacy checks see privateHistoryAlbum.
+export function webDavHistoryDirectory(entry: RemoteReadHistoryEntry): string | undefined {
+  if (entry.kind !== 'webdav') return undefined
+  const key = entry.resourceId.startsWith('image:') ? entry.resourceId.slice(6) :
+    entry.comicId.slice(('webdav:' + entry.serverId + ':comic:').length)
+  return /^[0-9a-f]{8}$/.test(key) ? key : undefined
+}
+
+export function webDavHistoryParent(entry?: RemoteReadHistoryEntry): string | undefined {
+  if (entry?.kind !== 'webdav' || !entry.comicId.startsWith('webdav:' + entry.serverId + ':comic:image:')) return undefined
+  const key = webDavHistoryDirectory(entry)
+  return key ? 'webdav:' + entry.serverId + ':comic:' + key : undefined
 }
 
 function validOpdsHistoryPath(path: string): boolean {
@@ -74,7 +92,13 @@ export function copyRemoteReadHistoryEntry(entry: RemoteReadHistoryEntry): Remot
     copied.pathSegments = entry.pathSegments.slice()
   } else if (entry.kind === 'opds') {
     if (!/^[0-9a-f]{64}$/.test(resourceId)) return undefined
-    if (entry.opdsSearchQuery !== undefined) {
+    if (entry.opdsNavigation !== undefined) {
+      if (entry.opdsRootFeed !== undefined || entry.opdsFeedPath !== undefined || entry.opdsSearchQuery !== undefined ||
+        !Array.isArray(entry.opdsNavigation) || !entry.opdsNavigation.length ||
+        !entry.opdsNavigation.every((step: string): boolean =>
+          typeof step === 'string' && (step === 'next' || /^[0-9a-f]{64}$/.test(step)))) return undefined
+      copied.opdsNavigation = entry.opdsNavigation.slice()
+    } else if (entry.opdsSearchQuery !== undefined) {
       if (entry.opdsRootFeed !== undefined || entry.opdsFeedPath !== undefined ||
         typeof entry.opdsSearchQuery !== 'string' || entry.opdsSearchQuery.trim().length === 0 ||
         /[\u0000-\u001f\u007f]/.test(entry.opdsSearchQuery)) return undefined
@@ -135,7 +159,7 @@ export function opdsSearchHistoryLocator(rootUrl: string, feedUrl: string, query
 /** Recheck restored metadata against today's configured endpoint before HTTP. */
 export function resolveOpdsHistoryFeed(rootUrl: string, entry: RemoteReadHistoryEntry): string | undefined {
   if (copyRemoteReadHistoryEntry(entry) === undefined || entry.kind !== 'opds') return undefined
-  if (entry.opdsSearchQuery !== undefined || entry.opdsRootFeed === true) {
+  if (entry.opdsSearchQuery !== undefined || entry.opdsNavigation !== undefined || entry.opdsRootFeed === true) {
     return opdsHistoryLocator(rootUrl, rootUrl) === undefined ? undefined : rootUrl
   }
   try {

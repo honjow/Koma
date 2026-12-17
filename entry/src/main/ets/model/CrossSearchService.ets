@@ -1,4 +1,4 @@
-import type { ReaderSessionStore } from './ReaderSessionStore'
+import type { ReaderSessionConfig, ReaderSessionStore } from './ReaderSessionStore'
 import { taskpool } from '@kit.ArkTS'
 import { normalizedTitleMatchQuality, normalizeSearchText } from './CrossSearchText'
 import { matchWebDavTitles, WebDavTitleMatch } from './WebDavSearchTask'
@@ -28,7 +28,7 @@ import {
   isDeferredFolderArchiveChapter,
 } from './ComicModels'
 import { LibraryStore } from './LibraryStore'
-import { installWebDavReading, webDavComic, webDavItemTitle } from './WebDavReading'
+import { webDavReading, webDavComic, webDavItemTitle } from './WebDavReading'
 import { appReaderSessionStore } from './ReaderSessionStore'
 import { RemoteServerStore } from './RemoteServerStore'
 import { SourceCoverHeaders, SourceManga } from './SourceModels'
@@ -403,12 +403,12 @@ export class CrossSearchService {
   }
 
   /** @throws 单图请求失败由搜索页展示并重试当前图片。失效的点击不会打开阅读器。 */
-  async openWebDavReader(item: CrossSearchResultItem, ownsOpen: () => boolean): Promise<boolean> {
+  async openWebDavReader(item: CrossSearchResultItem, ownsOpen: () => boolean): Promise<ReaderSessionConfig | undefined> {
     if (item.sourceKind !== 'webdav' || item.webDavIsCollection || !item.webDavHref || !item.webDavPathSegments) {
-      return false
+      return undefined
     }
     const record = await this.remoteStore.loadWebDav()
-    if (!ownsOpen()) return false
+    if (!ownsOpen()) return undefined
     if (record === undefined) {
       throw new Error('webdav_config_required')
     }
@@ -418,9 +418,9 @@ export class CrossSearchService {
     }
     const pathSegments = item.webDavPathSegments
     const resources = await client.propfind(pathSegments, 1)
-    if (!ownsOpen()) return false
+    if (!ownsOpen()) return undefined
     const current = await this.remoteStore.loadWebDav()
-    if (!ownsOpen()) return false
+    if (!ownsOpen()) return undefined
     if (current === undefined || current.server.id !== item.remoteServerId ||
       this.remoteStore.createWebDavClient(current).buildUrl([]) !== item.webDavRootUrl) {
       throw new Error('remote_server_changed')
@@ -429,9 +429,9 @@ export class CrossSearchService {
       resource.href === item.webDavHref && resource.candidateKind === DavComicCandidateKind.IMAGE_FILE)
     if (!image) throw new Error('webdav_image_missing')
     const comic = webDavComic(record.server.id, client, pathSegments, item.title, [image], true)
-    installWebDavReading(this.context, comic, pathSegments, true)
+    const config = webDavReading(this.context, comic, client, pathSegments, true)
     DiagnosticLogger.info('search', 'open_webdav_reader', '[Search] step=open_webdav_reader pages=1')
-    return true
+    return config
   }
 
   /** @throws 本地搜索任务失败时交由搜索结果的错误分支报告。 */

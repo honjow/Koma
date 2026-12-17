@@ -1,5 +1,9 @@
 import { readingDayKey } from './ReadingStatistics'
 
+// A private catalogue is not an installed source. This namespace is only
+// used by the on-device timeline and never denotes a syncable source ID.
+export const PRIVATE_FOOTPRINT_PREFIX: string = 'private:'
+
 /** Only a visible detail or an actual foreground reading interval can create a
  * footprint. The work identity never includes a page, a path, or a title. */
 export interface FootprintWork {
@@ -9,6 +13,15 @@ export interface FootprintWork {
   title: string
   sourceName: string
   coverUri: string
+}
+
+// A WebDAV single image is its own work but may be inside a private
+// album. Prefix its local locator with the album id on a separate line so
+// the SQL visibility and deletion checks can use the same membership.
+export function footprintParent(work: FootprintWork): string {
+  if (work.sourceId !== PRIVATE_FOOTPRINT_PREFIX + 'webdav') return ''
+  const end = work.mangaId.indexOf('\n')
+  return end > 0 ? work.mangaId.slice(0, end) : ''
 }
 
 export interface FootprintEvent extends FootprintWork {

@@ -3,12 +3,18 @@ import { collectLocalRows, LocalColumnValue, textColumn } from './LocalDataRows'
 import { footprintMarketName } from '../deviceSync/DeviceSyncData'
 import { hasUserDataMigration } from './UserDataDatabase'
 import { FootprintEvent, FootprintPage, FootprintSource, footprintDayStart, footprintMinute, footprintTimeline,
-  footprintWeekStart } from './FootprintTimeline'
+  footprintWeekStart, PRIVATE_FOOTPRINT_PREFIX } from './FootprintTimeline'
 import { FOOTPRINT_FIELDS as FIELDS, PRIVATE_FOOTPRINT_WORK as PRIVATE_WORK, readFootprintEvent as readEvent } from './FootprintScope'
 
 // Recheck membership for every page, clear and publication. Even an unlocked
 // private category must not populate the ordinary public timeline.
-const VISIBLE = 'NOT EXISTS (' + PRIVATE_WORK + 'f.comic_id)'
+function visibleFootprint(table: string): string {
+  const locator = table + '.manga_id'
+  const parent = 'substr(' + locator + ', 1, instr(' + locator + ', char(10)) - 1)'
+  return 'NOT EXISTS (' + PRIVATE_WORK + table + '.comic_id)' +
+    " AND (" + table + ".source_id <> '" + PRIVATE_FOOTPRINT_PREFIX + "webdav' OR NOT EXISTS (" + PRIVATE_WORK + parent + '))'
+}
+const VISIBLE = visibleFootprint('f')
 const FROM_VISIBLE = ' FROM work_footprints_all f WHERE ' + VISIBLE
 const BATCH = 200
 
@@ -82,7 +88,7 @@ export function deleteFootprints(store: relationalStore.RdbStore, ids: string[],
     const clause = 'event_id IN (' + part.map((): string => '?').join(',') + ')'
     for (const table of ['work_footprints', 'work_footprints_local']) {
       store.executeSync('DELETE FROM ' + table + ' WHERE ' + clause + (visibleOnly ?
-        ' AND NOT EXISTS (' + PRIVATE_WORK + table + '.comic_id)' : ''), part)
+        ' AND ' + visibleFootprint(table) : ''), part)
     }
   }
 }
@@ -103,7 +109,8 @@ export function footprintsById(store: relationalStore.RdbStore, ids: string[]): 
 export function sharedFootprints(store: relationalStore.RdbStore): FootprintEvent[] {
   checkFootprintScope(store)
   return collectLocalRows(store.querySqlSync('SELECT ' + FIELDS + FROM_VISIBLE +
-    " AND source_id <> '' AND manga_id <> '' ORDER BY event_id"), readEvent, true)
+    " AND source_id <> '' AND manga_id <> '' AND source_id NOT LIKE ? ORDER BY event_id",
+    [PRIVATE_FOOTPRINT_PREFIX + '%']), readEvent, true)
 }
 
 /** @throws 筛选范围内任何一条读取失败都不能继续清空。 */

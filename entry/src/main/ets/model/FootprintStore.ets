@@ -10,7 +10,7 @@ import { writeUserRecords } from './UserKeyedRecords'
 import { putFootprint } from './FootprintScope'
 import { deleteFootprints, FootprintDevice, FootprintModel, footprintModels, readFootprintDevice, footprintKeys, footprintSources, publicFootprintWork,
   footprintWeekPeak, readFootprintPage, recentlyBrowsed } from './FootprintRows'
-import { FootprintEvent, FootprintPage, FootprintSource, FootprintWork } from './FootprintTimeline'
+import { footprintParent, FootprintEvent, FootprintPage, FootprintSource, FootprintWork } from './FootprintTimeline'
 
 export interface FootprintSnapshot {
   device: FootprintDevice
@@ -90,7 +90,8 @@ export class FootprintStore {
       let published = false
       writeUserRecords(store, (): void => {
         const device = ensureDevice(store)
-        if (device.paused || !publicFootprintWork(store, work.comicId)) return
+        const parent = footprintParent(work)
+        if (device.paused || !publicFootprintWork(store, work.comicId) || (parent && !publicFootprintWork(store, parent))) return
         if (start === end && recentlyBrowsed(store, device.origin, work.comicId, start)) return
         const type = deviceInfo.deviceType
         // HarmonyOS reports PCs as 2in1. The public model is a label only,
@@ -108,10 +109,9 @@ export class FootprintStore {
             form, marketName, comicId: work.comicId,
             sourceId: work.sourceId, mangaId: work.mangaId, title: work.title, sourceName: work.sourceName,
             coverUri: work.coverUri, chapter: end > start ? chapter : '', startedAt: from, endedAt: until }
-          putFootprint(store, event)
+          if (putFootprint(store, event)) published = true
           from = until
         } while (from < end)
-        published = work.sourceId.length > 0 && work.mangaId.length > 0
       })
       if (published) signalDeviceSyncChange('footprints')
     })

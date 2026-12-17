@@ -13,7 +13,8 @@ import { AppStrings } from '../i18n/AppStrings'
 import type { FootprintModel } from '../model/FootprintRows'
 import { FootprintStore, FOOTPRINT_LATEST } from '../model/FootprintStore'
 import { FootprintDay, FootprintSource, FootprintVisit, FootprintWeek, FootprintWork,
-  footprintDayStart, footprintWeek } from '../model/FootprintTimeline'
+  footprintDayStart, footprintWeek, PRIVATE_FOOTPRINT_PREFIX } from '../model/FootprintTimeline'
+import { privateFootprintCover, PrivateWorkCover } from '../model/PrivateLibraryWork'
 import { AppForegroundState, connectAppForegroundState } from '../state/AppForegroundState'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
@@ -56,6 +57,7 @@ interface TimelineRow {
   key: string
   date?: FootprintDay
   visit?: FootprintVisit
+  remote?: PrivateWorkCover
   device?: FootprintModel
   last?: boolean
 }
@@ -294,7 +296,8 @@ export struct FootprintsPage {
             } else if (!device && event.origin !== snapshot.device.origin) {
               device = { origin: event.origin, form: event.form, marketName: event.marketName }
             }
-            rows.push({ key: visit.key, visit, device, last: index === day.visits.length - 1 })
+            rows.push({ key: visit.key, visit, device, remote: privateFootprintCover(visit.event),
+              last: index === day.visits.length - 1 })
           })
         }
         if (append || switching || !page.more || page.before <= this.before) break
@@ -397,7 +400,8 @@ export struct FootprintsPage {
   private confirmClear(ids: string[]): void {
     const title = this.sourceId === undefined ?
       s('footprint_clear_title') : AppStrings.format('footprint_clear_source', this.filterName())
-    const sync = (this.sync.connected || appHuaweiCloudSync.view.enabled) && this.sync.selected.includes('footprints')
+    const sync = !this.sourceId?.startsWith(PRIVATE_FOOTPRINT_PREFIX) &&
+      (this.sync.connected || appHuaweiCloudSync.view.enabled) && this.sync.selected.includes('footprints')
     this.getUIContext().showAlertDialog(komaAlertOptions({
       title, message: sync ? s('footprint_clear_sync') : '',
       primaryButton: { value: s('common_cancel'), action: () => {} },
@@ -566,13 +570,15 @@ export struct FootprintsPage {
   private Cover(row: RepeatItem<TimelineRow>) {
     Stack() {
       SymbolGlyph($r('sys.symbol.book')).fontSize(23).fontColor([ThemeConstants.TEXT_TERTIARY])
-      if (row.item.visit!.event.coverUri) {
+      if (row.item.remote || row.item.visit!.event.coverUri) {
         CachedCoverImage({
           coverOwnerId: row.item.visit!.event.comicId,
-          uri: row.item.visit!.event.coverUri,
+          uri: row.item.remote?.coverUri ?? row.item.visit!.event.coverUri,
           objectFit: ImageFit.Cover,
-          sourceRuntimeId: row.item.visit!.event.sourceId,
-          sourceImageId: row.item.visit!.event.mangaId,
+          sourceKind: row.item.remote?.sourceKind,
+          remoteServerId: row.item.remote?.remoteServerId ?? '',
+          sourceRuntimeId: row.item.remote ? '' : row.item.visit!.event.sourceId,
+          sourceImageId: row.item.remote?.sourceImageId ?? row.item.visit!.event.mangaId,
           decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), COVER_HEIGHT, 192),
         })
       }

@@ -27,7 +27,8 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { LibraryStore } from '../model/LibraryStore'
-import { appReaderSessionStore } from '../model/ReaderSessionStore'
+import type { RemoteReadHistoryEntry } from '../model/RemoteReaderSession'
+import { privateFootprint } from '../model/PrivateLibraryWork'
 import {
   LibraryStorePersistenceService,
   upsertComicAndPersistLibraryStore,
@@ -85,7 +86,7 @@ export struct KavitaBrowsePage {
   @Param libraryStore: LibraryStore = createSeededLibraryStore()
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
   @Event onLibraryChanged: () => void = () => {}
-  @Event onOpenReader: (comic: Comic, chapterId: string) => void = () => {}
+  @Event onOpenReader: (comic: Comic, chapterId: string, history?: RemoteReadHistoryEntry) => void = () => {}
   private record?: KavitaServerRecord
 
   private store(): RemoteServerStore {
@@ -138,6 +139,10 @@ export struct KavitaBrowsePage {
         // History can open a chapter in this same turn. An @Computed based on
         // newly assigned volumes still exposes the previous render here.
         this.chapterRows = this.rowsForVolumes(volumes)
+        if (!this.params.resumeChapterId) {
+          this.params.display?.present(privateFootprint(createKavitaComicId(record.server.id, series.id),
+            this.seriesTitle(series), { libraryId: this.params.libraryId ?? series.libraryId }))
+        }
         if (this.params.resumeChapterId) {
           const chapter = this.knownChapters().find((item: KavitaChapterDto): boolean =>
             createKavitaChapterId(record.server.id, item.id) === this.params.resumeChapterId)
@@ -420,13 +425,14 @@ export struct KavitaBrowsePage {
         lastImportedAt: saved.lastImportedAt,
       }
       const chapterId = createKavitaChapterId(record.server.id, chapter.id)
+      let history: RemoteReadHistoryEntry | undefined = undefined
       const libraryId = this.params.libraryId ?? series.libraryId
       if (libraryId !== undefined) {
         const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-        appReaderSessionStore(context.filesDir).saveRemoteHistory({
+        history = {
           kind: 'kavita', comicId: readerComic.id, chapterId, serverId: record.server.id,
           resourceId: `${series.id}`, title: readerComic.title, chapterTitle: this.chapterTitle(chapter), libraryId,
-        })
+        }
         if (series.coverImage) {
           rememberPrivateHistoryCover(context, String(series.id), {
             sourceKind: ComicSourceKind.KAVITA_REMOTE, remoteServerId: record.server.id,
@@ -434,7 +440,7 @@ export struct KavitaBrowsePage {
           }, record.server.baseUrl)
         }
       }
-      this.onOpenReader(readerComic, chapterId)
+      this.onOpenReader(readerComic, chapterId, history)
       console.info(`[Kavita] step=open_chapter_ok chapters=${comic.chapterCount} pages=${comic.pageCount}`)
     } catch (error) {
       if (pageEpoch !== this.pageEpoch || readerEpoch !== this.readerEpoch) return

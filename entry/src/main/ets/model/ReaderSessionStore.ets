@@ -232,6 +232,10 @@ export interface ReaderSessionConfig {
   // Initial landing only. Fetching a page plan (including a prefetch)
   // must not create a read, write history, or submit a sync change.
   suwayomiResume?: ReadingProgress
+  // Only an observed page may promote this route's locator to history.
+  // In particular, preparing a different chapter in incognito must leave
+  // the previous durable chapter and its resume target paired.
+  remoteHistory?: RemoteReadHistoryEntry
   // Keep the classified failure through deferred first entry and retries.
   // Never retain a raw response or a URL in a reader session.
   suwayomiFailure?: PrivateLibraryRequestError
@@ -284,6 +288,7 @@ export function cloneReaderSessionConfig(config: ReaderSessionConfig): ReaderSes
       page === undefined || page === null ? undefined : sourceTextPageRequest(page)),
     sourceRuntimeId: config.sourceRuntimeId,
     suwayomiResume: config.suwayomiResume ? copyReadingProgress(config.suwayomiResume) : undefined,
+    remoteHistory: config.remoteHistory ? copyRemoteReadHistoryEntry(config.remoteHistory) : undefined,
     suwayomiFailure: config.suwayomiFailure,
     sourceFailureReason: config.sourceFailureReason,
     sourceFailure: config.sourceFailure === undefined ? undefined : {
@@ -1074,7 +1079,7 @@ export abstract class ReaderSessionStore {
   }
   protected readonly remoteHistoryByComicId: Map<ComicId, RemoteReadHistoryEntry> = new Map<ComicId, RemoteReadHistoryEntry>()
   abstract getProgress(comicId: ComicId): ReadingProgress | undefined
-  abstract saveProgress(progress: ReadingProgress, sourceChapterTitle?: string): void
+  abstract saveProgress(progress: ReadingProgress, sourceChapterTitle?: string, remote?: RemoteReadHistoryEntry): void
   abstract removeProgress(comicId: ComicId): void
   abstract listProgress(): ReadingProgress[]
 
@@ -1577,13 +1582,14 @@ export class InMemoryReaderSessionStore extends ReaderSessionStore {
     this.recordChapterProgress(copied)
   }
 
-  saveProgress(progress: ReadingProgress, sourceChapterTitle?: string): void {
+  saveProgress(progress: ReadingProgress, sourceChapterTitle?: string, remote?: RemoteReadHistoryEntry): void {
     const copied = this.timedPageTurn(progress)
     copied.completed = this.isChapterRead(progress.comicId, progress.chapterId) || progress.completed
     this.progressByComicId.set(progress.comicId, copied)
     const history = this.sourceHistoryForPage(copied, sourceChapterTitle)
     if (history !== undefined) this.sourceHistoryByComicId.set(copied.comicId, history)
     this.recordChapterProgress(copied)
+    if (remote?.comicId === progress.comicId && remote.chapterId === progress.chapterId) this.saveRemoteHistory(remote)
   }
 
   removeProgress(comicId: ComicId): void {
@@ -1738,6 +1744,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   private readonly sourceHistoryByComicId: Map<ComicId, SourceReadHistoryEntry> = new Map<ComicId, SourceReadHistoryEntry>()
   private readonly pendingPageTurns: Map<string, ChapterReadingState> = new Map<string, ChapterReadingState>()
   private readonly pendingSourceHistory: Set<ComicId> = new Set<ComicId>()
+  private readonly pendingRemoteHistory: Set<ComicId> = new Set<ComicId>()
   private readonly shelfFacts = new Map<ComicId, ShelfChapterFacts>()
   private deferredChapterDatabase?: ReaderRdbStorage
   private recentChapterDisplayFlags?: RecentChapterDisplayFlags
@@ -2200,11 +2207,20 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   // Incoming rows carry no local user action. Publish only after the same
   // scoped RDB commit used to update the reader's chapter and resume records.
   /** @throws 本机事务失败时保留原有章节状态并中止合并。 */
-  applySuwayomi(comicId: string, rows: ChapterReadingState[], recent?: ReadingProgress): void {
+  applySuwayomi(comicId: string, rows: ChapterReadingState[], recent?: ReadingProgress,
+    history?: RemoteReadHistoryEntry): void {
     const database = this.adapter.activityDatabase?.()
     if (!database || BackupRestoreActivity.isRestoring() || !this.flush()) throw new Error('reader_database_unavailable')
     const changes: ReaderSessionDocumentSnapshot = { chapters: rows, progress: recent ? [recent] : [], sourceHistory: [] }
+    const entry = history ? copyRemoteReadHistoryEntry(history) : undefined
+    if (history && (entry?.kind !== 'suwayomi' || entry.comicId !== comicId ||
+      entry.chapterId !== recent?.chapterId)) throw new Error('reader_remote_history_mismatch')
+    if (entry) changes.remoteHistory = [entry]
     database.applySuwayomi(changes)
+    if (entry) {
+      this.remoteHistoryByComicId.set(comicId, entry)
+      this.remoteEntryCommitted(comicId)
+    }
     this.shelfFacts.delete(comicId)
     this.applyCommittedReadingRows([comicId], changes)
     this.deviceSyncRevision += 1
@@ -2348,6 +2364,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.persistPending = false
       this.pendingPageTurns.clear()
       this.pendingSourceHistory.clear()
+      this.pendingRemoteHistory.clear()
       this.pendingReadingSessions = []
       this.needsFullSnapshot = false
       this.persistBarrier += 1
@@ -2438,7 +2455,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const database = this.deferredReadingDatabase
     if (database === undefined || this.remoteHistoryComplete) return
     for (const entry of snapshot ?? readReaderRecords('remote_history', () => database.readRemoteHistory())) {
-      if (changed?.has(entry.comicId)) continue
+      if (changed?.has(entry.comicId) || this.pendingRemoteHistory.has(entry.comicId)) continue
       const copied = copyRemoteReadHistoryEntry(entry)
       if (copied !== undefined) this.remoteHistoryByComicId.set(copied.comicId, copied)
     }
@@ -2551,7 +2568,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     this.schedulePersist()
   }
 
-  saveProgress(progress: ReadingProgress, sourceChapterTitle?: string): void {
+  saveProgress(progress: ReadingProgress, sourceChapterTitle?: string, remote?: RemoteReadHistoryEntry): void {
     if (!allowDeviceSyncReaderProgress(progress)) return
     const copied = this.timedPageTurn(progress)
     copied.completed = this.isChapterRead(progress.comicId, progress.chapterId) || progress.completed
@@ -2564,9 +2581,18 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     // is read independently when the batch is built.
     this.pendingPageTurns.delete(key)
     this.pendingPageTurns.set(key, state)
+    // The reader may report a page just once. Stage its private locator in
+    // the same transaction so a failed commit can retry the complete pair.
+    const location = remote && remote.comicId === progress.comicId && remote.chapterId === progress.chapterId ?
+      copyRemoteReadHistoryEntry(remote) : undefined
+    if (location) {
+      this.remoteHistoryByComicId.set(location.comicId, location)
+      this.pendingRemoteHistory.add(location.comicId)
+      this.remoteEntryCommitted(location.comicId)
+    }
     // RDB can write the changed history row with the new position. Old files
     // still need a complete snapshot when the chapter changes.
-    this.schedulePersist(history === undefined || this.adapter.supportsPageTurnWrites?.() === true)
+    this.schedulePersist((history === undefined && !location) || this.adapter.supportsPageTurnWrites?.() === true)
   }
 
   protected chapterStatesChanged(chapters?: ChapterReadingState[]): void {
@@ -2851,6 +2877,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.needsFullSnapshot = false
       this.pendingPageTurns.clear()
       this.pendingSourceHistory.clear()
+      this.pendingRemoteHistory.clear()
     }
   }
 
@@ -2867,6 +2894,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       throw error as Error
     }
     this.remoteHistoryByComicId.set(copied.comicId, copied)
+    this.pendingRemoteHistory.delete(copied.comicId)
     this.remoteEntryCommitted(copied.comicId)
     signalDeviceSyncChange('reading')
   }
@@ -2882,6 +2910,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       throw error as Error
     }
     this.remoteHistoryByComicId.delete(comicId)
+    this.pendingRemoteHistory.delete(comicId)
     this.remoteEntryCommitted(comicId)
     signalDeviceSyncChange('reading')
   }
@@ -3217,6 +3246,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.persistPending = false
       this.pendingPageTurns.clear()
       this.pendingSourceHistory.clear()
+      this.pendingRemoteHistory.clear()
       this.pendingReadingSessions = []
       this.needsFullSnapshot = false
       return true
@@ -3313,6 +3343,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
       this.persistPending = false
       this.pendingPageTurns.clear()
       this.pendingSourceHistory.clear()
+      this.pendingRemoteHistory.clear()
       this.pendingReadingSessions = []
       this.needsFullSnapshot = false
       signalDeviceSyncChange('reading', plan.capturedPageTurns)
@@ -3339,6 +3370,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
     const rows: ReadingProgress[] = pageTurns === undefined ? this.listProgress() : []
     const chapters = pageTurns ?? this.listChapterStates()
     const history: SourceReadHistoryEntry[] = pageTurns === undefined ? this.listSourceHistory() : []
+    const remote: RemoteReadHistoryEntry[] = pageTurns === undefined ? this.listRemoteHistory() : []
     if (pageTurns !== undefined) {
       const works = new Set<ComicId>(this.pendingSourceHistory)
       for (const turn of pageTurns) {
@@ -3348,6 +3380,10 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
           (current.updatedAt === turn.position?.updatedAt || (turn.comicId.startsWith('suwayomi:') &&
           current.updatedAt === turn.updatedAt && current.pageIndex === turn.position?.pageIndex))) {
           rows.push(current)
+          if (this.pendingRemoteHistory.has(current.comicId)) {
+            const entry = this.remoteHistoryByComicId.get(current.comicId)
+            if (entry?.chapterId === current.chapterId) remote.push(entry)
+          }
         }
       }
       for (const id of works) {
@@ -3399,7 +3435,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
         capture.comicId === entry.comicId))
     return {
       snapshot: { progress: rows, sourceHistory: history,
-        remoteHistory: pageTurns === undefined ? this.listRemoteHistory() : undefined, chapters,
+        remoteHistory: pageTurns === undefined || remote.length ? remote : undefined, chapters,
         readingSessions: pageTurns === undefined ? this.listReadingSessions() : this.pendingReadingSessions.slice(),
         syncPositions: syncPositions.length > 0 ? syncPositions : undefined,
         syncActions: syncActions.length > 0 ? syncActions : undefined },
@@ -3413,6 +3449,7 @@ export class PersistentReaderSessionStore extends ReaderSessionStore {
   }
 
   private acceptPersistPlan(plan: ReaderSessionPersistPlan): void {
+    for (const id of this.pendingRemoteHistory) this.remoteEntryCommitted(id)
     const turn = plan.turn?.positions
     const positions = turn === undefined ? plan.syncPositions : turn.merge(this.syncPositions, plan.syncPositions)
     this.syncPositions = positions ?? []

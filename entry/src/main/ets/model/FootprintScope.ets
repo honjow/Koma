@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData'
 import { footprintMarketName, syncCoverAddress, syncPublicLabel, validFootprintForm } from '../deviceSync/DeviceSyncData'
 import { isSyncReplica } from '../deviceSync/DeviceSyncFacts'
-import type { FootprintEvent } from './FootprintTimeline'
+import { FootprintEvent, PRIVATE_FOOTPRINT_PREFIX } from './FootprintTimeline'
 import { LocalColumnValue, textColumn } from './LocalDataRows'
 import { sharedShelfIdentity } from './ShelfSharedRows'
 
@@ -27,7 +27,8 @@ export function readFootprintEvent(row: relationalStore.ResultSet): FootprintEve
 // local_* columns, like reader_source_history.cover_uri, are not in the AGC
 // schema. They retain the original display values, including local artwork.
 export function sharedFootprint(row: FootprintEvent): FootprintEvent | undefined {
-  if (!sharedShelfIdentity(row.comicId, row.sourceId, row.mangaId) || !isSyncReplica(row.id) ||
+  if (row.sourceId.startsWith(PRIVATE_FOOTPRINT_PREFIX) ||
+    !sharedShelfIdentity(row.comicId, row.sourceId, row.mangaId) || !isSyncReplica(row.id) ||
     !isSyncReplica(row.visitId) || !isSyncReplica(row.origin) || !validFootprintForm(row.form) ||
     !Number.isSafeInteger(row.startedAt) || !Number.isSafeInteger(row.endedAt) || row.startedAt <= 0 ||
     row.endedAt < row.startedAt || row.endedAt > 4102444800000) return undefined
@@ -51,9 +52,10 @@ const INSERT_PUBLIC = 'INSERT OR REPLACE INTO work_footprints (' + STORAGE_FIELD
 const INSERT_LOCAL = 'INSERT OR REPLACE INTO work_footprints_local (' + STORAGE_FIELDS + ', shareable) VALUES (' + SLOTS + ',0)'
 
 /** @throws 事务中任一行失败交由调用者回滚。 */
-export function putFootprint(store: relationalStore.RdbStore, work: FootprintEvent): void {
+export function putFootprint(store: relationalStore.RdbStore, work: FootprintEvent): boolean {
   const row = sharedFootprint(work)
   store.executeSync(row ? INSERT_PUBLIC : INSERT_LOCAL, values(row ?? work, work))
+  return row !== undefined
 }
 
 const PRIVATE_WORKS = 'SELECT m.comic_id FROM shelf_memberships_all m JOIN shelf_categories c ' +

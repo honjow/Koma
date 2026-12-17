@@ -6,8 +6,7 @@ import { DavResource } from '../remote/WebDavModels'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { Chapter, Comic, ComicSourceKind, Page, ReadingDirection, normalizeSortKey } from './ComicModels'
 import { rememberPrivateHistoryCover } from './CoverImageCacheService'
-import { MOCK_LIBRARY_READER_SESSION } from './MockLibraryData'
-import { appReaderSessionStore, createReaderSessionConfigFromComic } from './ReaderSessionStore'
+import { ReaderSessionConfig, createReaderSessionConfigFromComic } from './ReaderSessionStore'
 
 export function webDavItemTitle(resource: DavResource): string {
   if (resource.displayname !== undefined && resource.displayname.length > 0) {
@@ -77,33 +76,20 @@ export function webDavComic(serverId: string, client: WebDavClient, directory: s
   }
 }
 
-export function installWebDavReading(context: common.UIAbilityContext, comic: Comic, directory: string[],
-  singleImage: boolean): void {
+export function webDavReading(context: common.UIAbilityContext, comic: Comic, client: WebDavClient, directory: string[],
+  singleImage: boolean): ReaderSessionConfig {
   const serverId = comic.remoteServerId
   if (!serverId || !comic.coverUri) throw new PrivateLibraryRequestError('response')
   const chapterId = comic.chapters[0].id
   const config = createReaderSessionConfigFromComic(comic, chapterId)
-  appReaderSessionStore(context.filesDir).saveRemoteHistory({
-    kind: 'webdav', comicId: comic.id, chapterId, serverId, resourceId: singleImage ? 'image' : 'folder',
+  config.remoteHistory = {
+    kind: 'webdav', comicId: comic.id, chapterId, serverId,
+    resourceId: singleImage ? 'image:' + webDavResourceHash(client.buildUrl(directory)) : 'folder',
     title: comic.title, chapterTitle: comic.title, pathSegments: directory.slice(),
-  })
+  }
   rememberPrivateHistoryCover(context, comic.id, {
     uri: comic.coverUri, identity: webDavResourceHash(comic.coverUri),
     sourceKind: ComicSourceKind.WEBDAV_REMOTE, remoteServerId: serverId,
   })
-  MOCK_LIBRARY_READER_SESSION.comicId = config.comicId
-  MOCK_LIBRARY_READER_SESSION.chapterId = config.chapterId
-  MOCK_LIBRARY_READER_SESSION.chapterIds = config.chapterIds
-  MOCK_LIBRARY_READER_SESSION.chapterTitles = config.chapterTitles
-  MOCK_LIBRARY_READER_SESSION.title = config.title
-  MOCK_LIBRARY_READER_SESSION.chapterTitle = config.chapterTitle
-  MOCK_LIBRARY_READER_SESSION.totalPages = config.totalPages
-  MOCK_LIBRARY_READER_SESSION.pageUris = config.pageUris
-  MOCK_LIBRARY_READER_SESSION.pageIds = config.pageIds
-  MOCK_LIBRARY_READER_SESSION.pageWidths = config.pageWidths
-  MOCK_LIBRARY_READER_SESSION.pageHeights = config.pageHeights
-  MOCK_LIBRARY_READER_SESSION.sourceRuntimeId = config.sourceRuntimeId
-  MOCK_LIBRARY_READER_SESSION.sourceMangaUrl = config.sourceMangaUrl
-  MOCK_LIBRARY_READER_SESSION.sourceKind = config.sourceKind
-  MOCK_LIBRARY_READER_SESSION.remoteServerId = config.remoteServerId
+  return config
 }

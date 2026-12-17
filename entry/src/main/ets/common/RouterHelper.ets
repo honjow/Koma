@@ -1,3 +1,4 @@
+import type { ReaderSessionConfig } from '../model/ReaderSessionStore'
 import type { SuwayomiShelf } from '../model/SuwayomiShelf'
 import { connectMangaDetailTransition } from '../state/MangaDetailTransitionState'
 import { SourceCatalogPageChrome } from '../state/SourceCatalogPageChrome'
@@ -127,13 +128,13 @@ export class RouterHelper {
    * root host so those sessions receive the same lifecycle as library Reader
    * opens instead of bypassing Index state.
    */
-  private static readerOpener: (() => void) | undefined = undefined
+  private static readerOpener: ((session?: ReaderSessionConfig) => void) | undefined = undefined
 
   static setAppPathStack(stack: NavPathStack): void {
     RouterHelper.appPathStack = stack
   }
 
-  static setReaderOpener(opener: () => void): void {
+  static setReaderOpener(opener: (session?: ReaderSessionConfig) => void): void {
     RouterHelper.readerOpener = opener
   }
 
@@ -175,10 +176,10 @@ export class RouterHelper {
     RouterHelper.openLaunchRoute(routeName)
   }
 
-  static pushReader(): void {
+  static pushReader(session?: ReaderSessionConfig): void {
     const opener = RouterHelper.readerOpener
     if (opener !== undefined) {
-      opener()
+      opener(session)
       return
     }
     const stack = RouterHelper.appPathStack

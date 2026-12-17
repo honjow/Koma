@@ -337,21 +337,21 @@ export class SuwayomiSync {
         }
       }
     }
-    if (changes.length) {
-      this.sessions.applySuwayomi(comicId, changes, recent)
-      const history = this.sessions.getRemoteHistory(comicId)
-      if (recent && history?.kind === 'suwayomi' && history.chapterId !== recent.chapterId) {
-        history.chapterId = recent.chapterId
-        history.chapterTitle = rows.find((row: SuwayomiChapter): boolean =>
-          suwayomiChapterId(server, row.id) === history.chapterId)?.name
-        this.sessions.saveRemoteHistory(history)
-      }
+    // Only update an existing local history row. An interrupted older
+    // commit may need a locator repair even when the chapter is unchanged.
+    const history = recent ? this.sessions.getRemoteHistory(comicId) : undefined
+    const repair = recent !== undefined && history?.kind === 'suwayomi' && history.chapterId !== recent.chapterId
+    if (repair && history && recent) {
+      history.chapterId = recent.chapterId
+      history.chapterTitle = rows.find((row: SuwayomiChapter): boolean =>
+        suwayomiChapterId(server, row.id) === history.chapterId)?.name
     }
+    if (changes.length || repair) this.sessions.applySuwayomi(comicId, changes, recent, repair ? history : undefined)
     // A local copy can outlive its chapter in the remote catalogue. Keep
     // its journal in case that exact ID returns, but it cannot block or
     // report a failure for other chapters in this response.
     const waiting = remaining.size > 0 && rows.some((row: SuwayomiChapter): boolean =>
       remaining.has(suwayomiChapterId(server, row.id)))
-    return { changed: changes.length > 0, pending: waiting }
+    return { changed: changes.length > 0 || repair, pending: waiting }
   }
 }

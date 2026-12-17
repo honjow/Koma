@@ -1032,7 +1032,7 @@ export struct SearchPage {
       }, 220)
       try {
         const opened = await service.openWebDavReader(item, ownsOpen)
-        if (opened && ownsOpen()) RouterHelper.pushReader()
+        if (opened && ownsOpen()) RouterHelper.pushReader(opened)
       } catch (error) {
         if (!ownsOpen()) return
         const e = error as Error

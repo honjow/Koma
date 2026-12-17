@@ -22,9 +22,9 @@ import {
   LibraryStorePersistenceService,
   upsertComicAndPersistLibraryStore,
 } from '../model/LibraryPersistence'
-import { MOCK_LIBRARY_READER_SESSION } from '../model/MockLibraryData'
+import { privateFootprint } from '../model/PrivateLibraryWork'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
-import { ReaderSessionConfig, appReaderSessionStore, createReaderSessionConfigFromComic } from '../model/ReaderSessionStore'
+import { createReaderSessionConfigFromComic } from '../model/ReaderSessionStore'
 import { rememberPrivateHistoryCover } from '../model/CoverImageCacheService'
 import { RemoteReadHistoryEntry, opdsHistoryLocator, opdsHistoryPublicationKey, resolveOpdsHistoryFeed, opdsSearchHistoryLocator, canRequestOpdsHistoryUrl, OpdsHistoryLocator } from '../model/RemoteReaderSession'
 import { OpdsServerRecord, RemoteServerStore } from '../model/RemoteServerStore'
@@ -55,6 +55,7 @@ export interface OpdsBrowseRouteParam extends PrivateLibraryRoute {
   publication?: OpdsBookDto
   expectedServerId?: string
   feedUrl?: string
+  navigationSteps?: string[]
   searchQuery?: string
   publicationId?: string
   remoteHistory?: RemoteReadHistoryEntry
@@ -69,6 +70,7 @@ export struct OpdsBrowsePage {
   @Local private loadingMore: boolean = false
   private visited: Set<string> = new Set<string>()
   private publicationFeeds: string[] = []
+  private navigationFeeds: string[] = []
   @Local private navigation: OpdsCatalogDto[] = []
   @Local private publications: OpdsBookDto[] = []
   @Local private selectedPublication: OpdsBookDto | undefined = undefined
@@ -120,8 +122,10 @@ export struct OpdsBrowsePage {
       let selected = this.params.publication
       if (!selected) {
         const client = this.store().createOpdsClient(record)
-        const catalog = history?.opdsSearchQuery === undefined ? await client.fetchCatalog(this.currentUrl) :
-          await this.findSearchHistoryCatalog(client, record.server.rootUrl, history, () => epoch === this.pageEpoch)
+        const owns = (): boolean => epoch === this.pageEpoch
+        const catalog = history?.opdsSearchQuery !== undefined ?
+          await this.findSearchHistoryCatalog(client, record.server.rootUrl, history, owns) :
+          await this.loadCatalog(client, record.server.rootUrl, history?.opdsNavigation, owns)
         if (epoch !== this.pageEpoch) return
         this.currentUrl = catalog.feedUrl
         if (!history && !this.params.publicationId) {
@@ -160,6 +164,29 @@ export struct OpdsBrowsePage {
     }
   }
 
+  // Volatile navigation and pagination links cannot be stored. Follow only
+  // the recorded choices in a fresh catalog, then match the full publication
+  // digest. No scan of other folders, no link supplied by a saved row.
+  private async loadCatalog(client: OpdsClient, root: string, steps: string[] | undefined,
+    owns: () => boolean): Promise<OpdsParseResult> {
+    let catalog = await client.fetchCatalog(this.currentUrl)
+    if (!steps) return catalog
+    const seen = new Set<string>()
+    for (const step of steps) {
+      if (!owns()) throw new Error('OPDS request cancelled')
+      seen.add(catalog.feedUrl)
+      const matches = step === 'next' ?
+        catalog.links.filter((link: OpdsLink): boolean => link.kind === OpdsLinkKind.NEXT).map((link: OpdsLink): string => link.href) :
+        catalog.navigation.filter((item: OpdsCatalogDto): boolean =>
+          opdsHistoryPublicationKey(item.id) === step).map((item: OpdsCatalogDto): string => item.href)
+      if (matches.length !== 1) throw new PrivateLibraryRequestError('response')
+      const next = resolveOpdsHref(catalog.feedUrl, matches[0])
+      if (seen.has(next) || !canRequestOpdsHistoryUrl(root, next)) throw new PrivateLibraryRequestError('pagination')
+      catalog = await client.fetchCatalog(next)
+    }
+    return catalog
+  }
+
   /** @throws 搜索分页或历史身份计算失败时交由目录加载流程报告。 */
   private async findSearchHistoryCatalog(
     client: OpdsClient, rootUrl: string, history: RemoteReadHistoryEntry, ownsRequest: () => boolean,
@@ -196,13 +223,17 @@ export struct OpdsBrowsePage {
     const query = history !== undefined && history.resourceId === opdsHistoryPublicationKey(publication.id)
       ? history.opdsSearchQuery : this.currentUrl === this.params?.feedUrl && publication.id === this.params?.publicationId
         ? this.params?.searchQuery : undefined
-    return query === undefined ? undefined : opdsSearchHistoryLocator(record.server.rootUrl, this.currentUrl, query)
+    if (query !== undefined) return opdsSearchHistoryLocator(record.server.rootUrl, this.currentUrl, query)
+    const steps = history?.opdsNavigation ?? this.params?.navigationSteps
+    return steps?.length && canRequestOpdsHistoryUrl(record.server.rootUrl, this.currentUrl) ?
+      { opdsNavigation: steps } : undefined
   }
 
   private applyCatalog(catalog: OpdsParseResult, append: boolean): void {
     if (!append) {
       this.visited.clear()
       this.publicationFeeds = []
+      this.navigationFeeds = []
       this.navigation = []
       this.publications = []
     }
@@ -222,6 +253,7 @@ export struct OpdsBrowsePage {
     if (append && !links.length && !works.length && next) throw new PrivateLibraryRequestError('pagination')
     this.visited.add(catalog.feedUrl)
     this.navigation = this.navigation.concat(links)
+    links.forEach(() => { this.navigationFeeds.push(catalog.feedUrl) })
     this.publications = this.publications.concat(works)
     works.forEach(() => { this.publicationFeeds.push(catalog.feedUrl) })
     this.next = next
@@ -241,15 +273,34 @@ export struct OpdsBrowsePage {
     return feedUrl
   }
 
+  private stepsTo(feed: string, folder?: OpdsCatalogDto): string[] | undefined {
+    const steps = this.params.navigationSteps?.slice() ?? (this.params.feedUrl ? undefined : [])
+    const page = Array.from(this.visited).indexOf(feed)
+    if (!steps || page < 0) return undefined
+    for (let index = 0; index < page; index++) steps.push('next')
+    if (folder) {
+      if (this.navigation.some((other: OpdsCatalogDto, index: number): boolean =>
+        other.id === folder.id && other.href !== folder.href && this.navigationFeeds[index] === feed)) return undefined
+      try {
+        steps.push(opdsHistoryPublicationKey(folder.id))
+      } catch (error) {
+        DiagnosticLogger.exception('opds_browse_page', 'history_step_failed', error)
+        return undefined
+      }
+    }
+    return steps
+  }
+
   private visit(item: PrivateLibraryItem): void {
     const expectedServerId = this.record?.server.id
     if (item.kind === 'folder') {
       const link = this.navigation[item.index]
-      this.onNavigate({ feedTitle: item.title, feedUrl: link.href, expectedServerId })
+      this.onNavigate({ feedTitle: item.title, feedUrl: link.href, expectedServerId,
+        navigationSteps: this.stepsTo(this.navigationFeeds[item.index], link) })
     } else {
       const publication = this.publications[item.index]
       this.onNavigate({ expectedServerId, publication, publicationId: publication.id, publicationTitle: item.title,
-        feedUrl: this.publicationFeeds[item.index] })
+        feedUrl: this.publicationFeeds[item.index], navigationSteps: this.stepsTo(this.publicationFeeds[item.index]) })
     }
   }
 
@@ -263,8 +314,14 @@ export struct OpdsBrowsePage {
       if (epoch !== this.pageEpoch) return
       this.selectedImages = pages
       const history = this.params.remoteHistory
+      if (!history || this.params.historyDetailOnly) {
+        const entry = this.publicationHistory(record, publication)
+        const comicId = `opds:${record.server.id}:comic:${this.shortHash(publication.id)}`
+        this.params.display?.present(privateFootprint(comicId, publication.title, { publication: entry }))
+        this.rememberArtwork(comicId, record, publication)
+      }
       if (history && !this.params.historyDetailOnly) {
-        const chapterId = `opds:${record.server.id}:chapter:${this.shortHash(publication.id + this.currentUrl)}`
+        const chapterId = this.publicationChapter(record, publication)
         if (chapterId === history.chapterId && pages.length > 0) this.openReader()
         else this.status.fail('opds_error_publication', () => this.loadInitial(), undefined,
           pages.length === 0 ? 'opds_no_readable_urls' : 'server_missing_work')
@@ -279,37 +336,58 @@ export struct OpdsBrowsePage {
   private openReader(): void {
     const record = this.record
     const publication = this.selectedPublication
-    const comic = this.createSelectedPublicationComic()
-    if (!record || !publication || !comic) return
+    if (!record || !publication) return
     try {
-      this.startReading(record, publication, comic)
+      const comic = this.createSelectedPublicationComic()
+      if (comic) this.startReading(record, publication, comic)
     } catch (error) {
       this.status.fail('opds_error_publication', async () => { this.openReader() }, error as Error)
     }
   }
 
+  /** @throws 无法核对出版物身份时交由详情加载、阅读或收藏入口处理。 */
+  private publicationChapter(record: OpdsServerRecord, publication: OpdsBookDto): string {
+    const history = this.params?.remoteHistory
+    const prefix = 'opds:' + record.server.id + ':chapter:'
+    // A signed search can yield a different feed URL for the same book.
+    // Keep the chapter key a reader has actually used after re-identification.
+    if (history && history.serverId === record.server.id &&
+      history.comicId === 'opds:' + record.server.id + ':comic:' + this.shortHash(publication.id) &&
+      history.resourceId === opdsHistoryPublicationKey(publication.id) &&
+      history.chapterId.startsWith(prefix) && /^[0-9a-f]{8}$/.test(history.chapterId.slice(prefix.length))) {
+      return history.chapterId
+    }
+    const locator = this.readerHistoryLocator(publication)
+    return prefix + this.shortHash(publication.id + (locator?.opdsSearchQuery || locator?.opdsNavigation ? '' : this.currentUrl))
+  }
+
+  /** @throws 无法计算作品身份时由当前的详情加载或阅读操作处理。 */
+  private publicationHistory(record: OpdsServerRecord, publication: OpdsBookDto): RemoteReadHistoryEntry | undefined {
+    const locator = this.readerHistoryLocator(publication)
+    if (!locator) return undefined
+    const comicId = `opds:${record.server.id}:comic:${this.shortHash(publication.id)}`
+    const chapterId = this.publicationChapter(record, publication)
+    return { kind: 'opds', comicId, chapterId, serverId: record.server.id,
+      resourceId: opdsHistoryPublicationKey(publication.id), title: publication.title, chapterTitle: publication.title,
+      opdsRootFeed: locator.opdsRootFeed, opdsFeedPath: locator.opdsFeedPath, opdsSearchQuery: locator.opdsSearchQuery,
+      opdsNavigation: locator.opdsNavigation }
+  }
+
+  private rememberArtwork(comicId: string, record: OpdsServerRecord, publication: OpdsBookDto): void {
+    const artwork = opdsCover(publication)
+    if (artwork) rememberPrivateHistoryCover(this.getUIContext().getHostContext() as common.UIAbilityContext,
+      comicId, { uri: artwork, identity: this.shortHash(publication.id),
+        sourceKind: ComicSourceKind.OPDS_REMOTE, remoteServerId: record.server.id })
+  }
+
   /** @throws 阅读历史准备失败时由按钮操作报告。 */
   private startReading(record: OpdsServerRecord, publication: OpdsBookDto, comic: Comic): void {
-    const comicId = comic.id
     const chapter = comic.chapters[0]
-    const chapterId = chapter.id
-    const config = createReaderSessionConfigFromComic(comic, chapterId)
-    const locator = this.readerHistoryLocator(publication)
-    if (locator !== undefined) {
-      appReaderSessionStore((this.getUIContext().getHostContext() as common.UIAbilityContext).filesDir).saveRemoteHistory({
-        kind: 'opds', comicId, chapterId, serverId: record.server.id,
-        resourceId: opdsHistoryPublicationKey(publication.id), title: comic.title,
-        chapterTitle: chapter.title, opdsRootFeed: locator.opdsRootFeed, opdsFeedPath: locator.opdsFeedPath,
-        opdsSearchQuery: locator.opdsSearchQuery,
-      })
-      const artwork = opdsCover(publication)
-      if (artwork) rememberPrivateHistoryCover(this.getUIContext().getHostContext() as common.UIAbilityContext,
-        comicId, { uri: artwork, identity: this.shortHash(publication.id),
-          sourceKind: ComicSourceKind.OPDS_REMOTE, remoteServerId: record.server.id })
-    }
-    this.installReaderSession(config)
+    const config = createReaderSessionConfigFromComic(comic, chapter.id)
+    config.remoteHistory = this.publicationHistory(record, publication)
+    this.rememberArtwork(comic.id, record, publication)
     console.info(`[OPDS] step=open_reader images=${chapter.pageCount}`)
-    RouterHelper.pushReader()
+    RouterHelper.pushReader(config)
   }
 
   private isSelectedPublicationFavorited(): boolean {
@@ -321,6 +399,7 @@ export struct OpdsBrowsePage {
     return this.libraryStore.findByRemote(record.server.id, publication.id) !== undefined
   }
 
+  /** @throws 无法核对出版物身份时不打开阅读器或写入书架。 */
   private createSelectedPublicationComic(): Comic | undefined {
     const record = this.record
     const publication = this.selectedPublication
@@ -329,7 +408,7 @@ export struct OpdsBrowsePage {
     }
     const now = Date.now()
     const comicId = `opds:${record.server.id}:comic:${this.shortHash(publication.id)}`
-    const chapterId = `opds:${record.server.id}:chapter:${this.shortHash(publication.id + this.currentUrl)}`
+    const chapterId = this.publicationChapter(record, publication)
     const pages = this.selectedImages.map((image: OpdsImageDto, index: number): Page => {
       const name = image.title === undefined || image.title.length === 0 ? `page-${index + 1}` : image.title
       return {
@@ -385,12 +464,12 @@ export struct OpdsBrowsePage {
       this.showToast(s('common_already_in_library'))
       return
     }
-    const comic = this.createSelectedPublicationComic()
-    if (comic === undefined) {
-      this.showToast(s('common_no_images_to_add'))
-      return
-    }
     try {
+      const comic = this.createSelectedPublicationComic()
+      if (comic === undefined) {
+        this.showToast(s('common_no_images_to_add'))
+        return
+      }
       if (this.libraryPersistenceService === undefined) {
         this.libraryStore.upsertComic(comic)
       } else {
@@ -412,28 +491,6 @@ export struct OpdsBrowsePage {
       this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: message }))
     } catch (_err) {
     }
-  }
-
-  private installReaderSession(config: ReaderSessionConfig): void {
-    const record = this.record
-    if (record === undefined) {
-      return
-    }
-    MOCK_LIBRARY_READER_SESSION.comicId = config.comicId
-    MOCK_LIBRARY_READER_SESSION.chapterId = config.chapterId
-    MOCK_LIBRARY_READER_SESSION.chapterIds = config.chapterIds
-    MOCK_LIBRARY_READER_SESSION.chapterTitles = config.chapterTitles
-    MOCK_LIBRARY_READER_SESSION.title = config.title
-    MOCK_LIBRARY_READER_SESSION.chapterTitle = config.chapterTitle
-    MOCK_LIBRARY_READER_SESSION.totalPages = config.totalPages
-    MOCK_LIBRARY_READER_SESSION.pageUris = config.pageUris
-    MOCK_LIBRARY_READER_SESSION.pageIds = config.pageIds
-    MOCK_LIBRARY_READER_SESSION.pageWidths = config.pageWidths
-    MOCK_LIBRARY_READER_SESSION.pageHeights = config.pageHeights
-    MOCK_LIBRARY_READER_SESSION.sourceRuntimeId = config.sourceRuntimeId
-    MOCK_LIBRARY_READER_SESSION.sourceMangaUrl = config.sourceMangaUrl
-    MOCK_LIBRARY_READER_SESSION.sourceKind = config.sourceKind
-    MOCK_LIBRARY_READER_SESSION.remoteServerId = config.remoteServerId
   }
 
   private shortHash(value: string): string {

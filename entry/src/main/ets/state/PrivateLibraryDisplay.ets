@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { sourceBrowseLayoutRecords } from '../model/MigratedPreferenceRecords'
 import { SourceBrowseLayout } from '../model/SourceBrowseLayoutPreferences'
+import type { FootprintWork } from '../model/FootprintTimeline'
 
 export interface PrivateLibraryRoute {
   display?: PrivateLibraryDisplay
@@ -15,6 +16,25 @@ export class PrivateLibraryDisplay {
   changeLayout?: (layout: SourceBrowseLayout) => void
   private key: string = ''
   private saving: boolean = false
+
+  // Data and navigation visibility can arrive in either order. Consume
+  // this visit once, even if recording is currently paused or incognito.
+  work?: FootprintWork
+  visitId?: string
+  private visible?: (work: FootprintWork) => string
+
+  show(record: (work: FootprintWork) => string): void {
+    this.visible = record
+    if (this.work && this.visitId === undefined) this.visitId = record(this.work)
+  }
+
+  hide(): void { this.visible = undefined }
+
+  present(work?: FootprintWork): void {
+    if (!work || this.visitId !== undefined) return
+    this.work = work
+    if (this.visible) this.visitId = this.visible(work)
+  }
 
   bind(context: common.Context, serverId: string): void {
     this.key = 'private-library:' + serverId

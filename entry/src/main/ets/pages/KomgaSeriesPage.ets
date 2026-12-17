@@ -13,8 +13,8 @@ import {
   upsertComicAndPersistLibraryStore,
 } from '../model/LibraryPersistence'
 import { createSeededLibraryStore } from '../model/MockLibraryData'
-import { MOCK_LIBRARY_READER_SESSION } from '../model/MockLibraryData'
-import { ReaderSessionConfig, appReaderSessionStore, createReaderSessionConfigFromComic } from '../model/ReaderSessionStore'
+import { privateFootprint } from '../model/PrivateLibraryWork'
+import { createReaderSessionConfigFromComic } from '../model/ReaderSessionStore'
 import { RemoteServerStore, KomgaServerRecord } from '../model/RemoteServerStore'
 import { KOMGA_BROWSE_PAGE_SIZE, KomgaClient, komgaBrowseRequest } from '../remote/KomgaClient'
 import {
@@ -204,6 +204,9 @@ export struct KomgaSeriesPage {
       const books = await client.listBooksForSeries(series.id)
       if (pageEpoch !== this.pageEpoch || booksEpoch !== this.booksEpoch) return
       this.books = books
+      if (!resumeChapterId && this.record) {
+        this.params.display?.present(privateFootprint(createKomgaComicId(this.record.server.id, series.id), this.seriesTitle(series)))
+      }
       console.info(`[Komga] step=load_books_ok books=${this.books.length}`)
     } catch (error) {
       if (pageEpoch !== this.pageEpoch || booksEpoch !== this.booksEpoch) return
@@ -263,13 +266,12 @@ export struct KomgaSeriesPage {
         comic.coverUri = client.getPageImageUrl(book.id, firstPage.number, KomgaPageImageKind.THUMBNAIL)
       }
       const config = createReaderSessionConfigFromComic(comic, chapter.id)
-      appReaderSessionStore((this.getUIContext().getHostContext() as common.UIAbilityContext).filesDir).saveRemoteHistory({
+      config.remoteHistory = {
         kind: 'komga', comicId, chapterId: chapter.id, serverId: record.server.id,
         resourceId: series.id, title: comic.title, chapterTitle: chapter.title,
-      })
-      this.installReaderSession(config)
+      }
       console.info(`[Komga] step=open_reader book=${book.id} pages=${pages.length}`)
-      RouterHelper.pushReader()
+      RouterHelper.pushReader(config)
     } catch (error) {
       if (pageEpoch !== this.pageEpoch || readerEpoch !== this.readerEpoch) return
       this.status.fail('komga_error_pages', () => this.openBook(book), error as Error)
@@ -344,24 +346,6 @@ export struct KomgaSeriesPage {
       this.getUIContext().getPromptAction().showToast(komaToastOptions({ message: message }))
     } catch (_err) {
     }
-  }
-
-  private installReaderSession(config: ReaderSessionConfig): void {
-    MOCK_LIBRARY_READER_SESSION.comicId = config.comicId
-    MOCK_LIBRARY_READER_SESSION.chapterId = config.chapterId
-    MOCK_LIBRARY_READER_SESSION.chapterIds = config.chapterIds
-    MOCK_LIBRARY_READER_SESSION.chapterTitles = config.chapterTitles
-    MOCK_LIBRARY_READER_SESSION.title = config.title
-    MOCK_LIBRARY_READER_SESSION.chapterTitle = config.chapterTitle
-    MOCK_LIBRARY_READER_SESSION.totalPages = config.totalPages
-    MOCK_LIBRARY_READER_SESSION.pageUris = config.pageUris
-    MOCK_LIBRARY_READER_SESSION.pageIds = config.pageIds
-    MOCK_LIBRARY_READER_SESSION.pageWidths = config.pageWidths
-    MOCK_LIBRARY_READER_SESSION.pageHeights = config.pageHeights
-    MOCK_LIBRARY_READER_SESSION.sourceRuntimeId = config.sourceRuntimeId
-    MOCK_LIBRARY_READER_SESSION.sourceMangaUrl = config.sourceMangaUrl
-    MOCK_LIBRARY_READER_SESSION.sourceKind = config.sourceKind
-    MOCK_LIBRARY_READER_SESSION.remoteServerId = config.remoteServerId
   }
 
   private seriesTitle(item: KomgaSeriesDto): string {

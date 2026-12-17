@@ -529,14 +529,20 @@ export const readerRemotePaths = new LocalDataRows<ReaderRemotePathPart>('reader
   (row: relationalStore.ResultSet): ReaderRemotePathPart =>
     ({ comicId: row.getString(0), order: row.getLong(1), segment: row.getString(2) }))
 
+// This ordered path belongs to exactly one protocol. OPDS steps are
+// navigation digests or "next", never request URLs or query strings.
+function remotePath(entry: RemoteReadHistoryEntry): string[] | undefined {
+  return entry.kind === 'opds' ? entry.opdsNavigation : entry.pathSegments
+}
+
 export function remoteHistoryRows(entries: RemoteReadHistoryEntry[]): ReaderRemoteRow[] {
-  return entries.map((entry: RemoteReadHistoryEntry): ReaderRemoteRow => ({ entry, hasPath: entry.pathSegments !== undefined }))
+  return entries.map((entry: RemoteReadHistoryEntry): ReaderRemoteRow => ({ entry, hasPath: remotePath(entry) !== undefined }))
 }
 
 export function remotePathRows(entries: RemoteReadHistoryEntry[]): ReaderRemotePathPart[] {
   const parts: ReaderRemotePathPart[] = []
   for (const entry of entries) {
-    entry.pathSegments?.forEach((segment: string, order: number): void => { parts.push({ comicId: entry.comicId, order, segment }) })
+    remotePath(entry)?.forEach((segment: string, order: number): void => { parts.push({ comicId: entry.comicId, order, segment }) })
   }
   return parts
 }
@@ -559,7 +565,11 @@ export function readRemoteHistory(store: LocalDataReader, comicId?: string | str
   const rows = args === undefined && !verifyAll ? readerRemoteHistory.read(store) :
     readerRemoteHistory.readComplete(store, filter, args)
   return rows.map((record: ReaderRemoteRow): RemoteReadHistoryEntry => {
-    if (record.hasPath) record.entry.pathSegments = paths.get(record.entry.comicId) ?? []
+    if (record.hasPath) {
+      const path = paths.get(record.entry.comicId) ?? []
+      if (record.entry.kind === 'opds') record.entry.opdsNavigation = path
+      else record.entry.pathSegments = path
+    }
     return record.entry
   })
 }

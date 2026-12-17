@@ -826,7 +826,8 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     './SourceTextOverlay': {}, './SourceRequiredImageDecode': {}, './SourceTextPageDescriptor': {},
     '../sourceRuntime/SourceRuntimeRegistry': { sourceChapterOrderFor: id => installed.get(id)?.chapterOrder },
     '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn: noop, info: noop, exception: noop } },
-    './ReaderChapterSequence': {}, '../i18n/AppStrings': {}, './RemoteReaderSession': {}, './ChapterReadStateStore': {},
+    './ReaderChapterSequence': {}, '../i18n/AppStrings': {}, './RemoteReaderSession': dbLoad('model/RemoteReaderSession'),
+    './ChapterReadStateStore': {},
     './ChapterListPreferencesStore': { chapterReadingSortFor: () => undefined },
     './ReaderRdbStorage': readerDatabase, './UserDataDatabase': databaseApi,
   })
@@ -971,6 +972,8 @@ test('footprints keep real device visits, count overlapping time once and sync o
   const work = { comicId: 'demo:12', sourceId: 'demo', mangaId: '12', title: 'Series', sourceName: 'Demo',
     coverUri: 'https://example.test/cover?token=secret' }
   const local = { ...work, comicId: 'local-book', sourceId: '', mangaId: '', title: 'Offline', coverUri: 'file://cover' }
+  const privateWork = { comicId: 'suwayomi:s:manga:12', sourceId: 'private:suwayomi', mangaId: '{}',
+    title: 'Only here', sourceName: 'Suwayomi', coverUri: '' }
   const start = new Date(2026, 11, 5, 13).getTime()
   const visit = randomUUID()
   await phone.record(work, visit, start, start, '')
@@ -979,6 +982,7 @@ test('footprints keep real device visits, count overlapping time once and sync o
   await phone.record(work, visit, start + 1000, start + 5000, '1')
   await phone.record(work, visit, start + 6000, start + 8000, '2')
   await phone.record(local, randomUUID(), start + 9000, start + 9000, '')
+  await phone.record(privateWork, randomUUID(), start + 9500, start + 9500, '')
   await tablet.record(work, randomUUID(), start + 3000, start + 7000, '4')
   for (const device of [a, b]) {
     await device.engine.testConnection(transport.draft)
@@ -996,6 +1000,8 @@ test('footprints keep real device visits, count overlapping time once and sync o
     assert.ok(day.visits.every(row => row.concurrent))
   }
   assert.equal((await tablet.load('')).page.days.length, 0)
+  assert.equal((await tablet.load(privateWork.sourceId)).page.days.length, 0)
+  assert.equal((await phone.load(privateWork.sourceId)).page.days[0].visits[0].event.comicId, privateWork.comicId)
   assert.equal((await tablet.load('demo')).page.days[0].visits[0].event.coverUri, '')
   await phone.setPaused(true)
   await a.footprints().record(work, randomUUID(), start, start, '')
@@ -1011,6 +1017,32 @@ test('footprints keep real device visits, count overlapping time once and sync o
   assert.equal((await tablet.keys()).length, 1)
   assert.equal((await phone.keys('')).length, 1)
   assert.equal(b.coldReader().listReadingSessions().length, 0)
+})
+
+test('a failed private reader turn preserves both the previous page and the return target until retry', async () => {
+  const { reader, coldReader, rdb } = await readingDevice(engineFixture(), A, new Map())
+  const comicId = 'kavita:s:series:12'
+  const observe = n => {
+    const chapterId = 'kavita:s:chapter:' + n
+    reader.saveProgress({ comicId, chapterId, pageIndex: n, totalPages: 10, updatedAt: 1000 + n,
+      progressRatio: (n + 1) / 10, completed: false }, 'Chapter ' + n,
+      { kind: 'kavita', comicId, chapterId, serverId: 's', resourceId: '12', libraryId: 9, title: 'Series' })
+  }
+  const check = n => {
+    const cold = coldReader()
+    const chapterId = 'kavita:s:chapter:' + n
+    assert.equal(cold.getProgress(comicId).chapterId, chapterId)
+    assert.equal(cold.getRemoteHistory(comicId).chapterId, chapterId)
+    assert.equal(cold.getRemoteHistory(comicId).libraryId, 9)
+  }
+  observe(1)
+  assert.ok(reader.flush())
+  rdb.failNextCommit()
+  observe(2)
+  assert.equal(reader.flush(), false)
+  check(1)
+  assert.ok(reader.flush())
+  check(2)
 })
 
 test('footprints suppress rapid detail reopens without losing a new reading visit or a previous day', async () => {

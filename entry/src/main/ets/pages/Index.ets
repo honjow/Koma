@@ -120,11 +120,12 @@ import { FootprintsPage, FootprintChrome } from './FootprintsPage'
 import { ReadingStatisticsPage } from './ReadingStatisticsPage'
 import { util } from '@kit.ArkTS'
 import { FootprintStore } from '../model/FootprintStore'
-import type { FootprintWork } from '../model/FootprintTimeline'
+import { footprintParent, FootprintWork, PRIVATE_FOOTPRINT_PREFIX } from '../model/FootprintTimeline'
+import { privateFootprint, privateFootprintTarget, privateHistoryAlbum, privateReaderFootprint } from '../model/PrivateLibraryWork'
 import type { MangaDetail } from '../model/MangaDetailModels'
 import { ReadingSessionRecorder, ReadingSessionRecord } from '../model/ReadingStatistics'
 import { TrackerPreferencesStore } from '../model/TrackerModels'
-import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry } from '../model/RemoteReaderSession'
+import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry, webDavHistoryDirectory } from '../model/RemoteReaderSession'
 import { SearchPage } from './SearchPage'
 import { CatalogSearchTitleFieldContentBuilder, SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
@@ -832,13 +833,48 @@ struct Index {
   private openFootprint(work: FootprintWork): void {
     if (!this.canOpenLibraryComic(work.comicId) ||
       isPrivateLibraryComic(this.libraryStore.getComicSummary(work.comicId), this.privateCategoryIds)) return
-    if (work.sourceId && work.mangaId) {
+    if (work.sourceId.startsWith(PRIVATE_FOOTPRINT_PREFIX)) {
+      this.openPrivateFootprint(work)
+    } else if (work.sourceId && work.mangaId) {
       RouterHelper.pushMangaDetail({ sourceId: work.sourceId, mangaId: work.mangaId, sourceName: work.sourceName,
         initialManga: { id: work.mangaId, sourceId: work.sourceId, title: work.title, coverUrl: work.coverUri || undefined } })
     } else if (this.libraryStore.getComicSummary(work.comicId) || work.comicId.startsWith('mihon:')) {
       this.openHistoryDetail(work.comicId)
     } else {
       komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('footprint_unavailable') }))
+    }
+  }
+
+  // A footprint survives removing the work from History. Resolve its own
+  // catalogue identity and never pass a private locator to a source plugin.
+  private openPrivateFootprint(work: FootprintWork): void {
+    const parent = footprintParent(work)
+    if (parent && isPrivateLibraryComic(this.libraryStore.getComicSummary(parent), this.privateCategoryIds)) return
+    const target = privateFootprintTarget(work)
+    if (!target) {
+      if (this.libraryStore.getComicSummary(work.comicId)?.remoteServerId) this.openLibraryMangaDetail(work.comicId)
+      else this.showToast(AppStrings.get('footprint_unavailable'))
+      return
+    }
+    const server = target.serverId
+    if (target.kind === 'suwayomi') {
+      this.pushSuwayomi({ screen: 'manga', expectedServerId: server, mangaId: Number(target.resourceId), title: work.title })
+    } else if (target.kind === 'komga') {
+      const params: KomgaSeriesRouteParam = { expectedServerId: server, seriesId: target.resourceId, seriesTitle: work.title }
+      this.pushPrivateLibrary(RouteName.KOMGA_BROWSE, params)
+    } else if (target.kind === 'kavita') {
+      const params: KavitaBrowseRouteParam = { expectedServerId: server, seriesId: target.resourceId,
+        seriesTitle: work.title, libraryId: target.libraryId }
+      this.pushPrivateLibrary(RouteName.KAVITA_BROWSE, params)
+    } else if (target.kind === 'webdav') {
+      // A single image has no detail destination. Locate that exact image
+      // in its original parent instead of reading the entire directory.
+      const params: WebDavBrowseRouteParam = { expectedServerId: server, pathSegments: target.pathSegments,
+        expectedDirectoryKey: target.directoryKey, resumeChapterId: target.resourceId.startsWith('image:') ?
+          'webdav:' + server + ':chapter:' + target.resourceId : undefined }
+      this.pushPrivateLibrary(RouteName.WEBDAV_BROWSE, params)
+    } else if (target.publication) {
+      this.openRemoteHistory(target.publication, false)
     }
   }
 
@@ -960,6 +996,16 @@ struct Index {
   private activeSourceReaderRequest?: SourceReaderSessionRequest
   /** Read-only remote catalogues and standalone downloads used for this reader route. */
   private activeReaderComicSnapshot?: Comic
+  // Kavita's library belongs to the open series. Page preparation and
+  // cross-chapter navigation both replace the chapter configuration.
+  private activeKavitaHistory?: RemoteReadHistoryEntry
+  private displayedRemoteLocation?: RemoteReadHistoryEntry
+  private displayedRemoteChapter: string = ''
+
+  private readerLocation(config: ReaderSessionConfig): RemoteReadHistoryEntry | undefined {
+    const entry = config.sourceKind === ComicSourceKind.KAVITA_REMOTE ? this.activeKavitaHistory : config.remoteHistory
+    return entry?.comicId === config.comicId && entry.serverId === config.remoteServerId ? entry : undefined
+  }
 
   private readerComicForOpen(comicId: ComicId): Comic | undefined {
     if (this.activeReaderComicSnapshot?.id === comicId) return this.activeReaderComicSnapshot
@@ -994,7 +1040,9 @@ struct Index {
     if (this.incognito.isEnabledForSource(work.sourceId) || this.privateContinuationSession(work.comicId)) return
     try {
       const summary = this.libraryStore.getComicSummary(work.comicId)
-      if (isPrivateLibraryComic(summary, this.privateCategoryIds) || summary?.remoteServerId) return
+      const catalogue = work.sourceId.startsWith(PRIVATE_FOOTPRINT_PREFIX)
+      if (isPrivateLibraryComic(summary, this.privateCategoryIds) || (summary?.remoteServerId && !catalogue) ||
+        (catalogue && !summary?.remoteServerId && !privateFootprintTarget(work))) return
       const store = new FootprintStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
       void store.record(work, visit, start, end, chapter).catch((): void => {
         DiagnosticLogger.warn('footprints', 'record_failed', 'phase=write')
@@ -1004,9 +1052,34 @@ struct Index {
     }
   }
 
+  private visitPrivateWork(work: FootprintWork): string {
+    if (!this.appForegroundState.active || this.incognito.enabled) return ''
+    const key = util.generateRandomUUID(true)
+    const at = Date.now()
+    this.saveFootprint(work, key, at, at, '')
+    return key
+  }
+
   private visitDetail(route: MangaDetailRouteParam, comicId: string, detail: MangaDetail): void {
-    // An unshelved private work has no summary for saveFootprint to inspect.
-    if (route.suwayomi !== undefined) return
+    if (route.suwayomi || this.libraryStore.getComicSummary(comicId)?.remoteServerId) {
+      if (!this.appForegroundState.active || this.incognito.enabled) return
+      let work = privateFootprint(comicId, detail.title)
+      // A shelf-only OPDS or WebDAV work can fall back to the shelf.
+      // History should never prevent a visible detail from opening.
+      if (work && !privateFootprintTarget(work)) {
+        try {
+          const history = this.readerSessionStore.getRemoteHistory(comicId)
+          if (history?.comicId === comicId) work = privateReaderFootprint(history) ?? work
+        } catch (error) {
+          DiagnosticLogger.exception('footprints', 'locator_read_failed', error)
+        }
+      }
+      if (work) {
+        work.title = detail.title
+        RouterHelper.ensureMangaDetailRouteChrome(route).footprintVisit = this.visitPrivateWork(work)
+      }
+      return
+    }
     const source = route.sourceId ?? detail.sourceId ?? ''
     if (!comicId || !this.appForegroundState.active || this.incognito.isEnabledForSource(source)) return
     const key = util.generateRandomUUID(true)
@@ -1029,15 +1102,28 @@ struct Index {
     try {
       const comic = this.activeReaderComicSnapshot?.id === comicId ? this.activeReaderComicSnapshot :
         this.libraryStore.getComicSummary(comicId)
-      if (comic?.remoteServerId) return
-      const request = this.activeSourceReaderRequest
-      const source = request?.comicId === comicId ? request : this.readerSessionStore.getSourceHistory(comicId)
-      const sourceId = source?.sourceId ?? comic?.sourceRuntimeId ?? config.sourceRuntimeId ?? ''
-      if (this.incognito.isSourceEnabled(sourceId)) return
       const path = this.appPathStack.getAllPathName()
       const index = path.length - 2
       const detail = path[index] === RouteName.MANGA_DETAIL ?
         this.appPathStack.getParamByIndex(index) as MangaDetailRouteParam | undefined : undefined
+      if (comic?.remoteServerId || config.remoteServerId) {
+        const display = path[index] === RouteName.KOMGA_BROWSE || path[index] === RouteName.KAVITA_BROWSE ||
+          path[index] === RouteName.WEBDAV_BROWSE || path[index] === RouteName.OPDS_BROWSE ?
+          (this.appPathStack.getParamByIndex(index) as PrivateLibraryRoute | undefined)?.display : undefined
+        const origin = display?.work?.comicId === comicId ? display : undefined
+        const fromDetail = detail?.mangaId === comicId ? detail.chrome?.footprintVisit : origin?.visitId
+        const history = this.readerLocation(config) ?? this.readerSessionStore.getRemoteHistory(comicId)
+        const preceding = previous?.work.comicId === comicId ? previous : undefined
+        const work = preceding?.work ?? origin?.work ?? (history?.comicId === comicId ?
+          privateReaderFootprint(history) : privateFootprint(comicId, comic?.title || config.title || ''))
+        if (work) this.readingFootprint = { id: preceding?.id || fromDetail || util.generateRandomUUID(true),
+          work, chapterId, chapter: config.chapterTitle ?? '' }
+        return
+      }
+      const request = this.activeSourceReaderRequest
+      const source = request?.comicId === comicId ? request : this.readerSessionStore.getSourceHistory(comicId)
+      const sourceId = source?.sourceId ?? comic?.sourceRuntimeId ?? config.sourceRuntimeId ?? ''
+      if (this.incognito.isSourceEnabled(sourceId)) return
       const mangaId = source?.mangaId ?? comic?.remoteResourceId ?? ''
       const same = detail !== undefined && (detail.sourceId ? detail.sourceId === sourceId &&
         detail.mangaId === mangaId : detail.mangaId === comicId)
@@ -2708,6 +2794,7 @@ struct Index {
     validatedDownload?: OfflineDownloadManifestValidation,
     continuationPageIndex?: number,
     entry?: ReaderEntrySurface | 'catalog',
+    remoteEntry?: RemoteReadHistoryEntry,
   ): Promise<void> {
     if (!this.canOpenLibraryComic(comicId)) return
     const openEpoch = ++this.readerOpenEpoch
@@ -2809,12 +2896,6 @@ struct Index {
         }
       }
     }
-    const remoteHistory = this.readerSessionStore.getRemoteHistory(comicId)
-    if (comic?.sourceKind === ComicSourceKind.KAVITA_REMOTE && remoteHistory?.kind === 'kavita' && targetChapterId !== undefined) {
-      remoteHistory.chapterId = targetChapterId
-      remoteHistory.chapterTitle = comic.chapters.find((item: Chapter): boolean => item.id === targetChapterId)?.title
-      this.readerSessionStore.saveRemoteHistory(remoteHistory)
-    }
     if (comic !== undefined && targetChapterId !== undefined &&
       comic.sourceRuntimeId !== undefined && comic.sourceRuntimeId.trim().length > 0 &&
       !comic.chapters.some((chapter: Chapter): boolean => chapter.id === targetChapterId)) {
@@ -2855,6 +2936,13 @@ struct Index {
     this.readerSessionConfig = comic === undefined
       ? MOCK_LIBRARY_READER_SESSION
       : createKomaReaderLabOfflineConfig(createReaderSessionConfigFromComic(comic, targetChapterId), validatedDownload)
+    this.activeKavitaHistory = undefined
+    if (comic?.sourceKind === ComicSourceKind.KAVITA_REMOTE) {
+      const entry = remoteEntry ?? this.readerSessionStore.getRemoteHistory(comicId)
+      if (entry?.kind === 'kavita' && entry.comicId === comicId && entry.serverId === comic.remoteServerId) {
+        this.activeKavitaHistory = copyRemoteReadHistoryEntry(entry)
+      }
+    }
     this.beginShelfReadingSync(comic, this.readerSessionConfig.chapterId)
     this.readerPageIndex = this.openPageIndexForSession(this.readerSessionConfig, this.readerOpenIntent, false)
     this.readerPreparation = null
@@ -2959,6 +3047,7 @@ struct Index {
     this.readerOpenEpoch = openEpoch
     this.activeSourceReaderRequest = nextRequest
     this.activeReaderComicSnapshot = undefined
+    this.activeKavitaHistory = undefined
     this.readerSessionLoading = true
     this.readerSessionConfig = this.createSourceReaderSessionConfig(nextRequest, [])
     this.readerPageIndex = this.openPageIndexForSession(this.readerSessionConfig, this.readerOpenIntent, false)
@@ -3293,6 +3382,8 @@ struct Index {
     if (!this.canOpenLibraryComic(entry.comicId)) return
     const history = copyRemoteReadHistoryEntry(entry)
     if (history === undefined || (resume && this.readerSessionStore.getProgress(history.comicId)?.chapterId !== history.chapterId)) return
+    const parent = privateHistoryAlbum(history, this.libraryStore, this.privateCategoryIds, this.libraryPrivacy.visibleCategoryId)
+    if (parent && !this.canOpenLibraryComic(parent)) return
     const resumeChapterId = resume ? history.chapterId : undefined
     if (history.kind === 'komga') {
       const params: KomgaSeriesRouteParam = { seriesId: history.resourceId, seriesTitle: history.title,
@@ -3307,7 +3398,9 @@ struct Index {
         expectedServerId: history.serverId, resumeChapterId })
     } else if (history.kind === 'webdav') {
       const params: WebDavBrowseRouteParam = { pathSegments: history.pathSegments,
-        expectedServerId: history.serverId, resumeChapterId }
+        expectedDirectoryKey: webDavHistoryDirectory(history), expectedServerId: history.serverId, resumeChapterId,
+        expectedImageChapter: !resume && history.chapterId.startsWith('webdav:' + history.serverId + ':chapter:image:') ?
+          history.chapterId : undefined }
       this.pushPrivateLibrary(RouteName.WEBDAV_BROWSE, params)
     } else {
       const params: OpdsBrowseRouteParam = { remoteHistory: history, historyDetailOnly: !resume }
@@ -3315,15 +3408,16 @@ struct Index {
     }
   }
 
-  private openExternalReaderSession(): void {
-    if (this.readerOpen && !this.readerClosing) {
+  private openExternalReaderSession(session?: ReaderSessionConfig): void {
+    if ((this.readerOpen && !this.readerClosing) || (session && !this.canOpenLibraryComic(session.comicId))) {
       return
     }
     this.readerOpenEpoch += 1
     this.activeSourceReaderRequest = undefined
     this.activeReaderComicSnapshot = undefined
+    this.activeKavitaHistory = undefined
     this.readerSessionLoading = false
-    this.readerSessionConfig = cloneReaderSessionConfig(MOCK_LIBRARY_READER_SESSION)
+    this.readerSessionConfig = cloneReaderSessionConfig(session ?? MOCK_LIBRARY_READER_SESSION)
     this.readerPageIndex = this.readerSessionStore.restorePageIndex(this.readerSessionConfig)
     this.readerPreparation = null
     this.captureSharedReaderEntry(true)
@@ -3439,6 +3533,8 @@ struct Index {
   private commitReaderWork(): boolean {
     this.readingStatisticsRecorder.close()
     this.readingFootprint = undefined
+    this.displayedRemoteLocation = undefined
+    this.displayedRemoteChapter = ''
     const committed = this.readerSessionPersistenceReady && this.readerSessionStore.flush()
     const sourceIncognito = this.incognito.isSourceEnabled(this.readerSessionConfig.sourceRuntimeId) ||
       this.privateContinuationSession(this.readerSessionConfig.comicId)
@@ -3465,6 +3561,7 @@ struct Index {
     this.readerRouteVisible = false
     this.readerSessionLoading = false
     this.activeReaderComicSnapshot = undefined
+    this.activeKavitaHistory = undefined
     this.continuationTargetPage = undefined
     this.continuationObservedPage = undefined
     this.libraryPrivacy.releaseContinuationPrivacy(this.readerSessionConfig.comicId)
@@ -3906,6 +4003,8 @@ struct Index {
       this.readerSessionStore = base
     }
     this.readerTrackerProgress = undefined
+    this.displayedRemoteLocation = undefined
+    this.displayedRemoteChapter = ''
   }
 
   @Monitor('incognito.enabled')
@@ -3996,16 +4095,29 @@ struct Index {
     }
     // Incognito writes progress into its memory overlay so resume works, but
     // cross-device sync and tracker observation stay suppressed.
-    this.readerSessionStore.saveProgress(progress, config.chapterTitle)
-    if (!this.incognito.enabled && progress.comicId.startsWith('suwayomi:') &&
-      this.readerSessionStore.getRemoteHistory(progress.comicId)?.chapterId !== progress.chapterId) {
+    // A route can change without a chapter change (a new OPDS search).
+    // Queue the locator only on first display, never while fetching pages.
+    const remote = this.readerLocation(config)
+    const locationChanged = this.displayedRemoteLocation !== remote ||
+      this.displayedRemoteChapter !== progress.chapterId
+    let location: RemoteReadHistoryEntry | undefined = undefined
+    if (locationChanged && remote && (remote.chapterId === progress.chapterId || remote.kind === 'kavita')) {
+      location = copyRemoteReadHistoryEntry(remote)
+      if (location) {
+        location.chapterId = progress.chapterId
+        location.chapterTitle = config.chapterTitle || remote.chapterTitle
+      }
+    } else if (locationChanged && !this.incognito.enabled && progress.comicId.startsWith('suwayomi:')) {
       const work = this.readerComicForOpen(progress.comicId)
       if (work?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE && work.remoteServerId && work.remoteResourceId) {
-        this.readerSessionStore.saveRemoteHistory({ kind: 'suwayomi', comicId: progress.comicId, chapterId: progress.chapterId,
+        location = { kind: 'suwayomi', comicId: progress.comicId, chapterId: progress.chapterId,
           serverId: work.remoteServerId, resourceId: work.remoteResourceId, title: work.title,
-          chapterTitle: config.chapterTitle })
+          chapterTitle: config.chapterTitle }
       }
     }
+    this.readerSessionStore.saveProgress(progress, config.chapterTitle, location)
+    this.displayedRemoteLocation = remote
+    this.displayedRemoteChapter = progress.chapterId
     if (!this.incognito.enabled) {
       appDeviceSync.observeReading(progress)
       if (this.readerOpen) this.observeReaderTrackerProgress(progress)
@@ -4019,6 +4131,8 @@ struct Index {
   private onBackupRestored(): void {
     this.readingStatisticsRecorder.reset()
     this.readingFootprint = undefined
+    this.displayedRemoteLocation = undefined
+    this.displayedRemoteChapter = ''
     setCachedLibraryChapterUpdates(undefined)
     appSourcePackageManagerCache.invalidate()
     this.catalogFilters.invalidate()
@@ -5349,8 +5463,8 @@ struct Index {
     this.handleReaderLabLaunch()
     appReaderContinuation.attachSourceHandlers((): void => { this.handleSourceContinuedAway() })
     RouterHelper.setAppPathStack(this.appPathStack)
-    RouterHelper.setReaderOpener(() => {
-      this.openExternalReaderSession()
+    RouterHelper.setReaderOpener((session?: ReaderSessionConfig): void => {
+      this.openExternalReaderSession(session)
     })
     RouterHelper.consumePendingLaunchRoute()
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -6145,6 +6259,8 @@ struct Index {
       }
       .titleBar(this.privateLibraryTitle((param as KomgaSeriesRouteParam)?.seriesTitle ||
         AppStrings.get('route_komga_title'), (param as KomgaSeriesRouteParam)?.display))
+      .onShown((): void => { (param as PrivateLibraryRoute)?.display?.show((work: FootprintWork): string => this.visitPrivateWork(work)) })
+      .onHidden((): void => { (param as PrivateLibraryRoute)?.display?.hide() })
     } else if (name === RouteName.KAVITA_BROWSE) {
       HdsNavDestination() {
         KavitaBrowsePage({
@@ -6155,13 +6271,15 @@ struct Index {
           onLibraryChanged: () => {
             this.refreshLibrarySnapshot()
           },
-          onOpenReader: (comic: Comic, chapterId: string) => {
-            void this.openReader(comic.id, chapterId, 'resume', comic)
+          onOpenReader: (comic: Comic, chapterId: string, history?: RemoteReadHistoryEntry) => {
+            void this.openReader(comic.id, chapterId, 'resume', comic, undefined, undefined, undefined, history)
           },
         })
       }
       .titleBar(this.privateLibraryTitle((param as KavitaBrowseRouteParam)?.seriesTitle || (param as KavitaBrowseRouteParam)?.libraryName ||
         AppStrings.get('route_kavita_title'), (param as KavitaBrowseRouteParam)?.display))
+      .onShown((): void => { (param as PrivateLibraryRoute)?.display?.show((work: FootprintWork): string => this.visitPrivateWork(work)) })
+      .onHidden((): void => { (param as PrivateLibraryRoute)?.display?.hide() })
     } else if (name === RouteName.SUWAYOMI_BROWSE && (param as SuwayomiRoute).screen === 'updates') {
       this.ServerUpdatesDestination(param as SuwayomiRoute, (param as SuwayomiRoute).visibility!)
     } else if (name === RouteName.SUWAYOMI_BROWSE && (param as SuwayomiRoute).screen === 'source') {
@@ -6224,6 +6342,8 @@ struct Index {
       }
       .titleBar(this.privateLibraryTitle((param as OpdsBrowseRouteParam)?.publicationTitle || (param as OpdsBrowseRouteParam)?.remoteHistory?.title || (param as OpdsBrowseRouteParam)?.feedTitle ||
         AppStrings.get('route_opds_title'), (param as OpdsBrowseRouteParam)?.display))
+      .onShown((): void => { (param as PrivateLibraryRoute)?.display?.show((work: FootprintWork): string => this.visitPrivateWork(work)) })
+      .onHidden((): void => { (param as PrivateLibraryRoute)?.display?.hide() })
     } else if (name === RouteName.WEBDAV_BROWSE) {
       HdsNavDestination() {
         WebDavBrowsePage({
@@ -6238,6 +6358,8 @@ struct Index {
       }
       .titleBar(this.privateLibraryTitle((param as WebDavBrowseRouteParam)?.pathSegments?.slice(-1)[0] ||
         AppStrings.get('route_webdav_title'), (param as WebDavBrowseRouteParam)?.display))
+      .onShown((): void => { (param as PrivateLibraryRoute)?.display?.show((work: FootprintWork): string => this.visitPrivateWork(work)) })
+      .onHidden((): void => { (param as PrivateLibraryRoute)?.display?.hide() })
     } else if (name === RouteName.LIBRARY_UPDATES) {
       HdsNavDestination() {
         ReaderSourceSurface({ entry: this.readerBackdrop(param as LibraryUpdatesChrome),
