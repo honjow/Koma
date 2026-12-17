@@ -1,5 +1,6 @@
 import { backupParts, SELECTIVE_SCHEMA, contentForParts, checkedParts, STANDARD_PARTS, BackupLocalChoices, BackupPersonalItem, filterBackupMetadata,
-  mergePersonal, mergeReading, includesAllReading, needsReadingSnapshot, needsShelfSnapshot } from './BackupSelection'
+  mergePersonal, mergeReading, includesAllReading, needsReadingSnapshot, needsShelfSnapshot, needsSuwayomiIdentities,
+  SuwayomiBackupIds } from './BackupSelection'
 import { exportBackupTask } from './BackupExportWorker'
 import { APPEARANCE_PREFERENCES_STORE_NAME, RESUME_MINI_BAR_MODE_KEY,
   ResumeMiniBarMode, readResumeMiniBarMode } from './AppearancePreferenceValues'
@@ -45,7 +46,8 @@ import { SourceRuntimeStateBridge } from '../state/SourceRuntimeState'
 import { RemoteServerStore, REMOTE_SERVER_STORE_NAME, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY,
   KOMGA_SERVER_KEY, KOMGA_CREDENTIAL_KEY, KAVITA_SERVER_KEY, KAVITA_CREDENTIAL_KEY, SUWAYOMI_SERVER_KEY,
   WEBDAV_SERVER_KEY, WEBDAV_CREDENTIAL_KEY, OPDS_SERVER_KEY, OPDS_CREDENTIAL_KEY,
-  parseRemoteServerEndpointIdentities, rememberRemoteServerEndpointIdentity } from './RemoteServerStore'
+  parseRemoteServerEndpointIdentities, rememberRemoteServerEndpointIdentity, restoredSuwayomiIdentities,
+  RemoteServerEndpointIdentity, RestoredSuwayomiIdentities } from './RemoteServerStore'
 import { BackupRestoreCheckpoint } from './BackupRestoreCheckpoint'
 import {
   LIBRARY_STORE_PERSISTENCE_SCHEMA_VERSION,
@@ -216,6 +218,7 @@ export interface KomaBackupDocument {
   personalItems?: BackupPersonalItem[]
   localChoices?: BackupLocalChoices
   remoteServers?: RemoteServerBackupDocument
+  suwayomiIdentities?: RemoteServerEndpointIdentity[]
   sourcePackages?: SourcePackageBackupEntry[]
   sourceSettings?: Record<string, SourceSettingsRecord>
   sourceSettingObservations?: SourceSettingObservationSources
@@ -738,6 +741,16 @@ async function prepareBackupRestoreDocument(json: BackupRestoreJson, allowEncryp
   const reader = parseReaderBackupSnapshot(document.readingProgress)
   document.readingProgress = ''
 
+  if (document.suwayomiIdentities !== undefined) {
+    if (document.remoteServers !== undefined || !needsSuwayomiIdentities(document.parts)) {
+      throw new Error('backup_content_invalid')
+    }
+    const rows = parseRemoteServerEndpointIdentities(JSON.stringify(document.suwayomiIdentities))
+    if (rows.some((row: RemoteServerEndpointIdentity): boolean => row.kind !== 'suwayomi' ||
+      !row.id.startsWith('suwayomi-') || row.id.includes(':') || Object.keys(row).length !== 3)) {
+      throw new Error('backup_content_invalid')
+    }
+  }
   if (document.remoteServers !== undefined && document.remoteServers !== null) {
     const remote = asJsonObject(document.remoteServers as Object, 'remote servers')
     const keys: string[] = [
@@ -1394,6 +1407,9 @@ export class BackupService {
     const keys = selected === undefined ? available : checkedParts(selected)
     if (keys.some((key: string): boolean => !available.includes(key))) throw new Error('backup_content_invalid')
     const partial = document.parts !== undefined || selected !== undefined
+    // An unselected configuration is never written. Its identity ledger, if
+    // present, still identifies the owner of selected books and downloads.
+    const fileServers = document.remoteServers
     if (partial) filterBackupMetadata(document, keys)
     // The confirmation remains valid only while the same restore preview is open.
     if (!await BackupRestoreActivity.beginRestoreWhenIdle(isCurrent, observe)) throw new Error('backup_restore_cancelled')
@@ -1433,6 +1449,11 @@ export class BackupService {
       console.info('[BackupRecovery] step=sources_staged')
       const dir = this.context.filesDir
       const personal: BackupPersonalItem[] = document.personalItems ?? prepared.library.comics as BackupPersonalItem[]
+      const withServers = keys.includes('servers')
+      const ownership = (fileServers || document.suwayomiIdentities) && (withServers || needsSuwayomiIdentities(keys)) ?
+        await this.serverIdentitiesForRestore(fileServers, withServers, document.suwayomiIdentities) : undefined
+      const translate = ownership && (ownership.replacements.size || ownership.conflicts.size || ownership.unlinked?.length) ?
+        new SuwayomiBackupIds(ownership) : undefined
       const needsLocal = partial && (keys.includes('shelf') ?
         ['notes', 'covers', 'enhanced'].some((key: string): boolean => !keys.includes(key)) :
         needsShelfSnapshot(keys))
@@ -1450,14 +1471,36 @@ export class BackupService {
           }
           if (!enhanced) item.enhancedCoverUri = undefined
         }
+        // Streaming attachments still refer to the IDs in the original file.
+        const matching = keys.includes('shelf') ? undefined : new Set<string>(Array.from(byId.keys()))
+        if (matching && translate) {
+          for (const item of personal) {
+            if (byId.has(translate.key(item.id, false))) matching.add(item.id)
+          }
+        }
         await prepareRestoredComicCovers(assets.covers, personal,
           covers ? document.customCovers : undefined, enhanced ? document.enhancedCovers : undefined,
           covers ? attachments.items<ComicCoverBackup>('customCovers') : undefined,
           enhanced ? attachments.items<ComicCoverBackup>('enhancedCovers') : undefined,
-          keys.includes('shelf') ? undefined : new Set<string>(Array.from(byId.keys())))
+          matching)
       }
       console.info('[BackupRecovery] step=covers_staged')
       stage = 'restore_write_failed'
+      // Check ownership before writing a single book or merging local
+      // bookmarks into the incoming snapshot. The checkpoint includes this
+      // preference store if a later shelf or reader write fails.
+      translate?.apply(document, prepared.library, prepared.reader, keys, keys.includes('shelf') ? undefined : byId)
+      if (withServers && document.remoteServers !== undefined) {
+        await this.importRemoteServers(document.remoteServers, ownership)
+      } else if (translate && ownership?.unlinked?.length) {
+        const added = translate.selected(ownership.unlinked)
+        if (added.length) {
+          const localIds = parseRemoteServerEndpointIdentities(ownership.endpointIdentities)
+          const store = await preferences.getPreferences(this.context, REMOTE_SERVER_STORE_NAME)
+          await store.put(REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, JSON.stringify(localIds.concat(added)))
+          await store.flush()
+        }
+      }
       if (!partial) {
         writeLiveLibrarySnapshot(dir, prepared.library)
         writeLiveReaderSnapshot(dir, prepared.reader, ['progress', 'bookmarks'])
@@ -1500,7 +1543,6 @@ export class BackupService {
           writeLiveReaderSnapshot(dir, mergeReading(current, prepared.reader, keys), keys)
         }
       }
-      if (keys.includes('servers') && document.remoteServers !== undefined) await this.importRemoteServers(document.remoteServers)
       if (document.localChoices !== undefined && keys.includes('local')) {
         const choices = document.localChoices
         if (typeof choices.miniBar !== 'boolean' || !['sources', 'libraries'].includes(choices.section) ||
@@ -1817,8 +1859,10 @@ export class BackupService {
   /** @throws 导出任务读取或编码失败时向调用者传播。 */
   private async exportFromSnapshot(document: KomaBackupDocument, passphrase?: string,
     plainJson: boolean = false, captured?: () => void): Promise<ArrayBuffer | string> {
+    const candidates = needsSuwayomiIdentities(document.parts) ?
+      await new RemoteServerStore(this.context).exportSuwayomiIdentities() : []
     const task = new taskpool.Task(exportBackupTask, this.context, komaContentStorageBase(this.context),
-      JSON.stringify(document), passphrase ?? '', plainJson, captured !== undefined)
+      JSON.stringify(document), passphrase ?? '', plainJson, captured !== undefined, candidates)
     if (captured !== undefined) task.onReceiveData((phase: string): void => {
       if (phase === 'snapshot_ready') captured()
     })
@@ -2028,8 +2072,17 @@ export class BackupService {
     }
   }
 
+  /** @throws 本地身份读取失败或两份文件将同一编号用于不同账号时中止恢复。 */
+  private async serverIdentitiesForRestore(backup: RemoteServerBackupDocument | undefined,
+    importingServers: boolean, portable?: RemoteServerEndpointIdentity[]): Promise<RestoredSuwayomiIdentities> {
+    const store = await preferences.getPreferences(this.context, REMOTE_SERVER_STORE_NAME)
+    return restoredSuwayomiIdentities(await store.get(REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, '') as string,
+      await store.get(SUWAYOMI_SERVER_KEY, '') as string, backup?.endpointIdentities ?? (portable ? JSON.stringify(portable) : ''),
+      backup?.suwayomiServer ?? '', importingServers)
+  }
+
   /** @throws 远程服务配置写入或持久化失败时向备份恢复流程传播。 */
-  private async importRemoteServers(remoteServers: RemoteServerBackupDocument): Promise<void> {
+  private async importRemoteServers(remoteServers: RemoteServerBackupDocument, ownership?: RestoredSuwayomiIdentities): Promise<void> {
     const store = await preferences.getPreferences(this.context, REMOTE_SERVER_STORE_NAME)
     const backup = remoteServers ?? {
       komgaServer: '',
@@ -2041,10 +2094,11 @@ export class BackupService {
       opdsServer: '',
       opdsCredential: '',
     }
-    await this.putOrDelete(store, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, backup.endpointIdentities ?? '')
+    const resolved = ownership ?? await this.serverIdentitiesForRestore(backup, true)
+    await this.putOrDelete(store, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, resolved.endpointIdentities)
     await this.putOrDelete(store, KOMGA_SERVER_KEY, backup.komgaServer)
     await this.putOrDelete(store, KOMGA_CREDENTIAL_KEY, backup.komgaCredential)
-    await this.putOrDelete(store, SUWAYOMI_SERVER_KEY, backup.suwayomiServer ?? '')
+    await this.putOrDelete(store, SUWAYOMI_SERVER_KEY, resolved.suwayomiServer)
     await this.putOrDelete(store, KAVITA_SERVER_KEY, backup.kavitaServer)
     await this.putOrDelete(store, KAVITA_CREDENTIAL_KEY, backup.kavitaCredential)
     await this.putOrDelete(store, WEBDAV_SERVER_KEY, backup.webDavServer)

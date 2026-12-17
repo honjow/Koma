@@ -1,4 +1,4 @@
-import { needsReadingSnapshot, needsShelfSnapshot, projectBackup } from './BackupSelection'
+import { needsReadingSnapshot, needsShelfSnapshot, needsSuwayomiIdentities, projectBackup } from './BackupSelection'
 import type { PersistedLibraryStoreDocument } from './LibraryPersistence'
 import { exportLibraryBackup, exportReaderBackup } from './BusinessBackupExport'
 import { common, appManager } from '@kit.AbilityKit'
@@ -118,7 +118,11 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       if (!document.parts || document.parts.includes('shelf')) {
         document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore as string)
       }
-      if (document.parts) projectBackup(document, JSON.parse(document.libraryStore) as PersistedLibraryStoreDocument)
+      if (document.parts) {
+        const candidates = needsSuwayomiIdentities(document.parts) ?
+          await new RemoteServerStore(context).exportSuwayomiIdentities() : []
+        projectBackup(document, JSON.parse(document.libraryStore) as PersistedLibraryStoreDocument, candidates)
+      }
       const exportedAt = Date.now()
       document.exportedAt = exportedAt
       if (stopped()) return

@@ -32,7 +32,8 @@ const asset = {
   },
   async remove(query) { assets.delete(id(query)) },
 }
-const { RemoteServerStore } = runtime.serverRuntime({ asset, appMembership: { hasProAccess: () => true } })
+const { RemoteServerStore, restoredSuwayomiIdentities } =
+  runtime.serverRuntime({ asset, appMembership: { hasProAccess: () => true } })
 const store = new RemoteServerStore({ filesDir: 'private-library-test' })
 store.preferences = async () => ({
   async has(key) { return metadata.has(key) },
@@ -97,11 +98,54 @@ for (const invalid of ['http://127.0.0.1:0', 'https://[::1]:65536/library']) {
   await assert.rejects(() => store.saveSuwayomi(invalid, 'none', '', ''))
   assert.equal((await store.loadSuwayomi()).credential.password, 'rotated-secret')
 }
+const ownerConfig = await store.exportConfiguration()
 const other = await store.saveSuwayomi(server, 'login', 'different', 'fixture-pass')
 assert.notEqual(other.server.id, suwayomi.server.id)
 await assert.rejects(() => priorSession.imageHeaders(), e => e.kind === 'credentials')
 await assert.rejects(() => store.suwayomiClient(suwayomi.server.id))
 assert.equal(assets.size, 1)
+// Two accounts on one endpoint can also share an auth method. A restored
+// profile must not be able to claim the local Asset just by copying its ID.
+const local = await store.exportConfiguration()
+// A data-only file from another installation should reconnect only the
+// selected owner, even if another account on the same host was active.
+const { projectBackup, SuwayomiBackupIds } = runtime.evaluate(runtime.read('model/BackupSelection.ets'), {})
+const book = 'suwayomi:' + suwayomi.server.id + ':manga:42'
+const queued = 'suwayomi:' + other.server.id + ':manga:43'
+const snapshot = { parts: ['shelf'], readingProgress: '{"progress":[]}',
+  downloadQueue: JSON.stringify({ entries: [{ comicId: queued }] }) }
+const shelf = { comics: [{ id: book, title: queued, sourcePath: book, remoteServerId: suwayomi.server.id, chapters: [] }] }
+projectBackup(snapshot, shelf, await store.exportSuwayomiIdentities())
+assert.deepEqual(snapshot.suwayomiIdentities.map(row => row.id), [suwayomi.server.id])
+assert.equal(snapshot.remoteServers, undefined)
+assert.equal(snapshot.downloadQueue, undefined)
+const portable = JSON.stringify(snapshot.suwayomiIdentities)
+const fresh = restoredSuwayomiIdentities('', '', portable, '', false)
+const ids = new SuwayomiBackupIds(fresh)
+ids.apply(snapshot, shelf, {}, snapshot.parts)
+metadata.set('server.endpoint-identities', JSON.stringify(ids.selected(fresh.unlinked)))
+metadata.delete('suwayomi.server')
+assert.equal(await store.availability('suwayomi'), 'missing')
+assert.equal((await store.saveSuwayomi(server, 'basic', 'owner', 'another')).server.id, suwayomi.server.id)
+metadata.set('server.endpoint-identities', local.endpointIdentities)
+assert.equal((await store.saveSuwayomi(server, 'login', 'different', 'fixture-pass')).server.id, other.server.id)
+const collision = JSON.stringify({ ...other.server, accountKey: suwayomi.server.accountKey })
+metadata.set('suwayomi.server', collision)
+assert.equal(await store.availability('suwayomi'), 'repair')
+metadata.set('suwayomi.server', local.suwayomiServer)
+assert.throws(() => restoredSuwayomiIdentities(local.endpointIdentities, local.suwayomiServer, '', collision))
+// Selecting only servers must keep a later account reachable on reconnect,
+// including when the same owner was assigned a different ID on another device.
+const incoming = JSON.stringify({ ...suwayomi.server, id: 'suwayomi-other-device' })
+const restored = restoredSuwayomiIdentities(local.endpointIdentities, local.suwayomiServer, '', incoming)
+assert.equal(JSON.parse(restored.suwayomiServer).id, suwayomi.server.id)
+metadata.set('server.endpoint-identities', restored.endpointIdentities)
+metadata.set('suwayomi.server', restored.suwayomiServer)
+assert.equal((await store.loadSuwayomi()).credential, undefined)
+assert.equal((await store.saveSuwayomi(server, 'login', 'different', 'next-secret')).server.id, other.server.id)
+assert.equal(JSON.parse(restoredSuwayomiIdentities(local.endpointIdentities, local.suwayomiServer,
+  ownerConfig.endpointIdentities, ownerConfig.suwayomiServer).endpointIdentities).length,
+  JSON.parse(local.endpointIdentities).length)
 assets.clear()
 assert.equal(await store.availability('suwayomi'), 'repair')
 assert.equal((await store.loadSuwayomi()).server.id, other.server.id)

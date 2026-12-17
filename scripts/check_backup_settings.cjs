@@ -780,7 +780,11 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     } },
     './RemoteServerStore': { ...remotes,
       parseRemoteServerEndpointIdentities: () => [], rememberRemoteServerEndpointIdentity() {},
-      RemoteServerStore: class extends remotes.RemoteServerStore { async exportConfiguration() { return serverConfig } } },
+      RemoteServerStore: class extends remotes.RemoteServerStore {
+        async exportConfiguration() { return serverConfig }
+        // This settings fixture uses opaque server labels, not the device's identity ledger.
+        async exportSuwayomiIdentities() { return [] }
+      } },
     './TrackerModels': {
       TRACKER_PREFERENCES_STORE_NAME: 'koma_tracker_preferences_v1',
       TRACKER_AUTO_SYNC_ENABLED_KEY: 'tracker.autoSyncEnabled', TRACKER_UPDATE_STRATEGY_KEY: 'tracker.updateStrategy',

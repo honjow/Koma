@@ -1278,7 +1278,10 @@ test('background app-managed backup writes an encrypted file and fails closed wh
   } },
   './BackupEncryptionService': { BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION: 4 },
   './BackupSensitiveData': { exportBackupSensitiveData: async () => ({ testToken: 'encrypted-fixture-token' }) },
-  './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) }, './RemoteServerStore': { RemoteServerStore: class {} },
+  './AppFileTextPersistence': { writeAppTextFile: (p, value) => fs.writeFileSync(p, value) },
+  './RemoteServerStore': { RemoteServerStore: class {
+   async exportSuwayomiIdentities() { return [{ kind: 'suwayomi', id: 'suwayomi-unused', endpointKey: 'a'.repeat(64) }] }
+  } },
   '../sourceRuntime/SourceRuntimeAppRegistry': { exportInstalledSourcePackages: () => [] },
   './LocalLibraryMetadataService': { exportLocalLibraryMetadataBackupEntries: () => [] },
   './BackgroundMaintenanceContract': { BACKUP_BACKGROUND_WORK_ID: 7102, MAINTENANCE_CONFIG_FILE: 'config.json', BACKUP_SNAPSHOT: 'snapshot.json', BACKUP_BACKGROUND_RESULT: 'result.json' },
@@ -1364,6 +1367,7 @@ test('background app-managed backup writes an encrypted file and fails closed wh
  const data = await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(selected.reference))
  assert.deepEqual(data.parts, ['notes'])
  assert.deepEqual(data.personalItems, [{ id: 'work', personalNotes: 'selected' }])
+ assert.equal(data.suwayomiIdentities, undefined, 'a local note has no server identity')
  assert.deepEqual(JSON.parse(data.libraryStore).comics, [])
  assert.equal(data.sensitiveData, undefined)
 })

@@ -53,7 +53,7 @@ interface CropPageRecord {
   rule: KomaReaderCropRule
 }
 
-interface CropChapterRecord {
+export interface CropChapterRecord {
   id: string
   template?: KomaReaderCropRule
   pages: CropPageRecord[]

@@ -192,7 +192,7 @@ export interface RemoteServerBackupCredentials {
   opds?: OpdsServerRecord
 }
 
-interface RemoteServerEndpointIdentity {
+export interface RemoteServerEndpointIdentity {
   kind: RemoteServerCredentialKind
   endpointKey: string
   id: string
@@ -268,6 +268,72 @@ export function rememberRemoteServerEndpointIdentity(
     throw new Error('Conflicting configured remote endpoint')
   }
   identities.push({ kind, endpointKey, id: current.id })
+}
+
+export interface RestoredSuwayomiIdentities {
+  endpointIdentities: string
+  suwayomiServer: string
+  replacements: Map<string, string>
+  conflicts: Set<string>
+  // On a data-only restore keep the device's ledger, including other
+  // providers. Only accounts actually referenced by imported rows may join it.
+  unlinked?: RemoteServerEndpointIdentity[]
+}
+
+/**
+ * A server-only restore does not replace local reading positions, queued
+ * uploads or downloads. Reuse the local ID for the same endpoint AND account.
+ * The importer attaches selected books and tasks to that same ID. Never
+ * relabel a local row, outbox entry or file. Keep dormant accounts reachable.
+ * @throws A reused ID cannot change owner, even for an inactive account.
+ */
+export function restoredSuwayomiIdentities(
+  localIdentities: string, localServer: string, endpointIdentities: string, suwayomiServer: string,
+  importingServers: boolean = true,
+): RestoredSuwayomiIdentities {
+  const replacements = new Map<string, string>()
+  const conflicts = new Set<string>()
+  if ((importingServers && !localIdentities && !localServer) ||
+    (localIdentities === endpointIdentities && localServer === suwayomiServer)) {
+    return { endpointIdentities, suwayomiServer, replacements, conflicts }
+  }
+  const local = parseRemoteServerEndpointIdentities(localIdentities)
+  rememberRemoteServerEndpointIdentity(local, 'suwayomi', localServer)
+  const incoming = parseRemoteServerEndpointIdentities(endpointIdentities)
+  rememberRemoteServerEndpointIdentity(incoming, 'suwayomi', suwayomiServer)
+  const server = suwayomiServer ? JSON.parse(suwayomiServer) as SuwayomiServer : undefined
+  for (const entry of incoming) {
+    const owner = local.find((row: RemoteServerEndpointIdentity): boolean => row.id === entry.id)
+    if (owner && (owner.kind !== entry.kind || owner.endpointKey !== entry.endpointKey)) {
+      if (importingServers) throw new Error('Conflicting restored remote identity')
+      // Even an unselected configuration can establish that a selected
+      // book belongs to a different account. Unrelated rows stay importable.
+      if (entry.kind === 'suwayomi' || owner.kind === 'suwayomi') conflicts.add(entry.id)
+    }
+  }
+  for (const previous of local) {
+    if (previous.kind !== 'suwayomi') continue
+    const next = incoming.find((row: RemoteServerEndpointIdentity): boolean =>
+      row.kind === 'suwayomi' && row.endpointKey === previous.endpointKey)
+    if (!next) {
+      incoming.push(previous)
+    } else if (next.id !== previous.id) {
+      replacements.set(next.id, previous.id)
+      if (server && server.id === next.id) {
+        server.id = previous.id
+        suwayomiServer = JSON.stringify(server)
+      }
+      next.id = previous.id
+    }
+  }
+  if (!importingServers) {
+    const known = new Set<string>(local.map((row: RemoteServerEndpointIdentity): string => row.id))
+    const unlinked = incoming.filter((row: RemoteServerEndpointIdentity): boolean =>
+      row.kind === 'suwayomi' && !known.has(row.id) && !conflicts.has(row.id))
+    return { endpointIdentities: localIdentities, suwayomiServer: localServer, replacements, conflicts, unlinked }
+  }
+  return { endpointIdentities: incoming.length ? JSON.stringify(incoming) : endpointIdentities,
+    suwayomiServer, replacements, conflicts }
 }
 
 export class RemoteServerDraftError extends Error {
@@ -562,6 +628,17 @@ export class RemoteServerStore {
     })
   }
 
+  // Candidates stay outside the backup document until the snapshot has
+  // been restricted to the user's selected rows. Never copy a credential.
+  exportSuwayomiIdentities(): Promise<RemoteServerEndpointIdentity[]> {
+    return this.ordered(async (): Promise<RemoteServerEndpointIdentity[]> => {
+      const rows = await this.currentServerIdentities(await this.preferences(), SUWAYOMI_SERVER_KEY, 'suwayomi')
+      return rows.filter((row: RemoteServerEndpointIdentity): boolean => row.kind === 'suwayomi')
+        .map((row: RemoteServerEndpointIdentity): RemoteServerEndpointIdentity =>
+          ({ kind: 'suwayomi', id: row.id, endpointKey: row.endpointKey }))
+    })
+  }
+
   /** Read the configured endpoints and their matching credentials for an
    * encrypted backup. Legacy credentials are read without migrating storage. */
   exportBackupCredentials(): Promise<RemoteServerBackupCredentials> {
@@ -745,7 +822,8 @@ export class RemoteServerStore {
     // A restored address must never inherit an unrelated device-local password.
     if (credential.credentialRef !== SUWAYOMI_REF || credential.serverId !== server.id ||
       credential.baseUrl !== server.baseUrl || credential.authKind !== server.authKind ||
-      !credential.username || !credential.password) return { server }
+      !credential.username || !credential.password ||
+      server.accountKey !== sha256Hex(remoteCredentialUtf8Encode(credential.username))) return { server }
     return { server, credential }
   }
 

@@ -1,4 +1,5 @@
 import { needsReadingSnapshot, needsShelfSnapshot, projectBackup } from './BackupSelection'
+import type { RemoteServerEndpointIdentity } from './RemoteServerStore'
 import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
 import { taskpool } from '@kit.ArkTS'
@@ -23,7 +24,8 @@ import { readSourceRegistrySnapshot, SOURCE_REGISTRY_PATH } from '../sourceRunti
  * @throws 快照读取、事务结束、素材导出或编码失败时向备份任务调用者传播。 */
 @Concurrent
 export async function exportBackupTask(context: common.UIAbilityContext, contentBase: string, settingsJson: string,
-  passphrase: string, plainJson: boolean, reportSnapshotReady: boolean = false): Promise<ArrayBuffer | string> {
+  passphrase: string, plainJson: boolean, reportSnapshotReady: boolean = false,
+  candidates?: RemoteServerEndpointIdentity[]): Promise<ArrayBuffer | string> {
   const document = JSON.parse(settingsJson) as KomaBackupDocument
   const metadataPath = `${context.filesDir}/${SOURCE_REGISTRY_PATH}`
   let sourceMetadata: SourceRuntimeRegistryPersistedMetadata | undefined
@@ -72,7 +74,7 @@ export async function exportBackupTask(context: common.UIAbilityContext, content
   if (!document.parts || document.parts.includes('shelf')) {
     document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore)
   }
-  if (document.parts) projectBackup(document, shelf)
+  if (document.parts) projectBackup(document, shelf, candidates)
   // From here on the worker owns all rows and asset bytes. Restore can
   // replace live files while this snapshot is being compressed or encrypted.
   if (reportSnapshotReady) taskpool.Task.sendData('snapshot_ready')
