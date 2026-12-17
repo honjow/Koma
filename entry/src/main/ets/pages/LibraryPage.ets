@@ -3355,8 +3355,12 @@ export struct LibraryPage {
       else this.onEditCategoriesRequested(selected, added, removed)
       this.categoryEditorShown = false
       this.exitSelectionMode()
-    } catch (_error) {
-      this.showToast(s(this.host ? 'suwayomi_change_failed' : 'library_category_save_failed'))
+    } catch (error) {
+      if (this.host && (!this.categoryEditorShown || selected !== this.categoryEditComicIds)) return
+      const reason = (error as Error).message
+      if (reason === 'shelf_batch_cancelled') return
+      const rejected = selected.length === 1 && reason === 'category_not_saved'
+      this.showToast(s(this.host && !rejected ? 'suwayomi_category_unconfirmed' : 'library_category_save_failed'))
     } finally {
       this.savingCategories = false
     }

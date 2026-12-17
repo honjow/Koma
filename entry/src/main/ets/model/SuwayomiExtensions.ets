@@ -37,11 +37,15 @@ export async function verifyServerPackages(client: SuwayomiClient): Promise<Serv
 async function follow(client: SuwayomiClient, check: ServerPackageAttempt,
   task: Promise<ServerPackageResult>): Promise<ServerPackageResult> {
   check.running = task
+  let verified = false
   try {
     const result = await task
-    outstanding.delete(client)
+    verified = true
     return result
   } finally {
+    // Two failed reads cannot leave an unsubmitted operation pending. If
+    // even one mutation was attempted, keep the receipt for a read-only retry.
+    if (verified || check.submitted.size === 0) outstanding.delete(client)
     check.running = undefined
   }
 }

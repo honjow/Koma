@@ -131,7 +131,7 @@ export class SuwayomiWork {
     }
   }
 
-  /** @throws 提交失败由详情重新读取归属并保留未完成的选择。 */
+  /** @throws 先读取当前归属，写入回执由同一会话核对，详情只保留未完成的选择。 */
   async chooseCategories(added: number[], removed: number[]): Promise<SuwayomiManga | undefined> {
     if (!this.live || this.busy || !this.manga?.inLibrary) return undefined
     this.busy = true
@@ -142,7 +142,11 @@ export class SuwayomiWork {
       // changes by another client without undoing their other memberships.
       const current = await client.manga(this.id)
       if (!this.live) return undefined
-      if (!current.inLibrary || !current.categories) throw new Error('missing_membership')
+      if (!current.inLibrary) {
+        this.manga = current
+        throw new Error('missing_membership')
+      }
+      if (!current.categories) throw new Error('missing_membership')
       const selected = new Set(current.categories.nodes.map((row: SuwayomiCategory): number => row.id))
       const insert = added.filter((id: number): boolean => !selected.has(id))
       const drop = removed.filter((id: number): boolean => selected.has(id))

@@ -215,6 +215,8 @@
     { "name": "suwayomi_store_read_failed", "value": "無法讀取倉庫清單" },
     { "name": "suwayomi_store_add_failed", "value": "未新增倉庫。請檢查網址並確認伺服器可以存取，再試一次。" },
     { "name": "suwayomi_store_unconfirmed", "value": "無法確認操作結果。重試時會先核對倉庫清單。" },
+    { "name": "suwayomi_category_read_failed", "value": "無法讀取分類，請重試" },
+    { "name": "suwayomi_category_unconfirmed", "value": "暫時無法確認儲存結果。重試時會先核對分類。" },
     { "name": "suwayomi_store_remove_failed", "value": "倉庫仍在清單中。請檢查後重新移除。" },
     { "name": "suwayomi_store_placeholder", "value": "https://example.com/index.pb" },
     { "name": "suwayomi_store_remove", "value": "從伺服器移除此儲存庫？已安裝的擴充套件將保留。" },

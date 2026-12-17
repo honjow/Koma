@@ -70,8 +70,34 @@ test('a local DNS reply must match the question, link and responding host, and n
   assert.equal(count, 1)
 })
 
+test('a lost category reply is checked against the selected book without replaying or dropping other memberships', async () => {
+  let ids = [2, 7]
+  const calls = []
+  const client = new globals.SuwayomiClient({ server: { id: 'suwayomi-test', baseUrl: 'http://127.0.0.1', authKind: 'none' } },
+    { async request({ body }) {
+      const { query, variables } = JSON.parse(body)
+      assert.equal(variables.id, 5)
+      if (query.includes('result:updateMangaCategories(')) {
+        calls.push(variables.patch)
+        return { status: 503, body: '' }
+      }
+      assert.ok(query.includes('result:manga('))
+      calls.push('read')
+      const result = { id: 5, title: 'Sample', inLibrary: true, categories: { nodes: ids.map(id => ({ id })) } }
+      return { status: 200, body: JSON.stringify({ data: { result } }) }
+    } })
+  const changes = []
+  client.onMembership = manga => changes.push(manga.categories.nodes.map(row => row.id))
+  const patch = { addToCategories: [2], removeFromCategories: [1] }
+  await client.setCategories(5, [2], [1])
+  assert.deepEqual(changes, [[2, 7]])
+  ids = [1, 2, 7] // Addition alone does not confirm the requested removal.
+  await assert.rejects(client.setCategories(5, [2], [1]))
+  assert.deepEqual(calls, [patch, 'read', patch, 'read'])
+})
+
 test('extension retries require the confirmed origin and a real installed version change', async () => {
-  const { applyServerPackages } = evaluate(withoutImports(read('model/SuwayomiExtensions.ets')), globals)
+  const { applyServerPackages, pendingServerPackages } = evaluate(withoutImports(read('model/SuwayomiExtensions.ets')), globals)
   const offer = { pkgName: 'sample', isInstalled: true, isObsolete: false, hasUpdate: true,
     storeIndexUrl: 'https://store.example/repo.json', versionName: 'v3', versionCodeLong: '9007199254740992' }
   let current = offer
@@ -98,6 +124,9 @@ test('extension retries require the confirmed origin and a real installed versio
   const elsewhere = await apply()
   assert.deepEqual(elsewhere.failed, [])
   assert.equal(elsewhere.skipped, 1)
+  client.extensions = async () => { throw Error('cannot list') }
+  await assert.rejects(apply(), /cannot list/)
+  assert.equal(pendingServerPackages(client), undefined)
   assert.equal(calls, 1)
 })
 

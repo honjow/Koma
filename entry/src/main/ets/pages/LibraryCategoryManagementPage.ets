@@ -260,7 +260,12 @@ export struct LibraryCategoryManagementPage {
     if (allowedValidationMessages.includes(message)) {
       return message
     }
-    if (this.hosted) return s('suwayomi_change_failed')
+    if (this.hosted) {
+      if (message === s('library_category_save_failed') || message === s('suwayomi_category_read_failed')) {
+        return message
+      }
+      return s('suwayomi_category_unconfirmed')
+    }
     DiagnosticLogger.warn('library_category_management_page', 'mutation_failed', '[LibraryCategory] step=mutation_failed reason=category_persist')
     return s('library_category_save_failed')
   }

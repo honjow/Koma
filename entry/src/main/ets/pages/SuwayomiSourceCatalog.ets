@@ -636,9 +636,9 @@ export struct SuwayomiSourceCatalog {
     } catch (error) {
       if (!this.live) return
       this.loading = false
-      this.status.fail('suwayomi_pending_packages', () => this.checkResult(true), error as Error)
       const check = pendingServerPackages(this.client)
       if (check) {
+        this.status.fail('suwayomi_pending_packages', () => this.checkResult(true), error as Error)
         this.awaiting = new Set(check.offers.map((row: SuwayomiExtension): string => row.pkgName))
         this.failedPackages = []
         this.batch.result = { action: check.action === 'uninstall' ? 'delete' : check.action,
@@ -650,7 +650,9 @@ export struct SuwayomiSourceCatalog {
         this.route.hasBatchResult = true
         if (present && this.route.shown) this.presentBatchResult()
         else this.toast('suwayomi_pending_packages')
-      } else this.toast('suwayomi_change_failed')
+      } else if (this.route.shown && present) {
+        this.toast(packageFailureKey(action))
+      }
     } finally {
       this.pending = ''
       this.busy = false

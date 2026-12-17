@@ -3164,14 +3164,23 @@ export struct MangaDetailPage {
       if (!result || work !== this.chrome.suwayomi) return
       this.params.suwayomi?.onMangaChanged?.(result)
       if (work === this.serverCategoryWork) this.favoriteCategoryPickerShown = false
-    } catch (_error) {
-      if (this.chrome.visible) this.showToast(s('suwayomi_change_failed'))
-      // Keep the pending checks in the shared picker. A retry compares the
-      // remaining changes with a fresh server read, never with the phone shelf.
-      await this.loadServerWork(work, false)
-      if (this.favoriteCategoryPickerShown && this.serverCategoryWork === work && this.chrome.visible) {
-        if (work.manga?.inLibrary) await this.openServerCategories(work, true)
-        else this.favoriteCategoryPickerShown = false
+    } catch (error) {
+      if (!this.chrome.visible || this.chrome.suwayomi !== work || this.serverCategoryWork !== work ||
+        !this.favoriteCategoryPickerShown) return
+      // The same session has already checked a missing write receipt. Never
+      // refresh chapters or discard unconfirmed edits to dismiss this sheet.
+      const reason = (error as Error).message
+      if (!work.manga?.inLibrary) {
+        this.favoriteCategoryPickerShown = false
+        if (work.manga) this.params.suwayomi?.onMangaChanged?.(work.manga)
+        this.syncTitleActions()
+        this.showToast(s('library_category_save_failed'))
+      } else if (reason === 'category_not_saved') {
+        this.showToast(s('library_category_save_failed'))
+        await this.openServerCategories(work, true)
+      } else {
+        this.showToast(s(reason === 'category_unconfirmed' ?
+          'suwayomi_category_unconfirmed' : 'suwayomi_category_read_failed'))
       }
     }
   }

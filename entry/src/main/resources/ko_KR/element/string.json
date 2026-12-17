@@ -606,6 +606,14 @@
       "value": "변경 결과를 확인할 수 없습니다. 다시 시도하면 먼저 저장소 목록을 확인합니다."
     },
     {
+      "name": "suwayomi_category_read_failed",
+      "value": "카테고리를 불러올 수 없습니다. 다시 시도해 주세요."
+    },
+    {
+      "name": "suwayomi_category_unconfirmed",
+      "value": "저장 결과를 확인할 수 없습니다. 다시 시도하면 먼저 카테고리를 확인합니다."
+    },
+    {
       "name": "suwayomi_store_remove_failed",
       "value": "저장소가 목록에 남아 있습니다. 확인 후 다시 삭제하세요."
     },

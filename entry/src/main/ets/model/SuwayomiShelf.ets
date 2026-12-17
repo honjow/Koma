@@ -376,7 +376,8 @@ export class SuwayomiShelf implements HostedShelf {
     const add = added.map(serverCategoryNumber)
     const drop = removed.map(serverCategoryNumber)
     if (!add.length && !drop.length && !edits) return
-    await this.mutate(ids, async (id: number): Promise<number> => {
+    const before = this.frame
+    const apply = async (id: number): Promise<number> => {
       const row = await this.client.manga(id)
       if (!row.inLibrary || !row.categories) throw new PrivateLibraryRequestError('response')
       const current = new Set(row.categories.nodes.map((category): number => category.id))
@@ -394,7 +395,26 @@ export class SuwayomiShelf implements HostedShelf {
         await this.client.setCategories(id, insert, erase)
       }
       return 1
-    })
+    }
+    try {
+      await this.mutate(ids, apply)
+    } catch (error) {
+      // A full shelf refresh can succeed after both the individual receipt
+      // and its lookup failed. Never infer success from a partial projection
+      // or a mixed check alone. Verify every original target and its delta.
+      const after = this.frame
+      if (this.cancelled || !after || after === before) throw error as Error
+      for (const key of ids) {
+        const comic = after.store.getComicSummary(key)
+        if (!comic) throw error as Error
+        const current = new Set(comic.categoryIds ?? [])
+        if (added.some((id: string): boolean => !current.has(id)) ||
+          removed.some((id: string): boolean => current.has(id))) throw error as Error
+        edits?.mixedRestorations(key).forEach((wanted: boolean, category: string): void => {
+          if (current.has(category) !== wanted) throw error as Error
+        })
+      }
+    }
   }
 
   /** @throws 移除结果未确认时由书架保留反馈与可重试选择。 */

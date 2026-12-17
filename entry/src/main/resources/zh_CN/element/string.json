@@ -215,6 +215,8 @@
     { "name": "suwayomi_store_read_failed", "value": "读取仓库列表失败" },
     { "name": "suwayomi_store_add_failed", "value": "仓库未添加。请检查地址和服务器能否访问该地址，然后重试。" },
     { "name": "suwayomi_store_unconfirmed", "value": "无法确认操作结果。重试时会先核对仓库列表。" },
+    { "name": "suwayomi_category_read_failed", "value": "无法读取分类，请重试" },
+    { "name": "suwayomi_category_unconfirmed", "value": "暂时无法确认保存结果。重试时会先核对分类。" },
     { "name": "suwayomi_store_remove_failed", "value": "仓库仍在列表中。请检查后重新移除。" },
     { "name": "suwayomi_store_placeholder", "value": "https://example.com/index.pb" },
     { "name": "suwayomi_store_remove", "value": "从服务器移除此仓库？已安装的扩展将保留。" },

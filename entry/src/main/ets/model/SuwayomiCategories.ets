@@ -29,21 +29,39 @@ export class SuwayomiCategories implements HostedCategories {
   // A dropped reply may have followed a committed write. Read the same account
   // before retrying; never issue a second create on the strength of a timeout.
   private async verified(change: () => Promise<void>,
-    matches: (value: CategorySnapshot) => boolean): Promise<CategorySnapshot> {
+    matches: (value: CategorySnapshot) => boolean, saving: boolean = false): Promise<CategorySnapshot> {
+    let writeError: Error | undefined
     try {
       await change()
     } catch (error) {
-      const current = await this.read()
-      if (matches(current)) return current
+      writeError = error as Error
+    }
+    let current: CategorySnapshot
+    try {
+      current = await this.read()
+    } catch (error) {
+      if (saving) throw new Error(AppStrings.get('suwayomi_category_unconfirmed'))
       throw error as Error
     }
-    const current = await this.read()
-    if (!matches(current)) throw new PrivateLibraryRequestError('response')
-    return current
+    if (matches(current)) return current
+    if (saving) {
+      // A verified rejection cannot own a same-name category someone
+      // else creates before the draft is submitted again.
+      this.pendingName = ''
+      throw new Error(AppStrings.get('library_category_save_failed'))
+    }
+    throw writeError ?? new PrivateLibraryRequestError('response')
   }
 
   async save(name: string, id: string): Promise<CategorySnapshot> {
-    const current = await this.read()
+    let current: CategorySnapshot
+    try {
+      current = await this.read()
+    } catch (_error) {
+      // The create/rename dialog can retry in place. It has no refresh
+      // gesture, and a failed preflight must never issue a write.
+      throw new Error(AppStrings.get('suwayomi_category_read_failed'))
+    }
     const present = current.rows.find((row): boolean => row.name === name)
     if (present) {
       if (present.id === id || !id && this.pendingName === name) {
@@ -57,7 +75,7 @@ export class SuwayomiCategories implements HostedCategories {
     }
     this.pendingName = id ? '' : name
     const result = await this.verified(() => this.client.editCategory(name, id ? serverCategoryNumber(id) : undefined),
-      (next: CategorySnapshot): boolean => next.rows.some((row): boolean => row.name === name && (!id || row.id === id)))
+      (next: CategorySnapshot): boolean => next.rows.some((row): boolean => row.name === name && (!id || row.id === id)), true)
     this.pendingName = ''
     return result
   }

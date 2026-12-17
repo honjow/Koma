@@ -847,12 +847,30 @@ export class SuwayomiClient {
     const patch: CategoryPatch = {}
     if (added.length) patch.addToCategories = added
     if (removed.length) patch.removeFromCategories = removed
-    const result = await this.run<MangaResult>(`mutation($id:Int!,$patch:UpdateMangaCategoriesPatchInput!){
-      result:updateMangaCategories(input:{id:$id,patch:$patch}){manga{${DETAIL}}}}`, { id, patch })
-    const manga = checkedManga(result.manga)
-    const memberships = new Set(manga.categories?.nodes.map((item: SuwayomiCategory): number => item.id) ?? [])
-    if (manga.id !== id || !manga.categories || added.some((item: number): boolean => !memberships.has(item)) ||
-      removed.some((item: number): boolean => memberships.has(item))) throw invalid()
+    const saved = (manga: SuwayomiManga): boolean => {
+      if (manga.id !== id || !manga.inLibrary || !manga.categories || !Array.isArray(manga.categories.nodes)) return false
+      const memberships = new Set(manga.categories.nodes.map((item: SuwayomiCategory): number => item.id))
+      return added.every((item: number): boolean => memberships.has(item)) &&
+        removed.every((item: number): boolean => !memberships.has(item))
+    }
+    let manga: SuwayomiManga
+    try {
+      const result = await this.run<MangaResult>(`mutation($id:Int!,$patch:UpdateMangaCategoriesPatchInput!){
+        result:updateMangaCategories(input:{id:$id,patch:$patch}){manga{${DETAIL}}}}`, { id, patch })
+      manga = checkedManga(result.manga)
+      if (!saved(manga)) throw invalid()
+    } catch (_error) {
+      // Both pickers must resolve a lost receipt before deciding to keep the
+      // draft. Read just this book, never replay the write or compare unrelated
+      // categories another client may have changed in the meantime.
+      try {
+        manga = await this.manga(id)
+        if (!Array.isArray(manga.categories?.nodes)) throw invalid()
+      } catch (_readError) {
+        throw new Error('category_unconfirmed')
+      }
+      if (!saved(manga)) throw new Error('category_not_saved')
+    }
     return this.updatedMembership(manga)
   }
 

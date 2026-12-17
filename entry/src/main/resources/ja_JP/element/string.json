@@ -606,6 +606,14 @@
       "value": "変更を確認できませんでした。再試行時にまずリポジトリ一覧を確認します。"
     },
     {
+      "name": "suwayomi_category_read_failed",
+      "value": "カテゴリを読み込めませんでした。もう一度お試しください。"
+    },
+    {
+      "name": "suwayomi_category_unconfirmed",
+      "value": "保存結果を確認できませんでした。再試行時に、まずカテゴリを確認します。"
+    },
+    {
       "name": "suwayomi_store_remove_failed",
       "value": "リポジトリはまだ一覧にあります。確認してからもう一度削除してください。"
     },
