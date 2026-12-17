@@ -840,7 +840,8 @@ export struct ReaderSettingsContent {
   }
 
   private tabLabels(): string[] {
-    const labels = [s('reader_settings_tab_mode'), s('reader_settings_tab_general'), s('reader_settings_tab_filters')]
+    // 半模态用短标题，跨设备同步仍用完整的「阅读模式」。
+    const labels = [s('settings_reader_group_layout'), s('reader_settings_tab_general'), s('reader_settings_tab_filters')]
     return this.bookSettingsAvailable ? labels.concat([s('reader_settings_tab_favorites')]) : labels
   }
 
