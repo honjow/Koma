@@ -58,6 +58,12 @@ bash scripts/hvigorw.sh assembleHap --mode module -p product=default -p buildMod
 
 未签名 HAP 位于 `entry/build/default/outputs/default/entry-default-unsigned.hap`。[本地签名配置](scripts/setup-local-build-profile.sh) · [构建记录](https://github.com/honjow/Koma/actions/workflows/build.yml)
 
+## 书源开发
+
+[书源开发指南](docs/source-package-sdk.md) · [接口规范](docs/source-runtime-abi.md) · [可运行示例](examples/offline-source)
+
+Koma 在本仓库维护书源接口和兼容规则。书源可独立开发和分发，具体站点的适配与问题反馈由相应的书源项目负责。
+
 ## 交流与反馈
 
 - Koma 应用交流群 [QQ 450831362](https://qm.qq.com/q/BUnks44AV2)

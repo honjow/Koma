@@ -58,6 +58,12 @@ bash scripts/hvigorw.sh assembleHap --mode module -p product=default -p buildMod
 
 Find the unsigned HAP at `entry/build/default/outputs/default/entry-default-unsigned.hap`. [Local signing setup](scripts/setup-local-build-profile.sh) · [Build history](https://github.com/honjow/Koma/actions/workflows/build.yml)
 
+## Source development
+
+[Authoring guide](docs/source-package-sdk.md) · [Runtime ABI](docs/source-runtime-abi.md) · [Runnable example](examples/offline-source)
+
+Koma defines the source format and compatibility rules here. Independent projects distribute their own sources and handle site-specific issues.
+
 ## Community and feedback
 
 - Koma app discussion group [QQ 450831362](https://qm.qq.com/q/BUnks44AV2)

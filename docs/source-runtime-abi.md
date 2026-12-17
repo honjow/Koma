@@ -4,6 +4,12 @@
 
 ## 包和索引
 
+从零开始可先阅读[书源开发指南](source-package-sdk.md)。[离线示例](../examples/offline-source)可以生成下列两种交付物。
+
+1. **本地安装包**　将清单、WASM 和图标直接放在 ZIP 根目录，使用 `.koma` 扩展名。清单的 `icon` 指向包内图标。填写 `wasmSha256` 时，对归档前的 `source.wasm` 字节计算 SHA-256。
+2. **订阅目录**　以 HTTPS 提供 UTF-8 的 `index.json`，根为条目数组。也接受含 `sources` 数组的对象。每项的 `id`、`name`、`version`、`lang`、分级和最低版本应与对应包一致。`pkg` 指向相对路径下的 `.koma`，`icon` 指向可单独下载的图标，`sha256` 是整个安装包的 SHA-256（64 个十六进制字符）。可在同目录放置 `repo.json`，例如 `{"meta":{"name":"示例订阅","website":"https://example.org/"}}`，供客户端显示名称和主页。
+
+
 - 用户配置 source index URL，索引项提供身份、版本、本地化名称、语言、分级、包/图标地址等元数据。相对地址按索引 URL 解析。
 - 生产包使用根 manifest.json、source.wasm 和一个包内身份图标。可接受格式及归档限制以 SourcePackageImporter 和 SourcePackageMetadata 为准；文件后缀不能替代内容校验。
 - 仓库包 manifest 由 SourceRepoPackageManifest 解析为宿主 LocalSourcePackageManifest；后者分 package、runtime、permissions、contentPolicy 及 operationCapabilities。宿主保留 sourceId、版本、安装身份、启用状态、合法主页和已核目录方向。
@@ -65,6 +71,17 @@
 宿主独立保存已确认的书源对应关系，便于查询失败后按原地址重试。历史续读优先用已确认书源的地址规则。缺少规则或直查失败时，仅在该源内核对候选身份。确认作品及可用目录后再写入作品关联。
 
 ## 调用路径和操作
+
+### WASM 调用约定
+
+模块导出线性内存 `memory`。以下地址和长度均为 32 位整数，长度以字节计。实现可参考[示例的导出和缓冲区管理](../examples/offline-source/src/lib.rs)。
+
+- `koma_source_init(ptr, len) -> i32` 接收宿主提供的初始化数据，返回 0 表示成功。
+- `koma_source_info() -> i32` 无参数。其余下表操作使用 `(ptr, len) -> i32`，输入是宿主借出的 UTF-8 JSON 请求，不能在调用结束后继续使用该内存。请求包含 `type: "request"`、`version: 1`、`operation`、`sourceId` 和 `args`。读取宿主能力时使用顶层 `hostFeatures`。
+- 返回值是非零结果地址。起始 16 字节依次为四个小端 u32，分别为魔数 `0x4B4F4D41`、标志（成功 1，失败 0）、JSON 字节数（1 至 1 MiB）、保留位 0。紧接 UTF-8 JSON，无需结尾空字符。
+- 响应包含 `type: "response"`、`version: 1`、对应的 `operation` 和布尔值 `ok`。成功时返回 `data`，失败时返回 `error` 对象，包含 `code` 和可安全公开的 `message`。宿主复制结果后调用 `koma_source_free(ptr)`，由模块释放结果。详见[原生适配器](../entry/src/main/cpp/wasm_runtime_adapter.cpp)。
+
+### 操作与导出名
 
 SourceRuntimeService 校验当前源启用/能力、请求、设置及身份，Worker 调用 NativeSourceRuntime.runJsonCallFromBytes，WAMR 按 operation 选择导出。请求/响应为 JSON，当前导出映射来自 wasm_runtime_adapter.cpp 的 ExportForOperation：
 

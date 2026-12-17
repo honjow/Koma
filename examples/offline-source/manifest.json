@@ -1,0 +1,13 @@
+{
+  "id": "org.example.koma.offline",
+  "name": "离线书源示例",
+  "version": "0.1.0",
+  "lang": "zh-Hans",
+  "author": "Koma",
+  "description": "通过一部两章的短篇演示书源接口，无需联网。",
+  "homepage": "https://github.com/honjow/Koma",
+  "contentRating": "safe",
+  "chapterOrder": "oldest_first",
+  "nsfw": false,
+  "icon": "icon.png"
+}
