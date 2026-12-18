@@ -25,6 +25,7 @@ export interface SourceManagerCardParams {
 
 export interface SourceManagerRow {
   key: string
+  contentRevision?: string
   title?: string
   updateHeader?: boolean
   language?: string
@@ -60,6 +61,8 @@ export function appendCatalogSection(rows: SourceManagerRow[], section: string, 
     const pair = cards.slice(index * WIDE_PAIR_SIZE, (index + 1) * WIDE_PAIR_SIZE)
     const first = index === 0
     cardRows.push({ key: section + ':' + pair.map((card: SourceManagerCard): string => card.id).join('|'),
+      contentRevision: pair.map((card: SourceManagerCard): string =>
+        (card.installed?.version ?? '') + ':' + (card.offer?.sha256 ?? card.update?.entry.sha256 ?? '')).join('|'),
       section, language, count: cards.length, index,
       cards: pair, first, last: index + 1 >= count,
       leadingSpace: first ? ThemeConstants.SPACE_XS : 0 })

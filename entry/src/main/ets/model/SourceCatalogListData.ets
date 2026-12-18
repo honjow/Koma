@@ -1,5 +1,8 @@
 export interface SourceCatalogItem {
   key: string
+  // Keep positions and motion keyed by identity. A replaced package must
+  // also retire a predicted LazyForEach cell holding the previous DTO.
+  contentRevision?: string
 }
 
 let nextSlot: number = 0
@@ -42,7 +45,7 @@ export class SourceCatalogListData<T extends SourceCatalogItem> implements IData
     previous.forEach((row: SourceCatalogListRow<T>): void => { slots.set(row.key, row) })
     this.rows = items.map((item: T): SourceCatalogListRow<T> => {
       const slot = slots.get(item.key)
-      if (slot === undefined) return new SourceCatalogListRow<T>(item)
+      if (slot === undefined || slot.item.contentRevision !== item.contentRevision) return new SourceCatalogListRow<T>(item)
       slot.item = item
       return slot
     })
