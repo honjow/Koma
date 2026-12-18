@@ -136,6 +136,14 @@ export function readSourceRegistryRows(store: LocalDataReader): SourceRuntimeReg
     }
     if (attr.kind === 'capability') entry.capabilities?.push(attr.value)
     if (attr.kind === 'web_origin') entry.webSessionOrigins?.push(attr.value)
+    if (attr.kind === 'host_required') {
+      if (entry.requiredHostFeatures === undefined) entry.requiredHostFeatures = []
+      entry.requiredHostFeatures.push(attr.value)
+    }
+    if (attr.kind === 'host_optional') {
+      if (entry.optionalHostFeatures === undefined) entry.optionalHostFeatures = []
+      entry.optionalHostFeatures.push(attr.value)
+    }
     if (attr.kind === 'required_decode') entry.requiredImageDecodes?.push(attr.value)
     if (attr.kind === 'login_url') entry.authentication?.loginUrls?.push(attr.value)
     if (attr.kind === 'cookie_name') entry.authentication?.sessionCookieNames?.push(attr.value)
@@ -165,6 +173,8 @@ export function replaceSourceRegistryRows(store: relationalStore.RdbStore, entri
     }
     addAttributes(related, row, 'capability', entry.capabilities)
     addAttributes(related, row, 'web_origin', entry.webSessionOrigins)
+    addAttributes(related, row, 'host_required', entry.requiredHostFeatures)
+    addAttributes(related, row, 'host_optional', entry.optionalHostFeatures)
     addAttributes(related, row, 'required_decode', entry.requiredImageDecodes)
     addAttributes(related, row, 'login_url', entry.authentication?.loginUrls)
     addAttributes(related, row, 'cookie_name', entry.authentication?.sessionCookieNames)

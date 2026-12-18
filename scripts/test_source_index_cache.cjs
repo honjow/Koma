@@ -11,7 +11,7 @@ const tick=()=>new Promise(setImmediate)
 function packageMetadata(){
  const text=fs.readFileSync(require('node:path').join(__dirname,'../entry/src/main/ets/sourceRuntime/SourcePackageMetadata.ets'),'utf8')
  const tree=ts.createSourceFile('importer',text,ts.ScriptTarget.Latest,true)
- const nodes=tree.statements.filter(n=>(ts.isFunctionDeclaration(n)&&n.name?.text==='normalizeSourceHomepage')||
+ const nodes=tree.statements.filter(n=>(ts.isFunctionDeclaration(n)&&['normalizeSourceHomepage','validHostFeatureDeclarations'].includes(n.name?.text))||
   (ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>d.name.getText(tree)==='SOURCE_REPO_PACKAGE_ICON_FILES')))
  const exports={};new Function('exports','url',ts.transpileModule(nodes.map(n=>n.getText(tree)).join('\n'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(exports,{URL:{parseURL:value=>new URL(value)}})
  return exports
@@ -55,7 +55,7 @@ function harness(store=new Map(), installedOrigin, cacheFiles=new Map(), rdb=cre
   ...packageMetadata(),
   normalizeSourceLocalizedNames:v=>v, isValidSourcePackageMinAppVersion:v=>v==='' || /^\d+\.\d+\.\d+$/.test(v),
   getInstalledSourcePackage:()=>installedOrigin === undefined ? undefined : {catalogOrigin:installedOrigin,version:installedVersion},
-  isSourcePackageMinAppVersionSatisfied:value=>minAppAllowed(value),
+  isSourcePackageCompatible:value=>minAppAllowed(value),
   computeSourcePackageSha256:bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
   installFromBytes:async(_context,bytes,_name,id,origin,isCurrent,preserveSessionOnUpdate)=>{
    assert.equal(isCurrent(),true);installs.push({bytes,id,origin,preserveSessionOnUpdate});return installResult??{ok:true,id}
@@ -326,10 +326,12 @@ test('updates use the selected enabled subscription without requiring the old ad
 })
 test('successful metadata persists across service/runtime recreation, normalized URL isolated, iconUri discarded',async()=>{
  const h=harness(),s=h.make()
- const r=await fetched(h,s,' HTTPS://Example.COM/repo/ ',[item('A',{iconUri:'file://expired',mihonSourceIds:['6286738698187452081']}),item('B',{mihonSourceIds:[6286738698187452081]})]);assert.equal(r.ok,true)
+ const r=await fetched(h,s,' HTTPS://Example.COM/repo/ ',[item('A',{iconUri:'file://expired',requiredHostFeatures:['future_v1'],optionalHostFeatures:['extra_v1'],mihonSourceIds:['6286738698187452081']}),item('B',{mihonSourceIds:[6286738698187452081]})]);assert.equal(r.ok,true)
  const fresh=harness(h.store, undefined, h.cacheFiles, h.rdb).make()
  const entries=await fresh.loadCachedIndex('https://example.com/repo/index.json')
  assert.equal(entries[0].mihonSourceIds[0],'6286738698187452081')
+ assert.deepEqual([...entries[0].requiredHostFeatures],['future_v1'])
+ assert.deepEqual([...entries[0].optionalHostFeatures],['extra_v1'])
  assert.equal(entries[1].mihonSourceIds,undefined)
  assert.equal(entries[0].id,'A');assert.equal(entries[0].nsfw,true);assert.equal(entries[0].iconUri,undefined)
  assert.equal(await fresh.loadCachedIndex('https://other.test/repo/'),undefined)

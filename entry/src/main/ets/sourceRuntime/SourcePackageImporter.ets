@@ -15,7 +15,7 @@ import { SOURCE_IMAGE_PROCESSOR_KIND, sourceImageProcessorModule, sourceRequired
 import { imagePluginNative } from '../model/ImagePluginNative'
 import { SourceAuthenticationDescriptor, sourceAuthenticationDescriptor, validSourceAuthentication } from './SourceAuthenticationDescriptor'
 import { SourceRateLimitRule, validSourceRequestLimits } from './SourceRequestPolicy'
-import { SOURCE_REPO_PACKAGE_ICON_FILES, isValidSourcePackageMinAppVersion, normalizeSourceHomepage } from './SourcePackageMetadata'
+import { SOURCE_REPO_PACKAGE_ICON_FILES, isValidSourcePackageMinAppVersion, normalizeSourceHomepage, validHostFeatureDeclarations } from './SourcePackageMetadata'
 import { MihonSourceIdentity, validMihonSourceIdentity } from './MihonSourceIdentity'
 import { SourceChapterOrder, isValidSourceChapterOrder } from './SourceChapterOrder'
 import { taskpool, url } from '@kit.ArkTS'
@@ -93,6 +93,8 @@ export interface LocalSourcePackageInfo {
   description?: string
   contentRating?: string
   minAppVersion?: string
+  requiredHostFeatures?: string[]
+  optionalHostFeatures?: string[]
   mihonImport?: MihonSourceIdentity
   comments?: SourceCommentsCapability
 }
@@ -155,6 +157,8 @@ interface SourceRepoPackageManifest {
   description?: string
   contentRating?: string
   minAppVersion?: string
+  requiredHostFeatures?: string[]
+  optionalHostFeatures?: string[]
   runtime?: string
   entry?: string
   wasmSha256?: string
@@ -196,6 +200,8 @@ export function sourceRepoManifestForShare(manifest: LocalSourcePackageManifest,
     homepage: manifest.package.homepage, author: manifest.package.author,
     description: manifest.package.description, contentRating: manifest.package.contentRating,
     minAppVersion: manifest.package.minAppVersion, icon: iconName,
+    requiredHostFeatures: manifest.package.requiredHostFeatures,
+    optionalHostFeatures: manifest.package.optionalHostFeatures,
     mihonImport: manifest.package.mihonImport,
     comments: normalizeSourceCommentsCapability(manifest.package.comments),
     wasmSha256: manifest.runtime.wasmSha256, maxWasmBytes: manifest.runtime.maxWasmBytes,
@@ -726,7 +732,8 @@ function parseSourceRepoPackageManifest(raw: string, wasmSize: number): LocalSou
     (parsed.mihonImport !== undefined && !validMihonSourceIdentity(parsed.mihonImport))) {
     return undefined
   }
-  if (packageMetadataValueInvalid(parsed.author) || packageMetadataValueInvalid(parsed.description) ||
+  if (!validHostFeatureDeclarations(parsed.requiredHostFeatures, parsed.optionalHostFeatures) ||
+    packageMetadataValueInvalid(parsed.author) || packageMetadataValueInvalid(parsed.description) ||
     packageMetadataValueInvalid(parsed.contentRating) || packageMetadataValueInvalid(parsed.minAppVersion)) {
     return undefined
   }
@@ -759,6 +766,8 @@ function parseSourceRepoPackageManifest(raw: string, wasmSize: number): LocalSou
       description: optionalPackageMetadataText(parsed.description),
       contentRating: optionalPackageMetadataText(parsed.contentRating),
       minAppVersion: optionalPackageMetadataText(parsed.minAppVersion),
+      requiredHostFeatures: parsed.requiredHostFeatures,
+      optionalHostFeatures: parsed.optionalHostFeatures,
       mihonImport: parsed.mihonImport,
       comments: normalizeSourceCommentsCapability(parsed.comments),
     },
@@ -819,7 +828,8 @@ export function validateNormalizedManifest(manifest: LocalSourcePackageManifest)
     (manifest.package.mihonImport !== undefined && !validMihonSourceIdentity(manifest.package.mihonImport))) {
     return 'manifest_invalid'
   }
-  if (packageMetadataValueInvalid(manifest.package.author) || packageMetadataValueInvalid(manifest.package.description) ||
+  if (!validHostFeatureDeclarations(manifest.package.requiredHostFeatures, manifest.package.optionalHostFeatures) ||
+    packageMetadataValueInvalid(manifest.package.author) || packageMetadataValueInvalid(manifest.package.description) ||
     packageMetadataValueInvalid(manifest.package.contentRating) || packageMetadataValueInvalid(manifest.package.minAppVersion)) {
     return 'manifest_invalid'
   }

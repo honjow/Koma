@@ -23,3 +23,18 @@ export function normalizeSourceHomepage(value: Object | undefined): string | und
     return undefined
   }
 }
+
+// Unknown but well-formed features must survive indexing. Only the local
+// host can decide whether they are supported. Never drop malformed requirements.
+export function validHostFeatureDeclarations(required?: Object, optional?: Object): boolean {
+  const seen = new Set<string>()
+  for (const values of [required, optional]) {
+    if (values === undefined) continue
+    if (!Array.isArray(values) || values.length > 128) return false
+    for (const name of values as Object[]) {
+      if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,95}$/.test(name) || seen.has(name)) return false
+      seen.add(name)
+    }
+  }
+  return true
+}

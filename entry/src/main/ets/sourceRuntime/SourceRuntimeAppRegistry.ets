@@ -1,3 +1,4 @@
+import { sourceHostFeatures } from './SourceHostFeatures'
 import { relationalStore } from '@kit.ArkData'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { openUserDataSnapshotDatabase } from '../model/UserDataDatabase'
@@ -79,7 +80,13 @@ function compareSourcePackageVersions(left: string, right: string): number {
 // repeatedly call the bundle manager on the UI thread.
 let sourcePackageAppVersion: string | undefined
 
-export function isSourcePackageMinAppVersionSatisfied(minAppVersion: string | undefined): boolean {
+// With explicit mandatory features the numeric floor protects legacy clients
+// only. Optional features never bypass an existing minimum version.
+const installFeatures = new Set<string>(sourceHostFeatures())
+export function isSourcePackageCompatible(minAppVersion: string | undefined, features?: string[]): boolean {
+  if (features !== undefined && features.length > 0) {
+    return features.every((feature: string): boolean => installFeatures.has(feature))
+  }
   const required = minAppVersion ?? ''
   if (required.length === 0) {
     return true
@@ -116,6 +123,8 @@ export interface InstalledSourcePackage {
   description: string
   contentRating: string
   minAppVersion: string
+  requiredHostFeatures?: string[]
+  optionalHostFeatures?: string[]
   enabled: boolean
   status: string
   smokeStatus: string
@@ -468,7 +477,9 @@ function sourcePackageFromEntry(entry: SourceRuntimeRegistryEntry): InstalledSou
     author: entry.packageAuthor,
     description: entry.packageDescription,
     contentRating: entry.packageContentRating,
-    minAppVersion: entry.packageMinAppVersion,
+    minAppVersion: entry.requiredHostFeatures?.length ? '' : entry.packageMinAppVersion,
+    requiredHostFeatures: entry.requiredHostFeatures,
+    optionalHostFeatures: entry.optionalHostFeatures,
     enabled: entry.enabled,
     status: entry.importStatus,
     smokeStatus: diagnostic === undefined ? AppStrings.get('source_pkg_not_run') : (diagnostic.ok ? 'PASS' : 'FAIL'),
@@ -554,7 +565,7 @@ function validateSourcePackageBackupPayload(
   if (validationReason !== undefined) {
     return { reasonCode: validationReason }
   }
-  if (!isSourcePackageMinAppVersionSatisfied(manifest.package.minAppVersion)) {
+  if (!isSourcePackageCompatible(manifest.package.minAppVersion, manifest.package.requiredHostFeatures)) {
     return { reasonCode: 'app_version_unsupported' }
   }
 
@@ -893,7 +904,7 @@ function publishInstalledSourcePackages(entries: SourceRuntimeRegistryEntry[]): 
   let allRegistered: boolean = true
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]
-    if (!isSourcePackageMinAppVersionSatisfied(entry.packageMinAppVersion)) {
+    if (!isSourcePackageCompatible(entry.packageMinAppVersion, entry.requiredHostFeatures)) {
       allRegistered = false
       continue
     }
@@ -915,6 +926,8 @@ function publishInstalledSourcePackages(entries: SourceRuntimeRegistryEntry[]): 
         existing.packageDescription === entry.packageDescription &&
         existing.packageContentRating === entry.packageContentRating &&
         existing.packageMinAppVersion === entry.packageMinAppVersion &&
+        JSON.stringify(existing.requiredHostFeatures) === JSON.stringify(entry.requiredHostFeatures) &&
+        JSON.stringify(existing.optionalHostFeatures) === JSON.stringify(entry.optionalHostFeatures) &&
         JSON.stringify(existing.webSessionOrigins ?? []) === JSON.stringify(entry.webSessionOrigins ?? []) &&
         JSON.stringify(existing.authentication) === JSON.stringify(entry.authentication) &&
         JSON.stringify(existing.requiredImageDecodes) === JSON.stringify(entry.requiredImageDecodes) &&
@@ -949,6 +962,8 @@ function publishInstalledSourcePackages(entries: SourceRuntimeRegistryEntry[]): 
           description: entry.packageDescription,
           contentRating: entry.packageContentRating,
           minAppVersion: entry.packageMinAppVersion,
+          requiredHostFeatures: entry.requiredHostFeatures,
+          optionalHostFeatures: entry.optionalHostFeatures,
           mihonImport: entry.mihonImport,
           comments: entry.comments,
         },
@@ -1086,7 +1101,7 @@ export async function bootstrapSourceRuntimeAppRegistryForStartup(context: commo
     hiTraceMeter.startTrace('KomaRegistryPublish', 0)
     try {
       const compatible = entries.filter((entry: SourceRuntimeRegistryEntry): boolean =>
-        isSourcePackageMinAppVersionSatisfied(entry.packageMinAppVersion))
+        isSourcePackageCompatible(entry.packageMinAppVersion, entry.requiredHostFeatures))
       if (!appSourceRuntimeRegistry.initializeFromValidatedReload(compatible)) {
         publishInstalledSourcePackages(entries)
       } else if (compatible.length > 0) {
@@ -1231,11 +1246,11 @@ async function registerSourcePackageArchive(
       DiagnosticLogger.error('source_runtime_app_registry', 'import_fail', '[SourceManager] step=import_fail reason=source_id_mismatch expected=' + expectedSourceId + ' actual=' + sourceId)
       return { ok: false, reasonCode: 'source_id_mismatch' }
     }
-    if (!isSourcePackageMinAppVersionSatisfied(imported.manifest.package.minAppVersion)) {
+    if (!isSourcePackageCompatible(imported.manifest.package.minAppVersion, imported.manifest.package.requiredHostFeatures)) {
       await removeAppSourcePackageDir(context, packageDir)
       DiagnosticLogger.error('source_runtime_app_registry', 'import_fail', '[SourceManager] step=import_fail reason=app_version_unsupported')
       return { ok: false, reasonCode: 'app_version_unsupported',
-        requiredAppVersion: imported.manifest.package.minAppVersion }
+        requiredAppVersion: imported.manifest.package.requiredHostFeatures?.length ? undefined : imported.manifest.package.minAppVersion }
     }
     // An identical archive may repair its installed files without changing
     // publisher or account identity. Only a healthy installation is a no-op.

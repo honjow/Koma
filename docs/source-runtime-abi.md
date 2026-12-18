@@ -15,7 +15,21 @@
 
 语言代码 `all` 表示“多语言”分类，不是“全部语言”筛选总开关；语言枚举与源身份保持原值，筛选按各语言项独立选择。
 
-源索引与包声明的 `minAppVersion` 使用 `MAJOR.MINOR.PATCH`。宿主按已安装 App 的版本名逐段比较，兼容现有 `-pre` 规则。安装前可按索引拦截，归档解析后仍独立核包声明；安装失败显示实际拦截所需的最低 App 版本。
+### 安装能力声明
+
+索引条目与包内清单声明相同的依赖。例如某源必须使用随包图片处理器，但可以在缺少文字布局时返回旧模板。
+
+```json
+{
+  "requiredHostFeatures": ["source_required_image_decode_wasm_v1", "source_image_input_v1"],
+  "optionalHostFeatures": ["source_text_layout_v1"]
+}
+```
+
+- `requiredHostFeatures` 非空时，宿主逐项核对[安装时可确认的能力](../entry/src/main/ets/sourceRuntime/SourceHostFeatures.ets)（`sourceHostFeatures()`）。缺任一项或遇到未知必需项时，阻止安装或替换，保留现有包。索引负责预判，导入、恢复及冷启动还会核对本地声明。能力不授予权限。
+- `optionalHostFeatures` 只描述可降级的扩展。未知可选项不影响安装。书源须按[本次调用](#宿主特性)决定是否使用，缺少时隐藏相应选项或返回基础结果。登录、会话、请求环境、交互续接等动态条件不能作为安装依赖。
+- 两个字段均可省略。每个数组最多 128 项，标识匹配 `^[a-z][a-z0-9_]{0,95}$`，数组内及两组之间不允许重复。非法声明拒绝解析。
+- `minAppVersion` 使用 `MAJOR.MINOR.PATCH`。没有必需项时沿用版本比较（含 `-pre` 规则），只声明可选项也不改变原门槛。有必需项时，数值仅供不识别能力声明的旧 App 拦截，生成包时统一填写首个支持该协议的稳定版门槛。迁移前须覆盖原门槛保护的全部必要行为，仍依赖未建模修复的包继续用原版本规则。
 
 ## 站点规则归属
 
@@ -29,7 +43,7 @@
 
 订阅索引用于发现和安装，运行时读取已安装包的清单和操作返回值。书源 ID 用于区分身份、缓存和会话，不授予额外权限。
 
-可选包扩展按职责放在独立字段，定义本扩展的版本、字段语义和缺省行为。宿主跳过无法识别的可选扩展，基础操作沿用现有格式。可选运行时能力使用已有请求信封和能力协商。仅当已有浏览或阅读路径确实依赖新版宿主能力时，才提高 `minAppVersion`。
+可选包扩展按职责放在独立字段，定义本扩展的版本、字段语义和缺省行为。宿主跳过无法识别的可选扩展，基础操作沿用现有格式。可选运行时能力使用已有请求信封和能力协商。影响基础使用的依赖见[安装能力声明](#安装能力声明)。
 
 新增字段要定义版本、缺省行为及兼容方式。发布前用最低支持版本和支持新增能力的版本分别验证安装、更新和实际调用。
 
@@ -349,7 +363,7 @@ JSON POST 使用 HTTP 信封的 `body` 字段传入已经序列化的正文字�
 
 ### 书源私有会话
 
-`source_private_session_v1` 复用 `koma_host.http_request`，以 `{type:"private_session",version:1,op:...}` 区分本地 RPC；它不发送 HTTP，也不增加 WASM import。网站的游客初始化、请求签名、令牌解析及业务失效处理仍由源实现，Host 只提供不透明私有缓存、安全随机和 RSA 原语。依赖该能力的新源必须同时提高生产包 `minAppVersion`；旧 Host 不得误走新协议。
+`source_private_session_v1` 复用 `koma_host.http_request`，以 `{type:"private_session",version:1,op:...}` 区分本地 RPC；它不发送 HTTP，也不增加 WASM import。网站的游客初始化、请求签名、令牌解析及业务失效处理仍由源实现，Host 只提供不透明私有缓存、安全随机和 RSA 原语。必须依赖该能力的包应声明必需项并保护旧宿主；旧 Host 不得误走新协议。
 
 | op | 请求及响应 |
 | --- | --- |
@@ -445,7 +459,7 @@ RPC 成功返回 `ok:true`，失败只返回 `ok:false,error:{code}`。`nowMs` �
 
 ### 书源随包图片还原 v1
 
-源包声明 `requiredImageDecodes: ["wasm_image_v1"]`、支持该能力的 `minAppVersion` 和完整 `wasmSha256`。在 `source.wasm` 中增加唯一的 `koma.image-processor.v1` 自定义段，段内容为独立处理器的完整 WASM。整份 `source.wasm` 由现有安装、分享和备份恢复流程验证并保留。每个声明只使用一种还原协议。使用 `jm_stripes_v1` 的包可继续使用原字段和缓存。
+源包声明 `requiredImageDecodes: ["wasm_image_v1"]`、[安装能力声明](#安装能力声明)及旧宿主版本门槛 和完整 `wasmSha256`。在 `source.wasm` 中增加唯一的 `koma.image-processor.v1` 自定义段，段内容为独立处理器的完整 WASM。整份 `source.wasm` 由现有安装、分享和备份恢复流程验证并保留。每个声明只使用一种还原协议。使用 `jm_stripes_v1` 的包可继续使用原字段和缓存。
 
 仅当请求的 `hostFeatures` 含 `source_required_image_decode_wasm_v1` 时，源在 `get_image_request` 对需要还原的正文或封面输出 `data.requiredImageDecode`。例如 `{"kind":"wasm_image_v1","bytes":"{}","pixels":"{\"order\":[1,0]}"}`。`bytes` 与 `pixels` 二者择一或同时提供，分别在解码前与解码后执行。每项是非空、最多 64 KiB 的 UTF-8 配置，宿主原样传入 `config_read`。省略的阶段跳过，普通图片返回原请求描述。配置只携带还原参数，放在实际图片请求中，避免把逐图材料写入章页快照。缺少能力时，源返回不兼容错误。此能力要求源为封面和正文提供完整的 `get_image_request` 请求描述，包含相应 HTTP 请求头。
 

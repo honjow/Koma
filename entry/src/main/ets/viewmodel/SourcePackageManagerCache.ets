@@ -2,7 +2,7 @@ import { mergeSourceIndexCatalog } from '../sourceRuntime/SourceIndexCatalog'
 import { SourceIndexMetadataCacheRecord, resolveIndexDocumentUrl } from '../sourceRuntime/SourceIndexMetadata'
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
-import { InstalledSourcePackage, isSourcePackageMinAppVersionSatisfied, listInstalled } from '../sourceRuntime/SourceRuntimeAppRegistry'
+import { InstalledSourcePackage, isSourcePackageCompatible, listInstalled } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { SourceIndexEntry, SourceIndexRepository, SourceIndexService, SourceIndexFetchResult } from '../sourceRuntime/SourceIndexService'
 import { orderSourceIndexLabelsTask, SourceIndexOrderLabel } from '../sourceRuntime/SourceIndexMetadataWorker'
 import { compareSourceNames } from '../sourceRuntime/SourceListOrder'
@@ -40,6 +40,8 @@ function sameSourceIndexEntry(left: SourceIndexEntry, right: SourceIndexEntry): 
   return left === right || (
     left.id === right.id && left.repositoryUrl === right.repositoryUrl &&
     left.version === right.version && left.minAppVersion === right.minAppVersion &&
+    JSON.stringify(left.requiredHostFeatures) === JSON.stringify(right.requiredHostFeatures) &&
+    JSON.stringify(left.optionalHostFeatures) === JSON.stringify(right.optionalHostFeatures) &&
     left.pkg === right.pkg && left.sha256 === right.sha256 &&
     left.icon === right.icon && left.iconUri === right.iconUri &&
     left.changelog?.path === right.changelog?.path && left.changelog?.sha256 === right.changelog?.sha256 &&
@@ -305,7 +307,7 @@ export class SourcePackageManagerCache {
       }
       const entries = mergeSourceIndexCatalog(records,
         (left: string, right: string): number => this.compareVersion(left, right),
-        (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion))
+        (entry: SourceIndexEntry): boolean => isSourcePackageCompatible(entry.minAppVersion, entry.requiredHostFeatures))
       const sorted = await this.orderIndexEntries(entries)
       if (revision !== this.indexLoadRevision || scope !== this.scope) return
       // Installs can finish during sorting. Reconcile against the live package
@@ -594,7 +596,7 @@ export class SourcePackageManagerCache {
   }
 
   private canUpdateFrom(source: InstalledSourcePackage, entry: SourceIndexEntry): boolean {
-    return isSourcePackageMinAppVersionSatisfied(entry.minAppVersion) && this.updateAvailableFor(source, entry)
+    return isSourcePackageCompatible(entry.minAppVersion, entry.requiredHostFeatures) && this.updateAvailableFor(source, entry)
   }
 
   private checkedUpdateStatuses(): SourcePackageUpdateStatus[] {
@@ -902,7 +904,7 @@ export class SourcePackageManagerCache {
       }
       const entries = mergeSourceIndexCatalog(records,
         (left: string, right: string): number => this.compareVersion(left, right),
-        (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion))
+        (entry: SourceIndexEntry): boolean => isSourcePackageCompatible(entry.minAppVersion, entry.requiredHostFeatures))
       const sorted = await this.orderIndexEntries(entries)
       if (revision !== this.indexLoadRevision || packages !== this.packages || !isCurrent()) return
       await this.showCheckedIndexEntries(url, sorted ?? entries, revision, isCurrent, sorted !== undefined)
@@ -920,7 +922,7 @@ export class SourcePackageManagerCache {
       // failure cached rows can stay visible, but cannot become fresh updates.
       const available = failedIndexCount === 0 ? entries : mergeSourceIndexCatalog(successfulRecords,
         (left: string, right: string): number => this.compareVersion(left, right),
-        (entry: SourceIndexEntry): boolean => isSourcePackageMinAppVersionSatisfied(entry.minAppVersion))
+        (entry: SourceIndexEntry): boolean => isSourcePackageCompatible(entry.minAppVersion, entry.requiredHostFeatures))
       available.forEach((entry: SourceIndexEntry): void => {
         if (entry.repositoryUrl !== undefined) candidates[entry.id] = { entry, indexUrl: entry.repositoryUrl }
       })

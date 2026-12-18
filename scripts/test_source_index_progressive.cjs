@@ -309,7 +309,7 @@ const localeBindings = productionModule('sourceRuntime/SourceLocale.ets')
 const staticPresentationBindings = productionModule('sourceRuntime/SourcePresentation.ets', localeBindings)
 const metadataBindings = productionModule('sourceRuntime/SourceLocalizedNames.ets', staticPresentationBindings)
 Object.assign(metadataBindings, staticPresentationBindings)
-Object.assign(metadataBindings, productionModule('sourceRuntime/SourcePackageMetadata.ets', {}, ['normalizeSourceHomepage']))
+Object.assign(metadataBindings, productionModule('sourceRuntime/SourcePackageMetadata.ets', {}, ['normalizeSourceHomepage','validHostFeatureDeclarations']))
 const {entryWithCachedIcon,subscriptionIdentity} = productionModule('sourceRuntime/SourceIndexMetadata.ets', metadataBindings,
   ['entryWithCachedIcon','subscriptionIdentity','resolveIndexDocumentUrl','parseSourceIndexHttpUrl','normalizeSourceIndexPath'])
 const {mergeSourceIndexCatalog} = productionModule('sourceRuntime/SourceIndexCatalog.ets', {entryWithCachedIcon})
@@ -679,7 +679,7 @@ test('selected installs retain individual failures and publish successful rows t
   const writes = []
   const manager = subject('pages/SourcePackageManagerPage.ets', 'SourcePackageManagerPage', [
     'runSourceBatch', 'batchTargetName', 'retrySourceBatch', 'isBatchEligible',
-  ], { ...globals, getInstalledSourcePackage: id => live.get(id), isSourcePackageMinAppVersionSatisfied: () => true })
+  ], { ...globals, getInstalledSourcePackage: id => live.get(id), isSourcePackageCompatible: () => true })
   const offers = ['A', 'B', 'C'].map(id => indexed(id, '1'))
   Object.assign(manager, {
     chrome: new SourceCatalogPageChrome(),
@@ -1285,7 +1285,7 @@ function retainedCache(service, packages = [], registry = { revision: 0 }, timin
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{
     exports,console,JSON,Map,Promise,Date,setTimeout,mergeSourceIndexCatalog,subscriptionIdentity,
     ...presentation,
-    isSourcePackageMinAppVersionSatisfied:()=>true,
+    isSourcePackageCompatible:()=>true,
     AppStrings:{get:key=>key.startsWith('source_pkg_reason_')?key.slice('source_pkg_reason_'.length):key,format:(key,...values)=>JSON.stringify([key,...values])},
     listInstalled:()=>{registry.reads=(registry.reads??0)+1;return packages},connectSourceRuntimeState:()=>registry,
     resolveSourceLocalizedName:name=>name,compareSourceNames:(a,_id,b)=>a.localeCompare(b),

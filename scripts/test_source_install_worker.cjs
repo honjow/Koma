@@ -221,7 +221,7 @@ function installFixture(appVersionSupported = true, minAppVersion = '0', install
       return { ok:true, manifest:{package:{id:'one',name:'One',minAppVersion},permissions:{webSessionOrigins:[]},...manifest},
         wasmBytes:new Uint8Array([1,2]), hashOk:true }
     },
-    removeAppSourcePackageDir:async(_c,p)=>{events.push('delete:'+p)},isSourcePackageMinAppVersionSatisfied:()=>appVersionSupported,
+    removeAppSourcePackageDir:async(_c,p)=>{events.push('delete:'+p)},isSourcePackageCompatible:()=>appVersionSupported,
     runSourceOperationFromValidatedBytesAsync:async(request,bytes)=>{const r=JSON.parse(request);assert.equal(r.operation,'source_info');assert.deepEqual(r.settings,{});assert.equal(r.hostHints.network,false);assert.equal(registry.lookup('one').entry,old);events.push('probe');return probe.promise},
     IMPORTED_SOURCE_ROUTE:'imported', DiagnosticLogger:{error(){},info(){},exception(){}},persistInstalledSources:()=>{events.push('persist');if(persistFails)throw Error('disk')},
     restoreRuntimeRegistryEntry:(entry,index)=>{events.push('restore');if(entry&&!entries.some(e=>e.sourceId===entry.sourceId))entries.splice(index,0,entry)},
@@ -477,6 +477,7 @@ function persistenceFixture() {
     if(name==='./SourceRegistryDatabase')return {usesSourceRegistryDatabase:()=>false}
     // Exercise the original per-entry failure contract; the real native fast path is checked below.
     if(name==='./NativeSourceRuntime')return {NativeSourceRuntime:{sourcePackageFilesMatch:()=>false}}
+    if(name==='./SourcePackageMetadata')return guards
     if(name==='./SourcePackageImporter')return importer
     if(name==='../model/AppFileTextPersistence')return {writeAppTextFile:(p,text)=>{if(writeFails)throw Error('disk');writes.push({path:p,metadata:JSON.parse(text)});files.set(p,text)}}
     throw Error('unexpected registry dependency '+name)
@@ -888,4 +889,30 @@ test('explicit chapter chronology survives normalized import, metadata cold relo
   f.files.set('/files/registry.json',JSON.stringify(document))
   assert.equal(f.api.SourceRuntimeRegistry.reloadFromAppLocalMetadata('/files/registry.json').ok,false)
  }
+})
+
+test('required features gate the actual package through cold reload and backup, optional features never lift a version floor',()=>{
+ const f=persistenceFixture()
+ const parser=functions('sourceRuntime/SourcePackageImporter.ets',[
+  'isPlainObject','nonEmptyString','optionalPackageMetadataText','packageMetadataValueInvalid',
+  'optionalBoolean','optionalNumber','optionalStringArray','parseSourceRepoPackageManifest'],{
+   ...f.guards,...f.names,SOURCE_PACKAGE_WASM_MAX_BYTES:131072,SOURCE_REPO_PACKAGE_WASM_FILE:'source.wasm'})
+ const raw={id:'one',name:'One',version:'0.1.6',lang:'zh',minAppVersion:'1.8.3',
+  requiredHostFeatures:['source_image_input_v1','source_required_image_decode_wasm_v1'],optionalHostFeatures:['unknown_v1']}
+ const parse=extra=>parser.parseSourceRepoPackageManifest(JSON.stringify({...raw,...extra}),3)
+ for(const value of [null,'x',{},[42],[''],['foo','foo'],['unknown_v1']])assert.equal(parse({requiredHostFeatures:value}),undefined)
+ const input=f.add('one');f.registry.remove('one');input.manifest=parse({})
+ assert.equal(f.registry.register(input).ok,true)
+ assert.equal(f.registry.persistImportedToAppLocalMetadata('/files/registry.json').ok,true)
+ const cold=f.api.SourceRuntimeRegistry.reloadFromAppLocalMetadata('/files/registry.json')
+ const backup=functions('sourceRuntime/SourcePackageBackupExport.ets',['manifestWasmPathFromRegistryEntry','manifestFromRegistryEntry'],{
+  ...f.guards,...f.names,SOURCE_REPO_PACKAGE_WASM_FILE:'source.wasm',SOURCE_PACKAGE_WASM_FILE:'fixture.wasm',sha256Hex:()=>''})
+ const p=backup.manifestFromRegistryEntry(cold.registry.lookup('one').entry).package
+ assert.deepEqual(p.requiredHostFeatures,raw.requiredHostFeatures);assert.deepEqual(p.optionalHostFeatures,raw.optionalHostFeatures)
+ const supported=(features,version='1.8.2')=>functions(registryFile,['isSourcePackageCompatible','compareSourcePackageVersions'],{
+  ...f.guards,installFeatures:new Set(features),sourcePackageAppVersion:version}).isSourcePackageCompatible
+ assert.equal(supported(raw.requiredHostFeatures)(p.minAppVersion,p.requiredHostFeatures),true)
+ assert.equal(supported(raw.requiredHostFeatures.slice(1),'9.0.0')(p.minAppVersion,p.requiredHostFeatures),false)
+ assert.equal(supported(raw.requiredHostFeatures)(p.minAppVersion,parse({requiredHostFeatures:undefined}).package.requiredHostFeatures),false)
+ assert.equal(supported([])('1.8.2'),true)
 })

@@ -1,6 +1,6 @@
 import { SourcePresentation, normalizeSourcePresentation } from './SourcePresentation'
 import { isInvalidSourceLocalizedNames, normalizeSourceLocalizedNames } from './SourceLocalizedNames'
-import { SOURCE_REPO_PACKAGE_ICON_FILES, isValidSourcePackageMinAppVersion, normalizeSourceHomepage } from './SourcePackageMetadata'
+import { SOURCE_REPO_PACKAGE_ICON_FILES, isValidSourcePackageMinAppVersion, normalizeSourceHomepage, validHostFeatureDeclarations } from './SourcePackageMetadata'
 
 export const SOURCE_INDEX_REPOSITORY_LIMIT: number = 12
 export const SOURCE_INDEX_METADATA_ENTRY_LIMIT: number = 4096
@@ -65,6 +65,8 @@ export interface SourceIndexEntry {
   icon: string
   iconUri?: string
   minAppVersion: string
+  requiredHostFeatures?: string[]
+  optionalHostFeatures?: string[]
   changelog?: SourceIndexChangelog
 }
 
@@ -338,6 +340,9 @@ export function parseIndexEntry(raw: Object): SourceIndexEntry | undefined {
   const ids = record['mihonSourceIds']
   const mihonSourceIds = Array.isArray(ids) && ids.length > 0 &&
     ids.every((id: Object): boolean => typeof id === 'string' && /^-?\d{1,19}$/.test(id)) ? ids as string[] : undefined
+  const required = record['requiredHostFeatures']
+  const optional = record['optionalHostFeatures']
+  if (!validHostFeatureDeclarations(required, optional)) return undefined
   const rawMinAppVersion = record['minAppVersion']
   if (rawMinAppVersion !== undefined && typeof rawMinAppVersion !== 'string') {
     return undefined
@@ -363,6 +368,8 @@ export function parseIndexEntry(raw: Object): SourceIndexEntry | undefined {
     sha256: safeSha256(record['sha256']),
     icon: safeString(record['icon']),
     minAppVersion,
+    requiredHostFeatures: required as string[] | undefined,
+    optionalHostFeatures: optional as string[] | undefined,
     changelog: parseSourceIndexChangelog(record['changelog']),
   }
 }
@@ -388,6 +395,8 @@ export function entryWithCachedIcon(entry: SourceIndexEntry, iconUri: string): S
     icon: entry.icon,
     iconUri,
     minAppVersion: entry.minAppVersion,
+    requiredHostFeatures: entry.requiredHostFeatures,
+    optionalHostFeatures: entry.optionalHostFeatures,
     changelog: entry.changelog,
   }
 }

@@ -1,3 +1,4 @@
+import { validHostFeatureDeclarations } from './SourcePackageMetadata'
 import { SourcePresentation, normalizeSourcePresentation } from './SourcePresentation'
 import { SourceCommentsCapability, normalizeSourceCommentsCapability } from './SourceCommentsContract'
 import { SourceWebsitePolicy } from './SourceWebsitePolicy'
@@ -51,6 +52,8 @@ export interface SourceRuntimeRegistryEntryInput {
   packageDescription?: string
   packageContentRating?: string
   packageMinAppVersion?: string
+  requiredHostFeatures?: string[]
+  optionalHostFeatures?: string[]
   webSessionOrigins?: string[]
   authentication?: SourceAuthenticationDescriptor
   requiredImageDecodes?: string[]
@@ -94,6 +97,8 @@ export interface SourceRuntimeRegistryEntry {
   packageDescription: string
   packageContentRating: string
   packageMinAppVersion: string
+  requiredHostFeatures?: string[]
+  optionalHostFeatures?: string[]
   webSessionOrigins?: string[]
   authentication?: SourceAuthenticationDescriptor
   requiredImageDecodes?: string[]
@@ -146,6 +151,8 @@ export interface SourceRuntimeRegistryPersistedEntry {
   packageDescription?: string
   packageContentRating?: string
   packageMinAppVersion?: string
+  requiredHostFeatures?: string[]
+  optionalHostFeatures?: string[]
   webSessionOrigins?: string[]
   authentication?: SourceAuthenticationDescriptor
   requiredImageDecodes?: string[]
@@ -424,7 +431,9 @@ function manifestForReload(entry: SourceRuntimeRegistryPersistedEntry,
       author: entry.packageAuthor ?? '',
       description: entry.packageDescription ?? '',
       contentRating: entry.packageContentRating ?? '',
-      minAppVersion: entry.packageMinAppVersion ?? '',
+      minAppVersion: installedManifest?.package.minAppVersion ?? entry.packageMinAppVersion ?? '',
+      requiredHostFeatures: installedManifest?.package.requiredHostFeatures ?? entry.requiredHostFeatures,
+      optionalHostFeatures: installedManifest?.package.optionalHostFeatures ?? entry.optionalHostFeatures,
       mihonImport: installedManifest?.package.mihonImport,
       comments: normalizeSourceCommentsCapability(installedManifest?.package.comments),
     },
@@ -487,6 +496,8 @@ function persistedEntryFromRegistryEntry(entry: SourceRuntimeRegistryEntry): Sou
     packageDescription: entry.packageDescription,
     packageContentRating: entry.packageContentRating,
     packageMinAppVersion: entry.packageMinAppVersion,
+    requiredHostFeatures: entry.requiredHostFeatures,
+    optionalHostFeatures: entry.optionalHostFeatures,
     webSessionOrigins: entry.webSessionOrigins ?? [],
     authentication: sourceAuthenticationDescriptor(entry.authentication),
     requiredImageDecodes: sourceRequiredImageDecodes(entry.requiredImageDecodes),
@@ -582,7 +593,7 @@ function persistedEntryShapeInvalid(entry: SourceRuntimeRegistryPersistedEntry):
   if (entry.packageMinAppVersion !== undefined && typeof entry.packageMinAppVersion !== 'string') {
     return true
   }
-  if (!isValidSourcePackageMinAppVersion(entry.packageMinAppVersion)) {
+  if (!validHostFeatureDeclarations(entry.requiredHostFeatures, entry.optionalHostFeatures) || !isValidSourcePackageMinAppVersion(entry.packageMinAppVersion)) {
     return true
   }
   if (entry.presentationIcon !== undefined && typeof entry.presentationIcon !== 'string') {
@@ -629,6 +640,7 @@ export class SourceRuntimeRegistry {
     }
     if (!isValidSourceChapterOrder(input.manifest.package.chapterOrder) ||
       isInvalidSourceLocalizedNames(input.manifest.package.localizedNames) ||
+      !validHostFeatureDeclarations(input.manifest.package.requiredHostFeatures, input.manifest.package.optionalHostFeatures) ||
       !isValidSourcePackageMinAppVersion(input.manifest.package.minAppVersion)) {
       return { ok: false, reasonCode: 'validation_failed', sourceCount: this.entries.length }
     }
@@ -668,6 +680,8 @@ export class SourceRuntimeRegistry {
       packageDescription: normalizePresentationText(input.manifest.package.description),
       packageContentRating: normalizePresentationText(input.manifest.package.contentRating),
       packageMinAppVersion: normalizePresentationText(input.manifest.package.minAppVersion),
+      requiredHostFeatures: input.manifest.package.requiredHostFeatures,
+      optionalHostFeatures: input.manifest.package.optionalHostFeatures,
       mihonImport: input.manifest.package.mihonImport,
       comments: normalizeSourceCommentsCapability(input.manifest.package.comments),
       webSessionOrigins: input.manifest.permissions.webSessionOrigins ?? [],

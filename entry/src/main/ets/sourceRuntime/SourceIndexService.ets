@@ -24,7 +24,7 @@ import {
   installFromArchive,
   installFromBytes,
   getInstalledSourcePackage,
-  isSourcePackageMinAppVersionSatisfied,
+  isSourcePackageCompatible,
   SourcePackageInstallResult,
 } from './SourceRuntimeAppRegistry'
 import { RemoteImageCacheStore } from '../model/RemoteImageCacheStore'
@@ -683,9 +683,9 @@ export class SourceIndexService {
 
   private async installPackageNow(indexUrl: string, entry: SourceIndexEntry, requireSaved: boolean): Promise<SourceIndexInstallResult> {
     return BackupRestoreActivity.runWrite(async (): Promise<SourceIndexInstallResult> => {
-      if (!isSourcePackageMinAppVersionSatisfied(entry.minAppVersion)) {
+      if (!isSourcePackageCompatible(entry.minAppVersion, entry.requiredHostFeatures)) {
         DiagnosticLogger.error('source_index_service', 'install_blocked', '[SourceIndex] step=install_blocked reason=app_version_unsupported')
-        return { ok: false, reasonCode: 'app_version_unsupported', requiredAppVersion: entry.minAppVersion }
+        return { ok: false, reasonCode: 'app_version_unsupported', requiredAppVersion: entry.requiredHostFeatures?.length ? undefined : entry.minAppVersion }
       }
 
       const document = resolveIndexDocumentUrl(indexUrl)
@@ -795,8 +795,8 @@ export class SourceIndexService {
       (fresh.version === selected.version && fresh.pkg === selected.pkg && fresh.sha256 === selected.sha256)) return original
     const actualEntry = entryWithCachedIcon(fresh, fresh.iconUri ?? '')
     actualEntry.repositoryUrl = indexUrl
-    if (!isSourcePackageMinAppVersionSatisfied(fresh.minAppVersion)) {
-      return { ok: false, reasonCode: 'app_version_unsupported', requiredAppVersion: fresh.minAppVersion,
+    if (!isSourcePackageCompatible(fresh.minAppVersion, fresh.requiredHostFeatures)) {
+      return { ok: false, reasonCode: 'app_version_unsupported', requiredAppVersion: fresh.requiredHostFeatures?.length ? undefined : fresh.minAppVersion,
         actualEntry, actualIndexUrl: indexUrl }
     }
     DiagnosticLogger.info('source_index', 'install_metadata_recovery', '[SourceIndex] step=install_metadata_recovery')

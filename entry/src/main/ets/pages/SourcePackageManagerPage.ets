@@ -62,7 +62,7 @@ import {
   appSourceRuntimeRegistry,
   listInstalled,
   getInstalledSourcePackage,
-  isSourcePackageMinAppVersionSatisfied,
+  isSourcePackageCompatible,
   remove,
   runSmokeAsync,
   setEnabled,
@@ -1108,11 +1108,11 @@ export struct SourcePackageManagerPage {
   private isBatchEligible(card: SourceManagerCard, action: SourcePackageBatchAction): boolean {
     if (this.packageInstallPending(card.id)) return false
     if (action === 'install') {
-      return card.offer !== undefined && isSourcePackageMinAppVersionSatisfied(card.offer.minAppVersion)
+      return card.offer !== undefined && isSourcePackageCompatible(card.offer.minAppVersion, card.offer.requiredHostFeatures)
     }
     if (card.installed === undefined) return false
     if (action === 'update') {
-      return card.update !== undefined && isSourcePackageMinAppVersionSatisfied(card.update.entry.minAppVersion)
+      return card.update !== undefined && isSourcePackageCompatible(card.update.entry.minAppVersion, card.update.entry.requiredHostFeatures)
     }
     if (action === 'enable') return !card.installed.enabled
     if (action === 'disable') return card.installed.enabled
@@ -2730,7 +2730,7 @@ export struct SourcePackageManagerPage {
       SourcePackageInfoSection({
         rating: this.sourceContentRatingLabel(params.entry),
         author: this.packagePresentationText(params.entry, 'author', params.entry.author),
-        minVersion: params.entry.minAppVersion,
+        minVersion: params.entry.requiredHostFeatures?.length ? '' : params.entry.minAppVersion,
         identity: (): void => {
           this.SourceDescription(this.packageListDescription(params.entry), 2147483647,
             this.indexIconStates[params.entry.id], (): void => { void this.loadCatalogSourceIcon(params.entry, true) },

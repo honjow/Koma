@@ -105,6 +105,8 @@ export function manifestFromRegistryEntry(entry: SourceRuntimeRegistryEntry): Lo
       description: entry.packageDescription,
       contentRating: entry.packageContentRating,
       minAppVersion: entry.packageMinAppVersion,
+      requiredHostFeatures: entry.requiredHostFeatures,
+      optionalHostFeatures: entry.optionalHostFeatures,
       mihonImport: entry.mihonImport,
       comments: entry.comments,
     },
