@@ -479,6 +479,24 @@ test('a legacy large book library is checkpointed once and a recoverable reading
   assert.equal(files.get(path), checkpoint)
   assert.ok(files.get(path + '.delta-4').length < 4096)
   assert.deepEqual((await reopen()).active.groups[1].baseline, storage.load().active.groups[1].baseline)
+
+  // A previous plan reached the server, but more local progress arrived
+  // before it could be applied. Advancing the head must keep these rows.
+  const latest = Array.from({ length: 1200 }, (_, i) => ({ key: 'position-' + i, value: '页'.repeat(256) }))
+  await storage.updateInBackground(state => {
+    state.active.groups[0] = { ...state.active.groups[0], baseline: latest }
+    state.intent = { ...state.intent, shared: true, sent: true }
+    return true
+  }, () => {})
+  const afterReading = files.get(path)
+  const { engine } = engineFixture().replica(A)
+  engine.storage = storage
+  await engine.rememberRemote('test', { manifest: { space: 'test', revision: 1 }, hash: 'new-head' }, noop, true)
+  const recovered = await reopen()
+  assert.equal(recovered.intent, undefined)
+  assert.equal(recovered.active.manifestHash, 'new-head')
+  assert.deepEqual(recovered.active.groups[0].baseline, latest)
+  assert.ok(files.get(path) === afterReading, 'recording just the remote head must not rewrite the entire checkpoint')
 })
 
 const noop = () => {}

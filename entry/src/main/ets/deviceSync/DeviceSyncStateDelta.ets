@@ -59,6 +59,16 @@ function sameSpace(a?: Object, b?: Object): boolean {
   return left.space !== undefined && left.space === right.space && left.endpointIdentity === right.endpointIdentity
 }
 
+// rememberRemote can advance just the head after a late page turn invalidates
+// the planned local apply. The connection copy shares the original groups.
+// Diffing against the unadopted plan would encode the entire local baseline.
+function keepsActiveGroups(active: SyncSavedConnection | undefined, next: Object): boolean {
+  const before = active?.groups
+  const after = (next as SyncSavedConnection).groups
+  return before !== undefined && before.length === after?.length &&
+    before.every((group: Object, index: number): boolean => group === after[index])
+}
+
 export function sameSyncStateValue(a?: Object, b?: Object): boolean {
   if (a === b) return true
   if (a === undefined || b === undefined || a === null || b === null ||
@@ -399,7 +409,8 @@ async function valueDelta(previous: Object | undefined, next: Object | undefined
   if (field === 'staged' && previous === undefined && root.active !== undefined) from = 'active-groups'
   if (field === 'active' && root.intent !== undefined && sameSpace(root.intent.connection, next) &&
     root.intent.connection.manifestHash === asRecord(next).manifestHash &&
-    root.active?.manifestHash !== root.intent.connection.manifestHash) from = 'intent-connection'
+    root.active?.manifestHash !== root.intent.connection.manifestHash &&
+    !keepsActiveGroups(root.active, next)) from = 'intent-connection'
   if (from !== undefined) previous = baseValue(root, from)
   if (field === 'pending' && Array.isArray(previous) && Array.isArray(next)) {
     const append = await pendingAppendDelta(previous as Object[], next as Object[], budget)
