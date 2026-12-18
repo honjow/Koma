@@ -17,6 +17,14 @@
 
 源索引与包声明的 `minAppVersion` 使用 `MAJOR.MINOR.PATCH`。宿主按已安装 App 的版本名逐段比较，兼容现有 `-pre` 规则。安装前可按索引拦截，归档解析后仍独立核包声明；安装失败显示实际拦截所需的最低 App 版本。
 
+## 站点规则归属
+
+站点的 URL、接口路径、响应结构、占位图、业务错误、正文文案、排版参数及图片还原算法由书源解析或声明。宿主验证声明，执行通用网络、缓存、排版、解码和权限检查。
+
+禁止宿主按书源名称、ID、包版本、站点域名、URL 片段、文件名、私有字段或固定文案识别站点并改变行为。此要求同样适用于诊断、重试、缓存命中和离线下载。不得在公共请求层为某个地址额外解析业务响应或记录其内容。源 ID 和版本仍用于身份校验、缓存隔离和权限管理。
+
+新增能力须定义可复用的输入、限制、失败语义和旧宿主回退方式。已有协议值仅用于读取旧包和历史数据，禁止新增以站点命名的模板或处理器。验收时对照不同书源的同类输入、旧包和旧缓存，确保一个站点的规则不会改变其他站点的结果。
+
 ## 扩展与兼容
 
 订阅索引用于发现和安装，运行时读取已安装包的清单和操作返回值。书源 ID 用于区分身份、缓存和会话，不授予额外权限。
@@ -392,9 +400,34 @@ RPC 成功返回 `ok:true`，失败只返回 `ok:false,error:{code}`。`nowMs` �
 
 ### 文字页
 
-正文页可以使用 `image:{kind:"text",text:{template,heading?,paragraphs}}`。宿主声明 `text_page_image_v1` 时可用 `webtoon-author-notes` 和 `dm5-chapter-comments`。`zaimanhua-chapter-comments` 还需要 `text_page_image_zaimanhua_comments_v1`。按当前请求提供的能力决定是否显示相关设置和返回相应模板。
+直接文字页使用 `image:{kind:"text",text:{template,heading?,paragraphs,layout?}}`。先检查 `text_page_image_v1`。支持 `source_text_layout_v1` 时，书源可用 `layout_v1` 声明布局。标题由源提供，省略或传空字符串时不绘制。正文最多 1000 段，标题与正文合计 1 至 64000 个 UTF-16 代码单元。
 
-需要独立网络请求的章末页用 `image: { kind: "text_request", textRequest: { template: "zaimanhua-chapter-comments" } }`，必须另具 `source_text_page_request_v1`。外层 page.id 是唯一页身份；宿主沿现有 `get_image_request` 发送该 pageId，源成功返回 `data.image: { kind: "text", text: { template, heading?, paragraphs } }`，模板必须与声明相同。`get_pages` 只发布描述，不为该页请求网络或生成图片；Reader 原图准备、预载、缩略图、分享与离线下载共用逐页准备和 PNG 缓存。此页失败走已有页面失败和显式重试，只重试该页原请求，不拒绝整章有效正文、不伪造网络图片地址、不静默略掉失败页。已下载本地页优先且离线缺页不触网。缓存按源安装身份、页、模板和设置摘要区分；旧源/设置的迟到结果不得交回当前页。
+```json
+{
+  "kind": "text",
+  "text": {
+    "template": "layout_v1",
+    "heading": "后记",
+    "paragraphs": ["感谢阅读。"],
+    "layout": {
+      "width": 1000, "paddingX": 50, "paddingY": 25,
+      "headingSize": 36, "fontSize": 30, "gap": 0,
+      "minHeight": 0, "maxHeight": 16384,
+      "flow": "joined", "overflow": "fail"
+    }
+  }
+}
+```
+
+布局字段均必填。尺寸是整数像素。宽度 320–1080，左右各留 `paddingX`，正文宽度至少 128。上下内边距 1–128，标题与正文字号各 12–96，段间距 0–128。最大高度 320–16384，最小高度可为 0，不能超过最大高度。
+
+- `joined` 将正文按换行连接为一个段落，超高时仅允许 `fail`。
+- `blocks` 按整段排版。超过高度时，`fail` 报错，`stop` 截止于上一段，`skipMultiline` 跳过放不下的多行段落，单行也放不下时停止。不会截断段落内文字。
+- 旧包的 `webtoon-author-notes`、`dm5-chapter-comments` 保留原排版，`zaimanhua-chapter-comments` 仍需 `text_page_image_zaimanhua_comments_v1`。旧宿主未提供布局能力时，已有书源沿用原协议。
+
+需要延迟请求的页面另需 `source_text_page_request_v1`。新页表返回 `image:{kind:"text_request",textRequest:{template:"layout_v1"}}`，宿主解析该页时发送 `args.textTemplate:"layout_v1"`。旧的延迟页使用 `zaimanhua-chapter-comments`，不发送此参数。即使宿主已更新，书源也要按原页表选择返回格式。
+
+外层 page.id 是唯一页身份；宿主沿现有 `get_image_request` 发送该 pageId，源成功返回 `data.image: { kind: "text", text: { template, heading?, paragraphs, layout? } }`，模板必须与声明相同。`get_pages` 只发布描述，不为该页请求网络或生成图片；Reader 原图准备、预载、缩略图、分享与离线下载共用逐页准备和 PNG 缓存。此页失败走已有页面失败和显式重试，只重试该页原请求，不拒绝整章有效正文、不伪造网络图片地址、不静默略掉失败页。已下载本地页优先且离线缺页不触网。缓存按源安装身份、页、模板和设置摘要区分；旧源/设置的迟到结果不得交回当前页。
 
 文字为普通 Unicode，书源负责 HTML 实体解码和 JSON 转义。宿主渲染 `text` 页，`text_request` 页随单页加载或预载解析，不在获取页表时逐页联网。
 
@@ -415,6 +448,11 @@ RPC 成功返回 `ok:true`，失败只返回 `ok:false,error:{code}`。`nowMs` �
 源包声明 `requiredImageDecodes: ["wasm_image_v1"]`、支持该能力的 `minAppVersion` 和完整 `wasmSha256`。在 `source.wasm` 中增加唯一的 `koma.image-processor.v1` 自定义段，段内容为独立处理器的完整 WASM。整份 `source.wasm` 由现有安装、分享和备份恢复流程验证并保留。每个声明只使用一种还原协议。使用 `jm_stripes_v1` 的包可继续使用原字段和缓存。
 
 仅当请求的 `hostFeatures` 含 `source_required_image_decode_wasm_v1` 时，源在 `get_image_request` 对需要还原的正文或封面输出 `data.requiredImageDecode`。例如 `{"kind":"wasm_image_v1","bytes":"{}","pixels":"{\"order\":[1,0]}"}`。`bytes` 与 `pixels` 二者择一或同时提供，分别在解码前与解码后执行。每项是非空、最多 64 KiB 的 UTF-8 配置，宿主原样传入 `config_read`。省略的阶段跳过，普通图片返回原请求描述。配置只携带还原参数，放在实际图片请求中，避免把逐图材料写入章页快照。缺少能力时，源返回不兼容错误。此能力要求源为封面和正文提供完整的 `get_image_request` 请求描述，包含相应 HTTP 请求头。
+
+同时支持 `source_image_input_v1` 时，`requiredImageDecode` 可增加两个可选字段。缺省时保持原始字节和像素处理流程。
+
+- `autoGzip: true` 在字节阶段前根据 gzip 文件头解压一次，输入与解压结果各限 128 MiB。
+- `skipPixelFormats` 仅与 `pixels` 一起使用。按字节阶段后的实际文件格式匹配，可选 `gif`、`png`、`jpg`、`webp`、`bmp`、`tif`、`avif`、`heic`、`heif`。命中时仍校验格式、尺寸与可解码性，保留编码字节和动画。不得根据 URL 后缀决定是否跳过。未命中的多帧图片不支持像素变换。
 
 安装新版本后，宿主重新核对这类书源的封面请求。同一作品的封面仍是原地址、使用相同公开请求头且无需还原或专用传输时，可以复用原缓存。源提供的图片字节、需还原的封面和需要鉴权或专用传输的请求仍按当前安装包隔离。
 

@@ -452,6 +452,7 @@ test('required image decoding discovers declared old cache, fails closed, and pr
     parsePdfPageUri: () => undefined,
     sourceWebPackageIdentity: () => 'installed-package', SOURCE_IMAGE_PROCESSOR_KIND: 'wasm_image_v1',
     util: { TextEncoder: class { encodeInto(text) { return new TextEncoder().encode(text) } } },
+    fetchAndCacheSourceProcessedImage: async () => 'already-decoded',
     resolveSourceRuntimeImageRequest: async () => { calls++; if (fail) throw Error('descriptor failed'); return { url: 'image', requiredImageDecode: { ...hint, rows } } },
     SourceRequiredImageDecodeService: { prepare: async (raw, rule) => { decoded.push([raw, rule]); return 'canonical' } },
     maintainReaderImageCacheAfterWrite: async () => {}, canDiscoverSourceImageProcessing: () => false,
@@ -472,6 +473,11 @@ test('required image decoding discovers declared old cache, fails closed, and pr
   assert.equal(await adapter.fetchAndCacheReaderRemoteSource({ kind: kinds.LOCAL_FILE_IMAGE, uri: 'file:///offline-canonical', imageUri: 'offline-canonical',
     requiredImageDecode: hint, requiredImageDecodeResolved: true }), 'offline-canonical')
   assert.equal(decoded.length, before, 'downloaded canonical bytes are not decoded twice')
+  entry = { ...entry, requiredImageDecodes: ['wasm_image_v1'] }
+  const saved = { ...source(), requiredImageDecode: hint }
+  assert.equal(await adapter.fetchAndCacheReaderRemoteSource(saved), 'already-decoded')
+  assert.equal(saved.requiredImageDecodeResolved, true)
+  assert.equal(decoded.length, before, 'a pre-upgrade page hint cannot reprocess the new package output')
   assert.equal(await adapter.fetchAndCacheReaderRemoteSource({ kind: kinds.LOCAL_FILE_IMAGE, uri: 'file:///local-wire', imageUri: 'local-wire',
     requiredImageDecode: hint }), 'canonical')
 })
@@ -494,6 +500,7 @@ test('native worker follows the adopted comment cutoff and minimum height withou
     createImagePacker: () => ({ packToData: async () => new ArrayBuffer(1), release: async () => released++ }) }
   const { renderSourceTextPageWorker } = load('model/SourceTextPageRenderer.ets', {
     '@kit.ImageKit': { image }, '@kit.ArkGraphics2D': { drawing: { Canvas: class { drawColor() {} } } },
+    './SourceTextPageDescriptor': load('model/SourceTextPageDescriptor.ets'),
     './SourceTextPageLayout': { sourceTextParagraph: paragraph },
   })
   const render = async (template, paragraphs, heading = '') => {
@@ -519,6 +526,20 @@ test('native worker follows the adopted comment cutoff and minimum height withou
   assert.deepEqual(bitmapSize, { width: 1000, height: 120 })
   assert.deepEqual(painted.map(p => [p.value, p.x, p.y, p.notes]), [['heading', 50, 25, true], ['small', 50, 65, true]])
   assert.equal(released, 10)
+  const { sourceTextPage, sourceTextPageRequest } = load('model/SourceTextPageDescriptor.ets')
+  const custom = { template: 'layout_v1', heading: 'heading', paragraphs: ['full', 'oversized', 'small'],
+    layout: { width: 1080, paddingX: 50, paddingY: 25, fontSize: 30, headingSize: 36,
+      gap: 30, minHeight: 1080, maxHeight: 1920, flow: 'blocks', overflow: 'skipMultiline' } }
+  assert.equal(sourceTextPageRequest({ template: custom.template }).template, custom.template)
+  painted = []
+  await renderSourceTextPageWorker(sourceTextPage(custom))
+  assert.equal(bitmapSize.height, 1880)
+  assert.deepEqual(painted.map(p => [p.value, p.y]), [['heading', 25], ['full', 95], ['small', 1825]])
+  for (const invalid of [{ maxHeight: 16385 }, { paddingX: 540 }, { gap: -1 }, { fontSize: 30.5 },
+    { overflow: 'unknown' }, { minHeight: 1921 }]) {
+    assert.throws(() => sourceTextPage({ ...custom, layout: { ...custom.layout, ...invalid } }))
+  }
+
 })
 
 test('text page releases its pixel map when the encoder cannot be created or released', async () => {
@@ -534,6 +555,7 @@ test('text page releases its pixel map when the encoder cannot be created or rel
       } }
     const { renderSourceTextPageWorker } = load('model/SourceTextPageRenderer.ets', {
       '@kit.ImageKit': { image }, '@kit.ArkGraphics2D': { drawing: { Canvas: class { drawColor() {} } } },
+      './SourceTextPageDescriptor': load('model/SourceTextPageDescriptor.ets'),
       './SourceTextPageLayout': {},
     })
     await assert.rejects(renderSourceTextPageWorker({ template: 'dm5-chapter-comments', heading: '', paragraphs: [] }),
@@ -569,6 +591,7 @@ test('deferred text keeps the body available, retries only its page, and shares 
 
   const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'koma-deferred-text-'))
   const { cache, io } = fileCache(directory)
+  let useLayout = false
   let settings = { COMMENTS: true }, calls = 0, renders = 0, fail = true, changeDuringRequest = false, changeDuringMaintenance = false
   const entry = { sourceId: 'source', enabled: true, manifestVersion: '1', wasmPath: '/installed/1/source.wasm',
     capabilities: ['imageRequest'], wasmBytes: new Uint8Array([1]) }
@@ -588,11 +611,19 @@ test('deferred text keeps the body available, retries only its page, and shares 
     diagnoseSourceOperation: (_request, execute) => execute(), taskpool: { execute: (fn, ...args) => fn(...args) },
     maintainReaderImageCacheAfterWrite: async () => { if (changeDuringMaintenance) settings = { COMMENTS: false } },
     createReaderOfflineMissingUri: () => 'offline-missing',
-    renderSourceTextPage: async spec => { renders++; assert.equal(spec.template, 'zaimanhua-chapter-comments'); return Uint8Array.of(1, 2, 3, 4).buffer },
+    renderSourceTextPage: async spec => { renders++; assert.equal(spec.template, useLayout ? 'layout_v1' : 'zaimanhua-chapter-comments'); return Uint8Array.of(1, 2, 3, 4).buffer },
     executeReaderSourceImageRequestOperation: async request => {
       calls++; const req = JSON.parse(request)
       assert.equal(req.operation, 'get_image_request'); assert.equal(req.args.pageId, 'chapter-comments:1/2')
       assert.equal(req.args.url, ''); assert(req.hostFeatures.includes('source_text_page_request_v1'))
+      if (useLayout) {
+        assert.equal(req.args.textTemplate, 'layout_v1')
+        assert(req.hostFeatures.includes('source_text_layout_v1'))
+        return JSON.stringify({ok:true, data:{image:{kind:'text',text:{template:'layout_v1',heading:'尾声',
+          paragraphs:['真实文字'], layout:{width:880,paddingX:25,paddingY:10,fontSize:28,headingSize:32,
+            gap:5,minHeight:0,maxHeight:1600,flow:'blocks',overflow:'stop'}}}}})
+      }
+      assert.equal(req.args.textTemplate, undefined)
       if (changeDuringRequest) settings = { COMMENTS: false }
       return JSON.stringify(fail ? { ok: false, error: { code: 'http_error', status: 503 } } :
         { ok: true, data: { image: { kind: 'text', text: { template: 'zaimanhua-chapter-comments', paragraphs: ['真实文字'] } } } })
@@ -617,6 +648,11 @@ test('deferred text keeps the body available, retries only its page, and shares 
     await assert.rejects(adapter.fetchAndCacheReaderRemoteSource(source), /source_text_request_stale/)
     assert.equal(adapter.createReaderPageRenderSourceWithOfflinePath(config, 1, '', true).kind, kinds.URI_PLACEHOLDER)
     assert.equal(adapter.createReaderPageRenderSourceWithOfflinePath(config, 1, first, true).kind, kinds.LOCAL_FILE_IMAGE)
+    changeDuringMaintenance = false; settings = { COMMENTS: true }; useLayout = true
+    const custom = { ...source, sourceTextRequest: {template:'layout_v1'} }
+    const next = await adapter.fetchAndCacheReaderRemoteSource(custom)
+    assert.notEqual(next, first)
+    assert.equal(renders, 3)
   } finally {
     await cache.clear()
     fs.rmSync(directory, { recursive: true, force: true })

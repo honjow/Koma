@@ -1,6 +1,7 @@
 import type { relationalStore } from '@kit.ArkData'
 import type { ComicSourceKind, ReadingDirection } from './ComicModels'
 import type { PersistedChapter, PersistedComic, PersistedPage } from './LibraryPersistence'
+import { SourceTextPage, sourceTextLayout } from './SourceTextPageDescriptor'
 import type { SourceRequiredImageDecode } from './SourceRequiredImageDecode'
 import { metadataRow, readShelfMetadata, SHELF_METADATA_FIELDS, shelfMetadataValues } from './LibraryRelations'
 import { ShelfSharedWork, sharedShelfWork } from './ShelfSharedRows'
@@ -169,11 +170,40 @@ export const shelfChapters = new LocalDataRows<ShelfChapterRow>('shelf_chapters'
     }
   })
 
+/** @throws 拒绝写入缺失或无效的 layout_v1 布局，避免恢复后整章无法读取。 */
+function textLayoutValues(text: SourceTextPage | undefined): LocalColumnValue[] {
+  const layout = text?.template === 'layout_v1' ? sourceTextLayout(text.layout) : undefined
+  return [layout?.width ?? null, layout?.paddingX ?? null, layout?.paddingY ?? null, layout?.fontSize ?? null,
+    layout?.headingSize ?? null, layout?.gap ?? null, layout?.minHeight ?? null, layout?.maxHeight ?? null,
+    layout?.flow ?? null, layout?.overflow ?? null]
+}
+
+/** @throws 新模板缺列时不能将 NULL 读作合法的零间距。 */
+function readPageText(row: relationalStore.ResultSet, offset: number): SourceTextPage | undefined {
+  const template = textColumn(row, 13)
+  if (template === undefined) return undefined
+  const text: SourceTextPage = { template, heading: textColumn(row, 14) ?? '', paragraphs: [] }
+  if (template !== 'layout_v1') return text
+  for (let i = 0; i < 10; i++) {
+    if (row.isColumnNull(offset + i)) throw new Error('source_text_page_invalid')
+  }
+  text.layout = {
+    width: row.getLong(offset), paddingX: row.getLong(offset + 1), paddingY: row.getLong(offset + 2),
+    fontSize: row.getLong(offset + 3), headingSize: row.getLong(offset + 4), gap: row.getLong(offset + 5),
+    minHeight: row.getLong(offset + 6), maxHeight: row.getLong(offset + 7),
+    flow: row.getString(offset + 8), overflow: row.getString(offset + 9),
+  }
+  return text
+}
+
 export const shelfPages = new LocalDataRows<ShelfPageRow>('shelf_pages', ['comic_id', 'chapter_id', 'chapter_occurrence', 'page_id', 'page_occurrence'], [
     'list_order', 'page_index', 'file_name', 'uri', 'sort_key',
     'width', 'height', 'byte_size', 'text_template', 'text_heading',
     'text_request_template', 'overlay_version', 'required_decode_kind', 'required_decode_rows', 'required_decode_bytes',
     'required_decode_pixels', 'comic_id_override', 'chapter_id_override',
+    'text_layout_width', 'text_layout_padding_x', 'text_layout_padding_y', 'text_layout_font_size',
+    'text_layout_heading_size', 'text_layout_gap', 'text_layout_min_height', 'text_layout_max_height',
+    'text_layout_flow', 'text_layout_overflow',
   ], 'comic_id, chapter_id, chapter_occurrence, list_order',
   (entry: ShelfPageRow): LocalColumnValue[] => [
     entry.ownerId, entry.ownerChapterId, entry.chapterOccurrence,
@@ -185,6 +215,7 @@ export const shelfPages = new LocalDataRows<ShelfPageRow>('shelf_pages', ['comic
     ...requiredDecodeValues(entry.page.requiredImageDecode),
     entry.page.comicId === entry.ownerId ? null : entry.page.comicId,
     entry.page.chapterId === entry.ownerChapterId ? null : entry.page.chapterId,
+    ...textLayoutValues(entry.page.sourceText),
   ],
   (row: relationalStore.ResultSet): ShelfPageRow => ({
     ownerId: row.getString(0),
@@ -203,7 +234,7 @@ export const shelfPages = new LocalDataRows<ShelfPageRow>('shelf_pages', ['comic
       width: integerColumn(row, 10),
       height: integerColumn(row, 11),
       byteSize: integerColumn(row, 12),
-      sourceText: row.isColumnNull(13) ? undefined : { template: row.getString(13), heading: row.getString(14), paragraphs: [] },
+      sourceText: readPageText(row, 23),
       sourceTextRequest: row.isColumnNull(15) ? undefined : { template: row.getString(15) },
       sourceTextOverlay: row.isColumnNull(16) ? undefined : { version: row.getLong(16), balloons: [] },
       requiredImageDecode: requiredDecode(row, 17),

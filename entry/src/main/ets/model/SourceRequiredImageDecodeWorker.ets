@@ -11,11 +11,15 @@ export interface SourceRequiredDecodedImage { bytes: ArrayBuffer; extension: str
  * @throws 处理、编码或资源释放失败时向任务调用者传播。 */
 @Concurrent
 export async function sourceImageProcessorTask(original: ArrayBuffer, module: Uint8Array,
-  byteConfig: string, pixelConfig: string): Promise<SourceRequiredDecodedImage> {
+  byteConfig: string, pixelConfig: string, autoGzip: boolean = false, skipPixelFormats: string[] = []): Promise<SourceRequiredDecodedImage> {
   if (original.byteLength === 0 || original.byteLength > SOURCE_REQUIRED_IMAGE_INPUT_MAX_BYTES) {
     throw new Error('source_required_decode_input_size')
   }
   let bytes = original
+  if (autoGzip && bytes.byteLength >= 2) {
+    const prefix = new Uint8Array(bytes, 0, 2)
+    if (prefix[0] === 0x1f && prefix[1] === 0x8b) bytes = await inflateSourceGzip(bytes)
+  }
   if (byteConfig.length > 0) {
     const result = imagePluginNative.runImageProcessor(module, bytes, 0, 0, byteConfig, true)
     if (!result.ok || !result.changed) throw new Error('source_required_decode_processor_failed')
@@ -23,6 +27,8 @@ export async function sourceImageProcessorTask(original: ArrayBuffer, module: Ui
   }
   const extension = downloadImageExtension(new Uint8Array(bytes, 0, Math.min(32, bytes.byteLength)))
   if (extension === undefined) throw new Error('source_required_decode_output_format')
+  // Format exceptions only suppress pixel work. Keep byte transforms and image validation.
+  const processPixels = pixelConfig.length > 0 && !skipPixelFormats.includes(extension)
   const source = image.createImageSource(bytes)
   let decoded: image.PixelMap | undefined
   let output: image.PixelMap | undefined
@@ -33,13 +39,13 @@ export async function sourceImageProcessorTask(original: ArrayBuffer, module: Ui
     if (width < 1 || height < 1 || width * height * 4 > 256 * 1024 * 1024) {
       throw new Error('source_required_decode_dimensions')
     }
-    if (pixelConfig.length > 0 && await source.getFrameCount() !== 1) {
+    if (processPixels && await source.getFrameCount() !== 1) {
       throw new Error('source_required_decode_animated_pixels')
     }
     // Decode once before accepting the output, including byte-only results.
     // The encoded result remains intact, preserving animated formats.
     decoded = await source.createPixelMap({ editable: false, desiredPixelFormat: image.PixelMapFormat.RGBA_8888 })
-    if (pixelConfig.length === 0) return { bytes, extension }
+    if (!processPixels) return { bytes, extension }
     const decodedInfo = await decoded.getImageInfo()
     if (decodedInfo.size.width !== width || decodedInfo.size.height !== height) {
       throw new Error('source_required_decode_dimensions')

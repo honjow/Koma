@@ -64,6 +64,8 @@ node verify.mjs
 
 章节接口已有全部图片 URL 时直接使用。若正文需要请求头或逐页解析地址，声明 `imageRequest` 能力，先返回有序页表，在 `get_image_request` 中返回当前页地址和请求头，由阅读器安排预载。不要为打开第一张图先逐页请求整章。
 
+开发前请核对[站点规则归属](source-runtime-abi.md#站点规则归属)。正文可使用[声明式文字页](source-runtime-abi.md#正文与图片)或[随包图片处理器](source-runtime-abi.md#书源随包图片还原-v1)。
+
 站点请求通过宿主提供的 `koma_host.http_request` 执行。HTML 可用 `html_parse`、`html_select`、`html_text` 等接口解析，用完释放句柄。站点的查询参数、分页规则、业务错误和数据转换由书源处理。接口定义见[宿主实现](../entry/src/main/cpp/wasm_runtime_adapter.cpp)。
 
 ### 4. 验证和分发

@@ -4,7 +4,7 @@ import { sourceRequiredImageDecode } from './SourceRequiredImageDecode'
 import { sourceRequestWithHostFeatures } from '../sourceRuntime/SourceHostFeatures'
 import { configureSourceRequestPolicy } from '../sourceRuntime/SourceRequestPolicy'
 import { sourcePagePlanFingerprint } from '../sourceRuntime/SourceSettingsIdentity'
-import { sourceTextPage, sourceTextPageRequest } from './SourceTextPageDescriptor'
+import { resolvedTextLayout, sourceTextPage, sourceTextPageRequest } from './SourceTextPageDescriptor'
 import { cacheSourceTextPageImage } from './ReaderPageSourceAdapter'
 import { loadSourceWebTokenRevision, sourceHttpIdentityJson, sourceWebTokenRevision } from '../sourceRuntime/SourceWebSessionStore'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -262,7 +262,7 @@ async function pagesFromSourceRows(comicId: string, chapterId: string, rows: Rec
       const spec = sourceTextPage(image['text'])
       page.uri = await cacheSourceTextPageImage(spec)
       page.sourceText = spec
-      page.width = spec.template === 'webtoon-author-notes' ? 1000 : 1080
+      page.width = resolvedTextLayout(spec).width
       page.height = undefined
       page.fileName += '.png'
     } else if (image?.['kind'] === 'text_request') {
@@ -272,7 +272,7 @@ async function pagesFromSourceRows(comicId: string, chapterId: string, rows: Rec
       // Durable Page URIs must be nonempty. Use the real source page identity;
       // sourceTextRequest selects its resolver, so this never becomes an HTTP URL.
       page.uri = pageId
-      page.width = 1080
+      page.width = page.sourceTextRequest.template === 'layout_v1' ? undefined : 1080
       page.height = undefined
       page.fileName += '.png'
     }

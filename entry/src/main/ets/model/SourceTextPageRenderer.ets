@@ -3,56 +3,43 @@ import { drawing, text } from '@kit.ArkGraphics2D'
 import { image } from '@kit.ImageKit'
 import { sourceTextParagraph } from './SourceTextPageLayout'
 
-import { SourceTextPage } from './SourceTextPageDescriptor'
+import { SourceTextPage, resolvedTextLayout, resolvedTextHeading } from './SourceTextPageDescriptor'
 
-/** Native shaping preserves CJK/emoji fallback. Match the adopted Keiyoushi
- * templates' sizes, spacing and whole-comment cutoff; HarmonyOS owns glyph metrics.
- * Run before publishing the chapter page table, off the UI thread, not on page flip.
- */
 /** @throws 文本页绘制或编码失败时向任务调用者传播。 */
 @Concurrent
 export async function renderSourceTextPageWorker(spec: SourceTextPage): Promise<ArrayBuffer> {
-  const notes: boolean = spec.template === 'webtoon-author-notes'
-  const chapterComments: boolean = spec.template === 'zaimanhua-chapter-comments'
-  const width: number = notes ? 1000 : 1080
-  const x: number = notes || chapterComments ? 50 : 32
-  const padding: number = notes || chapterComments ? 25 : 32
+  const style = resolvedTextLayout(spec)
+  const heading = resolvedTextHeading(spec)
+  const joined = style.flow === 'joined'
+  const width = style.width
+  const x = style.paddingX
+  const padding = style.paddingY
   const layouts: text.Paragraph[] = []
   let height: number = padding
-  if (notes) {
-    if (spec.heading.length > 0) layouts.push(sourceTextParagraph(spec.heading, width - 2 * x, 36, true, true))
-    const body: string = spec.paragraphs.join('\n')
-    if (body.length > 0) layouts.push(sourceTextParagraph(body, width - 2 * x, 30, false, true))
-    for (const layout of layouts) height += Math.ceil(layout.getHeight())
-    height += padding
-  } else if (chapterComments) {
-    // Keiyoushi's Zaimanhua CommentsInterceptor owns a distinct layout: skip an
-    // oversized multiline comment, stop at an oversized single line, and keep
-    // the image at least square. Do not substitute DM5's cutoff or dimensions.
-    const heading = sourceTextParagraph('章末吐槽：', width - 2 * x, 36, true, false)
-    layouts.push(heading)
-    height += Math.ceil(heading.getHeight())
-    for (const comment of spec.paragraphs) {
-      const layout = sourceTextParagraph(comment, width - 2 * x, 30, false, false)
-      const lineHeight: number = Math.ceil(layout.getHeight()) + 30
-      if (height + lineHeight <= 1920) {
-        layouts.push(layout)
-        height += lineHeight
-      } else if (layout.getLineCount() === 1) {
-        break
-      }
-    }
-    height = Math.min(1920, Math.max(width, height + padding))
-  } else {
-    for (const comment of spec.paragraphs) {
-      const layout = sourceTextParagraph(comment, width - 2 * x, 32, false, false)
-      const lineHeight: number = Math.ceil(layout.getHeight()) + padding
-      if (height + lineHeight > 1920) break
-      layouts.push(layout)
-      height += lineHeight
-    }
+  if (heading.length > 0) {
+    const title = sourceTextParagraph(heading, width - 2 * x, style.headingSize, true, joined)
+    layouts.push(title)
+    height += Math.ceil(title.getHeight())
+    if (height > style.maxHeight && spec.layout !== undefined) throw new Error('source_text_page_too_tall')
   }
-  if (height > 16384) throw new Error('source_text_page_too_tall')
+  const blocks = joined ? [spec.paragraphs.join('\n')] : spec.paragraphs
+  for (const block of blocks) {
+    if (joined && block.length === 0) continue
+    const layout = sourceTextParagraph(block, width - 2 * x, style.fontSize, false, joined)
+    const next = height + Math.ceil(layout.getHeight()) + style.gap
+    if (next > style.maxHeight) {
+      if (style.overflow === 'fail') throw new Error('source_text_page_too_tall')
+      if (style.overflow === 'skipMultiline' && layout.getLineCount() > 1) continue
+      break
+    }
+    layouts.push(layout)
+    height = next
+  }
+  // Blocks already reserve a trailing gap. A title adds the bottom inset
+  // instead of consuming body space from the whole-paragraph cutoff.
+  if (joined || heading.length > 0) height += padding
+  if (height > style.maxHeight && style.overflow === 'fail') throw new Error('source_text_page_too_tall')
+  height = Math.min(style.maxHeight, Math.max(style.minHeight, height))
   const pixelMap = await image.createPixelMap(new ArrayBuffer(width * height * 4), {
     size: { width, height }, pixelFormat: image.PixelMapFormat.RGBA_8888, editable: true,
     alphaType: image.AlphaType.OPAQUE,
@@ -65,7 +52,7 @@ export async function renderSourceTextPageWorker(spec: SourceTextPage): Promise<
     let y: number = padding
     for (const layout of layouts) {
       layout.paint(canvas, x, y)
-      y += Math.ceil(layout.getHeight()) + (notes ? 0 : (chapterComments ? 30 : padding))
+      y += Math.ceil(layout.getHeight()) + style.gap
     }
     return await packer.packToData(pixelMap, { format: 'image/png', quality: 100 })
   } finally {

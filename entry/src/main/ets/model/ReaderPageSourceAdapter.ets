@@ -962,7 +962,7 @@ export async function cacheSourceTextPageImage(spec: SourceTextPage, forceReload
 }
 
 function readerImageRequestForPage(sourceId: string, pageId: string, url: string, mangaUrl?: string,
-  settings?: SourceSettingsRecord): string {
+  settings?: SourceSettingsRecord, textTemplate?: string): string {
   const request: ReaderImageRuntimeRequest = {
     type: 'request',
     version: 1,
@@ -973,6 +973,7 @@ function readerImageRequestForPage(sourceId: string, pageId: string, url: string
     settings: settings ?? appSourceSettingsStore.loadForSource(sourceId),
     hostHints: new ReaderImageRuntimeHostHints(),
   }
+  if (textTemplate === 'layout_v1') request.args.textTemplate = textTemplate
   configureSourceRequestPolicy(appSourceRuntimeRegistry.lookup(sourceId).entry?.requestLimits, request.settings)
   return JSON.stringify(request)
 }
@@ -988,6 +989,7 @@ function sourceImageMangaRoute(mangaUrl?: string): string | undefined {
 }
 
 class ReaderImageRuntimeArgs {
+  textTemplate?: string
   pageId: string
   url: string
   mangaUrl?: string
@@ -1272,7 +1274,7 @@ async function fetchAndCacheSourceRuntimeTextPage(source: ReaderPageRenderSource
   ])}`
   const path = await readerImageCacheStore.getOrFetch('source-text-request.png', undefined, async (): Promise<ArrayBuffer> => {
     if (!sourceTextRequestCurrent(entry, fingerprint)) throw new Error('reader_source_text_request_stale')
-    const requestJson = readerImageRequestForPage(sourceId, pageId, '', route, settings)
+    const requestJson = readerImageRequestForPage(sourceId, pageId, '', route, settings, request.template)
     const responseJson = await runReaderSourceImageOperation(entry, requestJson)
     if (!sourceTextRequestCurrent(entry, fingerprint)) throw new Error('reader_source_text_request_stale')
     const response = JSON.parse(responseJson) as SourceRuntimeCallResponse
@@ -1453,7 +1455,7 @@ export async function fetchAndCacheSourceRuntimeRemoteImage(
   priority: SourceWorkerPriority = SourceWorkerPriority.FOREGROUND,
   onProcessing?: (hint: ImageProcessingHint | undefined) => void,
   discoverCachedProcessing: boolean = false,
-  onRequiredDecode?: (hint: SourceRequiredImageDecode | undefined) => void,
+  onRequiredDecode?: (hint: SourceRequiredImageDecode | undefined, resolved?: boolean) => void,
   discoverCachedRequired: boolean = false,
   coverImage: boolean = false,
   onSize?: (width: number, height: number) => void,
@@ -1472,8 +1474,11 @@ export async function fetchAndCacheSourceRuntimeRemoteImage(
   const route = sourceImageMangaRoute(mangaUrl)
   const entry = appSourceRuntimeRegistry.lookup(sourceId).entry
   if (entry?.requiredImageDecodes?.includes(SOURCE_IMAGE_PROCESSOR_KIND)) {
-    return fetchAndCacheSourceProcessedImage(entry, uri, sourceImageId, route, readerImageCacheStore, forceReload,
+    const path = await fetchAndCacheSourceProcessedImage(entry, uri, sourceImageId, route, readerImageCacheStore, forceReload,
       priority, coverImage, onProcessing, onSize, onProgress, onFetch)
+    // A saved page may still describe an earlier package's decoder. These bytes are already canonical.
+    onRequiredDecode?.(undefined, true)
+    return path
   }
   // #362: a cover already has a source/work ID and original URI. The shelf's
   // stored locator and the detail's canonical URL must read the same cached
@@ -1998,7 +2003,10 @@ export async function fetchAndCacheReaderRemoteSource(source: ReaderPageRenderSo
       const original = await fetchAndCacheSourceRuntimeRemoteImage(source.sourceRuntimeId, source.imageUri, source.pageId, source.sourceMangaUrl, forceReload,
         SourceWorkerPriority.FOREGROUND, (hint: ImageProcessingHint | undefined): void => {
           source.imageProcessing = hint; source.imageProcessingResolved = true; source.imageProcessingFingerprint = processingFingerprint
-        }, discoverCachedProcessing, (hint: SourceRequiredImageDecode | undefined): void => { retainRequiredDecode(source, hint) },
+        }, discoverCachedProcessing, (hint: SourceRequiredImageDecode | undefined, resolved?: boolean): void => {
+          if (resolved) source.requiredImageDecodeResolved = true
+          else retainRequiredDecode(source, hint)
+        },
         source.requiredImageDecode !== undefined ||
           (appSourceRuntimeRegistry.lookup(source.sourceRuntimeId).entry?.requiredImageDecodes ?? []).includes('jm_stripes_v1'),
         false, onSize, onProgress, onFetch)
@@ -2096,7 +2104,7 @@ async function fetchOfflineDownloadProcessedSource(source: ReaderPageRenderSourc
   if (!current()) throw new Error('source_required_decode_request_stale')
   if (bytes !== undefined && processing !== undefined) {
     retainCachedProcessing(source, processing.hint ?? undefined, sourceImageProcessingFingerprint(entry.sourceId))
-    if (processing.requiredImageDecode !== null) source.requiredImageDecodeResolved = true
+    if (source.requiredImageDecode !== undefined || processing.requiredImageDecode !== null) source.requiredImageDecodeResolved = true
     return bytes
   }
   const request = await resolveSourceRuntimeImageRequest(entry.sourceId, source.imageUri, pageId, source.sourceMangaUrl,
@@ -2111,7 +2119,7 @@ async function fetchOfflineDownloadProcessedSource(source: ReaderPageRenderSourc
   }
   if (!current()) throw new Error('source_required_decode_request_stale')
   retainCachedProcessing(source, request.imageProcessing, sourceImageProcessingFingerprint(entry.sourceId))
-  if (request.requiredImageDecode !== undefined) source.requiredImageDecodeResolved = true
+  if (source.requiredImageDecode !== undefined || request.requiredImageDecode !== undefined) source.requiredImageDecodeResolved = true
   return restored
 }
 

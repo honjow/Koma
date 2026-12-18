@@ -8,7 +8,7 @@ import { addShelfCoverEnhancement, movePublicReadingAddresses, splitShelfScope }
 
 const DATABASE_NAME = 'Koma.db'
 const PREVIOUS_DATABASE_NAME = 'koma-user-data.db'
-const DATABASE_VERSION = 22
+const DATABASE_VERSION = 23
 const PREVIOUS_DATABASE_VERSION = 5
 const RENAMED_DATABASE = 'business-database-renamed-v1'
 const SHARED_DATA_SPLIT = 'shared-business-columns-v1'
@@ -690,6 +690,25 @@ async function upgradeCloudTableConstraints(transaction: relationalStore.Transac
   for (const definition of dependents) await transaction.execute(definition.sql)
 }
 
+// Keep the original shelf_pages shape until the legacy database's positional copy has finished.
+/** @throws 读取表结构或补列失败时回滚本次升级。 */
+async function addShelfTextLayout(transaction: relationalStore.Transaction): Promise<void> {
+  const columns = await transaction.querySql('PRAGMA table_info(shelf_pages)')
+  const existing = new Set<string>()
+  try {
+    while (columns.goToNextRow()) existing.add(columns.getString(1))
+  } finally {
+    columns.close()
+  }
+  for (const field of ['width', 'padding_x', 'padding_y', 'font_size', 'heading_size', 'gap',
+    'min_height', 'max_height', 'flow', 'overflow']) {
+    const name = 'text_layout_' + field
+    if (existing.has(name)) continue
+    const type = field === 'flow' || field === 'overflow' ? ' TEXT' : ' INTEGER'
+    await transaction.execute('ALTER TABLE shelf_pages ADD COLUMN ' + name + type)
+  }
+}
+
 /** This copy is a single startup transaction. Only tables owned by this store
  * are copied. Old RDB tables needed by a domain's migration remain available,
  * and all remote transport tables stay outside the new business store.
@@ -751,6 +770,7 @@ async function initializeTables(store: relationalStore.RdbStore, version: number
     await splitBookReaderModes(transaction)
     if (version === 8) await upgradeCloudTableConstraints(transaction)
     await addShelfCoverEnhancement(transaction)
+    await addShelfTextLayout(transaction)
     await splitFootprintScope(transaction)
     await addLocalReaderPreferenceColumns(transaction)
     await transaction.execute('INSERT OR IGNORE INTO local_data_migrations (name) VALUES (?)', [RENAMED_DATABASE])

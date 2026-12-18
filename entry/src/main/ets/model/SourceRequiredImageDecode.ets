@@ -18,6 +18,8 @@ interface WasmRequiredImageDecode {
   kind: 'wasm_image_v1'
   bytes?: string
   pixels?: string
+  autoGzip?: boolean
+  skipPixelFormats?: string[]
 }
 
 export type SourceRequiredImageDecode = JmRequiredImageDecode | WasmRequiredImageDecode
@@ -31,9 +33,25 @@ export function sourceRequiredImageDecode(value: Object): SourceRequiredImageDec
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('source_required_decode_invalid')
   const data = value as Record<string, Object>
   if (data['kind'] === SOURCE_IMAGE_PROCESSOR_KIND) {
-    if (Object.keys(data).some((key: string): boolean => key !== 'kind' && key !== 'bytes' && key !== 'pixels') ||
+    if (Object.keys(data).some((key: string): boolean => key !== 'kind' && key !== 'bytes' && key !== 'pixels' &&
+      key !== 'autoGzip' && key !== 'skipPixelFormats') ||
       (data['bytes'] === undefined && data['pixels'] === undefined)) throw new Error('source_required_decode_invalid')
-    return { kind: 'wasm_image_v1', bytes: processorConfiguration(data['bytes']), pixels: processorConfiguration(data['pixels']) }
+    const hint: WasmRequiredImageDecode = { kind: 'wasm_image_v1', bytes: processorConfiguration(data['bytes']),
+      pixels: processorConfiguration(data['pixels']) }
+    if (data['autoGzip'] !== undefined) {
+      if (typeof data['autoGzip'] !== 'boolean') throw new Error('source_required_decode_invalid')
+      hint.autoGzip = data['autoGzip'] as boolean
+    }
+    const formats = data['skipPixelFormats']
+    if (formats !== undefined) {
+      const known = ['gif', 'png', 'jpg', 'webp', 'bmp', 'tif', 'avif', 'heic', 'heif']
+      if (hint.pixels === undefined || !Array.isArray(formats) || formats.length > known.length ||
+        formats.some((format: Object): boolean => typeof format !== 'string' || !known.includes(format as string))) {
+        throw new Error('source_required_decode_invalid')
+      }
+      hint.skipPixelFormats = formats as string[]
+    }
+    return hint
   }
   if (data['kind'] !== 'jm_stripes_v1' || typeof data['rows'] !== 'number' ||
     !Number.isInteger(data['rows']) || (data['rows'] as number) < 2 || (data['rows'] as number) > 20 ||
@@ -89,8 +107,9 @@ export class SourceRequiredImageDecodeService {
         return taskpool.execute<[ArrayBuffer, number], SourceRequiredDecodedImage>(requiredDecodeTask, bytes, hint.rows)
       }
       if (processor === undefined) throw new Error('source_required_decode_module_missing')
-      return taskpool.execute<[ArrayBuffer, Uint8Array, string, string], SourceRequiredDecodedImage>(
-        sourceImageProcessorTask, bytes, processor, hint.bytes ?? '', hint.pixels ?? '')
+      return taskpool.execute<[ArrayBuffer, Uint8Array, string, string, boolean, string[]], SourceRequiredDecodedImage>(
+        sourceImageProcessorTask, bytes, processor, hint.bytes ?? '', hint.pixels ?? '',
+        hint.autoGzip === true, hint.skipPixelFormats ?? [])
     })
   }
 

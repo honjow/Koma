@@ -9,18 +9,18 @@ interface SourceCapabilityLimits { version: number; body: SourceBodyLimits; http
 
 /** Host-owned protocol support. Sources must not expose options requiring an absent host feature. */
 export function sourceHostFeatures(): string[] {
-  // Unreleased Web HTTP v1 covers the existing text/bytes/reference wire kinds.
+  // Web HTTP v1 covers the existing text/bytes/reference wire kinds.
   // Reference operations remain conditional on BodyHost below; this feature
   // never grants a Web session or widens the uniformly 1 MiB Web upload cap.
-  // New templates require their own feature: an older text_page_image_v1 host
+  // Check layout support separately: an older text_page_image_v1 host
   // cannot render them, even if a saved source preference remains enabled.
-  return ['text_page_image_v1', 'text_page_image_zaimanhua_comments_v1', 'source_text_page_request_v1', 'source_setting_observations_v1', 'source_chapter_exclusions_v1', 'source_setting_uuid_list_v1', 'source_public_cookie_override_v1', 'source_homepage_choices_v1', 'source_settings_context_v1', 'source_http_batch_v1', 'source_filter_scope_header_v1', 'source_filter_fetching_v1', 'source_filter_tristate_v1', 'chapter_reading_order_v1', 'chapter_reading_variants_v1', 'source_private_session_v1', 'source_page_image_processing_v1', 'source_chapter_identity_v1', 'source_java_regex_v1', 'source_page_text_overlay_v1', 'source_authentication_v1', 'source_private_session_process_v1', 'source_private_session_replace_v1', 'source_required_image_decode_jm_stripes_v1', 'source_setting_positive_integer_v1', 'source_dns_bootstrap_v1',
+  return ['text_page_image_v1', 'source_text_layout_v1', 'text_page_image_zaimanhua_comments_v1', 'source_text_page_request_v1', 'source_setting_observations_v1', 'source_chapter_exclusions_v1', 'source_setting_uuid_list_v1', 'source_public_cookie_override_v1', 'source_homepage_choices_v1', 'source_settings_context_v1', 'source_http_batch_v1', 'source_filter_scope_header_v1', 'source_filter_fetching_v1', 'source_filter_tristate_v1', 'chapter_reading_order_v1', 'chapter_reading_variants_v1', 'source_private_session_v1', 'source_page_image_processing_v1', 'source_chapter_identity_v1', 'source_java_regex_v1', 'source_page_text_overlay_v1', 'source_authentication_v1', 'source_private_session_process_v1', 'source_private_session_replace_v1', 'source_required_image_decode_jm_stripes_v1', 'source_setting_positive_integer_v1', 'source_dns_bootstrap_v1',
     'source_anonymous_http_v1', 'source_native_cookie_session_v1', 'source_http_response_url_v1',
     'source_http_response_metadata_v1', 'source_web_token_v1',
     'source_http_bytes_v1', 'source_http_cookie_session_v1',
     'source_http_headers_v1', 'source_http_request_bytes_v1',
     'source_related_manga_v1', 'source_manga_list_info_v1', 'source_image_response_errors_v1', 'source_web_document_handoff_v1',
-    'source_web_fetch_bridge_v1', 'source_web_http_v1', 'source_comments_v1', SOURCE_IMAGE_PROCESSOR_FEATURE]
+    'source_web_fetch_bridge_v1', 'source_web_http_v1', 'source_comments_v1', SOURCE_IMAGE_PROCESSOR_FEATURE, 'source_image_input_v1']
 }
 
 // A shared shelf record can fall back to an opaque work ID when its URL is
