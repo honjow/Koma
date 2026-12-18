@@ -298,7 +298,7 @@ export class BackupRestoreCheckpoint {
           : undefined
         if (image.path === LIBRARY_STORE_PERSISTENCE_FILE_NAME) writeLiveLibrarySnapshot(filesDir, payload)
         else if (image.path === READER_PROGRESS_PERSISTENCE_FILE_NAME) writeLiveReaderSnapshot(filesDir, payload)
-        else if (image.path === IMAGE_RULE_LEGACY_PATH) await restoreImageRuleDatabaseCheckpoint(filesDir, payload)
+        else if (image.path === IMAGE_RULE_LEGACY_PATH) await restoreImageRuleDatabaseCheckpoint(this.context, payload)
         else if (usesOfflineQueueDatabase(filesDir, image.path)) restoreOfflineQueueDatabaseSnapshot(filesDir, image.path, payload)
         else restoreSourceConfigurationSnapshot(filesDir, image.path, payload)
         continue

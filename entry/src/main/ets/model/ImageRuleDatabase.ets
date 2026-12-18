@@ -4,9 +4,9 @@ import { relationalStore } from '@kit.ArkData'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { hasUserDataMigration, markUserDataMigration, openUserDataDatabase } from './UserDataDatabase'
 import { UserKeyedRecords, writeUserRecords } from './UserKeyedRecords'
-import { pruneImageRuleAssets, readImageRuleRows, stageImageRuleRows } from './ImageRuleAssetWorker'
+import { commitImageRuleSnapshot, pruneImageRuleAssets, readImageRuleRows, stageImageRuleRows } from './ImageRuleAssetWorker'
 import type { ImageRuleDatabaseRow } from './ImageRuleAssetFiles'
-import { readImageRuleStoreRows, replaceImageRuleRowsInTransaction, replaceImageRuleStoreRows } from './ImageRuleRows'
+import { readImageRuleStoreRows, replaceImageRuleStoreRows } from './ImageRuleRows'
 
 export const IMAGE_RULE_LEGACY_PATH = 'image-rules.v1.json'
 const OLD_MIGRATION = 'image-rule-configuration'
@@ -63,15 +63,15 @@ export function readImageRuleDatabaseCheckpoint(filesDir: string): string | unde
 }
 
 /** @throws 检查点无效或恢复失败时向备份恢复流程传播。 */
-export async function restoreImageRuleDatabaseCheckpoint(filesDir: string, payload: string | undefined): Promise<void> {
-  const store = databaseFor(filesDir)
+export async function restoreImageRuleDatabaseCheckpoint(context: common.Context, payload: string | undefined): Promise<void> {
+  const store = databaseFor(context.filesDir)
   if (payload === undefined) {
     writeUserRecords(store, (): void => replaceImageRuleStoreRows(store, undefined))
     return
   }
   const checkpoint = JSON.parse(payload) as ImageRuleDatabaseCheckpoint
   if (!Array.isArray(checkpoint?.databaseRows)) {
-    await writeImageRuleDatabaseSnapshot(filesDir, payload)
+    await writeImageRuleDatabaseSnapshot(context, payload)
     return
   }
   const rows = checkpoint.databaseRows.map((value: string): ImageRuleDatabaseRow => {
@@ -83,16 +83,18 @@ export async function restoreImageRuleDatabaseCheckpoint(filesDir: string, paylo
 }
 
 /** @throws 规则素材准备或事务写入失败时向调用者传播。 */
-export async function writeImageRuleDatabaseSnapshot(filesDir: string, payload: string | undefined, migrate: boolean = false): Promise<void> {
-  const directory = filesDir + '/image-rule-assets'
-  let rows: ImageRuleDatabaseRow[] | undefined
-  if (payload !== undefined) {
-    const raw = await taskpool.execute(stageImageRuleRows, directory, payload) as string
-    rows = JSON.parse(raw) as ImageRuleDatabaseRow[]
-  }
-  const store = databaseFor(filesDir)
-  let committedRows = rows
+export async function writeImageRuleDatabaseSnapshot(context: common.Context, payload: string | undefined,
+  migrate: boolean = false): Promise<void> {
+  const directory = context.filesDir + '/image-rule-assets'
+  const store = databaseFor(context.filesDir)
+  let retained: string[]
   if (migrate) {
+    let rows: ImageRuleDatabaseRow[] | undefined
+    if (payload !== undefined) {
+      const raw = await taskpool.execute(stageImageRuleRows, directory, payload) as string
+      rows = JSON.parse(raw) as ImageRuleDatabaseRow[]
+    }
+    let committedRows = rows
     writeUserRecords(store, (): void => {
       if (hasUserDataMigration(store, MIGRATION)) {
         committedRows = readImageRuleStoreRows(store)
@@ -101,20 +103,11 @@ export async function writeImageRuleDatabaseSnapshot(filesDir: string, payload: 
       replaceImageRuleStoreRows(store, rows)
       markUserDataMigration(store, MIGRATION)
     })
+    retained = committedRows?.map((row: ImageRuleDatabaseRow): string => row.asset) ?? []
   } else {
-    // Startup and manual checks share this path. SQLite must finish committing
-    // before publication, while its writes and checkpoint wait stay off UI.
-    const transaction = await store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
-    try {
-      await replaceImageRuleRowsInTransaction(transaction, rows)
-      await transaction.commit()
-    } catch (error) {
-      await transaction.rollback()
-      throw error as Error
-    }
+    retained = await taskpool.execute(commitImageRuleSnapshot, context, payload) as string[]
   }
   // A prepared rollback can still reference the previous committed assets.
   if (BackupRestoreActivity.isRestoring()) return
-  const retained = committedRows?.map((row: ImageRuleDatabaseRow): string => row.asset) ?? []
   await taskpool.execute(pruneImageRuleAssets, directory, retained).catch((_error: Error): void => {})
 }

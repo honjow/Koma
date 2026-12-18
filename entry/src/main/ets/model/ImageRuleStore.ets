@@ -175,7 +175,7 @@ export class ImageRuleStore {
         saved = await readImageRuleDatabaseSnapshot(filesDir)
       } else {
         saved = await taskpool.execute<[string], string>(readImageRules, this.path())
-        if (!BackupRestoreActivity.isRestoring()) await writeImageRuleDatabaseSnapshot(filesDir, saved || undefined, true)
+        if (!BackupRestoreActivity.isRestoring()) await writeImageRuleDatabaseSnapshot(this.context, saved || undefined, true)
       }
       this.configuration = saved ? validateImageRuleConfiguration(JSON.parse(saved) as Object) :
         { schemaVersion: 3, subscriptions: [], installations: [] }
@@ -243,12 +243,12 @@ export class ImageRuleStore {
       const next = validateImageRuleConfiguration(draft)
       const payload = JSON.stringify(next)
       if (usesImageRuleDatabase(this.context.filesDir)) {
-        await writeImageRuleDatabaseSnapshot(this.context.filesDir, payload)
+        await writeImageRuleDatabaseSnapshot(this.context, payload)
       } else {
         // A restore can repair a malformed legacy file. Its old checkpoint
         // remains recoverable in that format until the restore commits.
         await taskpool.execute<[string, string], void>(commitImageRules, this.path(), payload)
-        if (!BackupRestoreActivity.isRestoring()) await writeImageRuleDatabaseSnapshot(this.context.filesDir, payload, true)
+        if (!BackupRestoreActivity.isRestoring()) await writeImageRuleDatabaseSnapshot(this.context, payload, true)
       }
       this.configuration = next
       connectImageRuleState().readFailed = false
