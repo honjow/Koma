@@ -1349,7 +1349,24 @@ test('cloud publication drains late and partially successful changes without ano
     await library.migrate({ schemaVersion: 1, comics: [work],
       customCategories: [{ id: categoryId, name: 'Test', sortOrder: 0, createdAt: 1, updatedAt: 1 }] })
     await prepareCloudWorkDeletions(store)
-    Object.assign(sync, { context, storage: { updateCloud: action => action({}) }, selection: () => ['shelf'],
+    let savedSuccess = 0
+    let failReceipt = false
+    const storage = {
+      updateCloud: action => action({}),
+      async prepareReceipt(change, guard) {
+        const state = { active: { lastSuccess: savedSuccess } }
+        change(state)
+        return {
+          publish() {
+            guard()
+            if (failReceipt) throw Error('receipt_write_failed')
+            savedSuccess = state.active.lastSuccess
+          },
+          async dispose() {},
+        }
+      },
+    }
+    Object.assign(sync, { context, storage, selection: () => ['shelf'],
       distributedStore: async () => store })
     sync.view.enabled = true
     sync.view.available = true
@@ -1430,6 +1447,15 @@ test('cloud publication drains late and partially successful changes without ano
     assert.equal(reader.lastPositionChapter(id), 'c1')
 
     sync.selection = () => ['search-history']
+    // A successful platform transfer cannot advance the visible timestamp
+    // if publication of its durable success receipt fails.
+    const priorSuccess = sync.view.lastSuccess
+    failReceipt = true
+    await sync.sync()
+    assert.equal(sync.view.error, 'receipt_write_failed')
+    assert.equal(sync.view.lastSuccess, priorSuccess)
+    assert.equal(savedSuccess, priorSuccess)
+    failReceipt = false
     t.mock.timers.enable({ apis: ['setTimeout'] })
     try {
       for (const code of [0, 2, 4]) {
@@ -1467,6 +1493,7 @@ test('cloud publication drains late and partially successful changes without ano
         assert.equal(await BackupRestoreActivity.runDeviceSyncCommit(async () => 'committed'), 'committed')
         if (code === 0) assert.ok(sync.view.lastSuccess > 0)
         else assert.equal(sync.view.lastSuccess, previousSuccess)
+        assert.equal(savedSuccess, sync.view.lastSuccess)
       }
     } finally {
       t.mock.timers.reset()
