@@ -1,9 +1,9 @@
 import { abilityAccessCtrl, common, Permissions, Want } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
+import { taskpool } from '@kit.ArkTS'
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
-import { prepareCloudFootprints } from '../model/FootprintScope'
 import { LibraryRdbStorage, LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
 import { readerPositions } from '../model/ReaderDataRows'
 import { appReaderSessionStore, publishLiveCloudReading } from '../model/ReaderSessionStore'
@@ -17,6 +17,7 @@ import { komaCloudReadingVerificationWork, komaCloudVerificationRun } from '../s
 import { appSourcePackageManagerCache } from '../viewmodel/SourcePackageManagerCache'
 import { syncKeyParts, syncReadingIdentity } from './DeviceSyncData'
 import { SyncGroup, SYNC_GROUPS } from './DeviceSyncFacts'
+import { prepareCloudFootprintTransfer } from './DeviceSyncFootprints'
 import {
   acknowledgeCloudWorkDeletions, cloudBusinessChanges, cloudTablesForGroups, prepareCloudWorkDeletions,
   SHELF_PARENT_TABLES, startCloudWorkDeletions, stopCloudWorkDeletions,
@@ -336,7 +337,8 @@ class HuaweiCloudSync {
       // A shelf transfer can just have changed privacy. Recheck the committed
       // membership under the same restore gate as the native footprint task.
       if (tables.includes('work_footprints')) {
-        await prepareCloudFootprints(store)
+        if (this.context === undefined) throw new Error('sync_local_busy')
+        await taskpool.execute(prepareCloudFootprintTransfer, this.context)
         if (generation !== this.generation || this.restoring || !this.view.enabled ||
           !this.verificationContextMatches()) throw new Error('sync_local_busy')
       }

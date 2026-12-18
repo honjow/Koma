@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
 import type { FootprintEvent } from '../model/FootprintTimeline'
-import { putFootprint, sharedFootprint } from '../model/FootprintScope'
+import { prepareCloudFootprints, putFootprint, sharedFootprint } from '../model/FootprintScope'
 import { deleteFootprints, footprintsById, sharedFootprints } from '../model/FootprintRows'
 import { openPreparedUserDataWriter, openUserDataSnapshotDatabase } from '../model/UserDataDatabase'
 import { writeUserRecords } from '../model/UserKeyedRecords'
@@ -14,6 +14,20 @@ export interface FootprintChanges {
   ids: string[]
   before: FootprintEvent[]
   after: FootprintEvent[]
+}
+
+// Keep the entire IMMEDIATE transaction on the worker. Once the write lock
+// is held, a synchronous page save on the UI thread can otherwise block the
+// very callback that needs to commit or roll back the footprint changes.
+/** @throws 隐私归属核对或提交失败时，禁止启动本轮足迹传输。 */
+@Concurrent
+export async function prepareCloudFootprintTransfer(context: common.UIAbilityContext): Promise<void> {
+  const store = await openPreparedUserDataWriter(context)
+  try {
+    await prepareCloudFootprints(store)
+  } finally {
+    await store.close()
+  }
 }
 
 /** @throws 不完整的快照绝不能被解释为批量清空。 */

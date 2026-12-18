@@ -1406,6 +1406,29 @@ test('cloud publication drains late and partially successful changes without ano
     const { BackupRestoreActivity } = env.load('../model/BackupRestoreActivity')
     delete sync.transfer
     sync.view.enabled = true
+    // A page save can run in the same JS turn as cloud footprint preparation.
+    // This SQLite fixture rejects overlapping writers instead of waiting for
+    // a continuation on the blocked thread, as ArkData did on device 237.
+    const { ReaderRdbStorage } = env.load('ReaderRdbStorage')
+    const reader = new ReaderRdbStorage(store)
+    const position = { comicId: id, chapterId: 'c1', pageId: 'p3', pageIndex: 3, totalPages: 8,
+      progressRatio: 0.5, completed: false, updatedAt: 100 }
+    const turns = [{ comicId: id, chapterId: 'c1', position, isRead: false, updatedAt: 100 }]
+    let transfers = 0
+    store.cloudSync = async (_mode, _tables, callback) => { transfers++; callback({ schedule: 2, code: 0 }) }
+    const pending = sync.transfer(store, ['work_footprints'])
+    try {
+      reader.save({ progress: [position], sourceHistory: [], chapters: turns }, turns)
+    } finally {
+      await pending
+    }
+    assert.equal(reader.lastPositionChapter(id), 'c1')
+    assert.equal(transfers, 1)
+    env.failNextCommit('footprint scope failed')
+    await assert.rejects(sync.transfer(store, ['work_footprints']), /footprint scope failed/)
+    assert.equal(transfers, 1)
+    assert.equal(reader.lastPositionChapter(id), 'c1')
+
     sync.selection = () => ['search-history']
     t.mock.timers.enable({ apis: ['setTimeout'] })
     try {
