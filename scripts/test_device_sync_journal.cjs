@@ -175,14 +175,14 @@ test('old connection groups stay recoverable through cold load, checkpoint and j
   assert.deepEqual((await openSyncArchive(compacted.load().archives[0])).groups, large.groups)
 })
 
-test('a staged sync state cannot overwrite a newer local write or publish after cancellation', async () => {
-  const path = '/test/device-sync-state.v1.json'
+function stagedStorage() {
   const files = new Map()
   let staged
   let resume
   let blocked = false
   const fileIo = {
     accessSync: file => files.has(file),
+    readTextSync: file => files.get(file),
     readText: async file => files.get(file),
     renameSync: (from, to) => {
       assert.ok(files.has(from))
@@ -206,6 +206,48 @@ test('a staged sync state cannot overwrite a newer local write or publish after 
     '../model/AppFileTextPersistence': { writeAppTextFile: (file, body) => files.set(file, body) },
     './DeviceSyncFacts': facts, './DeviceSyncWire': wire, './DeviceSyncWebDav': {},
   })
+  const pauseNext = () => new Promise(resolve => { blocked = true; staged = resolve })
+  return { DeviceSyncStorage, files, pauseNext, resume: () => resume() }
+}
+
+test('Huawei success updates preserve old groups and cannot replay over a new configuration', async () => {
+  const { DeviceSyncStorage, files, pauseNext, resume } = stagedStorage()
+  const path = '/cloud/huawei-sync-state.v1.json'
+  const groups = [{ id: 'reading', facts: [], baseline: [{ key: 'legacy', value: '旧'.repeat(100000) }], pending: [] }]
+  const active = { credential: '', endpointIdentity: 'huawei-cloud-rdb', space: A, revision: 0, manifestHash: '',
+    selected: ['reading'], automatic: true, enabled: true, reviewRequired: false, lastSuccess: 5, lastError: 'old', groups }
+  files.set(path, JSON.stringify({ schema: 1, replica: B, counter: 3, probes: [], active }))
+  const open = () => new DeviceSyncStorage('/cloud', true)
+  const save = async (store, time) => {
+    const receipt = await store.prepareCloudSuccess(time, () => {})
+    try { receipt.publish() } finally { await receipt.dispose() }
+  }
+  await save(open(), 10)
+  const base = files.get(path)
+  await save(open(), 20)
+  const store = open()
+  assert.equal(store.load().active.lastSuccess, 20)
+  assert.equal(store.load().active.lastError, '')
+  assert.deepEqual(store.load().active.groups, groups)
+  assert.ok(files.get(path) === base, 'a later timestamp must not rewrite the original groups')
+  const paused = pauseNext()
+  const pending = save(store, 30)
+  await paused
+  store.updateCloud(state => { state.active.enabled = false })
+  resume()
+  await assert.rejects(pending, /sync_local_changed/)
+  assert.equal(open().load().active.enabled, false)
+  assert.equal(open().load().active.lastSuccess, 20)
+  store.updateCloud(state => { state.active.enabled = true; state.active.lastSuccess = 0 })
+  assert.equal(open().load().active.lastSuccess, 0)
+  await save(open(), 40)
+  assert.equal(open().load().active.lastSuccess, 40)
+  assert.deepEqual(open().load().active.groups, groups)
+})
+
+test('a staged sync state cannot overwrite a newer local write or publish after cancellation', async () => {
+  const path = '/test/device-sync-state.v1.json'
+  const { DeviceSyncStorage, files, pauseNext, resume } = stagedStorage()
   const storage = new DeviceSyncStorage('/test')
   await storage.prepare()
   const reopen = async () => (await openState(DeviceSyncStorage, '/test')).load()
@@ -220,7 +262,6 @@ test('a staged sync state cannot overwrite a newer local write or publish after 
     state.archivedIntents = [{ connection, expected: '', sent: true, groupRevisions: [],
       applies: [{ group: 'reading', changes: group.baseline }], staged: [group] }]
   })
-  const pauseNext = () => new Promise(resolve => { blocked = true; staged = resolve })
   const firstStage = pauseNext()
   const saving = storage.updateInBackground(state => { state.counter += 1; return true }, () => {})
   await firstStage

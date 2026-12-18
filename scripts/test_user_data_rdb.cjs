@@ -1353,14 +1353,12 @@ test('cloud publication drains late and partially successful changes without ano
     let failReceipt = false
     const storage = {
       updateCloud: action => action({}),
-      async prepareReceipt(change, guard) {
-        const state = { active: { lastSuccess: savedSuccess } }
-        change(state)
+      async prepareCloudSuccess(time, guard) {
         return {
           publish() {
             guard()
             if (failReceipt) throw Error('receipt_write_failed')
-            savedSuccess = state.active.lastSuccess
+            savedSuccess = time
           },
           async dispose() {},
         }

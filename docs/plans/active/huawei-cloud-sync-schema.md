@@ -31,7 +31,7 @@ AGC 开发环境和生产环境使用容器 `koma_user_data`，本地数据库�
 
 足迹传输前由 [`prepareCloudFootprintTransfer`](../../../entry/src/main/ets/deviceSync/DeviceSyncFootprints.ets) 在后台独立完成隐私归属事务，从取得写锁到提交或回滚都不依赖 UI 线程。否则翻页保存可能在主线程等同一把锁，阻塞释放锁所需的回调。仍须等事务成功，再复核本轮同步是否有效。归属核对失败或同步已取消时不得发送足迹。
 
-阅读中每隔几页就可能完成一轮自动同步。[`HuaweiCloudSync.round`](../../../entry/src/main/ets/deviceSync/HuaweiCloudSync.ets) 通过 `DeviceSyncStorage.prepareReceipt` 在后台写入、刷盘并回读校验成功时间。替换文件前再次核对本轮同步和原状态，替换成功后才更新界面。准备期间停用同步或恢复备份，旧回执不得覆盖新状态。用户主动切换开关仍即时保存。
+阅读中每隔几页就可能完成一轮自动同步。[`HuaweiCloudSync.round`](../../../entry/src/main/ets/deviceSync/HuaweiCloudSync.ets) 通过 [`DeviceSyncStorage.prepareCloudSuccess`](../../../entry/src/main/ets/deviceSync/DeviceSyncStorage.ets) 在后台写入、刷盘并回读校验成功时间。旧状态仍保留原来的同步记录，首次成功时随完整文件写入随机标识。后续只替换带相同标识的 `.success` 文件，重启时从中取上次成功时间。缺失、损坏或标识不同就保留完整文件中的时间。用户主动切换开关仍即时保存，合入最新时间并更换标识。替换前再次核对本轮同步和原状态，替换成功后才更新界面。准备期间停用同步或恢复备份，旧回执不得覆盖新状态。
 
 201 与 103 使用同签开发包的独立临时库，仅注册该表。新建表后系统服务报 `can not find schema record type:WorkFootprints` 和 `-1108`，即使 201 收到失败回执，控制台仍能按事件编号查到首次写入。先查云端编号再判断是否补发，防止重复创建。两台在用户授权下重启，使用同一个包复验。103 收到 201 的浏览事件，随后回传一段 31 秒的阅读，201 对本批读出两次访问、31 秒，接收端均未携带本机封面路径。201 按本批两个事件主键清理后，控制台只读核对原有 30 个事件编号全部保留，两个测试编号均不存在。两端临时库已移除。实测记录见 #507。无需将重启设为使用条件。
 

@@ -157,6 +157,8 @@ export interface SyncStagedRecovery {
 export interface SyncLocalDocument {
   schema: number
   replica: string
+  // A cloud-only success receipt belongs to exactly one full configuration.
+  cloudReceiptGeneration?: string
   publicationWriter?: string
   counter: number
   // Shared service policy on this device. Connection selections are kept in
@@ -430,6 +432,11 @@ interface SyncStateJournalRecord {
   generation: string
   sequence: number
   change: SyncStateDelta
+}
+
+interface CloudSuccessReceipt {
+  generation: string
+  lastSuccess: number
 }
 
 interface SyncStateJournalPosition {
@@ -745,7 +752,27 @@ export class DeviceSyncStorage {
       console.error('[Sync] step=local_state_parse_failed')
       throw new Error('sync_local_state_invalid')
     }
+    this.readCloudSuccess(document)
     return this.acceptLoadedState(document)
+  }
+
+  private readCloudSuccess(document: SyncLocalDocument): void {
+    const generation = document?.cloudReceiptGeneration
+    const active = document?.active
+    if (generation === undefined || !isSyncReplica(generation) || active?.enabled !== true) return
+    const path = this.path + '.success'
+    try {
+      if (!fs.accessSync(path)) return
+      const receipt = JSON.parse(fs.readTextSync(path, { encoding: 'utf-8' })) as CloudSuccessReceipt
+      if (receipt.generation !== generation) return
+      if (!Number.isSafeInteger(receipt.lastSuccess) || receipt.lastSuccess <= 0) throw new Error('sync_local_state_invalid')
+      active.lastSuccess = receipt.lastSuccess
+      active.lastError = ''
+    } catch (_error) {
+      // Only a display timestamp is missing. Preserve the full configuration
+      // and its last known time, including recovery data from older clients.
+      console.warn('[Sync] step=cloud_success_read_failed')
+    }
   }
 
   private createEmptyState(): SyncLocalDocument {
@@ -803,9 +830,20 @@ export class DeviceSyncStorage {
     if (this.incremental) throw new Error('sync_local_state_invalid')
     const state = this.copy(this.load())
     change(state)
+    state.cloudReceiptGeneration = util.generateRandomUUID()
     writeAppTextFile(this.path, JSON.stringify(state))
     this.durable = state
     this.current = state
+  }
+
+  /** @throws 成功时间暂存失败或本轮失效时禁止发布。 */
+  async prepareCloudSuccess(time: number, guard: () => void): Promise<SyncPreparedReceipt> {
+    if (this.incremental || !Number.isSafeInteger(time) || time <= 0) throw new Error('sync_local_state_invalid')
+    return this.stageReceipt((state: SyncLocalDocument): void => {
+      if (state.active?.enabled !== true) throw new Error('sync_local_changed')
+      state.active.lastSuccess = time
+      state.active.lastError = ''
+    }, guard, true)
   }
 
   /** Make control updates visible immediately, then persist from the latest
@@ -834,8 +872,14 @@ export class DeviceSyncStorage {
   /** Prepare the receipt before the owner enters its synchronous file phase.
    * Only publishing it after the owner writes can authorize journal recovery.
    * @throws 收据暂存失败时向同步事务传播，不能发布不完整收据。 */
-  async prepareReceipt(change: (state: SyncLocalDocument) => void | Promise<void>,
+  prepareReceipt(change: (state: SyncLocalDocument) => void | Promise<void>,
     guard: () => void): Promise<SyncPreparedReceipt> {
+    return this.stageReceipt(change, guard, false)
+  }
+
+  /** @throws 暂存或有效性核对失败时丢弃本轮临时文件，保留上次已提交状态。 */
+  private async stageReceipt(change: (state: SyncLocalDocument) => void | Promise<void>,
+    guard: () => void, cloudSuccessOnly: boolean): Promise<SyncPreparedReceipt> {
     if (this.receiptPreparing) throw new Error('sync_local_busy')
     this.receiptPreparing = true
     const path = this.path + '.receipt'
@@ -857,7 +901,8 @@ export class DeviceSyncStorage {
       const next = this.copy(original)
       const changed = change(next)
       if (changed !== undefined) await changed
-      const prepared = await this.stageWrite(path, original, next, guard)
+      const prepared = cloudSuccessOnly ? await this.stageCloudSuccess(path, original, next, guard) :
+        await this.stageWrite(path, original, next, guard)
       if (prepared === undefined) throw new Error('sync_local_changed')
       const check = (): void => {
         guard()
@@ -879,6 +924,28 @@ export class DeviceSyncStorage {
       await dispose()
       throw error as Error
     }
+  }
+
+  /** A pre-RDB document may contain millions of characters of history. Bind it
+   * once, then replace only the timestamp. Never use this path for owner commits.
+   * @throws 暂存失败时交由收据准备流程清理。 */
+  private async stageCloudSuccess(path: string, original: SyncLocalDocument, next: SyncLocalDocument,
+    guard: () => void): Promise<SyncStateWrite | undefined> {
+    const generation = original.cloudReceiptGeneration
+    if (generation === undefined || !isSyncReplica(generation)) {
+      next.cloudReceiptGeneration = util.generateRandomUUID()
+      return this.stageWrite(path, original, next, guard)
+    }
+    if (next.active === undefined) throw new Error('sync_local_changed')
+    const base = this.durable
+    next.cloudReceiptGeneration = generation
+    const receipt: CloudSuccessReceipt = { generation, lastSuccess: next.active.lastSuccess }
+    const body = JSON.stringify(receipt)
+    await writeSyncParts(path, [body])
+    guard()
+    if (this.current !== original || this.durable !== base) return undefined
+    hiTraceMeter.traceByValue('KomaDeviceSyncCloudReceiptChars', body.length)
+    return { base, target: this.path + '.success' }
   }
 
   /** Stage a durable update. Only the same live and durable bases may publish it. */
@@ -1008,6 +1075,8 @@ export class DeviceSyncStorage {
   }
 
   private copy(current: SyncLocalDocument): SyncLocalDocument {
+    // A full replacement folds in the latest cloud time. Only the timestamp
+    // path above can reuse the old generation, never a settings or owner write.
     return { schema: current.schema, replica: current.replica,
       publicationWriter: current.publicationWriter, counter: current.counter,
       syncContents: current.syncContents?.slice(), footprintSelectionKnown: current.footprintSelectionKnown,

@@ -576,11 +576,7 @@ class HuaweiCloudSync {
     // Automatic reading sync can finish on every few page turns. Keep the
     // file write, fsync and readback off the UI thread. Publish checks the
     // generation and base again before replacing the file and showing success.
-    const receipt = await storage.prepareReceipt((state: SyncLocalDocument): void => {
-      if (state.active === undefined) return
-      state.active.lastSuccess = success
-      state.active.lastError = ''
-    }, guard)
+    const receipt = await storage.prepareCloudSuccess(success, guard)
     try {
       receipt.publish()
       this.view.lastSuccess = success
