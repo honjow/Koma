@@ -16,6 +16,9 @@ function moduleFrom(name, requireMock, globals = {}) {
   return exports
 }
 
+const hostFeatures = moduleFrom('SourceHostFeatures', name =>
+  name.startsWith('./') ? moduleFrom(name, () => ({})) : {})
+
 // The real private owner runs against an in-memory platform Asset backend. No input/state is written to disk.
 function credentialFixture(verifyHop) {
   const crypto = require('node:crypto'), assets = new Map()
@@ -450,7 +453,7 @@ test('bridge context replacement retires an in-flight read', async () => {
 })
 
 test('generic Web HTTP executes method, text body and ordinary headers with real empty/error responses', async () => {
-  const features = moduleFrom('SourceHostFeatures', () => ({})).sourceHostFeatures()
+  const features = hostFeatures.sourceHostFeatures()
   assert.ok(features.includes('source_web_http_v1') && features.includes('source_web_fetch_bridge_v1'))
   const sent = []
   const f = fetchBridgeFixture(async (url, options) => {
@@ -1166,27 +1169,41 @@ test('private replacement uses a compare-and-swap generation and cannot borrow a
   f.host.finishCall(invalidator.call.id)
 })
 
-function privateUninstallFixture(f, failure) {
-  const files = new Map([['/scope/source-settings.json', 'settings-original'],
-    ['/scope/source-filter-preferences.json', 'filters-original'], ['/scope/registry.json', 'registry-original']])
+function privateUninstallFixture(f, failure, migrated = false) {
+  const { SOURCE_SETTINGS_PATH, SOURCE_FILTERS_PATH } = moduleFrom('SourcePreferencePersistence', () => ({}))
+  const filesDir = '/scope'
+  const settingsPath = path.join(filesDir, SOURCE_SETTINGS_PATH)
+  const filtersPath = path.join(filesDir, SOURCE_FILTERS_PATH)
+  const files = new Map([[settingsPath, 'settings-original'], [filtersPath, 'filters-original'],
+    ['/scope/registry.json', 'registry-original']])
+  const persistence = {
+    database: () => migrated ? files : undefined,
+    readSnapshot: key => files.get(key),
+    restoreSnapshot: (key, content) => content === undefined ? files.delete(key) : files.set(key, content),
+  }
+  const config = moduleFrom('SourceConfigurationDatabases', () => ({
+    SOURCE_SETTINGS_PATH, SOURCE_FILTERS_PATH, sourceSettingsPersistence: persistence,
+    sourceFilterPersistence: persistence, appSourceSettingsStore: { invalidateCachedDocument() {} },
+  }))
   let entry = { sourceId: f.identity.sourceId, archivePath: '/scope/exact-package/source.koma' }, packagePresent = true
   const globals = { SourcePrivateSessionHost: f.host, sourceWebPackageIdentity: () => f.identity.packageIdentity,
     BackupRestoreActivity: { runWrite: fn => fn() }, appSourceSettingObservationStore: { withSourceRemoved: (_id, fn) => fn() },
     appSourceRuntimeRegistry: { lookup: () => ({ entry }), remove: () => { entry = undefined } },
     appSourceSettingsStore: { exportAll() {}, invalidateCachedDocument() {}, removeSource() {
-      files.set('/scope/source-settings.json', 'changed-settings'); if (failure === 'settings') throw Error('disk failed') } },
+      files.set(settingsPath, 'changed-settings'); if (failure === 'settings') throw Error('disk failed') } },
     appSourceFilterPreferencesStore: { exportAll() {}, removeSource() {
-      files.set('/scope/source-filter-preferences.json', 'changed-filters'); if (failure === 'filters') throw Error('disk failed') } },
+      files.set(filtersPath, 'changed-filters'); if (failure === 'filters') throw Error('disk failed') } },
     persistInstalledSources: () => { if (failure === 'registry') throw Error('atomic registry write failed'); files.set('/scope/registry.json', 'registry-removed') },
-    appSourceRoot: () => '/scope', joinSourceRuntimePath: (parent, child) => parent + '/' + child,
-    fs: { accessSync: path => files.has(path), readTextSync: path => files.get(path), unlinkSync: path => files.delete(path) },
+    ...config, SOURCE_SETTINGS_PATH, SOURCE_FILTERS_PATH, joinSourceRuntimePath: path.join,
+    fs: { accessSync: key => { assert.equal(migrated, false); return files.has(key) },
+      readTextSync: key => files.get(key), unlinkSync: key => files.delete(key) },
     writeAppTextFile: (path, value) => files.set(path, value), appSourceWebSessionStore: { revoke() {} },
     clearSourceRuntimeDiagnostic() {}, SourceRuntimeStateBridge: { notifyChanged() {} }, DiagnosticLogger: { info() {} },
     removeAppSourcePackageDir: async () => { packagePresent = false } }
   const source = declarations('sourceRuntime/SourceRuntimeAppRegistry', ['sourceRemovePreferenceImages', 'restoreSourceRemovePreferences', 'remove'])
   const out = {}; new Function('exports', ...Object.keys(globals), ts.transpileModule(source,
     { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(out, ...Object.values(globals))
-  return { files, remove: () => out.remove({}, f.identity.sourceId), hasEntry: () => entry !== undefined,
+  return { files, settingsPath, remove: () => out.remove({ filesDir }, f.identity.sourceId), hasEntry: () => entry !== undefined,
     replaceEntry: () => { entry = { ...entry, archivePath: '/scope/new-install/source.koma' } },
     packagePresent: () => packagePresent }
 }
@@ -1261,19 +1278,19 @@ test('uninstall keeps public files on private read failure and reports a failed 
   assert.equal(publicFiles.hasEntry(), true)
 })
 
-test('uninstall snapshots public files after its Asset wait and cannot remove a replaced entry', async () => {
+test('uninstall snapshots migrated preferences after its Asset wait and cannot remove a replaced entry', async () => {
   for (const replaced of [false, true]) {
     const f = credentialFixture(), seed = f.begin(), owned = await f.rpc(seed.scope, 'begin')
     const prior = await f.rpc(seed.scope, 'commit', { lease: owned.lease, value: 'prior' }); f.host.finishCall(seed.call.id)
-    const publicFiles = privateUninstallFixture(f, 'registry')
+    const publicFiles = privateUninstallFixture(f, 'registry', true)
     f.setBeforeRemove(async () => {
       f.setBeforeRemove(undefined)
       if (replaced) publicFiles.replaceEntry()
-      else publicFiles.files.set('/scope/source-settings.json', 'newer-other-source-setting')
+      else publicFiles.files.set(publicFiles.settingsPath, 'newer-other-source-setting')
     })
     await assert.rejects(publicFiles.remove(), replaced ? /source_remove_source_changed/ : /source_remove_commit_failed/)
     assert.equal(publicFiles.hasEntry(), true); assert.equal(publicFiles.packagePresent(), true)
-    if (!replaced) assert.equal(publicFiles.files.get('/scope/source-settings.json'), 'newer-other-source-setting')
+    if (!replaced) assert.equal(publicFiles.files.get(publicFiles.settingsPath), 'newer-other-source-setting')
     const read = f.begin(); assert.equal((await f.rpc(read.scope, 'begin')).versionTag, prior.versionTag); f.host.finishCall(read.call.id)
   }
 })
@@ -1311,7 +1328,7 @@ test('authentication service keeps input outside source requests and retires que
     if (name === './SourceSettingObservationStore') return { appSourceSettingObservationStore: { snapshotForSource: () => ({}) } }
     if (name === './SourcePrivateSessionHost') return { SourcePrivateSessionHost: f.host }
     if (name === './SourceWebSessionStore') return web.api
-    if (name === './SourceHostFeatures') return moduleFrom('SourceHostFeatures', () => ({}))
+    if (name === './SourceHostFeatures') return hostFeatures
     if (name === './SourceRuntimeWorkerClient') return { SourceWorkerPriority: { FOREGROUND: 1 }, executeSourceRequestInWorker: async (raw, wasm, context, _priority, current) => {
       calls.push(raw); if (pause) await pause
       if (!current()) throw Error('cancelled before worker')
@@ -2113,7 +2130,7 @@ test('ordinary Browse queue derives native identity from the admitted registry e
   const f = fixture(), nativeCalls = [], exports = {}
   const registeredBytes = new Uint8Array([0])
   f.changeEntry(entry => ({ ...entry, wasmBytes: registeredBytes }))
-  const features = moduleFrom('SourceHostFeatures', () => ({}))
+  const features = hostFeatures
   const executionIdentity = moduleFrom('SourceRuntimeExecutionIdentity', () => ({}))
   const bridge = moduleFrom('NativeSourceRuntime', name => {
     if (name === './SourceRuntimeExecutionIdentity') return executionIdentity
@@ -2133,7 +2150,9 @@ test('ordinary Browse queue derives native identity from the admitted registry e
   const method = declarations('viewmodel/BrowseViewModel', ['runSourceOperationResponse'], 'BrowseViewModel')
   const source = `${queue}\nexport class Host { ${method} }`
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
-  vm.runInNewContext(js, { exports, ...features, ...executionIdentity, runBrowseSourceOperationTask: shared.client.runBrowseSourceRequestInWorker, AppStrings: { get: key => key }, sourceHttpIdentityJson: f.api.sourceHttpIdentityJson,
+  vm.runInNewContext(js, { exports, ...features, ...executionIdentity, ...f.guards,
+    runBrowseSourceOperationTask: shared.client.runBrowseSourceRequestInWorker,
+    AppStrings: { get: key => key }, sourceHttpIdentityJson: f.api.sourceHttpIdentityJson,
     diagnoseSourceOperation: (_request, run) => run() })
   const host = new exports.Host()
   host.registry = { lookup: id => ({ ...f.registry.lookup(id), ok: id === 'source.one' }) }
@@ -2262,7 +2281,7 @@ test('legacy cover probes overlap, and only dependent covers enter the ordinary 
 
 test('shared Native worker retains each invocation request, bytes, HTTP context, reply and thrown error', () => {
   const calls = [], bytes = new Uint8Array([1]); let failure
-  const features = moduleFrom('SourceHostFeatures', () => ({}))
+  const features = hostFeatures
   const executionIdentity = moduleFrom('SourceRuntimeExecutionIdentity', () => ({}))
   const native = moduleFrom('NativeSourceRuntime', name => {
     if (name === './SourceRuntimeExecutionIdentity') return executionIdentity
@@ -2491,10 +2510,12 @@ test('ordinary source menus advertise only already-known website addresses',()=>
 
 test('documented Cloudflare mitigation marker crosses the host without exposing headers or granting a session', async () => {
   for (const status of [401, 403, 503]) {
-    for (const name of ['cf-mitigated', 'CF-Mitigated', 'Cf-Mitigated']) {
+    // The HTTP adapters can represent one header as text or a one-element list (052129346).
+    for (const [name, value] of [['cf-mitigated', 'challenge'], ['CF-Mitigated', 'challenge'],
+      ['Cf-Mitigated', 'challenge'], ['cf-mitigated', ['challenge']]]) {
       const f = fixture()
       const result = await f.http([{ responseCode: status, result: 'challenge-page-body', header: {
-        [name]: 'challenge', 'set-cookie': 'private-response-cookie', 'cf-ray': 'private-ray-id',
+        [name]: value, 'set-cookie': 'private-response-cookie', 'cf-ray': 'private-ray-id',
       } }], JSON.stringify(f.identity()))
       assert.equal(result.result.ok, true)
       assert.equal(result.result.status, status)
@@ -2516,7 +2537,7 @@ test('documented Cloudflare mitigation marker crosses the host without exposing 
 
 test('ordinary HTTP failures and body keywords do not become Cloudflare challenges', async () => {
   for (const header of [{}, {server:'cloudflare'}, {'cf-mitigated':'guardrails'},
-    {'cf-mitigated':'Challenge'}, {'cf-mitigated':['challenge']}, {'x-cf-mitigated':'challenge'}]) {
+    {'cf-mitigated':'Challenge'}, {'cf-mitigated':['challenge','guardrails']}, {'x-cf-mitigated':'challenge'}]) {
     const f = fixture()
     const body = '<html>challenge_required cf-chl /cdn-cgi/challenge-platform</html>'
     const result = await f.http([{responseCode:403,result:body,header}], '',
@@ -2872,14 +2893,16 @@ for(const change of ['request','session','package','cancel'])test('verified resp
 test('HTTP hop diagnostics distinguish a timeout before headers from one after headers, without retaining header content', async () => {
   for (const headersBeforeError of [false, true]) {
     const f = fixture()
-    const failed = await f.http([], '{}', {}, { headersBeforeError,
+    const failed = await f.http([], '{}', { url: 'https://site.invalid/a?ticket=PRIVATE_TICKET' }, { headersBeforeError,
       requestError: Object.assign(Error('PRIVATE_ERROR'), { code: 2300028 }) })
     assert.equal(failed.result.error.code, 'timeout')
     assert.equal(failed.instances[0].destroyed, true)
     assert.equal(failed.instances[0].listeners.size, 0)
     assert.ok(f.diagnostics.some(line => line.includes('headersReceived=' + headersBeforeError)))
     assert.ok(!f.diagnostics.join(' ').includes('PRIVATE_'))
-    assert.ok(!f.diagnostics.join(' ').includes('site.invalid'))
+    // d3017ad1d records the host for timing comparisons, never the URL or its query.
+    assert.ok(f.diagnostics.some(line => line.includes('host=site.invalid')))
+    assert.ok(!f.diagnostics.join(' ').includes('https://site.invalid'))
   }
 })
 
@@ -2898,14 +2921,14 @@ test('HTTP response diagnostics expose only finite cumulative timing checkpoints
   const f = fixture()
   const reply = { ...response(), performanceTiming: { dnsTiming: 2.5, tcpTiming: 4, tlsTiming: 8,
     firstReceiveTiming: 12, totalFinishTiming: 14, responseBodyTiming: NaN, totalTiming: Infinity } }
-  const result = await f.http([reply], '{}')
+  const result = await f.http([reply], '{}', { url: 'https://site.invalid/a?ticket=private' })
   assert.equal(result.result.status, 200)
   assert.equal(result.result.bodyText, 'public-body')
   assert.equal(result.instances[0].listeners.size, 0)
   const timing = f.diagnostics.find(line => line.includes('dnsDoneMs='))
   assert.ok(timing, 'completed responses provide the platform timing checkpoints')
   assert.ok(timing.includes('dnsDoneMs=2.5 tcpDoneMs=4 tlsDoneMs=8 firstByteMs=12 finishMs=14'))
-  assert.ok(!/NaN|Infinity|private|site.invalid/.test(timing))
+  assert.ok(!/NaN|Infinity|private|https:\/\/site\.invalid/.test(timing))
 })
 
 test('mirror grants retain independent origin identities across restart and revoke on replacement', () => {

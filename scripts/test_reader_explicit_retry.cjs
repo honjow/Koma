@@ -415,17 +415,18 @@ const comicModels = {}
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/model/ComicModels.ets'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, { exports: comicModels })
-const Index = methods('pages/Index.ets', 'Index', ['prepareReaderLabCatalog'], {
+const Index = methods('pages/Index.ets', 'Index', ['prepareReaderLabCatalog', 'hasReaderPagePlan'], {
   ComicSourceKind: comicModels.ComicSourceKind, isLinkedArchive: comicModels.isLinkedArchive,
   KomaReaderFailure: { sourceError: () => Error('source failure') },
   OfflineDownloadedChapterStatus: { DOWNLOADED: 'downloaded', PARTIAL: 'partial' },
-  createReaderSessionConfigFromComic: (_book, chapterId) => ({ chapterId, totalPages: 24 }),
+  createReaderSessionConfigFromComic: (book, chapterId) => ({ chapterId, totalPages: 24, pageUris: book.pageUris }),
   createKomaReaderLabOfflineConfig: config => config,
 })
 const cancel = { check() {}, isCancelled: () => false }
 const target = { scope: 'koma-local', work: 'book', unit: 'chapter' }
 function shelfFixture(ok = true) {
-  const index = new Index(), calls = [], book = { id: 'book', sourceKind: 'source' }
+  const index = new Index(), calls = [], book = { id: 'book', sourceKind: 'source',
+    pageUris: Array.from({ length: 24 }, (_, i) => 'file:///book/' + i + '.jpg') }
   Object.assign(index, { readerComicForOpen: () => book, readerSessionConfig: { comicId: target.work, chapterId: target.unit },
     readOfflineReaderChapter: async () => undefined, readerPageRequestCurrent: () => true,
     ensureReaderSourceChapterPages: async (_book, _chapter, _failure, force) => { calls.push(force); return ok },
@@ -441,6 +442,12 @@ test('ordinary shelf opening keeps cache-first and explicit retry reaches the hy
 test('explicit source-plan failure cannot be reported as success from previously saved pages', async () => {
   const { index } = shelfFixture(false)
   await assert.rejects(index.prepareReaderLabCatalog(target, cancel, true), /source failure/)
+})
+test('a chapter page count without any page locations cannot mask a source failure', async () => {
+  const { index } = shelfFixture(false)
+  index.readerComicForOpen().pageUris = []
+  index.chapterNeedsReaderSourcePages = () => true
+  await assert.rejects(index.prepareReaderLabCatalog(target, cancel), /source failure/)
 })
 test('available offline chapters bypass provider refresh even on explicit retry', async () => {
   const { index, calls } = shelfFixture()

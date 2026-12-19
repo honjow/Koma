@@ -1676,7 +1676,8 @@ test('reading sync joins saved chapter metadata without loading unrelated shelf 
     const store = await openUserDataDatabase({ filesDir: '/reading-sync' })
     const library = new LibraryRdbStorage(store)
     const reader = new ReaderRdbStorage(store)
-    const chapter = (id, title) => ({ comicId: 'saved', id, title, pages: [{ id: 'page-1' }] })
+    const chapter = (id, title) => ({ comicId: 'saved', id, title,
+      pages: [{ id: 'page-1', comicId: 'saved', chapterId: id }] })
     await library.migrate({ schemaVersion: 1, comics: [
       { id: 'saved', sourceRuntimeId: 'source', remoteResourceId: 'work', title: 'Saved work',
         coverUri: 'https://example.com/custom', customCoverUri: 'file://local-cover',

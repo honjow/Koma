@@ -24,20 +24,20 @@ function runtime(overrides = {}) {
     statSync: name => ({ size: Buffer.byteLength(files.get(name) || '') }),
     unlinkSync: name => files.delete(name),
   }
-  function load(name) {
+  function load(name, parent = root) {
     if (Object.prototype.hasOwnProperty.call(overrides,name)) return overrides[name]
     if (name === '@kit.CoreFileKit') return { fileIo: io, fileUri: { getUriFromPath: value => 'file://' + value } }
     if (name === '@kit.PerformanceAnalysisKit') return { hilog: new Proxy({}, { get: () => (...args) => emitted.push(args) }) }
     if (name === '@kit.AbilityKit') return {}
     if (name.endsWith('/AppStrings')) return { AppStrings: { get: key => key, format: key => key } }
     if (name === './NativeSourceRuntime') return { NativeSourceRuntime: {} }
-    const key = path.basename(name)
-    if (modules.has(key)) return modules.get(key)
+    const file = path.resolve(parent, name + '.ets')
+    if (modules.has(file)) return modules.get(file)
     const exports = {}
-    modules.set(key, exports)
-    vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, key === 'SourceRuntimeRunner' ? '../sourceRuntime/SourceRuntimeRunner.ets' : key === 'SourceRuntimeError' ? '../model/SourceRuntimeError.ets' : key + '.ets'), 'utf8'), {
+    modules.set(file, exports)
+    vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-    }).outputText, { exports, require: load, Date, console, Map })
+    }).outputText, { exports, require: id => load(id, path.dirname(file)), Date, console, Map })
     return exports
   }
   return { load, files, emitted, io, failWrites: () => { failWrites = true } }
@@ -258,14 +258,19 @@ test('interleaved operations keep unique identities, context, duration and exact
 
 test('ordinary source operation logging preserves responses and thrown objects without request content', async () => {
   const r = runtime(), { DiagnosticLogger: log } = r.load('DiagnosticLogger')
-  const { diagnoseSourceOperation: run } = r.load('SourceRuntimeRunner')
+  const { diagnoseSourceOperation: run } = r.load('../sourceRuntime/SourceRuntimeRunner')
   log.initializePersistentSink({ filesDir: '/sandbox' })
   const request = JSON.stringify({ sourceId: 'com.fixture', operation: 'get_manga',
     args: { mangaId: 'secretWork', query: 'secretQuery' }, settings: { token: 'secretToken' } })
   const response = '{"ok":true,"data":{"items":[{"title":"secretTitle"}]}}'
   assert.equal(await run(request, async () => response), response)
-  const failed = '{"ok":false,"error":{"code":"network_error","message":"secretBody"}}'
+  // bdbb0b03b keeps source error summaries. Exercise secrets in the message and the raw response separately.
+  const failed = JSON.stringify({ ok: false, error: { code: 'network_error',
+    message: 'quota https://example.com/secretUrl Cookie: sid=secretCookie',
+    body: 'secretBody' } })
   assert.equal(await run(request, async () => failed), failed)
+  const body = JSON.stringify({ ok: false, error: { code: 'network_error', message: 'responseBody=secretBody' } })
+  assert.equal(await run(request, async () => body), body)
   assert.equal(await run(request, async () => 'invalid response'), 'invalid response')
   const original = Object.assign(new Error('secretThrown'), { code: 2300028 })
   await assert.rejects(run(request, async () => { throw original }), error => error === original)
@@ -273,12 +278,13 @@ test('ordinary source operation logging preserves responses and thrown objects w
   assert.equal(text.includes('secret'), false)
   assert.match(text, /source=com.fixture operation=get_manga.*status=completed/)
   assert.match(text, /reason=network_error/)
+  assert.match(text, /sourceError=quota <url> <redacted-header>/)
   assert.match(text, /reason=source_response_invalid_json/)
   assert.match(text, /code=2300028/)
 })
 
 
-function readerImageRequestRuntime({ headers, error, responseCode = 200, observerFails = false, coverImage = false, transfer }) {
+function readerImageRequestRuntime({ headers, error, responseCode = 200, observerFails = false, coverImage = false, chapterImage = false, transfer }) {
   const r = runtime(), { DiagnosticLogger: log } = r.load('DiagnosticLogger')
   const file = path.join(__dirname, '../entry/src/main/ets/model/ReaderPageSourceAdapter.ets')
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
@@ -289,7 +295,6 @@ function readerImageRequestRuntime({ headers, error, responseCode = 200, observe
     ['READER_IMAGE_READ_TIMEOUT_MS', 'READER_IMAGE_CONNECT_TIMEOUT_MS', 'LARGE_READER_IMAGE_READ_TIMEOUT_MS', 'COVER_IMAGE_READ_TIMEOUT_MS',
       'COVER_IMAGE_CONNECT_TIMEOUT_MS', 'NETWORKKIT_DEFAULT_BUFFER_BYTES', 'READER_PAGE_IMAGE_BUFFER_BYTES']
       .some(name => node.declarationList.declarations.some(declaration => declaration.name.getText(source) === name)))
-  assert.equal(constants.length, 7)
   let observer, destroyed = false, options
   const bytes = new ArrayBuffer(7)
   const http = {
@@ -319,7 +324,7 @@ function readerImageRequestRuntime({ headers, error, responseCode = 200, observe
     waitForSourceRequestSlot: async () => {}, appSourceRuntimeRegistry: { lookup: () => ({}) }, setTimeout, clearTimeout,
     SourceRuntimeError: class SourceRuntimeError extends Error {} })
   return { run: cancellation => exports.fetch('https://example.test/privateWork', { Authorization: 'privateToken' },
-    '', undefined, cancellation !== undefined, undefined, coverImage, undefined, true, undefined, undefined,
+    '', undefined, chapterImage, undefined, coverImage, undefined, true, undefined, undefined,
     undefined, cancellation),
     bytes, log, destroyed: () => destroyed, options: () => options }
 }
@@ -330,7 +335,7 @@ test('cancelling an active chapter image releases its native request before the 
   let startTransfer, respond, timeout
   const started = new Promise(resolve => { startTransfer = resolve })
   const native = new Promise(resolve => { respond = resolve })
-  const reader = readerImageRequestRuntime({ transfer: () => { startTransfer(); return native } })
+  const reader = readerImageRequestRuntime({ chapterImage: true, transfer: () => { startTransfer(); return native } })
   const request = reader.run(cancellation)
   await started
   cancellation.cancel()
@@ -357,7 +362,8 @@ test('reader HTTP failures retain observed response metadata without inventing r
     assert.equal(text.includes('private'), false)
     assert.equal(r.destroyed(), true)
     assert.equal(r.options().readTimeout, 60000)
-    assert.equal(r.options().connectTimeout, 30000)
+    // #340 shortened connection establishment from 30s to 10s, independently of transfer time.
+    assert.equal(r.options().connectTimeout, 10000)
     assert.equal(r.options().maxLimit, undefined)
   }
 })
@@ -373,14 +379,16 @@ test('reader HTTP diagnostics preserve returned bytes and survive unavailable or
   }
 })
 
-test('covers use the bounded thumbnail deadline while chapter images keep their original budget', async () => {
-  const cover = readerImageRequestRuntime({ headers: { 'Content-Length': '7' }, coverImage: true })
-  assert.equal(await cover.run(), cover.bytes)
-  assert.equal(cover.options().readTimeout, 15000)
-  assert.equal(cover.options().connectTimeout, 10000)
-  assert.equal(cover.options().maxLimit, undefined)
-  const chapter = readerImageRequestRuntime({ headers: { 'Content-Length': '7' }, coverImage: false })
-  assert.equal(await chapter.run(), chapter.bytes)
-  assert.equal(chapter.options().readTimeout, 60000)
-  assert.equal(chapter.options().connectTimeout, 30000)
+test('cover, ordinary and chapter image requests use separate transfer budgets after connecting', async () => {
+  for (const [options, readTimeout, maxLimit] of [
+    [{ coverImage: true }, 15000, undefined],
+    [{}, 60000, undefined],
+    [{ chapterImage: true }, 90000, 64 * 1024 * 1024],
+  ]) {
+    const image = readerImageRequestRuntime({ headers: { 'Content-Length': '7' }, ...options })
+    assert.equal(await image.run(), image.bytes)
+    assert.equal(image.options().connectTimeout, 10000)
+    assert.equal(image.options().readTimeout, readTimeout)
+    assert.equal(image.options().maxLimit, maxLimit)
+  }
 })
