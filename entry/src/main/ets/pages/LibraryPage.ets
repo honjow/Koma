@@ -99,6 +99,7 @@ import {
   LibraryDefaultSortPreference,
   LibraryFilterPreferences,
   LibraryFilterStore,
+  RandomReadingMode,
   LibraryFilterPreferenceChanges,
   DEFAULT_LIBRARY_FILTER_PREFERENCES,
   LIBRARY_LAYOUT_MODES,
@@ -523,7 +524,7 @@ export struct LibraryPage {
   @Local private showLibraryUncategorized: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized
   @Local private independentPrivateShelf: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.independentPrivateShelf
   @Local private showLibraryChapterCount: boolean = false
-  @Local private showRandomReading: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showRandomReading
+  @Local private randomReadingMode: RandomReadingMode = DEFAULT_LIBRARY_FILTER_PREFERENCES.randomReadingMode
   @Local private simpleToolsWidth: number = 0
   @Local private showContinueReadingCard: boolean = true
   @Local private layoutMode: LibraryLayoutMode = DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode
@@ -716,23 +717,31 @@ export struct LibraryPage {
   }
 
   private readRandomWork(): void {
-    if (!this.active || !this.showRandomReading || this.selectionMode || !this.categoryReady() ||
+    if (!this.active || this.randomReadingMode === 'off' || this.selectionMode || !this.categoryReady() ||
       (this.layoutMode === 'modern' && this.modernPageAnimating) || !this.displayedComics.length) return
-    const works = UIUtils.getTarget(this.displayedComics).filter(readableShelfWork)
+    const rows = UIUtils.getTarget(this.displayedComics)
+    const works = this.randomReadingMode === 'detail' ? rows : rows.filter(readableShelfWork)
     if (!works.length) {
       this.showToast(s('common_unavailable'))
       return
     }
-    this.onRandomReading(works[Math.floor(Math.random() * works.length)].id, this.readingScope())
+    const id = works[Math.floor(Math.random() * works.length)].id
+    if (this.randomReadingMode === 'detail') {
+      this.openComicDetailFromLibrary(id)
+      return
+    }
+    const scope = this.readingScope()
+    scope.randomWork = id
+    this.onRandomReading(id, scope)
   }
 
-  @Monitor('showRandomReading', 'layoutMode', 'viewMode', 'sortBy', 'sortDirection', 'filterSource', 'filterReadState', 'filterAvailability',
+  @Monitor('randomReadingMode', 'layoutMode', 'viewMode', 'sortBy', 'sortDirection', 'filterSource', 'filterReadState', 'filterAvailability',
     'filterMetadataStatus', 'languageState.effectiveLocale', 'displayedRevision', 'filterCategory', 'projectionState',
     'privacy.unlocked', 'privacy.presenting', 'privacy.categoryId')
   private syncModernActions(): void {
     this.countMotion.cancel()
     if (this.layoutMode !== 'modern') return
-    this.modernHeader.showRandomReading = this.showRandomReading
+    this.modernHeader.showRandomReading = this.randomReadingMode !== 'off'
     this.modernHeader.viewMode = this.viewMode
     this.modernHeader.viewDescription = s('settings_row_library_view_mode_title') + ' · ' + s(libraryViewModeLabelKey(this.viewMode))
     const arrow = this.sortDirection === 'asc' ? ' ↑' : ' ↓'
@@ -4069,7 +4078,7 @@ export struct LibraryPage {
 
   @Computed
   private get simpleToolLevel(): number {
-    if (!this.showRandomReading || this.simpleToolsWidth <= 0) return 0
+    if (this.randomReadingMode === 'off' || this.simpleToolsWidth <= 0) return 0
     const ui = this.getUIContext()
     const measure = (label: string, size: number = ThemeConstants.FONT_SIZE_BODY): number =>
       ui.px2vp(ui.getMeasureUtils().measureText({ textContent: label, fontSize: `${size}fp`,
@@ -4093,7 +4102,7 @@ export struct LibraryPage {
       }
       .layoutWeight(1)
 
-      if (this.showRandomReading) {
+      if (this.randomReadingMode !== 'off') {
         KomaIconButton({
           icon: $r('sys.symbol.shuffle'), accessibilityLabel: s('library_random_reading'),
           isEnabled: this.categoryReady() && this.displayedComics.length > 0,
@@ -4984,7 +4993,7 @@ export struct LibraryPage {
     this.showLibraryBadges = preferencesValue.showBadges
     this.showLibraryChapterCount = preferencesValue.showChapterCount
     this.showLibraryUncategorized = preferencesValue.showUncategorized
-    this.showRandomReading = preferencesValue.showRandomReading
+    this.randomReadingMode = preferencesValue.randomReadingMode
     this.showContinueReadingCard = preferencesValue.showContinueReadingCard
     this.filterCategory = category
     if (!this.privateShelf) {

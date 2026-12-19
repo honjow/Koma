@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-20T07:16:30+08:00",
+  "updatedAt": "2026-12-20T07:27:03+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -98,11 +98,15 @@
         "READER_NEXT_BOOK_TITLE_ORDER"
       ],
       "registeredAt": "2026-12-20T07:09:03+08:00",
-      "updatedAt": "2026-12-20T07:09:03+08:00",
-      "status": "197 和 237 两种布局已核对，237 已从国漫随机进入阅读器并返回",
-      "result": "现代书架紧邻数量，简洁书架在排序左侧。只从当前分类筛选后的可读作品抽取，按原进度继续。237 关闭后不占位，重新打开恢复。197 空筛选禁用。",
+      "updatedAt": "2026-12-20T07:27:03+08:00",
+      "status": "197 验证书名章节与方向分开提示，237 验证随机进入作品页及关闭入口",
+      "result": "现代书架在数量右边，简洁书架在排序左侧。随机范围跟随当前分类与筛选。默认直接阅读，跳过未匹配的 Mihon 占位作品及无章节作品。可选打开作品页或关闭。两台恢复现代模式、全部分类、默认直接阅读。",
       "remaining": "未实测独立隐私书架。数据库回归的四项失败在改前代码同样出现。",
       "evidence": [
+        ".hvigor/outputs/random-shelf/build06.log",
+        ".hvigor/outputs/random-shelf/mode-library_smart_categories.log",
+        ".hvigor/outputs/random-shelf/mode-shared_reader_chapter_picker.log",
+        ".hvigor/outputs/random-shelf/mode-preference_rollback_failures.log",
         ".hvigor/outputs/random-shelf/build03.log",
         ".hvigor/outputs/random-shelf/smart3.log",
         ".hvigor/outputs/random-shelf/baseline.log",
@@ -15740,6 +15744,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "random-reading-modes-20261220",
+      "at": "2026-12-20T07:27:03+08:00",
+      "itemId": "LIBRARY_RANDOM_READING",
+      "kind": "verification",
+      "title": "随机阅读合并为三档，直接阅读分开提示",
+      "detail": "197 验证书名章节与方向分开提示，237 验证随机进入作品页及关闭入口"
+    },
     {
       "id": "next-book-entry-category-20261220",
       "at": "2026-12-20T07:16:30+08:00",

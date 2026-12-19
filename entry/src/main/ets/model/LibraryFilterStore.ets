@@ -23,6 +23,7 @@ export type LibraryRuntimeSourceFilter = string
 export type LibrarySourceFilter = 'all' | 'local' | 'private' | 'komga' | 'kavita' | 'suwayomi' | 'opds' | 'webdav' | 'source_package' | LibraryServerSourceFilter | LibraryRuntimeSourceFilter
 export type LibraryAvailabilityFilter = 'all' | 'downloaded' | 'fully_downloaded' | 'partially_downloaded' | 'not_downloaded'
 export type LibraryMetadataStatusFilter = 'all' | 'ongoing' | 'completed' | 'hiatus' | 'cancelled' | 'unknown'
+export type RandomReadingMode = 'read' | 'detail' | 'off'
 export type LibraryViewMode = 'grid' | 'cover_grid' | 'list'
 export const LIBRARY_VIEW_MODES: LibraryViewMode[] = ['grid', 'cover_grid', 'list']
 
@@ -59,7 +60,7 @@ export interface LibraryFilterPreferences extends LibraryDefaultSortPreference {
   showChapterCount: boolean
   showUncategorized: boolean
   independentPrivateShelf: boolean
-  showRandomReading: boolean
+  randomReadingMode: RandomReadingMode
   showContinueReadingCard: boolean
   source: LibrarySourceFilter
   readState: LibraryReadStateFilter
@@ -81,7 +82,7 @@ export interface LibraryFilterPreferenceChanges {
   showChapterCount?: boolean
   showUncategorized?: boolean
   independentPrivateShelf?: boolean
-  showRandomReading?: boolean
+  randomReadingMode?: RandomReadingMode
   showContinueReadingCard?: boolean
   source?: LibrarySourceFilter
   readState?: LibraryReadStateFilter
@@ -116,7 +117,7 @@ const LIBRARY_SHOW_BADGES_KEY: string = 'library.showBadges'
 const LIBRARY_SHOW_CHAPTER_COUNT_KEY: string = 'library.showChapterCount'
 const LIBRARY_SHOW_UNCATEGORIZED_KEY: string = 'library.showUncategorized'
 const LIBRARY_INDEPENDENT_PRIVATE_SHELF_KEY: string = 'library.independentPrivateShelf'
-const RANDOM_READING_KEY: string = 'library.showRandomReading'
+const RANDOM_READING_KEY: string = 'library.randomReadingMode'
 const LIBRARY_SHOW_CONTINUE_READING_CARD_KEY: string = 'library.showContinueReadingCard'
 const LIBRARY_FILTER_SOURCE_KEY: string = 'library.filter.source'
 const LIBRARY_FILTER_READ_STATE_KEY: string = 'library.filter.readState'
@@ -138,7 +139,7 @@ export const DEFAULT_LIBRARY_FILTER_PREFERENCES: LibraryFilterPreferences = {
   showChapterCount: false,
   showUncategorized: true,
   independentPrivateShelf: false,
-  showRandomReading: true,
+  randomReadingMode: 'read',
   showContinueReadingCard: true,
   source: 'all',
   readState: 'all',
@@ -319,6 +320,8 @@ export class LibraryFilterStore {
     const readState = store.getSync(LIBRARY_FILTER_READ_STATE_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.readState) as string
     const category = store.getSync(LIBRARY_FILTER_CATEGORY_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.category) as string
     const showUncategorized = readShowUncategorized(store)
+    const randomMode = store.getSync(RANDOM_READING_KEY, 'read')
+
     const availability = store.getSync(LIBRARY_FILTER_AVAILABILITY_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.availability) as string
     const metadataStatus = store.getSync(LIBRARY_FILTER_METADATA_STATUS_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.metadataStatus) as string
     const density = normalizeListDensity(listDensity)
@@ -345,7 +348,7 @@ export class LibraryFilterStore {
       showUncategorized,
       independentPrivateShelf: store.getSync(LIBRARY_INDEPENDENT_PRIVATE_SHELF_KEY,
         DEFAULT_LIBRARY_FILTER_PREFERENCES.independentPrivateShelf) === true,
-      showRandomReading: store.getSync(RANDOM_READING_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.showRandomReading) !== false,
+      randomReadingMode: randomMode === 'detail' || randomMode === 'off' ? randomMode : 'read',
       showContinueReadingCard: store.getSync(LIBRARY_SHOW_CONTINUE_READING_CARD_KEY,
         DEFAULT_LIBRARY_FILTER_PREFERENCES.showContinueReadingCard) !== false,
       source: normalizeSource(source),
@@ -382,8 +385,8 @@ export class LibraryFilterStore {
     if (changes.independentPrivateShelf !== undefined) {
       writes.push({ key: LIBRARY_INDEPENDENT_PRIVATE_SHELF_KEY, value: changes.independentPrivateShelf })
     }
-    if (changes.showRandomReading !== undefined) {
-      writes.push({ key: RANDOM_READING_KEY, value: changes.showRandomReading })
+    if (changes.randomReadingMode !== undefined) {
+      writes.push({ key: RANDOM_READING_KEY, value: changes.randomReadingMode })
     }
     if (changes.showContinueReadingCard !== undefined) {
       writes.push({ key: LIBRARY_SHOW_CONTINUE_READING_CARD_KEY, value: changes.showContinueReadingCard })

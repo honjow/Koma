@@ -8,6 +8,7 @@ import { LibraryTitleOrder } from './LibraryTitleSort'
 export interface ReaderShelfScope {
   category: string
   smartMembers?: Set<string>
+  randomWork?: string
 }
 
 export async function readerShelfBooks(library: LibraryStore, scope: ReaderShelfScope | undefined,

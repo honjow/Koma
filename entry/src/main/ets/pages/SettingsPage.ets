@@ -70,6 +70,7 @@ import {
   LibraryFilterPreferences,
   LibraryFilterPreferenceChanges,
   LibraryFilterStore,
+  RandomReadingMode,
   DEFAULT_LIBRARY_FILTER_PREFERENCES,
   LIBRARY_LAYOUT_MODES,
   LIBRARY_VIEW_MODES,
@@ -475,7 +476,7 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.arrow_clockwise') },
         { key: 'library-layout-mode', titleKey: 'library_layout_title', detailKey: 'library_layout_description',
           leadingIcon: $r('sys.symbol.rectangle_grid_1x2') },
-        { key: 'library-random-reading', titleKey: 'settings_show_random_reading',
+        { key: 'library-random-reading', titleKey: 'library_random_reading',
           detailKey: '', leadingIcon: $r('sys.symbol.shuffle') },
         { key: 'library-view-mode', titleKey: 'settings_row_library_view_mode_title', detailKey: 'settings_row_library_view_mode_detail',
           leadingIcon: $r('sys.symbol.square_grid_2x2') },
@@ -897,7 +898,7 @@ export struct SettingsPage {
   @Local private showLibraryChapterCount: boolean = false
   @Local private showLibraryUncategorized: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized
   @Local private independentPrivateShelf: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.independentPrivateShelf
-  @Local private showRandomReading: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showRandomReading
+  @Local private randomReadingMode: RandomReadingMode = DEFAULT_LIBRARY_FILTER_PREFERENCES.randomReadingMode
   @Local private showLibraryContinueReadingCard: boolean = true
   @Local private trackerAutoSyncEnabled: boolean = DEFAULT_TRACKER_PREFERENCES.autoSyncEnabled
   @Local private trackerUpdateStrategy: TrackerUpdateStrategy = DEFAULT_TRACKER_PREFERENCES.updateStrategy
@@ -1006,6 +1007,8 @@ export struct SettingsPage {
     if (row.key === 'detail-read-style') return s(DETAIL_READ_STYLE_LABELS[this.appearanceState.detailReadStyle])
     if (row.key === 'detail-read-position') return s(MANGA_DETAIL_READ_POSITION_LABELS[this.effectiveDetailReadPosition()])
     if (row.key === 'auto-hide-bottom-bar') return s(BOTTOM_BAR_DISPLAY_LABELS[this.appearanceState.bottomBarDisplayMode])
+    if (row.key === 'library-random-reading') return s(this.randomReadingMode === 'off' ? 'common_off' :
+      this.randomReadingMode === 'detail' ? 'library_random_detail' : 'library_random_direct')
     if (row.key === 'show-resume-mini-bar') return s(RESUME_MINI_BAR_LABELS[this.appearanceState.resumeMiniBarMode])
     if (row.key === 'language') {
       return LanguageSettings.label(this.language.mode)
@@ -2423,6 +2426,11 @@ export struct SettingsPage {
     this.saveLibraryFilterChanges({ gridSpacing }, s('library_category_display_save_failed'))
   }
 
+  private saveRandomReadingMode(randomReadingMode: RandomReadingMode): void {
+    this.randomReadingMode = randomReadingMode
+    this.saveLibraryFilterChanges({ randomReadingMode }, s('settings_random_reading_save_failed'))
+  }
+
   private saveLayoutMotion(layoutMotion: LibraryLayoutMotion): void {
     this.libraryLayoutMotion = layoutMotion
     this.saveLibraryFilterChanges({ layoutMotion }, s('library_category_display_save_failed'))
@@ -2704,7 +2712,7 @@ export struct SettingsPage {
       row.key === 'library-layout-mode' || row.key === 'library-view-mode' ||
       row.key === 'list-density' ||
       row.key === 'grid-spacing' ||
-      row.key === 'layout-motion' ||
+      row.key === 'library-random-reading' || row.key === 'layout-motion' ||
       row.key === 'library-update-interval' || row.key === 'source-health-interval' ||
       row.key === 'tracker-update-strategy'
   }
@@ -2714,7 +2722,7 @@ export struct SettingsPage {
       row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
       row.key === 'library-background-update' || row.key === 'library-auto-update' ||
       row.key === 'library-badges' || row.key === 'library-chapter-count' || row.key === 'library-uncategorized' ||
-      row.key === 'library-random-reading' || row.key === 'library-continue-reading-card' || row.key === 'library-independent-private-shelf' ||
+      row.key === 'library-continue-reading-card' || row.key === 'library-independent-private-shelf' ||
       row.key === 'cache-auto-clean' ||
       row.key === 'download-wifi-only' || row.key === 'download-save-as-cbz' ||
       row.key === 'download-notifications' ||
@@ -2747,7 +2755,6 @@ export struct SettingsPage {
     if (row.key === 'library-chapter-count') return this.showLibraryChapterCount
     if (row.key === 'library-uncategorized') return this.showLibraryUncategorized
     if (row.key === 'library-independent-private-shelf') return this.independentPrivateShelf
-    if (row.key === 'library-random-reading') return this.showRandomReading
     if (row.key === 'library-continue-reading-card') return this.showLibraryContinueReadingCard
     if (row.key === 'cache-auto-clean') {
       return this.imageCacheAutoCleanEnabled
@@ -2844,9 +2851,6 @@ export struct SettingsPage {
     } else if (row.key === 'library-independent-private-shelf') {
       this.independentPrivateShelf = value
       this.saveLibraryFilterChanges({ independentPrivateShelf: value }, s('settings_library_independent_private_shelf_save_failed'))
-    } else if (row.key === 'library-random-reading') {
-      this.showRandomReading = value
-      this.saveLibraryFilterChanges({ showRandomReading: value }, s('settings_random_reading_save_failed'))
     } else if (row.key === 'library-continue-reading-card') {
       this.showLibraryContinueReadingCard = value
       this.saveLibraryFilterChanges({ showContinueReadingCard: value }, s('settings_library_continue_reading_card_save_failed'))
@@ -3164,6 +3168,13 @@ export struct SettingsPage {
         this.SelectionMenuItem(select, s('library_list_density_compact'), this.libraryGridSpacing === 'compact', () => { this.saveLibraryGridSpacing('compact') })
         this.SelectionMenuItem(select, s('common_standard'), this.libraryGridSpacing === 'standard', () => { this.saveLibraryGridSpacing('standard') })
         this.SelectionMenuItem(select, s('library_list_density_comfortable'), this.libraryGridSpacing === 'comfortable', () => { this.saveLibraryGridSpacing('comfortable') })
+      } else if (row.key === 'library-random-reading') {
+        this.SelectionMenuItem(select, s('library_random_direct'), this.randomReadingMode === 'read',
+          () => { this.saveRandomReadingMode('read') })
+        this.SelectionMenuItem(select, s('library_random_detail'), this.randomReadingMode === 'detail',
+          () => { this.saveRandomReadingMode('detail') })
+        this.SelectionMenuItem(select, s('common_off'), this.randomReadingMode === 'off',
+          () => { this.saveRandomReadingMode('off') })
       } else if (row.key === 'layout-motion') {
         this.SelectionMenuItem(select, s('settings_motion_staggered'), this.libraryLayoutMotion === 'staggered',
           () => { this.saveLayoutMotion('staggered') })
@@ -3970,7 +3981,7 @@ export struct SettingsPage {
     this.showLibraryChapterCount = preferences.showChapterCount
     this.showLibraryUncategorized = preferences.showUncategorized
     this.independentPrivateShelf = preferences.independentPrivateShelf
-    this.showRandomReading = preferences.showRandomReading
+    this.randomReadingMode = preferences.randomReadingMode
     this.showLibraryContinueReadingCard = preferences.showContinueReadingCard
   }
 

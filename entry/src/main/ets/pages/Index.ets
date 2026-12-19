@@ -547,6 +547,7 @@ struct Index {
     request.preferencesReadWrite = true
     this.sharedReaderCatalogHost = this.createReaderLabCatalogHost(true)
     this.sharedReaderCatalogHost.cachedEntry = resume?.cachedChapter
+    this.sharedReaderCatalogHost.randomEntry = newRoute && this.readerShelfScope?.randomWork === config.comicId
     this.sharedReaderRequest = request
     return resume?.cachedChapter !== undefined
   }

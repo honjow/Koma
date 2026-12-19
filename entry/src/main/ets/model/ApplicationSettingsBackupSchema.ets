@@ -48,7 +48,7 @@ export const PORTABLE_FIELDS: Record<string, string[]> = {
     'library.sort', 'library.sortDirection', 'library.sortConfigured', 'library.viewMode', 'library.layoutMode', 'library.listDensity',
     'library.gridSpacing', 'library.layoutMotion', 'library.showBadges', 'library.showChapterCount', 'library.showUncategorized',
     'library.independentPrivateShelf',
-    'library.showContinueReadingCard', 'library.showRandomReading',
+    'library.showContinueReadingCard', 'library.randomReadingMode',
     'library.filter.source', 'library.filter.readState', 'library.filter.category',
     'library.filter.availability', 'library.filter.metadataStatus', 'library.gridColumnWidth',
   ],
@@ -98,6 +98,8 @@ function checkPortableValue(name: string, key: string, value: ApplicationSetting
     if (typeof value !== 'number' || value < 0) throw new Error('backup_application_settings_invalid')
   } else if (name === 'koma_library_filter_preferences' && key === 'library.gridSpacing') {
     if (value !== 'compact' && value !== 'standard' && value !== 'comfortable') throw new Error('backup_application_settings_invalid')
+  } else if (name === 'koma_library_filter_preferences' && key === 'library.randomReadingMode') {
+    if (value !== 'read' && value !== 'detail' && value !== 'off') throw new Error('backup_application_settings_invalid')
   } else if (name === 'koma_library_filter_preferences' && key === 'library.layoutMotion') {
     if (value !== 'staggered' && value !== 'synchronized' && value !== 'off') throw new Error('backup_application_settings_invalid')
   } else if (name === 'koma_download_notifications_v1') {

@@ -268,6 +268,7 @@ export struct KomaReaderLabPage {
   @Local private routeActive: boolean = false
   @Local private preparingEntryPreferences: boolean = false
   private entryDirectionShown: boolean = false
+  private directionTimer: number = -1
   @Local private entryDirectionPending: boolean = false
   @Local private preloadNetworkWifi: boolean = false
   private preloadNetworkMonitor: ReaderPreloadNetworkMonitor | null = null
@@ -635,6 +636,7 @@ export struct KomaReaderLabPage {
     this.surfaceEntries = []
     if (this.request.readingChrome) this.session = null
     this.readerClosed = false
+    this.cancelDirectionTimer()
     this.entryDirectionShown = false
     this.entryDirectionPending = false
     this.preparingEntryPreferences = false
@@ -789,13 +791,44 @@ export struct KomaReaderLabPage {
     }
   }
 
+  private cancelDirectionTimer(): void {
+    if (this.directionTimer >= 0) clearTimeout(this.directionTimer)
+    this.directionTimer = -1
+  }
+
   /** Announce the applied policy only after the entry's direction is settled. */
   @Monitor('routeActive', 'entryReady', 'labVisibility.foreground', 'session', 'entryDirectionPending')
   private showEntryDirection(): void {
     const session = this.session
+    if (!this.routeActive || !this.labVisibility.foreground) this.cancelDirectionTimer()
     if (!this.productionEntry || !this.routeActive || !this.labVisibility.foreground || !this.entryReady ||
       this.readerClosed || this.entryDirectionPending || this.entryDirectionShown || session === null) return
     this.entryDirectionShown = true
+    if (this.catalogHost?.randomEntry && this.adapter) {
+      const unit = this.unitKey
+      const title = this.adapter.workTitle(unit).trim()
+      const chapter = this.adapter.chapterTitle(unit).trim()
+      const message = [title, chapter].filter((line: string): boolean => line.length > 0).join('\n')
+      if (message) {
+        try {
+          // Allow the system toast to finish dismissing before announcing the applied direction.
+          this.getUIContext().getPromptAction().showToast(komaToastOptions({ message, duration: 2400 }))
+          this.directionTimer = setTimeout((): void => {
+            this.directionTimer = -1
+            if (this.session === session && this.unitKey.equals(unit)) this.announceDirection()
+          }, 2900)
+          return
+        } catch (error) {
+          DiagnosticLogger.exception('reader', 'random_entry_toast_failed', error as Error)
+        }
+      }
+    }
+    this.announceDirection()
+  }
+
+  private announceDirection(): void {
+    const session = this.session
+    if (!session || this.readerClosed || !this.routeActive || !this.labVisibility.foreground || !this.entryReady) return
     const direction = KomaReaderPreferenceBridge.directionChoice(session.snapshot().policy)
     try {
       this.getUIContext().getPromptAction().showToast(komaToastOptions({
@@ -834,6 +867,7 @@ export struct KomaReaderLabPage {
     this.releaseEnhancementInteraction()
     this.translationAutoEnabled = false
     this.translationSettingsGeneration += 1
+    this.cancelDirectionTimer()
     this.readerClosed = true
     this.authentication?.cancel()
     this.authentication = null
@@ -944,6 +978,7 @@ export struct KomaReaderLabPage {
     this.releaseEnhancementInteraction()
     this.translationAutoEnabled = false
     this.translationSettingsGeneration += 1
+    this.cancelDirectionTimer()
     this.readerClosed = true
     this.readerSettingsSheetShown = false
     this.manualCropTarget = null

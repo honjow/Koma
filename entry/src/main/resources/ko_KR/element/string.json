@@ -4426,7 +4426,8 @@
       "value": "%s 권"
     },
     { "name": "library_random_reading", "value": "무작위 읽기" },
-    { "name": "settings_show_random_reading", "value": "무작위 읽기 버튼 표시" },
+    { "name": "library_random_direct", "value": "바로 읽기" },
+    { "name": "library_random_detail", "value": "작품 정보 열기" },
     { "name": "settings_random_reading_save_failed", "value": "무작위 읽기 설정을 저장하지 못했습니다" },
     {
       "name": "library_count_works",
