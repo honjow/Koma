@@ -1,3 +1,4 @@
+import type { ReaderShelfScope } from '../model/ReaderNextBook'
 import type { ReaderSessionConfig } from '../model/ReaderSessionStore'
 import type { SuwayomiShelf } from '../model/SuwayomiShelf'
 import { connectMangaDetailTransition } from '../state/MangaDetailTransitionState'
@@ -25,6 +26,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { komaAlertOptions } from '../theme/KomaPopupOptions'
 
 export interface MangaDetailRouteParam {
+  shelfScope?: ReaderShelfScope
   suwayomi?: SuwayomiRoute
   /** 本次卡片导航的运行时身份；不属于作品信息或持久化数据。 */
   transitionToken?: number

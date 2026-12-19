@@ -270,7 +270,7 @@ import { LibraryStore } from '../model/LibraryStore'
 import { shelfCategorySnapshotReader, StartupShelf, STARTUP_SHELF_KEY } from '../model/UserDataSnapshot'
 import type { LibraryShelfSyncEdits } from '../model/LibraryRdbStorage'
 import { isPrivateLibraryComic, privateLibraryCategoryIds, showLibraryComic, visibleLibraryMembership } from '../model/LibraryPrivacyVisibility'
-import { nextReaderBook, ReaderNextBook } from '../model/ReaderNextBook'
+import { nextReaderBook, readerShelfBooks, ReaderNextBook, ReaderShelfScope } from '../model/ReaderNextBook'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, LibraryPrivacyState, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
 import { KomaIconButton } from '../components/ui/KomaIconButton'
 import { KomaEmptyState } from '../components/ui/KomaEmptyState'
@@ -978,6 +978,7 @@ struct Index {
   private cleanupProgressCommitted: boolean = false
   private automaticBackupPending: boolean = false
   private pendingTrackerProgressChecked: boolean = false
+  private readerShelfScope?: ReaderShelfScope
   private readerOpenEpoch: number = 0
   private readerManagerReturn?: (returned: boolean) => void
   /**
@@ -1442,7 +1443,7 @@ struct Index {
   }
 
   private openLibraryContinueReading(comicId: ComicId, privateShelf: boolean = false,
-    entry?: ReaderEntrySurface): void {
+    entry?: ReaderEntrySurface, scope?: ReaderShelfScope): void {
     if (privateShelf && (this.topPrivateShelf() === undefined || !this.allowPrivateShelfWork(comicId))) return
     if (!this.canOpenLibraryComic(comicId)) return
     const comic = this.libraryStore.getComic(comicId)
@@ -1451,7 +1452,7 @@ struct Index {
       return
     }
     const chapterId = this.readerChapterIdForComic(comic)
-    void this.openReader(comicId, chapterId, 'resume', undefined, undefined, undefined, entry)
+    void this.openReader(comicId, chapterId, 'resume', undefined, undefined, undefined, entry, undefined, scope)
   }
 
   private canContinueBook(work: string): boolean {
@@ -1464,9 +1465,9 @@ struct Index {
     const epoch = this.readerOpenEpoch
     const active = (): boolean => current() && epoch === this.readerOpenEpoch && this.canContinueBook(work)
     if (!active() || !this.libraryStore.getComicSummary(work)) return undefined
-    await this.libraryStore.prepareShelfSummaries('all', active)
+    const books = await readerShelfBooks(this.libraryStore, this.readerShelfScope, active)
     if (!active()) return undefined
-    return nextReaderBook(this.libraryStore.listShelfSummaries('all'), work, this.privateCategoryIds,
+    return nextReaderBook(books, work, this.privateCategoryIds,
       this.libraryPrivacy.visibleCategoryId, (source?: string): boolean => this.incognito.isSourceEnabled(source))
   }
 
@@ -1483,7 +1484,7 @@ struct Index {
     this.commitReaderWork()
     this.refreshReadingPresentation([work])
     try {
-      await this.openReader(next.id, chapter, 'resume')
+      await this.openReader(next.id, chapter, 'resume', undefined, undefined, undefined, undefined, undefined, this.readerShelfScope)
     } finally {
       if (this.readerOpen && !this.readerClosing) {
         this.syncReadingSessionActivity()
@@ -2441,7 +2442,7 @@ struct Index {
       message: AppStrings.get('device_sync_saved_location'),
       primaryButton: { value: AppStrings.get('common_cancel'), action: (): void => { this.closeReader() } },
       secondaryButton: { value: AppStrings.get('device_sync_start_chapter'), action: (): void => {
-        void this.openSourceReader(request, 'start')
+        void this.openSourceReader(request, 'start', undefined, undefined, undefined, 'snapshot', this.readerShelfScope)
       } },
     }))
   }
@@ -2795,6 +2796,7 @@ struct Index {
     continuationPageIndex?: number,
     entry?: ReaderEntrySurface | 'catalog',
     remoteEntry?: RemoteReadHistoryEntry,
+    scope?: ReaderShelfScope,
   ): Promise<void> {
     if (!this.canOpenLibraryComic(comicId)) return
     const openEpoch = ++this.readerOpenEpoch
@@ -2872,7 +2874,7 @@ struct Index {
         const conflict = await appDeviceSync.waitForReadingSync(syncRequest, syncCurrent)
         if (!syncCurrent()) return
         if (conflict !== undefined) {
-          this.showReadingResumeConflict(conflict, syncRequest)
+          this.showReadingResumeConflict(conflict, syncRequest, scope)
           return
         }
         comic = this.readerComicForOpen(comicId) ?? comic
@@ -2891,7 +2893,7 @@ struct Index {
         if (!isCurrent()) return
         if (validation?.status !== OfflineDownloadedChapterStatus.DOWNLOADED &&
           validation?.status !== OfflineDownloadedChapterStatus.PARTIAL) {
-          await this.openSourceReader(request, intent, offline, continuationPageIndex, entry)
+          await this.openSourceReader(request, intent, offline, continuationPageIndex, entry, 'snapshot', scope)
           return
         }
       }
@@ -2938,6 +2940,7 @@ struct Index {
         if (!isCurrent() || sourceGeneration !== this.sourceReaderOpenRequest || !this.canOpenLibraryComic(comicId)) return
       }
     }
+    this.readerShelfScope = scope
     this.readerOpenIntent = intent
     this.activeSourceReaderRequest = undefined
     const readerDetailVisible = this.isReaderDetailRouteVisible()
@@ -3014,6 +3017,7 @@ struct Index {
     continuationPageIndex?: number,
     entry?: ReaderEntrySurface | 'catalog',
     catalog: SourceReaderCatalogMode = 'snapshot',
+    scope?: ReaderShelfScope,
   ): Promise<void> {
     if (!this.canOpenLibraryComic(request.comicId)) return
     const nextRequest = cloneSourceReaderSessionRequest(request, catalog)
@@ -3063,6 +3067,7 @@ struct Index {
       }
       if (!sourceIncognito) appDeviceSync.beginReadingChapter(nextRequest)
     }
+    this.readerShelfScope = scope
     this.readerOpenIntent = intent
     const readerDetailVisible = this.isReaderDetailRouteVisible()
     const shouldPresentReader = !this.readerOpen || this.readerClosing
@@ -3182,7 +3187,8 @@ struct Index {
     return chapter + ' · ' + (progress.page + 1).toString() + total
   }
 
-  private showReadingResumeConflict(conflict: SyncReadingWorkConflict, request: SourceReaderSessionRequest): void {
+  private showReadingResumeConflict(conflict: SyncReadingWorkConflict, request: SourceReaderSessionRequest,
+    scope?: ReaderShelfScope): void {
     this.readingConflictHold?.()
     this.readingConflictHold = appDeviceSync.holdAutomaticForReview()
     const message = AppStrings.get('device_sync_progress_conflict_message') + '\n' +
@@ -3191,16 +3197,16 @@ struct Index {
     this.getUIContext().showAlertDialog(komaAlertOptions({ title: AppStrings.get('device_sync_progress_conflict_title'), message,
       autoCancel: false,
       primaryButton: { value: AppStrings.get('device_sync_keep_local_progress'), action: (): void => {
-        void this.resolveReadingResumeConflict(conflict, false, request)
+        void this.resolveReadingResumeConflict(conflict, false, request, scope)
       } },
       secondaryButton: { value: AppStrings.get('device_sync_use_remote_progress'), action: (): void => {
-        void this.resolveReadingResumeConflict(conflict, true, request)
+        void this.resolveReadingResumeConflict(conflict, true, request, scope)
       } },
     }))
   }
 
   private async resolveReadingResumeConflict(conflict: SyncReadingWorkConflict, useRemote: boolean,
-    request: SourceReaderSessionRequest): Promise<void> {
+    request: SourceReaderSessionRequest, scope?: ReaderShelfScope): Promise<void> {
     const chosen = useRemote ? conflict.remote : conflict.local
     try {
       await appDeviceSync.resolveReadingResumeConflict(conflict, useRemote)
@@ -3210,14 +3216,14 @@ struct Index {
         if (rawLatest.chapterId !== chosen.chapter) throw new Error('sync_reading_choice_not_applied')
         const latest = mergeSourceReaderResumeRequest(rawLatest, request)
         DiagnosticLogger.info('device-sync', 'reading-choice-applied', `useRemote=${useRemote}`)
-        await this.openSourceReader(latest)
+        await this.openSourceReader(latest, 'resume', undefined, undefined, undefined, 'snapshot', scope)
         return
       }
       if (this.libraryStore.getComicSummary(request.comicId) !== undefined) {
         const progress = this.readerSessionStore.getProgress(request.comicId)
         if (progress !== undefined && progress.chapterId !== chosen.chapter) throw new Error('sync_reading_choice_not_applied')
         DiagnosticLogger.info('device-sync', 'reading-choice-applied', `useRemote=${useRemote} library=true`)
-        await this.openReader(request.comicId, chosen.chapter)
+        await this.openReader(request.comicId, chosen.chapter, 'resume', undefined, undefined, undefined, undefined, undefined, scope)
         return
       }
       throw new Error('sync_reading_choice_not_applied')
@@ -3579,6 +3585,7 @@ struct Index {
     this.readButtonTransition = undefined
     this.entryPreview = undefined
     this.readerOpen = false
+    this.readerShelfScope = undefined
     this.readerWorkDisplay = null
     this.readerClosing = false
     this.readerRouteVisible = false
@@ -3760,7 +3767,7 @@ struct Index {
     if (askConflict !== undefined && askRequest !== undefined) {
       this.syncReadingSessionActivity()
       this.syncReaderContinuationState()
-      this.showReadingResumeConflict(askConflict, askRequest)
+      this.showReadingResumeConflict(askConflict, askRequest, this.readerShelfScope)
       return
     }
     if (syncedChapterId !== undefined && syncedPageIndex !== undefined) {
@@ -3781,9 +3788,10 @@ struct Index {
           chapters: sourceRequest.chapters,
           chaptersResolved: false,
         }
-        await this.openSourceReader(nextRequest, 'resume', undefined, syncedPageIndex)
+        await this.openSourceReader(nextRequest, 'resume', undefined, syncedPageIndex, undefined, 'snapshot', this.readerShelfScope)
       } else {
-        await this.openReader(config.comicId, syncedChapterId, 'resume', undefined, undefined, syncedPageIndex)
+        await this.openReader(config.comicId, syncedChapterId, 'resume', undefined, undefined, syncedPageIndex,
+          undefined, undefined, this.readerShelfScope)
       }
     } else if (refreshedSession !== undefined) {
       appDeviceSync.beginReadingChapter(refreshedSession)
@@ -4268,12 +4276,13 @@ struct Index {
       .then((): void => { this.refreshLibraryUpdateBadge(context) }).catch((): void => {})
   }
 
-  private openLibraryMangaDetail(comicId: ComicId, newInstance: boolean = false, transitionToken?: number): void {
+  private openLibraryMangaDetail(comicId: ComicId, newInstance: boolean = false, transitionToken?: number,
+    scope?: ReaderShelfScope): void {
     if (!this.canOpenLibraryComic(comicId)) return
     // Existing search rows can still refer to the imported ID after a
     // successful link has replaced the corresponding shelf entry.
     if (comicId.startsWith('mihon:')) {
-      void this.openMihonImportedWork(comicId, false)
+      void this.openMihonImportedWork(comicId, false, false, undefined, scope)
       return
     }
     const comic = this.libraryStore.getComicSummary(comicId)
@@ -4296,6 +4305,7 @@ struct Index {
         },
       }
       : { mangaId: comic.id }
+    params.shelfScope = scope
     params.transitionToken = transitionToken
     RouterHelper.pushMangaDetail(params, newInstance)
   }
@@ -4308,6 +4318,7 @@ struct Index {
     const sourceRequest = this.activeSourceReaderRequest
     if (sourceRequest !== undefined && sourceRequest.comicId === comicId) {
       const detailParam: MangaDetailRouteParam = {
+        shelfScope: this.readerShelfScope,
         mangaId: sourceRequest.mangaId,
         sourceId: sourceRequest.sourceId,
         sourceName: sourceRequest.sourceName,
@@ -4353,6 +4364,7 @@ struct Index {
         },
       }
       : { mangaId: comic?.id ?? comicId }
+    detailParam.shelfScope = this.readerShelfScope
     this.appPathStack.pushPath({ name: RouteName.MANGA_DETAIL, param: detailParam }, true)
   }
 
@@ -4651,7 +4663,7 @@ struct Index {
   }
 
   private async openMihonImportedWork(comicId: string, resume: boolean = true, fromHistory: boolean = false,
-    entry?: ReaderCardEntry): Promise<boolean> {
+    entry?: ReaderCardEntry, scope?: ReaderShelfScope): Promise<boolean> {
     let imported = this.libraryStore.getMihonImportWork(comicId)
     if (imported === undefined) return false
     let retryInstalled = false
@@ -4675,7 +4687,7 @@ struct Index {
         source = mihonSourceCandidate(imported, this.sourceRegistry.list(), cache.indexEntries)
       }
       if (!imported.targetComicId && source !== undefined && !source.enabled) {
-        if (!resume) RouterHelper.pushMangaDetail({ mangaId: comicId }, true)
+        if (!resume) RouterHelper.pushMangaDetail({ mangaId: comicId, shelfScope: scope }, true)
         RouterHelper.promptMissingSourceRecovery(this.getUIContext(), source.id, source.name, true, async (): Promise<void> => {
           if (!resume) {
             const top = this.appPathStack.getAllPathName().length - 1
@@ -4683,7 +4695,7 @@ struct Index {
             if (detail?.mangaId !== comicId) return
             this.appPathStack.pop(false)
           }
-          await this.openMihonImportedWork(comicId, resume, fromHistory, entry)
+          await this.openMihonImportedWork(comicId, resume, fromHistory, entry, scope)
         })
         return true
       }
@@ -4739,14 +4751,14 @@ struct Index {
     }
     if (existing !== undefined) {
       if (resume && progress !== undefined && existing.chapters.some((chapter: Chapter): boolean => chapter.id === progress.chapterId)) {
-        await this.openReader(existing.id, progress.chapterId, 'resume', undefined, undefined, undefined, entry)
+        await this.openReader(existing.id, progress.chapterId, 'resume', undefined, undefined, undefined, entry, undefined, scope)
       } else {
         const hasOriginalHistory = resume && (this.libraryStore.readMihonImport(comicId)?.work.history.length ?? 0) > 0
         if (resume && !hasOriginalHistory && existing.chapters.length > 0) {
-          await this.openReader(existing.id, undefined, 'resume', undefined, undefined, undefined, entry)
+          await this.openReader(existing.id, undefined, 'resume', undefined, undefined, undefined, entry, undefined, scope)
         } else {
           if (hasOriginalHistory) this.showToast(AppStrings.get('mihon_import_resume_chapter_unmatched'))
-          this.openLibraryMangaDetail(existing.id, !resume)
+          this.openLibraryMangaDetail(existing.id, !resume, undefined, scope)
         }
       }
     } else if (imported.linkedWork !== undefined) {
@@ -4755,16 +4767,16 @@ struct Index {
       const request = history !== undefined && history.chapterId === progress?.chapterId ?
         sourceReaderSessionRequestFromHistory(history) : undefined
       if (resume && request !== undefined) {
-        await this.openSourceReader(request, 'resume', undefined, undefined, entry)
+        await this.openSourceReader(request, 'resume', undefined, undefined, entry, 'snapshot', scope)
       } else if (detail?.sourceId !== work.sourceId || detail.mangaId !== work.id) {
         if (resume && target !== undefined) this.showToast(AppStrings.get('mihon_import_resume_chapter_unmatched'))
-        RouterHelper.pushMangaDetail({ mangaId: work.id, sourceId: work.sourceId, initialManga: work,
+        RouterHelper.pushMangaDetail({ mangaId: work.id, sourceId: work.sourceId, initialManga: work, shelfScope: scope,
           mihonImportId: target === undefined ? comicId : undefined }, true)
       } else if (resume) {
         this.showToast(AppStrings.get(target === undefined ? 'mihon_import_resume_failed' : 'mihon_import_resume_chapter_unmatched'))
       }
     } else if (!resume) {
-      RouterHelper.pushMangaDetail({ mangaId: comicId }, true)
+      RouterHelper.pushMangaDetail({ mangaId: comicId, shelfScope: scope }, true)
     } else {
       this.showToast(AppStrings.get('mihon_import_original_source_unmatched'))
       // A successful match removes the placeholder from the library. Retire
@@ -6128,14 +6140,16 @@ struct Index {
             onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
               const chrome = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam)
               void this.openReader(mangaId, chapterId, intent, chrome.suwayomi?.comic, undefined, undefined,
-                fromButton ? chrome : 'catalog')
+                fromButton ? chrome : 'catalog', undefined, (param as MangaDetailRouteParam).shelfScope)
             },
             onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
               const importedId = (param as MangaDetailRouteParam).mihonImportId
               const imported = importedId === undefined ? undefined : this.libraryStore.getMihonImportWork(importedId)
-              if (imported !== undefined && !imported.targetComicId) void this.openMihonImportedWork(imported.id)
-              else void this.openSourceReader(request, intent, undefined, undefined,
-                fromButton ? RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam) : 'catalog', 'published')
+              if (imported !== undefined && !imported.targetComicId) {
+                void this.openMihonImportedWork(imported.id, true, false, undefined, (param as MangaDetailRouteParam).shelfScope)
+              } else void this.openSourceReader(request, intent, undefined, undefined,
+                fromButton ? RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam) : 'catalog', 'published',
+                (param as MangaDetailRouteParam).shelfScope)
             },
             onMihonCatalogReady: async (snapshot: SourceMangaDetailSnapshot, fingerprint: string,
               isCurrent: () => boolean): Promise<boolean> => {
@@ -7556,11 +7570,11 @@ struct Index {
       presentationByComicId: this.presentationByComicId,
       sourceRegistry: this.sourceRegistry,
       libraryPersistenceService: this.ensureLibraryPersistenceService(),
-      onOpenMangaDetail: (comicId: ComicId) => {
-        this.openLibraryMangaDetail(comicId)
+      onOpenMangaDetail: (comicId: ComicId, scope: ReaderShelfScope) => {
+        this.openLibraryMangaDetail(comicId, false, undefined, scope)
       },
-      onRandomReading: (comicId: ComicId) => {
-        this.openLibraryContinueReading(comicId, privateChrome !== undefined)
+      onRandomReading: (comicId: ComicId, scope: ReaderShelfScope) => {
+        this.openLibraryContinueReading(comicId, privateChrome !== undefined, undefined, scope)
       },
       onContinueReading: (comicId: ComicId, bounds: ReaderCardBounds) => {
         this.openLibraryContinueReading(comicId, privateChrome !== undefined, new ReaderCardEntry(bounds, privateChrome))

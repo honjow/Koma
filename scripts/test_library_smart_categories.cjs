@@ -93,6 +93,23 @@ function book(id,source=id){return {id,title:id,sortTitle:id,sourceKind:models.C
  chapters:[0,1].map(index=>({id:id+index,comicId:id,title:''+index,index,pageCount:1,pages:[],createdAt:1,updatedAt:1,sortKey:''+index,sourcePath:''+index}))}}
 const rule=(method,value,exclude=false)=>({method,value,exclude})
 const group=filters=>({id:'smart:1',name:'Smart',sortOrder:0,createdAt:1,updatedAt:1,filters})
+test('next title follows the category used to enter a multi-category book', async () => {
+ const store = new InMemoryLibraryStore()
+ const { readerShelfBooks, nextReaderBook } = load('model/ReaderNextBook')
+ for (const [id, categoryIds] of [['1', ['A', 'B']], ['2', ['B']], ['10', ['A']], ['11', ['A']], ['12', []]]) {
+  store.addComic({ ...book(id), categoryIds })
+ }
+ const next = async (scope, id = '1') => nextReaderBook(await readerShelfBooks(store, scope, () => true),
+  id, new Set(), '', () => false)?.id
+ assert.equal(await next({category:'A'}), '10')
+ assert.equal(await next({category:'B'}), '2')
+ assert.equal(await next({category:'all'}), '2')
+ assert.equal(await next({category:'A'}, '10'), '11')
+ assert.equal(await next({category:'A'}, '11'), undefined)
+ assert.equal(await next({category:'smart', smartMembers:new Set(['1','11'])}), '11')
+ assert.equal(await next({category:'deleted'}), undefined)
+})
+
 test('title sorting and next book agree on each number in a series title', () => {
  const store = new InMemoryLibraryStore()
  const { nextReaderBook } = load('model/ReaderNextBook')
@@ -227,7 +244,7 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
 
 test('smart counts belong to the published group even when two groups read the same public summaries', () => {
  const Shelf = shelfSubject(['projectShelfWorks', 'publishShelfProjection', 'filterSmartCategoryComics',
-  'filterMetadataStatusComics', 'categoryReady', 'readRandomWork', 'syncModernActions'], {
+  'filterMetadataStatusComics', 'categoryReady', 'readingScope', 'readRandomWork', 'syncModernActions'], {
   readableShelfWork: load('model/ReaderNextBook').readableShelfWork, UIUtils: { getTarget: rows => rows },
   comicMatchesSmartCategory: smart.comicMatchesSmartCategory, showLibraryComic, LIBRARY_COUNT_DURATION: 1,
   s: String, libraryViewModeLabelKey: String, librarySortLabel: String, librarySortSummary: String,
@@ -258,7 +275,12 @@ test('smart counts belong to the published group even when two groups read the s
  shelf.publishShelfProjection(project(first))
  assert.deepEqual(counts(), ['1', '2'])
  const opened = []
- Object.assign(shelf, { active: true, showRandomReading: true, onRandomReading: id => opened.push(id) })
+ Object.assign(shelf, { active: true, showRandomReading: true, selectedSmartCategory: () => first,
+  onRandomReading: (id, scope) => {
+   assert.equal(scope.category, first.id)
+   assert.deepEqual([...scope.smartMembers], ['a', 'b'])
+   opened.push(id)
+  } })
  shelf.readRandomWork()
  assert.deepEqual(opened, ['a'])
  const warmed = project(empty)

@@ -1,6 +1,24 @@
+import type { LibraryStore } from './LibraryStore'
 import type { Comic } from './ComicModels'
 import { isPrivateLibraryComic, showLibraryComic } from './LibraryPrivacyVisibility'
 import { LibraryTitleOrder } from './LibraryTitleSort'
+
+// The entry category belongs to this navigation, never infer it from a multi-category work.
+// Smart groups have no stored membership. Keep their entry set even if reading changes the rule.
+export interface ReaderShelfScope {
+  category: string
+  smartMembers?: Set<string>
+}
+
+export async function readerShelfBooks(library: LibraryStore, scope: ReaderShelfScope | undefined,
+  current: () => boolean): Promise<Comic[]> {
+  const members = scope?.smartMembers
+  const category = members ? 'all' : scope?.category ?? 'all'
+  await library.prepareShelfSummaries(category, current)
+  if (!current()) return []
+  const books = library.listShelfSummaries(category)
+  return members ? books.filter((comic: Comic): boolean => members.has(comic.id)) : books
+}
 
 export interface ReaderNextBook {
   id: string

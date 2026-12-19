@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-20T07:09:03+08:00",
+  "updatedAt": "2026-12-20T07:16:30+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -768,11 +768,14 @@
         "READER_EXPLICIT_END_OF_WORK_TOAST",
         "LIBRARY_NATURAL_TITLE_ORDER"
       ],
-      "updatedAt": "2026-12-15T19:17:42+08:00",
-      "status": "已支持末页再次前翻续读下一本，197 已验证本地归档",
-      "result": "正常翻页仍先读下一章。全书末页再向前翻一次提示书名，提示期间再翻才切换。下一本按标题自然升序查找，保留已有进度，未读作品从开头开始，排到末尾不循环。书架保持最近阅读排序时，197 从第 2 卷续到第 10 卷、第 11 卷，一次返回原详情，常亮恢复原值。",
-      "remaining": "真机覆盖本地 CBZ 的上滑确认和分页末页单次提示。点按连续切书、在线作品和隐私分类未做实机验收。",
+      "updatedAt": "2026-12-20T07:16:30+08:00",
+      "status": "末页续读沿用书架入口分类，多分类回归已通过",
+      "result": "正常翻页仍先读下一章。全书末页再向前翻一次提示书名，提示期间再翻才切换。原先固定查全部，现按用户进入的分类查找，智能分类保留进入时成员。下一本按标题自然升序查找，保留已有进度，未读作品从开头开始，排到末尾不循环。书架保持最近阅读排序时，197 从第 2 卷续到第 10 卷、第 11 卷，一次返回原详情，常亮恢复原值。",
+      "remaining": "本轮没有在真实书架上跳到末页或改变已读状态来验证多分类连续切书。197 已验分类随机进入阅读器，237 已验分类卡片经详情续读。",
       "evidence": [
+        ".hvigor/outputs/random-shelf/scope.log",
+        ".hvigor/outputs/random-shelf/reader.log",
+        ".hvigor/outputs/random-shelf/build05.log",
         ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/title-order-1.5x.gif",
         ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/first-end/first-boundary.gif",
         ".hvigor/outputs/next-book-1215/device197__ALN-AL80/not-applicable/portrait-1260x2720/next-book/switch10/vol-2-to-10.gif",
@@ -15737,6 +15740,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "next-book-entry-category-20261220",
+      "at": "2026-12-20T07:16:30+08:00",
+      "itemId": "READER_NEXT_BOOK_TITLE_ORDER",
+      "kind": "verification",
+      "title": "按书架入口分类选择下一本",
+      "detail": "同一作品从 A、B 和全部进入，按标题分别接续。到分类末尾不跨组。覆盖未找到分类与智能分类成员快照。"
+    },
     {
       "id": "random-shelf-20261220",
       "at": "2026-12-20T07:09:03+08:00",

@@ -1,4 +1,4 @@
-import { readableShelfWork } from '../model/ReaderNextBook'
+import { readableShelfWork, ReaderShelfScope } from '../model/ReaderNextBook'
 import { HostedShelf } from '../model/HostedShelf'
 import { ServerReadBatch, suwayomiDownloadFailureMessage } from '../model/PrivateLibraryFeedback'
 import { resumeLabel } from '../components/ResumeCardContent'
@@ -584,8 +584,8 @@ export struct LibraryPage {
   @Param presentationByComicId: LibraryPresentationByComicId = new Map<ComicId, LibraryComicPresentation>()
   @Param sourceRegistry: SourceRuntimeRegistry = appSourceRuntimeRegistry
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
-  @Event onOpenMangaDetail: (comicId: ComicId) => void = (_comicId: ComicId) => {}
-  @Event onRandomReading: (comicId: ComicId) => void = (_id) => {}
+  @Event onOpenMangaDetail: (comicId: ComicId, scope: ReaderShelfScope) => void = (_comicId: ComicId) => {}
+  @Event onRandomReading: (comicId: ComicId, scope: ReaderShelfScope) => void = (_id) => {}
   @Event onContinueReading: (comicId: ComicId, bounds: ReaderCardBounds) => void = (_id, _bounds) => {}
   @Event onProgressStoreReloadRequested: () => void = () => {}
   @Event onReadingStateChanged: (comicIds: string[]) => void = () => {}
@@ -709,6 +709,12 @@ export struct LibraryPage {
     return this.displayedCategory === this.filterCategory && !this.isProjectionPending() && !this.lockedCategoryWorks()
   }
 
+  private readingScope(): ReaderShelfScope {
+    const category = this.displayedCategory ?? this.filterCategory
+    if (category !== this.filterCategory || !this.selectedSmartCategory()) return { category }
+    return { category, smartMembers: new Set(this.displayedCategoryComics.map((comic: Comic): string => comic.id)) }
+  }
+
   private readRandomWork(): void {
     if (!this.active || !this.showRandomReading || this.selectionMode || !this.categoryReady() ||
       (this.layoutMode === 'modern' && this.modernPageAnimating) || !this.displayedComics.length) return
@@ -717,7 +723,7 @@ export struct LibraryPage {
       this.showToast(s('common_unavailable'))
       return
     }
-    this.onRandomReading(works[Math.floor(Math.random() * works.length)].id)
+    this.onRandomReading(works[Math.floor(Math.random() * works.length)].id, this.readingScope())
   }
 
   @Monitor('showRandomReading', 'layoutMode', 'viewMode', 'sortBy', 'sortDirection', 'filterSource', 'filterReadState', 'filterAvailability',
@@ -3223,7 +3229,7 @@ export struct LibraryPage {
       this.showToast(s('common_unavailable'))
       return
     }
-    this.onOpenMangaDetail(comicId)
+    this.onOpenMangaDetail(comicId, this.readingScope())
   }
 
   private handleComicTouch(comicId: ComicId, event: TouchEvent): void {
