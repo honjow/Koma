@@ -31,7 +31,7 @@ function fixture() {
   const keyed = load('../model/UserKeyedRecords', () => ({}))
   const sourcePersistence = load('SourcePreferencePersistence', name =>
     name === '../model/UserDataDatabase' ? database : keyed)
-  const exports = load('SourceSettingsStore', name => {
+  function dependencies(name) {
     if (name === './SourcePreferencePersistence') return sourcePersistence
     if (name === '@kit.CoreFileKit') return { fileIo: io }
     if (name === '../model/AppFileTextPersistence') return { writeAppTextFile }
@@ -42,11 +42,28 @@ function fixture() {
       runRegisteredSourceRequestByIdAsync: async (...args) => run(...args) }
     if (name === './SourceRuntimeEnvironment') return { sourceRuntimeLocaleRevision: () => 'fixture-locale' }
     return {}
-  })
+  }
+  const exports = load('SourceSettingsStore', dependencies)
   const store = new exports.SourceSettingsStore(); store.configure({ filesDir: '/app' })
   return { file, original, disk, io, writeAppTextFile, store, exports, requests, rdb,
+    filters: () => load('SourceFilterPreferencesStore', dependencies).appSourceFilterPreferencesStore,
     reads: () => reads, failWrite: value => { failWrite = value } }
 }
+
+test('restored source filters keep supported choices and reject unknown saved formats', t => {
+  const f = fixture()
+  t.after(() => f.rdb.close())
+  const filters = f.filters()
+  filters.configure({ filesDir: '/app' })
+  filters.importAll({ A: { browse: { enabled: false, oldChoice: 'old', invalid: { nested: true } } } })
+  assert.deepEqual(filters.exportAll(), { A: { browse: { enabled: false, oldChoice: 'old' } } })
+  assert.deepEqual(filters.loadForSource('A', 'browse', [{ id: 'enabled', type: 'check' }]), { enabled: false })
+  const name = '/app/source-runtime/source-filter-preferences.json'
+  const invalid = JSON.stringify({ schemaVersion: 999, sources: {} })
+  f.disk.set(name, invalid)
+  assert.throws(() => filters.exportAll(), /source_filter_preferences_invalid/)
+  assert.equal(f.disk.get(name), invalid)
+})
 
 test('UUID-list settings reject an invalid edit without overwriting the saved source settings', () => {
   const f = fixture(), api = f.exports
@@ -205,7 +222,7 @@ test('settings readers reuse one committed snapshot, cannot mutate it, and faile
   f.failWrite(false); f.store.saveForSource('A', { enabled: true })
   assert.notEqual(f.store.revisionForSource('A'), revision)
   assert.deepEqual(f.store.loadForSource('A'), { enabled: true }); assert.equal(f.reads(), 1)
-  f.store.importAll({ B: { enabled: false } })
+  f.store.importAll({ B: { enabled: false, api_token: 'fixture-only' } })
   assert.deepEqual(f.store.exportAll(), { B: { enabled: false } })
 })
 

@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const ts = require(process.env.KOMA_TYPESCRIPT_PATH || 'typescript')
+const ts = require(process.env.KOMA_TYPESCRIPT_PATH || require.resolve('typescript', {
+  paths: [__dirname, '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor'],
+}))
 const actual = { sourceTextOverlay: x => x }
 const { ReaderCancellation } = require('./reader_cancellation_fixture.cjs')(ts)
 const os = require('node:os'), path = require('node:path')

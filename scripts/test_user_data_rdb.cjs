@@ -61,6 +61,39 @@ function fixture(preferences = new Map(), runtimeImports = new Map(), rdb = crea
 
 const plain = value => JSON.parse(JSON.stringify(value))
 
+test('legacy library hydration rejects invalid inputs before replacing the current shelf', () => {
+  const env = fixture()
+  try {
+    const { InMemoryLibraryStore } = env.load('LibraryStore')
+    const { hydrateLibraryStoreFromJson } = env.load('LibraryPersistence')
+    const shelf = new InMemoryLibraryStore()
+    const load = values => hydrateLibraryStoreFromJson(shelf, JSON.stringify(values))
+    load({ schemaVersion: 1, comics: [],
+      customCategories: [{ id: 'custom_keep', name: 'Keep', sortOrder: 0, createdAt: 1, updatedAt: 1 }] })
+    assert.throws(() => load({ schemaVersion: 999, comics: [] }), /Unsupported library/)
+    assert.throws(() => load({ schemaVersion: 1, comics: [null] }), /Invalid library/)
+    assert.deepEqual(shelf.listCustomCategories().map(item => item.name), ['Keep'])
+  } finally { env.close() }
+})
+
+test('reading backups migrate old positions and respect independent chapter state from v3', () => {
+  const env = fixture()
+  try {
+    const { parseReaderBackupSnapshot } = env.load('ReaderSessionStore')
+    const position = { comicId: 'a', chapterId: '1', pageIndex: 9, totalPages: 10,
+      progressRatio: 1, completed: true, updatedAt: 123 }
+    const read = schemaVersion => parseReaderBackupSnapshot(JSON.stringify({ schemaVersion, progress: [position],
+      chapters: [{ comicId: 'a', chapterId: '1', isRead: false, updatedAt: 124 }] }))
+    for (const version of [1, 2, 3, 4]) {
+      const { progress, chapters } = read(version)
+      assert.equal(progress[0].pageIndex, 9)
+      assert.equal(chapters[0].isRead, version <= 2)
+      assert.equal(progress[0].completed, version <= 2)
+    }
+    assert.throws(() => read(999), /Unsupported reader progress/)
+  } finally { env.close() }
+})
+
 test('native recovery image restores business rows without a library JSON snapshot', async () => {
   const env = fixture()
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-native-checkpoint-'))

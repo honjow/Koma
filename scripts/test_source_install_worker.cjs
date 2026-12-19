@@ -492,8 +492,47 @@ function persistenceFixture() {
         permissions:{network:false,hostImports:[],webSessionOrigins:['https://example.org']}}}
     assert.equal(registry.register(input).ok,true);return input
   }
-  return {registry,add,files,reads,writes,opened,closed,directories,unreadable,api,guards,names,set writeFails(value){writeFails=value}}
+  return {registry,add,files,reads,writes,opened,closed,directories,unreadable,api,importer,guards,names,set writeFails(value){writeFails=value}}
 }
+test('new source packages require one root icon while old backups remain readable', () => {
+  const { api, importer, add, files } = persistenceFixture()
+  const { validateSourceArchiveDirectory } = functions('sourceRuntime/SourcePackageImporter.ets',
+    ['isSafeArchiveEntryName', 'archiveEntryIsSymlink', 'validateSourceArchiveDirectory'], importer)
+  const check = (...icons) => validateSourceArchiveDirectory(['manifest.json', 'source.wasm', ...icons]
+    .map(name => ({ name, externalAttributes: 0, uncompressedSize: 8 })))
+  assert.equal(check('icon.png'), undefined)
+  assert.equal(check(), 'missing_icon')
+  assert.equal(check('icon.gif', 'icon.png'), 'invalid_icon')
+  assert.equal(check('sub/icon.png'), 'unsafe_archive_entry')
+
+  const { validateSourcePackageBackupPayload: restore } = functions(registryFile,
+    ['restoredSourcePackageIconBytes', 'validateSourcePackageBackupPayload'], {
+      ...importer, isSourcePackageCompatible: () => true, base64ToBytes: text => Buffer.from(text, 'base64'),
+    })
+  const source = add('demo', { archive: '/packages/demo/source.koma' })
+  const runtime = { wasmPath: 'source.wasm', wasmSha256: '', wasmSizeBytes: 3, maxWasmBytes: 3 }
+  const manifest = { ...source.manifest, schemaVersion: 1, runtime, contentPolicy: {} }
+  const saved = { sourceId: 'demo', version: manifest.package.version, enabled: true, manifest,
+    wasmBase64: 'AQID', wasmByteCount: 3 }
+  const png = { iconPngBase64: 'iVBORw0KGgo=', iconByteCount: 8 }
+  const gif = { schemaVersion: 1, fileName: 'icon.gif', byteCount: 6, base64: 'R0lGODlh' }
+  assert.equal(restore(saved).value.iconBytes, undefined)
+  assert.equal(restore({ ...saved, ...png }).value.iconFileName, 'icon.png')
+  assert.equal(restore({ ...saved, iconResource: gif }).value.iconFileName, 'icon.gif')
+  for (const fields of [{ ...png, iconResource: gif }, { iconResource: { ...gif, schemaVersion: 2 } },
+    { iconResource: { ...gif, fileName: 'icon.jpg' } }, { iconResource: { ...gif, fileName: '../icon.gif' } }]) {
+    assert.equal(restore({ ...saved, ...fields }).reasonCode, 'invalid_icon')
+  }
+  const legacy = { ...manifest, runtime: { ...runtime, wasmPath: importer.SOURCE_PACKAGE_WASM_FILE } }
+  assert.equal(restore({ ...saved, ...png, manifest: legacy }).reasonCode, 'invalid_icon')
+  const entry = { ...source, wasmPath: '/packages/demo/package/source.wasm' }
+  for (const owner of ['demo', 'other']) {
+    const packageIconPath = '/packages/' + owner + '/package/icon.gif'
+    files.set(packageIconPath, Buffer.from(gif.base64, 'base64'))
+    assert.equal(api.sourceRuntimePackageIconPath({ ...entry, packageIconPath }),
+      owner === 'demo' ? packageIconPath : undefined)
+  }
+})
 test('Browse reads only requested icons, shares shortcut rows and revalidates the same ID on refresh', () => {
   const { registry, files, add, api } = persistenceFixture()
   const { BrowseSourceCatalog } = evaluate('viewmodel/BrowseSourceCatalog.ets', () => api)

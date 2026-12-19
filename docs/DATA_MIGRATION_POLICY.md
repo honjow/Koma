@@ -1,51 +1,23 @@
-# Koma Data Migration Policy
+# 数据迁移与兼容
 
-更新时间：2026-07-04
+书库和阅读等业务数据由 `Koma.db` 分批接管。每类数据只迁移一次，已迁移的空表也以数据库为准。先校验再替换，失败保留原状态，只清理应用自有目录内的迁移文件。见[本地存储](plans/active/local-data-governance.md)。
 
-## 范围
+## 旧数据怎么读
 
-Koma 当前使用文件 JSON、Harmony Preferences、AssetStore 和本地备份格式。迁移规则覆盖这些持久层：
+| 数据 | 兼容边界 |
+| --- | --- |
+| 书架与本地作品 | `library-store.v1.json`、本地文件夹与重扫协议均为 v1。损坏的书架不能清空现有作品和分类。 |
+| 阅读进度 | `reader-sessions.v1.json` 的 v1、v2 从页位生成章节状态，v3 起保留独立已读状态。v4 可存 OPDS 搜索条件，不存带签名的订阅地址。 |
+| 阅读设置 | 旧组 `koma_reader_preferences_v1` 中的 `reader.seriesOverrides.v1` 保留作品覆盖。数据库 v13 增加超分输入比例。旧库缺值时作品继承全局，全局默认自动，明确保存的 100% 仍是固定值。 |
+| 书源 | `source-runtime/` 下的 `source-settings.json`、`source-filter-preferences.json` 和 `source-runtime-registry.json` 均兼容 v1。普通设置排除凭据，筛选按书源现有选项校验。 |
+| 下载 | v1 的 `queue.v1.json` 和章节 `manifest.json` 要与本机实际文件核对。备份里有记录不代表可以离线阅读。 |
+| 追踪与外观 | 保留旧组 `koma_tracker_preferences_v1`、`koma_tracker_pending_sync_v1`、`koma_appearance_preferences_v1`。追踪令牌放 Asset Store。入场性能记录 `koma_detail_entry_performance` 只留本机。 |
 
-| Domain | Store | Current version/key |
-| --- | --- | --- |
-| Library | `LibraryPersistence.ets` | `LIBRARY_STORE_PERSISTENCE_SCHEMA_VERSION = 1`, `library-store.v1.json` |
-| Reader progress | `ReaderSessionStore.ets` | `READER_PROGRESS_PERSISTENCE_SCHEMA_VERSION = 4`, `reader-sessions.v1.json`; v1/v2 progress and v3 independent chapter states remain readable; v4 may retain OPDS user search intent, never raw signed feed URLs |
-| 阅读设置 | `ReaderPreferencesStore.ets` | `Koma.db` v13 为全局和单部作品的本地设置增加可空列 `super_resolution_input_percent`。v12 及以前缺少该字段时，作品继承全局，全局缺省为自动。已保存的固定比例（含 100%）继续生效。旧 Preferences 分组名为 `koma_reader_preferences_v1`。 |
-| Per-series reader overrides | `ReaderPreferencesStore.ets` | `SERIES_OVERRIDES_KEY = reader.seriesOverrides.v1` |
-| Source settings | `SourceSettingsStore.ets` | `SOURCE_SETTINGS_SCHEMA_VERSION = 1`, `source-settings.json` |
-| Source filter preferences | `SourceFilterPreferencesStore.ets` | `SOURCE_FILTER_PREFS_SCHEMA_VERSION = 1`, `source-filter-preferences.json` |
-| Source registry | `SourceRuntimeRegistry.ets` / `SourceRuntimeAppRegistry.ets` | `schemaVersion = 1`, `source-runtime-registry.json`; optional validated source-repo `packageIconPath` |
-| Offline downloads | `OfflineDownloadStore.ets` | `OFFLINE_DOWNLOAD_SCHEMA_VERSION = 1` |
-| Offline queue | `OfflineDownloadQueueStore.ets` | `OFFLINE_DOWNLOAD_QUEUE_SCHEMA_VERSION = 1`, `offline-download-queue.v1.json` |
-| Backup export | `BackupService.ets` | plaintext v1/v2/v3 accepted, new plaintext export v3 |
-| Encrypted backup envelope | `BackupEncryptionService.ets` | `BACKUP_ENVELOPE_VERSION = 1`, encrypted content schema v4 |
-| Tracker preferences | `TrackerModels.ets` | `TRACKER_PREFERENCES_STORE_NAME = koma_tracker_preferences_v1` |
-| Tracker pending sync | `TrackerPendingSyncStore.ets` | `TRACKER_PENDING_SYNC_STORE_NAME = koma_tracker_pending_sync_v1` |
-| Appearance preferences | `AppearancePreferencesStore.ets` | `APPEARANCE_PREFERENCES_STORE_NAME = koma_appearance_preferences_v1` |
-| Learned detail entrance mode (device-local) | `MangaDetailEntryPerformance.ets` | `koma_detail_entry_performance`, versioned keys per custom motion; no export or sync |
-| Local library folder | `LocalLibraryFolderContract.ets` | `LOCAL_LIBRARY_FOLDER_CONTRACT_VERSION = 1` |
-| Local rescan | `LocalLibraryRescanService.ets` | `LOCAL_LIBRARY_RESCAN_CONTRACT_VERSION = 1` |
+新装或更新的正式书源包在根目录放一个[受支持的图标](../entry/src/main/ets/sourceRuntime/SourcePackageMetadata.ets)。旧包缺图标仍可用，按需补齐。路径必须指向同一包，内部旧布局不接收图标。旧 PNG 字段和新版 `iconResource` 二选一，拒绝未知版本、路径越界和格式不符。
 
-## Rules
+## 新增字段或升级版本
 
-1. Shape changes to JSON files require a schema/version bump and an explicit old-version parser or fail-closed rejection.
-2. Preferences stores keep stable keys when adding fields; new fields must have normalizers and defaults.
-3. Backup restore must accept all versions in `BACKUP_ACCEPTED_SCHEMA_VERSIONS`; removing restore support requires an explicit plan update.
-4. Secrets never migrate through backup JSON. Tracker tokens stay in AssetStore; source settings block credential-like descriptors.
-5. Corrupt, missing, or unsupported persisted data must not mutate live state before validation succeeds.
-6. File deletion during migration is bounded to app-owned roots only.
-7. New production source imports/updates require exactly one validated root icon resource (`icon.png`, `icon.jpg`, `icon.jpeg`, `icon.gif`, `icon.webp`, or `icon.ico`). A validated source-repo root icon may be persisted, exported, or restored only beside its own package. Existing installed metadata/old backups without an icon remain readable and are queued for asset repair; do not uninstall or delete user state. Legacy/internal package layouts reject an icon payload. PNG backups retain `iconPngBase64`/`iconByteCount`; other formats use the versioned optional `iconResource` envelope `{schemaVersion: 1, fileName, base64, byteCount}`. Unknown icon-envelope versions, ambiguous legacy+new payloads, name/format mismatches and invalid paths fail before live state mutation.
+- 沿用偏好键，给新字段定义校验、默认值和[备份范围](../scripts/backup_settings_policy.json)。恢复时缺字段保留本机值。结构不兼容时升级版本，明确旧格式的读取或拒绝方式。停止支持已有版本须先确认。
+- [分区容器 v2](backup-encryption-design.md#indexed-container-v2)和内容分开计版本。普通完整快照 v3，加密完整快照 v4，选择性快照 v5。保留明文 v1、v2 和[旧加密封装 v1](backup-encryption-design.md#legacy-encrypted-envelope)的读取能力。[凭据范围](backup-encryption-design.md#sensitive-configuration-in-encrypted-exports)由加密导出的选择决定。
 
-## Add-Field Checklist
-
-- Add a default and normalizer.
-- Preserve old documents by treating missing fields as defaults.
-- Extend backup export/import only when the field is user-visible state.
-- Add or update one static/runtime contract test that fails if the migration boundary drifts.
-
-## Version-Bump Checklist
-
-- Add the new current version constant.
-- Keep an old-version branch until restore/import is intentionally dropped.
-- Document the domain and version in this file.
-- Update `scripts/test_data_migration_policy.mjs`.
+从仓库根目录执行 `node scripts/test_data_migration_policy.mjs`，集中运行各模块已有的[兼容测试](../scripts/test_data_migration_policy.mjs)。单项改动可直接运行对应脚本。SQLite 用例需要完整读取含空字符的文本，已用 Node 26 验证。Node 22.22.3 会截断这类文本，导致同步冲突用例误判。

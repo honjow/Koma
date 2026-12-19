@@ -37,8 +37,8 @@ The AppGallery membership build uses HUAWEI ID and Huawei In-App Purchases. Koma
 
 - Plain backups may include library metadata, categories, reading progress, source package metadata, settings, and download queue state.
 - Plain backups must not include passwords, API keys, bearer tokens, cookies, OAuth codes, or decrypted secure-storage payloads.
-- Encrypted backups protect the exported payload with a user-provided passphrase. The passphrase must not be saved.
-- Selecting credentials in a passphrase-encrypted export includes saved private library credentials. Suwayomi session cookies and access tokens stay out of the export. See [Sensitive configuration in encrypted exports](backup-encryption-design.md#sensitive-configuration-in-encrypted-exports).
+- Encrypted backups protect the exported payload with a user-provided passphrase. Manual passphrases stay in memory for that operation. Only a separately configured [automatic backup passphrase](backup-encryption-design.md#automatic-backup-passphrase) is kept in the local Asset Store.
+- Opting into credentials in a passphrase-encrypted export can include saved private library, tracker, translation and source credentials. Suwayomi session cookies and access tokens stay out of the export. See [Sensitive configuration in encrypted exports](backup-encryption-design.md#sensitive-configuration-in-encrypted-exports).
 
 ## Logs And Artifacts
 
@@ -50,6 +50,6 @@ The AppGallery membership build uses HUAWEI ID and Huawei In-App Purchases. Koma
 
 - About shows application identity, version, updates, and release history. Permission requests remain at their feature entry points; third-party notices remain packaged with the app.
 - `scripts/check-public-build-profile.sh --staged` passes before commits that touch build profiles.
-- Static tests cover token redaction boundaries, notification permission state, source package network permission checks, and backup secret exclusion.
+- Exercise redaction, notification permissions, source network restrictions and the exclusion of secrets from plain backups.
 - Inspect the final release package for source runtime smoke resources. The `rawfile/test` assets and embedded native smoke fixture are reserved for debug builds.
 - Signed install smoke verifies the release and debug build lanes use `com.honjow.koma`.
