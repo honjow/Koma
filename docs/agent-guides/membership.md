@@ -1,36 +1,27 @@
 # 华为账号与会员
 
-商业构建用 Account Kit 直接授权头像、昵称和 OpenID。Koma 将个人资料保存在本机的 Asset Store。首次升级需要重新授权一次，再由华为查询购买。退出清除本机资料和已核验的会员状态。华为系统登录与订阅管理由华为维护。
+## 构建与商品
 
-用户通过华为内购付款。Koma 向 IAP Kit 查询已购和未交付订单，以华为签名订单为依据。验签使用 [华为发布的 IAP 根证书](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/iap-verifying-signature)，校验签名、应用、商品和支付环境。Koma 应用权益后才确认交付。启动、回前台和恢复购买会重新查询华为。调度进程没有 IAP 所需的 UIAbilityContext，只能在当前系统华为账号一致时复用最近 24 小时的核验结果，且不超过套餐本身的有效期。到期、退款确认或退出后，仍保留用户偏好、私库配置和已下载内容。
+商业构建在 DevEco Studio 所选 product 的 `buildProfileFields` 启用 `KOMA_MEMBERSHIP_ENABLED`，使用已有签名和清单的 `client_id`。GitHub 公开构建关闭会员入口，直接开放权益。该开关与华为云同步独立。
 
-## DevEco Studio
-
-选中要构建的 Product，在项目 `build-profile.json5` 对应 Product 的 `buildProfileFields` 将 `KOMA_MEMBERSHIP_ENABLED` 设为 `true`，使用该 Product 的已有签名。Account Kit 使用模块清单里已配置的 `client_id`。GitHub Actions 使用独立的公开构建配置，会员开关关闭，权益直接开放。
-
-华为开发者中心创建商品后，把 APP ID 与实际商品编号配置到 [products.json](../../entry/src/main/resources/rawfile/membership/products.json)。常规价格和币种使用华为返回值。目录为空时商业构建可以登录，会员中心没有可购买套餐。支持永久买断、自动续订和非自动续订。商品 `type` 使用华为的编号 1、2、3，非自动续订还需填 `durationDays`，自动续订还需填 `groupId`。已售商品下架时设 `forSale: false`，保留恢复购买所需的识别信息。开发构建的收银台仅允许华为沙盒付款。正式商品和价格由产品决定。
+[商品目录](../../entry/src/main/resources/rawfile/membership/products.json)按华为实际 APP ID 和商品编号配置。目录为空仍可登录。永久买断、自动续订、非自动续订的 `type` 分别为 1、2、3。续订组用 `groupId`，非自动续订时长用 `durationDays`。下架设 `forSale: false`，保留恢复购买所需的信息。开发收银台只用沙盒。启售前核实[内置协议](../../entry/src/main/resources/rawfile/membership/agreement.zh-CN.json)、运营主体、生效日和续费提示。
 
 ## 账号页
 
-账号页提供账号状态、华为订阅管理、会员专用设置和独立的退出按钮。退出按钮使用与主要设置行同级的字号、主文本色和原生按钮底，确保操作清晰可辨。有效会员可打开「自动更新」和「自动备份到华为云」的原设置页。会员权益的完整对照在会员中心。隐藏会员标识的偏好保存在当前设备，按[备份清单](../../scripts/backup_settings_policy.json)中的本机偏好处理。标识开关的默认值、显示范围和到期行为以[会员标识约定](koma-rules.md#模块边界仅处理对应工作时选读)为准。
+- 「更多」的账号卡位于搜索下方，搜索时收起。整行可点。未登录用居中对话框、当前应用图标和完整「华为账号登录」按钮，遵守[登录视觉规范](https://developer.huawei.com/consumer/cn/doc/design-guides/id-0000001880001344/)。Account Kit 授权成功后同卡更新，点身份行进入账号页，金色胶囊进入会员中心。
+- 头像、昵称、OpenID 和核验状态保留在本机安全存储。退出按钮独立，清除本机资料与会员缓存，不改系统登录或续订。有效会员可进入自动更新与云备份设置。隐藏 VIP 标识是本机偏好，开关本身保留标识，到期恢复显示。
 
 ## 会员中心
 
-从「更多」打开默认全高的半模态。套餐与展开状态留在会员中心，协议通过半模态内的独立页面打开，返回保留套餐、勾选和滚动位置。购买区固定在底部，权益表只说明现有功能差异。恢复购买与订阅管理继续使用原华为入口。购买页按华为 IAP 接入规范省略支付方式栏目，点击购买直接进入华为收银台。
+默认全高半模态，购买区固定并避让手势区域，正文可滚过上下栏后方。协议在面板内打开，返回保留套餐、勾选和滚动位置。刷新保留可用目录与展开状态。首发活动以外的价格和币种用华为返回值。只有符合条件且商品带试用时才展示试用和后续费用。
 
-本次新购买完成验单、发放权益和华为交付确认后，会员中心沿用原有退场动画，自动收起并返回「更多」。取消、购买失败、恢复购买和从订阅管理返回均保留面板。
+默认选中已核验的当前套餐。月付和年付在[华为订阅管理](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/iap-subscription-functions/)切换。购买终身权益不代用户取消续费。新购买在验单、发放权益和确认交付后自动收起。取消、失败、恢复购买或管理订阅返回均保留面板。
 
-「更多」的账号卡在再次选中该标签页时轮换阅读文案，停留期间保留同一句。轮换文案表达阅读氛围，入口的操作由「会员中心」按钮说明。有效期只显示在会员中心和账号页，按应用语言格式化。「更多」可预取当前账号的商品，打开半模态时直接显示已有目录，刷新不撤下已显示的套餐或购买栏。首次取回商品后的内容交接使用 ArkUI 布局动画。
+## 订单与权益
 
-有效订阅的当前套餐由华为验签后的商品 ID 确定，在可选套餐中默认勾选当前项。手动选择其他套餐后，协议页返回继续显示这次选择。连续包月和连续包年通过[华为订阅管理](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/iap-subscription-functions/)切换，生效时间以华为显示为准。现有订阅者可以单独购买终身权益，原连续订阅的续费仍由用户在华为关闭，会员中心和账号页保留管理入口。
-
-会员中心和协议的首尾避让属于滚动内容，正文可以经过标题栏和固定购买区后方。固定购买区的半透明背景铺满半模态宽度，价格、按钮和勾选项使用正文的两侧安全边距，底部继续避让系统手势区域。展开和收起权益表时保留默认四行原有节点，由 ArkUI 动画过渡其余权益和下方内容。恢复购买结果用短提示显示，套餐列表和展开状态沿用原值。实际权益变化时只过渡受影响的购买区，保持列表可见项的位置。自动备份一行对照本地备份与额外保存到华为云，恢复已有备份的权限见[备份约定](koma-rules.md#书库自动化下载与备份)。
-
-符合华为账号资格且商品实际带有免费推介促销时，才显示试用期和后续费用。
-
-[内置会员服务协议](../../entry/src/main/resources/rawfile/membership/agreement.zh-CN.json) 为本地正文，无需网页或自建会员服务。正式启售前确认运营主体、协议生效日期、华为收银台的免费试用转付费及续费提醒流程。
-
-技术边界以华为[购买流程](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/iap-integrate-purchase/)和[权益恢复流程](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/iap-delivering-products/)为准。
+- 依据[华为购买](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/iap-integrate-purchase/)和[恢复流程](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/iap-delivering-products/)查询已购、未交付订单。用[华为 IAP 根证书](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/iap-verifying-signature)核证书链、签名、应用、商品和支付环境。叶证书公钥经 DER 导入 CryptoArchitectureKit，直接跨库传原生对象会导致进程退出。见[验单实现](../../entry/src/main/ets/membership/HuaweiPurchaseSignature.ets)。
+- 启动、回前台和恢复购买时重新查询。调度进程只在系统账号一致时复用 24 小时内且未过期的核验结果。到期、退款或退出不删偏好、私库、已下载内容和译图缓存。已有[备份仍可恢复](data-and-sync.md#备份与恢复)。
+- 失去权益时，停用受限开关、智控键订阅和本次自动翻译及译图显示。翻译设置、试译、单页和自动翻译使用相同权益。跨设备阅读接续的两端独立核实本机权益，冷启动等待账号校验。[权益测试](../../scripts/test_membership_entitlements.cjs)
 
 ## 终身会员首发活动
 
