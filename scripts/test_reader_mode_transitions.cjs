@@ -46,6 +46,30 @@ for(const direction of [ReadingDirection.LEFT_TO_RIGHT,ReadingDirection.RIGHT_TO
  assert.equal(fromBottom.readingDirection,fromSettings.get().readingDirection)
  assert.equal(Initial.resolveHost(fromBottom,'odd_left').layout,'single')
 })
+test('horizontal continuous choices round-trip through both controls and keep the last direction across vertical scrolling',()=>{
+ const initial={pageMode:'double_page',readingDirection:ReadingDirection.LEFT_TO_RIGHT,columnMode:'odd_left'}
+ const panel=settings(initial)
+ let toolbar=initial
+ for(const [choice,direction] of [['continuous_rtl',ReadingDirection.RIGHT_TO_LEFT],['continuous_ltr',ReadingDirection.LEFT_TO_RIGHT]]){
+  panel.ui.setReadingMethod(choice)
+  toolbar=bottom(toolbar,choice)
+  for(const saved of [panel.get(),toolbar]){
+   assert.equal(saved.pageMode,'horizontal_continuous_scroll')
+   assert.equal(saved.readingDirection,direction)
+   const reopened=Initial.resolveHost(saved,'odd_left')
+   assert.equal(reopened.layout,'continuous')
+   assert.equal(reopened.continuousAxis,'horizontal')
+   assert.equal(Bridge.directionChoice(reopened),choice)
+   assert.equal(choices.readerControlDirection(saved),choice)
+  }
+  panel.ui.setReadingMethod('continuous')
+  toolbar=bottom(toolbar,'continuous')
+  for(const saved of [panel.get(),toolbar]){
+   assert.equal(Initial.resolveHost(saved,'odd_left').continuousAxis,'vertical')
+   assert.equal(saved.readingDirection,direction)
+  }
+ }
+})
 test('legacy WEBTOON direction command explicitly selects continuous and a later mode command releases it',()=>{
  const f=settings({pageMode:'double_page',readingDirection:ReadingDirection.RIGHT_TO_LEFT})
  f.ui.setDirection(ReadingDirection.WEBTOON)

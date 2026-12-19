@@ -413,6 +413,19 @@ const archiveModel = load('import/ArchiveImportService', {
   '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
   '../model/ComicModels': models, './ImageSortUtils': imageSort, './ComicZipPage': migrationZip,
 })
+
+test('ZIP and CBZ imports order the actual reader pages by directory and page numbers', () => {
+  const entries = ['卷10/1.jpg', '卷2/11.jpg', '卷2/10.jpg', '卷2/1.jpg', '卷2/9.jpg', '卷2/2.jpg']
+    .map(path => ({ path }))
+  for (const archivePath of ['/books/a.zip', '/books/b.cbz']) {
+    const { comic } = archiveModel.buildComicFromArchive({ archivePath, entries, zipPageArchive: archivePath })
+    const pages = comic.chapters[0].pages
+    assert.deepEqual(pages.map(page => migrationZip.parseComicZipPage(page.uri).entry),
+      ['卷2/1.jpg', '卷2/2.jpg', '卷2/9.jpg', '卷2/10.jpg', '卷2/11.jpg', '卷10/1.jpg'])
+    assert.equal(comic.coverUri, pages[0].uri)
+  }
+})
+
 const archiveExtraction = load('import/ArchiveExtractionService', {
   '@kit.ArkTS': { taskpool: { execute: async (build, request) => build(request) } },
   '@kit.CoreFileKit': { fileIo: nodeFiles },

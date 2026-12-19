@@ -542,6 +542,30 @@ test('only a successful local save changes the material level, independently of 
   assert.equal(f.state.materialLevel, 'adaptive')
 })
 
+test('bottom bar distinguishes an absent legacy setting from either saved switch value', async () => {
+  const f = fixture(), store = new f.Store(f.context)
+  await store.load()
+  assert.equal(f.state.bottomBarDisplayMode, 'adaptive')
+  for (const [old, mode] of [[false, 'alwaysShow'], [true, 'hideOnScroll']]) {
+    f.values.set('appearance.autoHideBottomBar', old)
+    await store.load()
+    assert.equal(f.state.bottomBarDisplayMode, mode)
+  }
+  await store.saveBottomBarDisplayMode('adaptive')
+  await new f.Store(f.context).load()
+  assert.equal(f.state.bottomBarDisplayMode, 'adaptive', 'an explicit new choice wins on restart')
+})
+
+test('only adaptive bottom bars change with window size, and rotating the same window preserves the choice', () => {
+  const { shouldHideBottomBarOnScroll: hides } = fixture().load('model/BottomBarDisplayMode')
+  for (const [width, height, compact] of [[360, 450, true], [400, 820, false], [720, 920, false]]) {
+    assert.equal(hides('adaptive', width, height), compact)
+    assert.equal(hides('adaptive', height, width), compact)
+    assert.equal(hides('alwaysShow', width, height), false)
+    assert.equal(hides('hideOnScroll', width, height), true)
+  }
+})
+
 test('resume actions preserve the old switch and publish a new mode only after it is saved', async () => {
   const f = fixture(), store = new f.Store(f.context)
   await store.load()
