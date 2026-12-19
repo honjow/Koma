@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-19T18:16:02+08:00",
+  "updatedAt": "2026-12-20T04:14:47+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -3398,23 +3398,27 @@
       "number": 426,
       "title": "浏览页标题栏按已安装书源收拢入口",
       "kind": "pending_verification",
-      "status": "197 已复测 HDS 自带的更多菜单、筛选和管理入口",
+      "status": "搜索和加号在切换后失效的问题已修复，197 已用真实更新角标复测",
       "stage": "开发包",
       "reportedAt": null,
       "reportedDate": "2026-12-03",
       "reportedAtSource": "本对话用户确认先试搜索、加号书源管理、更多，筛选移入更多。原始精确时刻未核实。",
-      "result": "按实际安装数量切换。零源时只留书源管理文字按钮；已有源时显示搜索、加号书源管理和更多，数字角标仍归管理按钮。更多从筛选进入现有半模态。197 已核三个按钮顺序、筛选、加号进入管理和搜索开合。 有书源时更多由 HDS 标题栏根据菜单容量自动生成，197 读回系统按钮 hdsNavigationMoreButton，验证筛选、管理、搜索和切标签返回。",
-      "remaining": "197 现有书源且无待更新计数。零源及正数角标的实际画面未在本轮设备中出现。",
+      "result": "按实际安装数量切换。零源时只留书源管理文字按钮；已有源时显示搜索、加号书源管理和更多，数字角标仍归管理按钮。更多从筛选进入现有半模态。197 已核三个按钮顺序、筛选、加号进入管理和搜索开合。 有书源时更多由 HDS 标题栏根据菜单容量自动生成，197 读回系统按钮 hdsNavigationMoreButton，验证筛选、管理、搜索和切标签返回。 先更新标题栏再播放入场动画。从历史或简洁书架进入带更新数字的浏览页，搜索和加号都能点。切回带红点的简洁书架也能打开搜索和更新。",
+      "remaining": "实际未安装任何书源时的页面仍待真机确认。",
       "relatedItems": [
-        "SOURCE_CATALOG_NAME_SEARCH"
+        "SOURCE_CATALOG_NAME_SEARCH",
+        "APP_MOTION_AND_RESUME"
       ],
       "evidence": [
+        ".hvigor/outputs/user-flow-audit/browse-touch-1220/device197__ALN-AL80/not-applicable/portrait-1260x2720/browse-title/verification.json",
+        ".hvigor/outputs/user-flow-audit/browse-touch-1220/device197__ALN-AL80/not-applicable/portrait-1260x2720/browse-title/media/browse-title-comparison.gif",
+        ".hvigor/outputs/user-flow-audit/browse-touch-1220/device197__ALN-AL80/not-applicable/portrait-1260x2720/browse-title/media/first-frame.png",
         ".hvigor/outputs/source-catalog-toolbar-20261203/device-result.json",
         ".hvigor/outputs/source-catalog-toolbar-20261203/browse-toolbar-197.jpg",
         ".hvigor/outputs/source-catalog-native-overflow-20261203/native-overflow-result.json",
         ".hvigor/outputs/source-catalog-native-overflow-20261203/native-overflow-197.jpg"
       ],
-      "updatedAt": "2026-12-03T09:56:26+08:00"
+      "updatedAt": "2026-12-20T04:14:47+08:00"
     },
     {
       "id": "SOURCE_HEALTH_UNREADABLE_TITLE_SAMPLE",
@@ -15706,6 +15710,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "browse-title-badge-taps-197-20261220",
+      "at": "2026-12-20T04:14:47+08:00",
+      "itemId": "SOURCE_CATALOG_HEADER_ACTIONS",
+      "kind": "validation",
+      "title": "修复从历史切到浏览后搜索和加号点不动",
+      "detail": "197 上有 1 条真实更新时，从历史切到浏览，点击搜索和加号都落在脱离父节点的加号上。先更新选中页和标题栏再启动内容动画后，两个分段的搜索和加号都能点，更多可打开菜单，连续切换后仍能进入管理。用临时的 0、13 和红点对照，核实简洁书架的搜索和更新也能打开。未改变按钮排列和动效。",
+      "evidence": ".hvigor/outputs/user-flow-audit/browse-touch-1220/device197__ALN-AL80/not-applicable/portrait-1260x2720/browse-title/verification.json"
+    },
     {
       "id": "footprints-refresh-237-20261219",
       "at": "2026-12-19T18:16:02+08:00",

@@ -4901,7 +4901,16 @@ struct Index {
 
   private changeSelectedTab(index: number): void {
     const previous = this.selectedTab
-    this.selectedTab = index
+    if (previous === index) return
+    // Finish updating the HDS title before the content animation starts.
+    // Otherwise a reused button gaining a badge can intercept both taps (#426).
+    try {
+      UIUtils.applySync((): void => { this.selectedTab = index })
+    } catch (error) {
+      this.selectedTab = index
+      DiagnosticLogger.exception('navigation', 'tab_selection_sync_failed', error as Error)
+      return
+    }
     if (this.rootTabsMounted && this.rootNavigation.visible) {
       this.rootTabMotion.switchTo(this.getUIContext(), previous, index)
     }
@@ -7816,8 +7825,7 @@ struct Index {
           this.isModernLibraryTab() ? { statusBarContentColor: optionalColor(ThemeConstants.TEXT_PRIMARY)?.color } : undefined,
           this.isModernLibraryTab() ? { statusBarContentColor: optionalColor(ThemeConstants.TEXT_PRIMARY)?.color } : undefined
         )
-        // RootTabMotion flushes the new selection immediately. Bind the same
-        // tab's title blur in that pass, including programmatic switches.
+        // Bind title blur to the same selection, including programmatic switches.
         .bindToScrollable(this.isModernLibraryTab()
           ? (this.libraryTitleBar.selectionMode ? [this.libraryModernHeader.shelfScroller ?? this.libraryScroller] : [])
           : [this.rootTabScrollers[this.selectedTab]])
