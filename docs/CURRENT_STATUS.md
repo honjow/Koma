@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-20T04:14:47+08:00",
+  "updatedAt": "2026-12-20T07:09:03+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -84,6 +84,33 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "LIBRARY_RANDOM_READING",
+      "number": 510,
+      "title": "书架按当前分类随机阅读",
+      "kind": "done",
+      "progressPhase": "completed",
+      "owner": "Koma 书架",
+      "priority": "用户反馈",
+      "reportedDate": "2026-12-20",
+      "reportedAtSource": "用户语音确定两种布局的位置及隐藏开关，随机范围跟随当前分类。",
+      "relatedItems": [
+        "READER_NEXT_BOOK_TITLE_ORDER"
+      ],
+      "registeredAt": "2026-12-20T07:09:03+08:00",
+      "updatedAt": "2026-12-20T07:09:03+08:00",
+      "status": "197 和 237 两种布局已核对，237 已从国漫随机进入阅读器并返回",
+      "result": "现代书架紧邻数量，简洁书架在排序左侧。只从当前分类筛选后的可读作品抽取，按原进度继续。237 关闭后不占位，重新打开恢复。197 空筛选禁用。",
+      "remaining": "未实测独立隐私书架。数据库回归的四项失败在改前代码同样出现。",
+      "evidence": [
+        ".hvigor/outputs/random-shelf/build03.log",
+        ".hvigor/outputs/random-shelf/smart3.log",
+        ".hvigor/outputs/random-shelf/baseline.log",
+        ".hvigor/outputs/random-shelf/user_data_rdb.log",
+        ".hvigor/outputs/random-shelf/device197__ALN-AL80/not-applicable/portrait-1260x2720/random",
+        ".hvigor/outputs/random-shelf/device237__VDE-AL00/unfolded/portrait-1320x2120/random"
+      ]
+    },
     {
       "id": "LOCAL_FOLDER_EXISTING_CATEGORY_REUSE",
       "number": 509,
@@ -15710,6 +15737,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "random-shelf-20261220",
+      "at": "2026-12-20T07:09:03+08:00",
+      "itemId": "LIBRARY_RANDOM_READING",
+      "kind": "verification",
+      "title": "书架按当前分类随机阅读",
+      "detail": "197 和 237 两种布局已核对，237 已从国漫随机进入阅读器并返回"
+    },
     {
       "id": "browse-title-badge-taps-197-20261220",
       "at": "2026-12-20T04:14:47+08:00",

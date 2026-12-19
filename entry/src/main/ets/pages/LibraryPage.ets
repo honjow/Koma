@@ -1,3 +1,4 @@
+import { readableShelfWork } from '../model/ReaderNextBook'
 import { HostedShelf } from '../model/HostedShelf'
 import { ServerReadBatch, suwayomiDownloadFailureMessage } from '../model/PrivateLibraryFeedback'
 import { resumeLabel } from '../components/ResumeCardContent'
@@ -522,6 +523,8 @@ export struct LibraryPage {
   @Local private showLibraryUncategorized: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized
   @Local private independentPrivateShelf: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.independentPrivateShelf
   @Local private showLibraryChapterCount: boolean = false
+  @Local private showRandomReading: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showRandomReading
+  @Local private simpleToolsWidth: number = 0
   @Local private showContinueReadingCard: boolean = true
   @Local private layoutMode: LibraryLayoutMode = DEFAULT_LIBRARY_FILTER_PREFERENCES.layoutMode
   @Local private filterSource: LibrarySourceFilter = 'all'
@@ -582,6 +585,7 @@ export struct LibraryPage {
   @Param sourceRegistry: SourceRuntimeRegistry = appSourceRuntimeRegistry
   @Param libraryPersistenceService?: LibraryStorePersistenceService = undefined
   @Event onOpenMangaDetail: (comicId: ComicId) => void = (_comicId: ComicId) => {}
+  @Event onRandomReading: (comicId: ComicId) => void = (_id) => {}
   @Event onContinueReading: (comicId: ComicId, bounds: ReaderCardBounds) => void = (_id, _bounds) => {}
   @Event onProgressStoreReloadRequested: () => void = () => {}
   @Event onReadingStateChanged: (comicIds: string[]) => void = () => {}
@@ -700,12 +704,29 @@ export struct LibraryPage {
       () => this.titleMenuGroups(key), () => { this.showToast(s('common_unavailable')) })
   }
 
-  @Monitor('layoutMode', 'viewMode', 'sortBy', 'sortDirection', 'filterSource', 'filterReadState', 'filterAvailability',
+  // Pick from the exact projection behind the count, including smart categories and active filters.
+  private categoryReady(): boolean {
+    return this.displayedCategory === this.filterCategory && !this.isProjectionPending() && !this.lockedCategoryWorks()
+  }
+
+  private readRandomWork(): void {
+    if (!this.active || !this.showRandomReading || this.selectionMode || !this.categoryReady() ||
+      (this.layoutMode === 'modern' && this.modernPageAnimating) || !this.displayedComics.length) return
+    const works = UIUtils.getTarget(this.displayedComics).filter(readableShelfWork)
+    if (!works.length) {
+      this.showToast(s('common_unavailable'))
+      return
+    }
+    this.onRandomReading(works[Math.floor(Math.random() * works.length)].id)
+  }
+
+  @Monitor('showRandomReading', 'layoutMode', 'viewMode', 'sortBy', 'sortDirection', 'filterSource', 'filterReadState', 'filterAvailability',
     'filterMetadataStatus', 'languageState.effectiveLocale', 'displayedRevision', 'filterCategory', 'projectionState',
     'privacy.unlocked', 'privacy.presenting', 'privacy.categoryId')
   private syncModernActions(): void {
     this.countMotion.cancel()
     if (this.layoutMode !== 'modern') return
+    this.modernHeader.showRandomReading = this.showRandomReading
     this.modernHeader.viewMode = this.viewMode
     this.modernHeader.viewDescription = s('settings_row_library_view_mode_title') + ' · ' + s(libraryViewModeLabelKey(this.viewMode))
     const arrow = this.sortDirection === 'asc' ? ' ↑' : ' ↓'
@@ -717,7 +738,7 @@ export struct LibraryPage {
     this.modernHeader.filterCount = filters
     // Both lengths come from the same privacy-checked category projection.
     // Never expose a previous category's size or count the entire store.
-    const ready = this.displayedCategory === this.filterCategory && !this.isProjectionPending() && !this.lockedCategoryWorks()
+    const ready = this.categoryReady()
     const matches = ready ? this.displayedComics.length.toString() : ''
     const total = ready && filters > 0 ?
       this.displayedCategoryComics.length.toString() : ''
@@ -741,6 +762,10 @@ export struct LibraryPage {
       this.modernHeader.chooseCategory = (id: string): void => { this.chooseModernCategory(id) }
       this.modernHeader.moveFeed = (delta: number): void => { this.moveModernFeed(delta) }
       this.modernHeader.activateTool = (tool: ShelfTool, anchor: string): void => {
+        if (tool === 'random') {
+          this.readRandomWork()
+          return
+        }
         if (tool === 'layout') {
           // The counter advances one step in the shared menu order. More
           // remains the direct picker on both modern shelves.
@@ -4036,6 +4061,22 @@ export struct LibraryPage {
     }
   }
 
+  @Computed
+  private get simpleToolLevel(): number {
+    if (!this.showRandomReading || this.simpleToolsWidth <= 0) return 0
+    const ui = this.getUIContext()
+    const measure = (label: string, size: number = ThemeConstants.FONT_SIZE_BODY): number =>
+      ui.px2vp(ui.getMeasureUtils().measureText({ textContent: label, fontSize: `${size}fp`,
+        fontWeight: size === ThemeConstants.FONT_SIZE_TITLE ? FontWeight.Bold : FontWeight.Medium }))
+    // Reserve category disclosure, control insets, gaps, shuffle, arrow and funnel before shortening labels.
+    const fixed = 20 + 5 * ThemeConstants.SPACE_SM + 5 * ThemeConstants.SPACE_XS +
+      ThemeConstants.ACTION_CHIP_HEIGHT + ThemeConstants.FONT_SIZE_HEADING + measure('↑', ThemeConstants.FONT_SIZE_TITLE)
+    const room = this.simpleToolsWidth - fixed - measure(this.categoryLabel(), ThemeConstants.FONT_SIZE_TITLE) -
+      measure(this.filtersButtonLabel())
+    if (measure(librarySortLabel(this.sortBy)) <= room) return 0
+    return measure(librarySortLabel(this.sortBy, true)) <= room ? 1 : 2
+  }
+
   @Builder
   private SortFilterBar() {
     Row({ space: ThemeConstants.SPACE_XS }) {
@@ -4046,9 +4087,16 @@ export struct LibraryPage {
       }
       .layoutWeight(1)
 
+      if (this.showRandomReading) {
+        KomaIconButton({
+          icon: $r('sys.symbol.shuffle'), accessibilityLabel: s('library_random_reading'),
+          isEnabled: this.categoryReady() && this.displayedComics.length > 0,
+          accentColor: ThemeConstants.TEXT_PRIMARY, action: () => { this.readRandomWork() },
+        }).id('library-simple-random')
+      }
       // Use the same button component and insets for both pressed surfaces.
       KomaActionButton({
-        label: librarySortLabel(this.sortBy),
+        label: librarySortLabel(this.sortBy, this.simpleToolLevel > 0),
         trailingContent: this.sortDirection === 'asc' ? '↑' : '↓',
         accessibilityLabel: librarySortSummary(this.sortBy, this.sortDirection),
         kind: 'ghost',
@@ -4060,7 +4108,9 @@ export struct LibraryPage {
 
       Row() {
         KomaActionButton({
-          label: this.filtersButtonLabel(),
+          label: this.simpleToolLevel < 2 ? this.filtersButtonLabel() :
+            (this.hasActiveFilters() ? String(this.activeFilterCount()) : ''),
+          accessibilityLabel: this.filtersButtonLabel(),
           // Keep the active count with the label so the funnel always comes last.
           trailingContent: $r('sys.symbol.funnel'),
           kind: 'ghost',
@@ -4073,6 +4123,7 @@ export struct LibraryPage {
       }
     }
     .width('100%')
+    .onSizeChange((_old, size): void => { this.simpleToolsWidth = Number(size.width) })
   }
 
   @Builder
@@ -4927,6 +4978,7 @@ export struct LibraryPage {
     this.showLibraryBadges = preferencesValue.showBadges
     this.showLibraryChapterCount = preferencesValue.showChapterCount
     this.showLibraryUncategorized = preferencesValue.showUncategorized
+    this.showRandomReading = preferencesValue.showRandomReading
     this.showContinueReadingCard = preferencesValue.showContinueReadingCard
     this.filterCategory = category
     if (!this.privateShelf) {

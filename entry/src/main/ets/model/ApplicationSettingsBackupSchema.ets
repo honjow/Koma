@@ -48,7 +48,7 @@ export const PORTABLE_FIELDS: Record<string, string[]> = {
     'library.sort', 'library.sortDirection', 'library.sortConfigured', 'library.viewMode', 'library.layoutMode', 'library.listDensity',
     'library.gridSpacing', 'library.layoutMotion', 'library.showBadges', 'library.showChapterCount', 'library.showUncategorized',
     'library.independentPrivateShelf',
-    'library.showContinueReadingCard',
+    'library.showContinueReadingCard', 'library.showRandomReading',
     'library.filter.source', 'library.filter.readState', 'library.filter.category',
     'library.filter.availability', 'library.filter.metadataStatus', 'library.gridColumnWidth',
   ],

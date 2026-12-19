@@ -29,6 +29,7 @@ const CARD_GAP = 12
 const LIBRARY_RESUME_CAROUSEL_HEIGHT = CARD_HEIGHT + CARD_GAP * 2
 const CAROUSEL_GAP = 8
 const CHIP_GAP = 8
+const RANDOM_WIDTH = 36
 const TOOL_SYMBOL = 16
 const PAINT_ROOM = 24
 const BACKGROUND_EXIT_DISTANCE = 46
@@ -55,7 +56,7 @@ export interface LibraryModernCategory {
   locked: boolean
 }
 
-export type ShelfTool = 'layout' | 'sort' | 'filters'
+export type ShelfTool = 'random' | 'layout' | 'sort' | 'filters'
 
 interface ShelfToolLabels {
   sort: string
@@ -72,6 +73,7 @@ export class LibraryModernHeaderState {
   @Trace categoryId: string = 'all'
   @Trace viewMode: LibraryViewMode = 'grid'
   @Trace viewDescription: string = ''
+  @Trace showRandomReading: boolean = true
   @Trace matchCount: string = ''
   @Trace categoryCount: string = ''
   @Trace sortLabel: string = ''
@@ -529,7 +531,7 @@ export struct LibraryModernHeader {
     if (this.toolsWidth <= 0) return full
     // Row insets, three capsule paddings, two gaps and two leading symbols.
     const fixed = 8 * ThemeConstants.SPACE_MD + 2 * CHIP_GAP + 2 * (TOOL_SYMBOL + ThemeConstants.SPACE_XS)
-    const textSpace = this.toolsWidth - fixed
+    const textSpace = this.toolsWidth - fixed - (this.state.showRandomReading ? RANDOM_WIDTH + CHIP_GAP : 0)
     const remaining = textSpace - this.toolTextWidth(this.countLabel)
     if (sortWidth + this.toolTextWidth(filters) <= remaining) return full
     const badge = this.state.filterCount > 0 ? String(this.state.filterCount) : ''
@@ -649,8 +651,23 @@ export struct LibraryModernHeader {
       .onAreaChange((_old: Area, area: Area): void => { this.categoryArea = area })
       if (!this.selecting) {
         Row({ space: CHIP_GAP }) {
-          Row() {
+          Row({ space: CHIP_GAP }) {
             this.LayoutButton()
+            if (this.state.showRandomReading) {
+              Button({ type: ButtonType.Capsule }) {
+                SymbolGlyph($r('sys.symbol.shuffle')).fontSize(TOOL_SYMBOL).fontColor([this.toolForeground()])
+              }
+              .id(this.toolId('random'))
+              .onAreaChange((_old: Area, area: Area): void => { this.toolAreas.set('random', area) })
+              .onDisAppear((): void => { this.toolAreas.delete('random') })
+              .width(RANDOM_WIDTH).height(28).flexShrink(0)
+              .buttonStyle(ButtonStyleMode.NORMAL)
+              .backgroundColor(this.chipFill(this.state.docked) ?? $r('app.color.koma_library_category_chip_fill'))
+              .attributeModifier(this.state.docked ? this.countGlass : this.countPlain)
+              .accessibilityText(AppStrings.get('library_random_reading'))
+              .enabled(Number(this.state.matchCount) > 0)
+              .onClick((): void => { this.state.activateTool('random', this.toolId('random')) })
+            }
           }
           .layoutWeight(1)
           this.ShelfAction('sort')

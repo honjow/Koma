@@ -4425,6 +4425,9 @@
       "name": "library_count_books",
       "value": "%s冊の本"
     },
+    { "name": "library_random_reading", "value": "ランダムに読む" },
+    { "name": "settings_show_random_reading", "value": "ランダムに読むボタンを表示" },
+    { "name": "settings_random_reading_save_failed", "value": "ランダム読みの設定を保存できませんでした" },
     {
       "name": "library_count_works",
       "value": "%s 作品"

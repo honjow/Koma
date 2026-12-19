@@ -71,6 +71,7 @@ export class HostedShelfPreferences implements ShelfPreferences {
       viewMode: own.viewMode ?? (legacy === '"grid"' ? 'grid' : legacy === '"list"' ? 'list' : base.viewMode),
       listDensity: own.listDensity ?? base.listDensity, gridSpacing: this.layout.gridSpacing,
       layoutMotion: base.layoutMotion, showBadges: base.showBadges, showChapterCount: base.showChapterCount,
+      showRandomReading: base.showRandomReading,
       showContinueReadingCard: base.showContinueReadingCard, showUncategorized: base.showUncategorized,
       independentPrivateShelf: false, category: own.category ?? 'all', source: own.source ?? 'all',
       readState: own.readState ?? 'all', availability: own.availability ?? 'all',

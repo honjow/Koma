@@ -7559,6 +7559,9 @@ struct Index {
       onOpenMangaDetail: (comicId: ComicId) => {
         this.openLibraryMangaDetail(comicId)
       },
+      onRandomReading: (comicId: ComicId) => {
+        this.openLibraryContinueReading(comicId, privateChrome !== undefined)
+      },
       onContinueReading: (comicId: ComicId, bounds: ReaderCardBounds) => {
         this.openLibraryContinueReading(comicId, privateChrome !== undefined, new ReaderCardEntry(bounds, privateChrome))
       },

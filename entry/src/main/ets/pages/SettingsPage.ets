@@ -475,6 +475,8 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.arrow_clockwise') },
         { key: 'library-layout-mode', titleKey: 'library_layout_title', detailKey: 'library_layout_description',
           leadingIcon: $r('sys.symbol.rectangle_grid_1x2') },
+        { key: 'library-random-reading', titleKey: 'settings_show_random_reading',
+          detailKey: '', leadingIcon: $r('sys.symbol.shuffle') },
         { key: 'library-view-mode', titleKey: 'settings_row_library_view_mode_title', detailKey: 'settings_row_library_view_mode_detail',
           leadingIcon: $r('sys.symbol.square_grid_2x2') },
         { key: 'list-density', titleKey: 'settings_row_list_density_title', detailKey: 'settings_row_list_density_detail',
@@ -895,6 +897,7 @@ export struct SettingsPage {
   @Local private showLibraryChapterCount: boolean = false
   @Local private showLibraryUncategorized: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showUncategorized
   @Local private independentPrivateShelf: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.independentPrivateShelf
+  @Local private showRandomReading: boolean = DEFAULT_LIBRARY_FILTER_PREFERENCES.showRandomReading
   @Local private showLibraryContinueReadingCard: boolean = true
   @Local private trackerAutoSyncEnabled: boolean = DEFAULT_TRACKER_PREFERENCES.autoSyncEnabled
   @Local private trackerUpdateStrategy: TrackerUpdateStrategy = DEFAULT_TRACKER_PREFERENCES.updateStrategy
@@ -1163,7 +1166,7 @@ export struct SettingsPage {
           rows: this.rowsByKeys(['library-continue-reading-card', 'show-resume-mini-bar']) },
         { key: 'library-card-layout', titleKey: 'settings_section_card_layout',
           rows: this.rowsByKeys(['library-layout-mode', 'library-view-mode', 'list-density', 'grid-spacing',
-            'grid-column-width', 'layout-motion']) },
+            'grid-column-width', 'layout-motion', 'library-random-reading']) },
         { key: 'library-card-info', titleKey: 'settings_section_card_info',
           rows: this.rowsByKeys(['library-badges', 'library-chapter-count']) },
         {
@@ -2711,7 +2714,7 @@ export struct SettingsPage {
       row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
       row.key === 'library-background-update' || row.key === 'library-auto-update' ||
       row.key === 'library-badges' || row.key === 'library-chapter-count' || row.key === 'library-uncategorized' ||
-      row.key === 'library-continue-reading-card' || row.key === 'library-independent-private-shelf' ||
+      row.key === 'library-random-reading' || row.key === 'library-continue-reading-card' || row.key === 'library-independent-private-shelf' ||
       row.key === 'cache-auto-clean' ||
       row.key === 'download-wifi-only' || row.key === 'download-save-as-cbz' ||
       row.key === 'download-notifications' ||
@@ -2744,6 +2747,7 @@ export struct SettingsPage {
     if (row.key === 'library-chapter-count') return this.showLibraryChapterCount
     if (row.key === 'library-uncategorized') return this.showLibraryUncategorized
     if (row.key === 'library-independent-private-shelf') return this.independentPrivateShelf
+    if (row.key === 'library-random-reading') return this.showRandomReading
     if (row.key === 'library-continue-reading-card') return this.showLibraryContinueReadingCard
     if (row.key === 'cache-auto-clean') {
       return this.imageCacheAutoCleanEnabled
@@ -2840,6 +2844,9 @@ export struct SettingsPage {
     } else if (row.key === 'library-independent-private-shelf') {
       this.independentPrivateShelf = value
       this.saveLibraryFilterChanges({ independentPrivateShelf: value }, s('settings_library_independent_private_shelf_save_failed'))
+    } else if (row.key === 'library-random-reading') {
+      this.showRandomReading = value
+      this.saveLibraryFilterChanges({ showRandomReading: value }, s('settings_random_reading_save_failed'))
     } else if (row.key === 'library-continue-reading-card') {
       this.showLibraryContinueReadingCard = value
       this.saveLibraryFilterChanges({ showContinueReadingCard: value }, s('settings_library_continue_reading_card_save_failed'))
@@ -3963,6 +3970,7 @@ export struct SettingsPage {
     this.showLibraryChapterCount = preferences.showChapterCount
     this.showLibraryUncategorized = preferences.showUncategorized
     this.independentPrivateShelf = preferences.independentPrivateShelf
+    this.showRandomReading = preferences.showRandomReading
     this.showLibraryContinueReadingCard = preferences.showContinueReadingCard
   }
 

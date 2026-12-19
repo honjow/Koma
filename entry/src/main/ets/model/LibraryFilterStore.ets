@@ -59,6 +59,7 @@ export interface LibraryFilterPreferences extends LibraryDefaultSortPreference {
   showChapterCount: boolean
   showUncategorized: boolean
   independentPrivateShelf: boolean
+  showRandomReading: boolean
   showContinueReadingCard: boolean
   source: LibrarySourceFilter
   readState: LibraryReadStateFilter
@@ -80,6 +81,7 @@ export interface LibraryFilterPreferenceChanges {
   showChapterCount?: boolean
   showUncategorized?: boolean
   independentPrivateShelf?: boolean
+  showRandomReading?: boolean
   showContinueReadingCard?: boolean
   source?: LibrarySourceFilter
   readState?: LibraryReadStateFilter
@@ -114,6 +116,7 @@ const LIBRARY_SHOW_BADGES_KEY: string = 'library.showBadges'
 const LIBRARY_SHOW_CHAPTER_COUNT_KEY: string = 'library.showChapterCount'
 const LIBRARY_SHOW_UNCATEGORIZED_KEY: string = 'library.showUncategorized'
 const LIBRARY_INDEPENDENT_PRIVATE_SHELF_KEY: string = 'library.independentPrivateShelf'
+const RANDOM_READING_KEY: string = 'library.showRandomReading'
 const LIBRARY_SHOW_CONTINUE_READING_CARD_KEY: string = 'library.showContinueReadingCard'
 const LIBRARY_FILTER_SOURCE_KEY: string = 'library.filter.source'
 const LIBRARY_FILTER_READ_STATE_KEY: string = 'library.filter.readState'
@@ -135,6 +138,7 @@ export const DEFAULT_LIBRARY_FILTER_PREFERENCES: LibraryFilterPreferences = {
   showChapterCount: false,
   showUncategorized: true,
   independentPrivateShelf: false,
+  showRandomReading: true,
   showContinueReadingCard: true,
   source: 'all',
   readState: 'all',
@@ -341,6 +345,7 @@ export class LibraryFilterStore {
       showUncategorized,
       independentPrivateShelf: store.getSync(LIBRARY_INDEPENDENT_PRIVATE_SHELF_KEY,
         DEFAULT_LIBRARY_FILTER_PREFERENCES.independentPrivateShelf) === true,
+      showRandomReading: store.getSync(RANDOM_READING_KEY, DEFAULT_LIBRARY_FILTER_PREFERENCES.showRandomReading) !== false,
       showContinueReadingCard: store.getSync(LIBRARY_SHOW_CONTINUE_READING_CARD_KEY,
         DEFAULT_LIBRARY_FILTER_PREFERENCES.showContinueReadingCard) !== false,
       source: normalizeSource(source),
@@ -376,6 +381,9 @@ export class LibraryFilterStore {
     if (showUncategorized !== undefined) writes.push({ key: LIBRARY_SHOW_UNCATEGORIZED_KEY, value: showUncategorized })
     if (changes.independentPrivateShelf !== undefined) {
       writes.push({ key: LIBRARY_INDEPENDENT_PRIVATE_SHELF_KEY, value: changes.independentPrivateShelf })
+    }
+    if (changes.showRandomReading !== undefined) {
+      writes.push({ key: RANDOM_READING_KEY, value: changes.showRandomReading })
     }
     if (changes.showContinueReadingCard !== undefined) {
       writes.push({ key: LIBRARY_SHOW_CONTINUE_READING_CARD_KEY, value: changes.showContinueReadingCard })

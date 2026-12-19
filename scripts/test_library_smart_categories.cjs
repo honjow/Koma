@@ -227,7 +227,8 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
 
 test('smart counts belong to the published group even when two groups read the same public summaries', () => {
  const Shelf = shelfSubject(['projectShelfWorks', 'publishShelfProjection', 'filterSmartCategoryComics',
-  'filterMetadataStatusComics', 'syncModernActions'], {
+  'filterMetadataStatusComics', 'categoryReady', 'readRandomWork', 'syncModernActions'], {
+  readableShelfWork: load('model/ReaderNextBook').readableShelfWork, UIUtils: { getTarget: rows => rows },
   comicMatchesSmartCategory: smart.comicMatchesSmartCategory, showLibraryComic, LIBRARY_COUNT_DURATION: 1,
   s: String, libraryViewModeLabelKey: String, librarySortLabel: String, librarySortSummary: String,
  })
@@ -256,12 +257,19 @@ test('smart counts belong to the published group even when two groups read the s
  shelf.filterMetadataStatus = 'completed'
  shelf.publishShelfProjection(project(first))
  assert.deepEqual(counts(), ['1', '2'])
+ const opened = []
+ Object.assign(shelf, { active: true, showRandomReading: true, onRandomReading: id => opened.push(id) })
+ shelf.readRandomWork()
+ assert.deepEqual(opened, ['a'])
  const warmed = project(empty)
  assert.deepEqual(counts(), ['1', '2'])
  shelf.filterCategory = empty.id
  assert.deepEqual(counts(), ['', ''])
+ shelf.readRandomWork()
  shelf.publishShelfProjection(warmed)
  assert.deepEqual(counts(), ['0', '0'])
+ shelf.readRandomWork()
+ assert.deepEqual(opened, ['a'])
 })
 
 test('a modern shelf return reorders by the saved position and finds the replacement before refreshing chapter statistics', () => {
