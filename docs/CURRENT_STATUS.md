@@ -17919,74 +17919,6 @@
       ]
     },
     {
-      "id": "reader-resting-pan-199-20261214",
-      "at": "2026-12-14T03:55:23+08:00",
-      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
-      "kind": "verification",
-      "title": "拖动松手后从当前图片位置开始旋转",
-      "detail": "199 将合并双页拉伸后拖至左页再旋转，画面从松手位置开始，横屏两页都可见，转回竖屏按原有从右到左自动起点落在右页。单页和缓存页在原图尺寸就绪时同步布局，消除拉伸模式刚打开时上下各 178 像素黑边。单页复验先平移，再滑翻到 15，反向回 14。",
-      "evidence": [
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-spread/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-pair-pan-0/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-pair-pan-1/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-last-pan-return/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-last-width-return/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/pic-fill-page/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/pic-pan/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/pic-turn/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/pic-back/view.png",
-        ".hvigor/outputs/page-scale-1214/final-drag.gif",
-        ".hvigor/outputs/page-scale-1214/final-return.gif",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/result.json",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/result.json"
-      ]
-    },
-    {
-      "id": "reader-rotate-scale-199-20261214",
-      "at": "2026-12-14T03:37:59+08:00",
-      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
-      "kind": "verification",
-      "title": "分页旋转、缩放拖动和条漫隔离",
-      "detail": "适宽单页和合并双页在系统旋转时按当轮约束确定图片尺寸与起点，199 对比横竖屏往返录屏。199 同页核对六档分页缩放。拉伸时先移图，到边缘再滑才从 14 翻到 15，反向回 14。双击放大后拖到边缘再滑，页码仍为 14 且画面一致。双页按整组缩放，可拖动查看两页。条漫按原有 80% 宽度显示，分页设为拉伸或适应屏幕时同页截图完全一致，切换阅读方向即时更新可用选项。",
-      "evidence": [
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-pan/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-turn/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-reverse/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-original/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-smart/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-strip/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-190834-2cb0dc20/pic-strip-fit/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-192108-378331f8/pic-double/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-192108-378331f8/pic-zoom-drag/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-192108-378331f8/pic-zoom-end/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-193105-859b6f31/pic-spread/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-193105-859b6f31/pic-pair-pan-0/view.png",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-193105-859b6f31/pic-pair-pan-1/view.png",
-        ".hvigor/outputs/page-scale-1214/return-compare.gif",
-        ".hvigor/outputs/page-scale-1214/spread-compare.gif",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-192108-378331f8/result.json",
-        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-193105-859b6f31/result.json"
-      ]
-    },
-    {
-      "id": "reader-page-scale-199-20261214",
-      "at": "2026-12-14T02:53:02+08:00",
-      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
-      "kind": "verification",
-      "title": "分页缩放和起始位置",
-      "detail": "分页布局新增图像缩放类型和缩放起始位置，应用与作品沿用独立字段继承、常用及备份。199 在同一页核对适应高度，右到左自动靠右，向右拖到左端与左侧起点截图完全一致，居中偏移 125 像素，左右相距 251 像素。恢复适应屏幕和自动后重进，续读仍在第 14 页。",
-      "evidence": [
-        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/right-layout/view.png",
-        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/work-settings/view.png",
-        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/right-page/view.png",
-        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/drag/view.png",
-        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/left-page/view.png",
-        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/center-page/view.png",
-        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/restore-page/view.png",
-        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/result.json"
-      ]
-    },
-    {
       "id": "grid-restore-new-237-20261214",
       "at": "2026-12-14T04:08:59+08:00",
       "itemId": "LIBRARY_GRID_REFLOW",
@@ -18052,6 +17984,56 @@
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/directModernTop/directModern.mp4",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/directSimpleTop/directSimple.mp4",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/directRapidTop/directRapid.mp4"
+      ]
+    },
+    {
+      "id": "reader-resting-pan-199-20261214",
+      "at": "2026-12-14T03:55:23+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "拖动松手后从当前图片位置开始旋转",
+      "detail": "199 将合并双页拉伸后拖至左页再旋转，画面从松手位置开始，横屏两页都可见，转回竖屏按原有从右到左自动起点落在右页。单页和缓存页在原图尺寸就绪时同步布局，消除拉伸模式刚打开时上下各 178 像素黑边。单页复验先平移，再滑翻到 15，反向回 14。",
+      "evidence": [
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-spread/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-pair-pan-0/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-pair-pan-1/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-last-pan-return/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/pic-last-width-return/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/pic-fill-page/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/pic-pan/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/pic-turn/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/pic-back/view.png",
+        ".hvigor/outputs/page-scale-1214/final-drag.gif",
+        ".hvigor/outputs/page-scale-1214/final-return.gif",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194912-8a1117fb/result.json",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-194602-d8ef25bf/result.json"
+      ]
+    },
+    {
+      "id": "reader-rotate-scale-199-20261214",
+      "at": "2026-12-14T03:37:59+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "分页旋转、缩放拖动和条漫隔离",
+      "detail": "适宽单页和合并双页在系统旋转时按当轮约束确定图片尺寸与起点，199 对比横竖屏往返录屏。199 同页核对六档分页缩放。拉伸时先移图，到边缘再滑才从 14 翻到 15，反向回 14。双击放大后拖到边缘再滑，页码仍为 14 且画面一致。双页按整组缩放，可拖动查看两页。条漫按原有 80% 宽度显示，分页设为拉伸或适应屏幕时同页截图完全一致，切换阅读方向即时更新可用选项。",
+      "evidence": [
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-pan/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-turn/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-reverse/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-original/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-smart/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-185607-790525eb/pic-strip/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-190834-2cb0dc20/pic-strip-fit/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-192108-378331f8/pic-double/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-192108-378331f8/pic-zoom-drag/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-192108-378331f8/pic-zoom-end/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-193105-859b6f31/pic-spread/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-193105-859b6f31/pic-pair-pan-0/view.png",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-193105-859b6f31/pic-pair-pan-1/view.png",
+        ".hvigor/outputs/page-scale-1214/return-compare.gif",
+        ".hvigor/outputs/page-scale-1214/spread-compare.gif",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-192108-378331f8/result.json",
+        ".hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-193105-859b6f31/result.json"
       ]
     },
     {
@@ -18122,6 +18104,24 @@
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/sourceRGrid/clearance.json",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/rail22List/clearance.json",
         ".hvigor/outputs/shelf-motion-adopt-1213/device237__VDE-AL00/unfolded/portrait-1320x2120/media/24-category.gif"
+      ]
+    },
+    {
+      "id": "reader-page-scale-199-20261214",
+      "at": "2026-12-14T02:53:02+08:00",
+      "itemId": "READER_BOOK_SETTINGS_AND_FAVORITES",
+      "kind": "verification",
+      "title": "分页缩放和起始位置",
+      "detail": "分页布局新增图像缩放类型和缩放起始位置，应用与作品沿用独立字段继承、常用及备份。199 在同一页核对适应高度，右到左自动靠右，向右拖到左端与左侧起点截图完全一致，居中偏移 125 像素，左右相距 251 像素。恢复适应屏幕和自动后重进，续读仍在第 14 页。",
+      "evidence": [
+        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/right-layout/view.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/work-settings/view.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/right-page/view.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/drag/view.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/left-page/view.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/center-page/view.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/restore-page/view.png",
+        "/Users/honjow/git/Koma/.hvigor/outputs/page-scale-1214/device199__ACO-AL00-portrait-1320x2232-20261213-184619-8723930e/result.json"
       ]
     },
     {
