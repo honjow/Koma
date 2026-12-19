@@ -2,24 +2,50 @@
   <img src="assets/branding/app-icon-rounded.png" width="120" height="120" alt="Koma app icon">
 </p>
 <h1 align="center">Koma</h1>
-<p align="center">A manga reader for HarmonyOS. Import manga from your device, connect to your own library, and pick up where you left off.</p>
-<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://github.com/honjow/Koma/releases/latest">Download</a></p>
+<p align="center">A manga reader for HarmonyOS phones and tablets</p>
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://github.com/honjow/Koma/releases/latest">Download</a> · <a href="https://github.com/honjow/Koma/wiki">User guide (Chinese)</a></p>
 
-## Start reading
+Read local files, follow series online, or connect to a manga server at home. Koma remembers your place and reading preferences for each title. Switch from a right-to-left manga to a vertically scrolling webtoon and back without changing your settings.
 
-- Open the library to import manga files or folders of images. Koma supports CBZ, ZIP, CBR, RAR, CB7, 7z, CBT, TAR, and image-based EPUB. Open CBZ and ZIP files and read them one page at a time.
-- Open Browse → Private libraries to connect to Komga, Kavita, OPDS, or WebDAV.
-- Development builds also support [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server). Choose Suwayomi under **Private libraries**, enter your server address, select an authentication method, and test the connection. Reading progress, read status, and chapter bookmarks sync both ways.
-  - Connecting opens the server library. Collections and categories stay separate from your device library.
-  - Open **Extensions** from the server library’s top-right menu to add a repository, filter by language, and install extensions. Choose **Sources** from the same menu to find titles.
-  - Choose **Download to device** for offline reading. If you choose **Download to server**, manage the queue under **Server downloads**.
+## Files, sources, and servers
 
-## Library and reader
+**[Local manga](https://github.com/honjow/Koma/wiki/本地漫画)** — Import a file, a set of images, or a folder organized by series and volume. If each volume has its own archive or image subfolder, Koma lists the volumes as chapters of one title. You can keep a copy in Koma or read the original file in place.
 
-- Organize manga with manual or smart categories and search by title, author, or tag. Choose the Simple or Modern library layout and pinch to resize the cover grid.
-- Choose single pages, spreads, horizontal reading, or vertical scrolling. Set the reading direction and crop settings for each title. Resume from the library, History, or the continue-reading bar.
-- Upscale pages in the reader or enhance a title’s cover. Read downloaded chapters offline and export them as CBZ files.
-- Schedule backups or create an encrypted export in Settings, and preview a backup before restoring it. Import Mihon backups or sync reading data through WebDAV. [Privacy and permissions](docs/PRIVACY_AND_PERMISSIONS.md)
+Koma supports CBZ, ZIP, CBR, RAR, CB7, 7z, CBT, TAR, PDF, and image-based EPUB. CBZ and ZIP files open page by page without having to extract the entire archive first.
+
+**[Online sources](https://github.com/honjow/Koma/wiki/书源)** — Koma ships without third-party sources. Add a subscription URL or import a `.koma` file to install sources. Search across sites and compare editions in results grouped by source. If a site stops updating a series, you can migrate it to another source and keep its categories and progress for matching chapters.
+
+**[Private libraries](https://github.com/honjow/Koma/wiki/私有书库)** — Connect to Komga, Kavita, [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server), OPDS, or WebDAV from Browse. Reading progress syncs both ways with Komga, Kavita, and Suwayomi. For OPDS and WebDAV libraries, progress stays on the device.
+
+Suwayomi keeps its collection and categories separate from your local library. You can manage server extensions and sources in Koma and sync read status and chapter bookmarks. Download chapters to your device for offline reading or manage the server’s own download queue.
+
+## Library, updates, and downloads
+
+Choose a Simple or Modern [library](https://github.com/honjow/Koma/wiki/书架) layout and pinch to change how many covers fit in each row. Search by title, author, or tag. Group titles by genre or series.
+
+Smart categories change with your reading progress and download status. Combine “started” and “has unread chapters” to see just the series you’re still reading. When you catch up, a series drops out of the category until a new chapter arrives.
+
+[Updates](https://github.com/honjow/Koma/wiki/追更与下载) collects new chapters in one place. Choose which series to check and which to download automatically. You can check every series but download new chapters only for your commute category. Combine downloaded chapters into a CBZ file in the order you choose.
+
+Resume from the card at the top of your library or the small cover in the bottom bar. If you only glanced at a synopsis and forgot the title, browse your activity by date. Link a series to a [tracking service](https://github.com/honjow/Koma/wiki/阅读追踪) such as Bangumi or AniList to update your chapter count as you read.
+
+## Reader
+
+**[Pages and scrolling](https://github.com/honjow/Koma/wiki/阅读器)** — Automatic page layout adapts to the window, from a single page on a phone to a two-page spread on a tablet. Shift the page pairing to line up a spread. For webtoons, adjust the strip width and how far each tap scrolls to keep the last few lines of dialogue in view.
+
+**Cropping and filters** — Crop uneven margins page by page or apply the same crop to a chapter. Adjust the reader’s brightness and preview paper textures directly on the page.
+
+**[Image enhancement](https://github.com/honjow/Koma/wiki/图像增强)** — Enlarge low-resolution pages on your device. Models differ in how they handle small text, hatching, and screentones. Enable the image enhancement indicator and tap **HD** to compare the enhanced page with the original. You can also enhance covers separately. [Compare full pages and close-ups](https://github.com/honjow/Koma/wiki/图像增强效果对比)
+
+**[Manga translation](https://github.com/honjow/Koma/wiki/漫画翻译)** — Configure a translation service to translate a single page or translate automatically as you turn pages. Translations appear inside speech bubbles, and you can switch back to the original. If you choose on-device processing and turn off image uploads, the artwork stays on your device while recognized text goes to the translation service.
+
+## Sync and backups
+
+Sync your current chapter, page position, and bookmarks for titles from the same online source through WebDAV or Huawei Cloud. Sync reading progress separately from preferences to resume on your tablet while keeping a different layout on your phone. Huawei Cloud sync requires the app to have the appropriate cloud service permissions.
+
+Schedule backups, encrypt them, or import a Mihon backup. Preview the contents before restoring and choose what to restore. For example, you can recover notes without overwriting your reading progress. Transfer local files and downloaded pages separately.
+
+[Backup and sync](https://github.com/honjow/Koma/wiki/备份与同步) · [Privacy and permissions](docs/PRIVACY_AND_PERMISSIONS.md)
 
 ## Screenshots
 
@@ -42,11 +68,11 @@
 
 ## Install
 
-Requires **HarmonyOS 6.1 (API 23) or later** and an **arm64** device. Sign the HAP downloaded from GitHub before installing it. [Releases](https://github.com/honjow/Koma/releases/latest) · [Changelog](changelog/README.md)
+Requires **HarmonyOS 6.1 (API 23) or later** and an **arm64** device. Sign the HAP downloaded from GitHub before installing it. [Releases](https://github.com/honjow/Koma/releases/latest) · [Changelog](https://github.com/honjow/Koma/releases)
 
 ## Build
 
-Install DevEco Studio and **HarmonyOS SDK 26.0.0**. Clone the repository with its submodules, open the root in DevEco Studio, and sync the dependencies before building.
+In DevEco Studio, install the HarmonyOS SDK specified by `targetSdkVersion` in the [build profile](build-profile.json5). Clone the repository with its submodules, open the root in DevEco Studio, and sync the dependencies before building.
 
 ```sh
 git clone --recurse-submodules https://github.com/honjow/Koma.git
