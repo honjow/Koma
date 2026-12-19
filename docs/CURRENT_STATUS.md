@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-18T14:50:54+08:00",
+  "updatedAt": "2026-12-19T18:16:02+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -164,11 +164,13 @@
         "HISTORY_DISMISS_AND_ERASE",
         "HISTORY_REMOVE_ROW_CONSISTENCY"
       ],
-      "updatedAt": "2026-12-18T01:36:37+08:00",
-      "status": "华为云作品足迹表及商品名字段已部署生产。201 与 103 已通过华为开发云双向验证，201 与 237 已通过 WebDAV 验证。201 窄屏下，设备名先隐藏品牌，仍放不下的型号和过长的书源名各自滚动。 五种私库已实测类型、足迹及返回作品，私库足迹仅保留在本机。",
-      "result": "历史顶栏的足迹可按书源筛选、按日跳转，最近七天按作品去重，多设备重叠阅读只累计一次。同设备同作品同一自然分钟合并重复浏览，跨分钟重访、实际阅读和不同设备的访问独立保留。筛选时列表和统计连续变化。左滑单删不确认，不影响阅读进度。按源或全部清空仍需确认。移出历史保留足迹，清除阅读痕迹同时清理该作品足迹。无痕与隐私不记录。五种私库的历史和足迹标明类型。私库足迹与本地文件仅保留在本机，可由足迹回到作品，旧历史不补记。两项同步服务独立启用，共用默认勾选的作品足迹。旧选择仅首次补选，用户关闭后保留。其他设备显示类型图标和商品名。空间不足时先隐藏「HUAWEI」前缀。列表停稳后，仍放不下的书源名和型号各自单行滚动，图标和同名设备编号固定。旧足迹可借用同一来源的新名称，仍无名称时显示类别。",
+      "updatedAt": "2026-12-19T18:16:02+08:00",
+      "status": "华为云作品足迹表及商品名字段已部署生产。201 与 103 已通过华为开发云双向验证，201 与 237 已通过 WebDAV 验证。201 窄屏下，设备名先隐藏品牌，仍放不下的型号和过长的书源名各自滚动。 五种私库已实测类型、足迹及返回作品，私库足迹仅保留在本机。已在 237 复现并修复足迹刷新时闪空回顶、上方新增记录挤走当前内容的问题。",
+      "result": "历史顶栏的足迹可按书源筛选、按日跳转，最近七天按作品去重，多设备重叠阅读只累计一次。同设备同作品同一自然分钟合并重复浏览，跨分钟重访、实际阅读和不同设备的访问独立保留。筛选时列表和统计连续变化。左滑单删不确认，不影响阅读进度。按源或全部清空仍需确认。移出历史保留足迹，清除阅读痕迹同时清理该作品足迹。无痕与隐私不记录。五种私库的历史和足迹标明类型。私库足迹与本地文件仅保留在本机，可由足迹回到作品，旧历史不补记。两项同步服务独立启用，共用默认勾选的作品足迹。旧选择仅首次补选，用户关闭后保留。其他设备显示类型图标和商品名。空间不足时先隐藏「HUAWEI」前缀。列表停稳后，仍放不下的书源名和型号各自单行滚动，图标和同名设备编号固定。旧足迹可借用同一来源的新名称，仍无名称时显示类别。同步刷新保留正在浏览的足迹及已加载的日期，滑动和加载下一页时不打断浏览。隐私归属变化仍立即生效。",
       "remaining": "尚未用生产签名包验证足迹跨设备收发。旧历史不补录。",
       "evidence": [
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/media/old3-fix5-3x.gif",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/motion/normal-open/foot_refresh_normal-open_1797675146030.mp4",
         ".hvigor/outputs/footprints-1216/filter-motion/agc-production-structure-1216.json",
         ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/media/footprints-names-201.gif",
         ".hvigor/outputs/footprints-1216/filter-motion/device201__LMR-AL00/not-applicable/portrait-1276x2848/footprints/media/footprints-detail-201.gif",
@@ -15704,6 +15706,32 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "footprints-refresh-237-20261219",
+      "at": "2026-12-19T18:16:02+08:00",
+      "itemId": "WORK_FOOTPRINT_TIMELINE",
+      "kind": "verification",
+      "title": "足迹同步刷新时保留浏览位置，不再闪空回顶",
+      "detail": "237 展开竖屏，原装 1.8.2 在停稳后出现两行位移。隔离对照确认两个原因。上方补入足迹时，旧版只保留滚动距离，原来看的作品被挤下去。单独收到书架变化时，即使 92 行内容不变，旧版也先清空再重建，出现加载圈并回到顶部。修复后用同一批数据重放，前面补两条、只改书架、移走三条和恢复时，同一足迹在屏幕上的位置不变。滑动中收到的更新在停稳后显示。普通 1.8.3 开发包从历史打开足迹，滚动中段后退到桌面再返回，华为云和 WebDAV 自动同步前后七条时间坐标均相同。本轮未观察到云端下发新足迹，用户遇到问题时的同步来源未确定。本地两份数据库通过模拟 WebDAV 服务同步了 34 天的数据。已验证加载三页后再补入六条记录、同步和触底加载两种先后顺序，以及作品转为隐私后立即隐藏作品和所属单图。未改同步开关或手动增删真实足迹，237 留普通包并恢复桌面和原息屏设置。",
+      "evidence": [
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/media/old3-fix5-3x.gif",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/motion/normal-open/foot_refresh_normal-open_1797675146030.mp4",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/regular-warm/run-metadata.json",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/ordinary-return/run-metadata.json",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/media/base-open-4x.gif",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/old2-proof/run-metadata.json",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/old3-post/run-metadata.json",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/fix5-post/run-metadata.json",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/motion/live5/foot_refresh_live5_1797675063842.mp4",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/live5-post/run-metadata.json",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/regular-install/run-metadata.json",
+        ".hvigor/outputs/footprints-1216/refresh-1219/footNormal1.json",
+        ".hvigor/outputs/footprints-1216/refresh-1219/case06.log",
+        ".hvigor/outputs/footprints-1216/refresh-1219/case07.log",
+        ".hvigor/outputs/footprints-1216/refresh-1219/node-all.log",
+        ".hvigor/outputs/footprints-1216/refresh-1219/device237__VDE-AL00/unfolded/portrait-1320x2120/footprints/restore/run-metadata.json"
+      ]
+    },
     {
       "id": "reader-sync-lock-237-20261218",
       "at": "2026-12-18T14:50:54+08:00",

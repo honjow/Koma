@@ -6435,7 +6435,7 @@ struct Index {
     } else if (name === RouteName.FOOTPRINTS) {
       HdsNavDestination() {
         FootprintsPage({ chrome: param as FootprintChrome, libraryRevision: this.libraryRevision,
-          categoryRevision: this.shelfCategoryRevision,
+          libraryStore: this.libraryStore,
           onOpen: (work: FootprintWork): void => { this.openFootprint(work) } })
       }
       .titleBar(this.footprintTitle(param as FootprintChrome))

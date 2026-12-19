@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit'
-import { LengthMetrics } from '@kit.ArkUI'
+import { LengthMetrics, UIUtils } from '@kit.ArkUI'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { CachedCoverImage, coverDecodeEdgeForDisplay } from '../components/CachedCoverImage'
@@ -9,11 +9,14 @@ import { KomaMenuAction, KomaMenuGroup } from '../components/ui/KomaMenuControll
 import { KomaMenuChip } from '../components/ui/KomaMenuChip'
 import { appDeviceSync, DeviceSyncViewState } from '../deviceSync/DeviceSyncRuntime'
 import { appHuaweiCloudSync } from '../deviceSync/HuaweiCloudSync'
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { AppStrings } from '../i18n/AppStrings'
 import type { FootprintModel } from '../model/FootprintRows'
 import { FootprintStore, FOOTPRINT_LATEST } from '../model/FootprintStore'
 import { FootprintDay, FootprintSource, FootprintVisit, FootprintWeek, FootprintWork,
-  footprintDayStart, footprintWeek, PRIVATE_FOOTPRINT_PREFIX } from '../model/FootprintTimeline'
+  footprintDayStart, footprintParent, footprintWeek, PRIVATE_FOOTPRINT_PREFIX } from '../model/FootprintTimeline'
+import { privateLibraryCategoryIds, visibleLibraryMembership } from '../model/LibraryPrivacyVisibility'
+import type { LibraryStore } from '../model/LibraryStore'
 import { privateFootprintCover, PrivateWorkCover } from '../model/PrivateLibraryWork'
 import { AppForegroundState, connectAppForegroundState } from '../state/AppForegroundState'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
@@ -60,6 +63,11 @@ interface TimelineRow {
   remote?: PrivateWorkCover
   device?: FootprintModel
   last?: boolean
+}
+
+interface TimelineAnchor {
+  index: number
+  top: number
 }
 
 function deviceIcon(form: string): Resource {
@@ -185,12 +193,13 @@ struct FootprintTotals {
 export struct FootprintsPage {
   @Require @Param chrome: FootprintChrome
   @Param libraryRevision: number = 0
-  @Param categoryRevision: number = 0
+  @Require @Param libraryStore: LibraryStore
   @Event onOpen: (work: FootprintWork) => void = () => {}
   @Local private rows: TimelineRow[] = []
   @Local private namesRunning: boolean = false
   private nameTimer: number = -1
   private scrolling: boolean = false
+  private refreshPending: boolean = false
   @Local private week: FootprintWeek = footprintWeek([], Date.now())
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   private models: Map<string, FootprintModel> = new Map()
@@ -198,7 +207,7 @@ export struct FootprintsPage {
   @Local private sources: FootprintSource[] = []
   @Local private sourceId: string | undefined = undefined
   @Local private failed: boolean = false
-  @Local private loading: boolean = false
+  @Local private loading: 'refresh' | 'append' | 'action' | undefined = undefined
   @Local private sync: DeviceSyncViewState = appDeviceSync.view
   @Local private foreground: AppForegroundState = connectAppForegroundState()
   @Local private language: LanguageState = connectLanguageState()
@@ -206,6 +215,8 @@ export struct FootprintsPage {
   private scroller: ListScroller = new ListScroller()
   private motion: LibraryGridMotion = new LibraryGridMotion()
   private firstVisible: number = FIRST_ROW
+  private lastVisible: number = FIRST_ROW
+  private checkedLibraryRevision: number = -1
   private requestedSource?: string
   private before: number = FOOTPRINT_LATEST
   private more: boolean = false
@@ -232,29 +243,71 @@ export struct FootprintsPage {
     this.epoch++
     this.motion.cancelReorder()
     this.scrolling = false
+    this.refreshPending = false
     this.pauseNames()
-    this.loading = false
+    this.loading = undefined
   }
 
   private visible(): boolean {
     return this.mounted && this.chrome.visible && this.foreground.active
   }
 
-  @Monitor('chrome.visible', 'foreground.active', 'language.effectiveLocale', 'sync.footprintRevision')
+  @Monitor('chrome.visible', 'foreground.active', 'language.effectiveLocale', 'sync.footprintRevision', 'libraryRevision')
   private refresh(): void {
-    if (this.visible()) void this.load(false)
-    else this.invalidate()
+    if (this.checkedLibraryRevision !== this.libraryRevision) {
+      this.checkedLibraryRevision = this.libraryRevision
+      this.restrictBeforeRefresh()
+    }
+    if (!this.visible()) this.invalidate()
+    else if (this.scrolling || this.loading === 'append') this.refreshPending = true
+    else {
+      this.refreshPending = false
+      void this.load(false, true)
+    }
   }
 
-  @Monitor('categoryRevision', 'libraryRevision')
-  private privacyChanged(): void {
+  // A shelf publication includes ordinary metadata changes. Keep the live
+  // list while querying, unless its current public scope has been revoked.
+  // A private album protects its individual images even while unlocked.
+  private restrictBeforeRefresh(): void {
+    if (!this.rows.length) return
+    let allowed: TimelineRow[] = []
+    try {
+      const categories = privateLibraryCategoryIds(this.libraryStore.listCustomCategories())
+      if (!categories.size) return
+      const ids: string[] = []
+      const current = UIUtils.getTarget(this.rows)
+      for (const row of current) {
+        if (!row.visit) continue
+        const work = row.visit.event
+        ids.push(work.comicId)
+        const parent = footprintParent(work)
+        if (parent) ids.push(parent)
+      }
+      const hidden = this.libraryStore.matchingMembershipIds(ids,
+        (memberships: string[] | undefined): boolean => !visibleLibraryMembership(memberships, categories, ''))
+      if (!hidden.size) return
+      const visible = (visit: FootprintVisit): boolean => !hidden.has(visit.event.comicId) &&
+        !hidden.has(footprintParent(visit.event))
+      // Withdraw affected summaries too. Only the next public snapshot can
+      // compute the exact duration of the remaining overlapping visits.
+      allowed = current.filter((row: TimelineRow): boolean =>
+        row.visit ? visible(row.visit) : row.date?.visits.every(visible) === true)
+    } catch (error) {
+      // An incomplete membership read cannot authorize stale public rows.
+      DiagnosticLogger.exception('footprints', 'verify_visibility_failed', error as Error)
+    }
     this.invalidate()
-    this.rows = []
+    const sources = new Set<string>()
+    for (const row of allowed) {
+      if (row.visit) sources.add(row.visit.event.sourceId)
+    }
+    const anchor = this.visible() ? this.visibleAnchor(allowed) : undefined
     this.models.clear()
     this.week = footprintWeek([], Date.now())
-    this.sources = []
-    this.chrome.hasRows = false
-    this.refresh()
+    this.sources = this.sources.filter((source: FootprintSource): boolean => sources.has(source.id))
+    this.chrome.hasRows = allowed.length > 0
+    this.replaceRows(allowed, anchor)
   }
 
   private error(): void {
@@ -263,17 +316,59 @@ export struct FootprintsPage {
     }
   }
 
-  private async load(append: boolean): Promise<void> {
-    if (!this.visible() || (append && (this.loading || !this.more))) return
+  // A fresh snapshot can add several days above us. Anchor the first card
+  // still visible below the title bar, using its actual offset at publication.
+  // A removed or newly promoted visit must not carry the viewport with it.
+  private visibleAnchor(rows: TimelineRow[]): TimelineAnchor | undefined {
+    if (this.firstVisible < FIRST_ROW || !rows.length) return undefined
+    const inset = this.safeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT
+    for (let index = this.firstVisible; index <= this.lastVisible; index++) {
+      const visit = this.rows[index - FIRST_ROW]?.visit
+      if (!visit) continue
+      try {
+        const rect = this.scroller.getItemRect(index)
+        if (rect.height <= 0 || rect.y + rect.height <= inset) continue
+        const next = rows.findIndex((row: TimelineRow): boolean => row.key === visit.key && row.visit?.last === visit.last)
+        if (next < 0) continue
+        if (next + FIRST_ROW === index) return undefined
+        return { index: FIRST_ROW + next, top: rect.y }
+      } catch (_error) {
+        // During attachment there may be no measured rows to retain yet.
+        return undefined
+      }
+    }
+    return undefined
+  }
+
+  private replaceRows(rows: TimelineRow[], anchor?: TimelineAnchor): void {
+    this.rows = rows
+    if (anchor) this.scroller.scrollToIndex(anchor.index, false, ScrollAlign.START,
+      { extraOffset: LengthMetrics.vp(-anchor.top) })
+  }
+
+  private async load(append: boolean, keepPosition: boolean = false): Promise<void> {
+    if (!this.visible() || (append && !this.more)) return
+    // Reaching the end is a one-shot request. Finish it first in either
+    // arrival order, then refresh through the newly extended date range.
+    if (append && this.loading) {
+      if (this.loading !== 'refresh') return
+      this.refreshPending = true
+    }
     const token = ++this.epoch
     const scope = this.requestedSource
     const switching = scope !== this.sourceId
-    this.loading = true
+    this.loading = append ? 'append' : keepPosition && !switching ? 'refresh' : 'action'
     this.failed = false
     try {
       const store = this.store()
+      const revision = this.libraryRevision
       const snapshot = await store.load(scope, append ? this.before : FOOTPRINT_LATEST)
       if (token !== this.epoch) return
+      if (append && revision !== this.libraryRevision) {
+        // An unloaded work may have turned private during this read.
+        this.loading = undefined
+        return this.load(true)
+      }
       if (!append && scope !== undefined && !snapshot.sources.some((source: FootprintSource): boolean => source.id === scope)) {
         this.select(undefined)
         return
@@ -304,8 +399,16 @@ export struct FootprintsPage {
         page = (await store.load(scope, page.before)).page
         if (token !== this.epoch) return
       }
+      // A gesture may have started while the database was reading. A seek
+      // during the gesture would end native inertia. Coalesce passive refreshes.
+      if (keepPosition && this.scrolling && !switching) {
+        this.refreshPending = true
+        this.loading = undefined
+        return
+      }
       // Keep the previous filter, chart and real rows together until the new
       // snapshot can be published. The motion owner needs their painted bounds.
+      const anchor = keepPosition && !switching ? this.visibleAnchor(rows) : undefined
       const publish = (): number => {
         if (token !== this.epoch) return FIRST_ROW + this.rows.length
         if (!append) {
@@ -324,14 +427,14 @@ export struct FootprintsPage {
         this.chrome.hasRows = rows.length > 0
         this.before = page.before
         this.more = page.more
-        this.rows = rows
-        this.loading = false
+        this.replaceRows(rows, anchor)
+        this.loading = undefined
         if (switching && this.scroller.currentOffset().yOffset > 0) this.scroller.scrollToIndex(0)
         if (rows.length === 0) this.pauseNames()
         else this.scheduleNames()
         return FIRST_ROW + rows.length
       }
-      if (append || !this.rows.length || !rows.length) {
+      if (append || anchor || !this.rows.length || !rows.length) {
         this.motion.cancelReorder()
         publish()
       } else {
@@ -343,12 +446,14 @@ export struct FootprintsPage {
       }
     } catch (_error) {
       if (token !== this.epoch) return
-      this.loading = false
+      this.loading = undefined
       if (switching) {
         this.requestedSource = this.sourceId
         this.scheduleNames()
         this.error()
       } else this.failed = true
+    } finally {
+      if (append && token === this.epoch && this.refreshPending) this.refresh()
     }
   }
 
@@ -653,8 +758,15 @@ export struct FootprintsPage {
       // Keep the gutter inside the content so the swiping ListItem reaches both edges.
       scroller: this.scroller, horizontalPadding: 0, listSpace: 0,
       onScrollStart: (): void => { this.scrolling = true; this.pauseNames() },
-      onScrollStop: (): void => { this.scrolling = false; this.scheduleNames() },
-      onVisibleContentChange: (start: VisibleListContentInfo): void => { this.firstVisible = start.index },
+      onScrollStop: (): void => {
+        this.scrolling = false
+        this.scheduleNames()
+        if (this.refreshPending) this.refresh()
+      },
+      onVisibleContentChange: (start: VisibleListContentInfo, end: VisibleListContentInfo): void => {
+        this.firstVisible = start.index
+        this.lastVisible = end.index
+      },
       onReachEnd: (): void => { if (!this.failed) void this.load(true) },
     }) {
       if (this.sources.length > 0) {
