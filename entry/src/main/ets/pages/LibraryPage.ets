@@ -1,4 +1,5 @@
 import { readableShelfWork, ReaderShelfScope } from '../model/ReaderNextBook'
+import { drawShelfWork } from '../model/LibraryRandomReading'
 import { HostedShelf } from '../model/HostedShelf'
 import { ServerReadBatch, suwayomiDownloadFailureMessage } from '../model/PrivateLibraryFeedback'
 import { resumeLabel } from '../components/ResumeCardContent'
@@ -712,6 +713,7 @@ export struct LibraryPage {
 
   private readingScope(): ReaderShelfScope {
     const category = this.displayedCategory ?? this.filterCategory
+    if (this.host) return { category, serverShelf: true }
     if (category !== this.filterCategory || !this.selectedSmartCategory()) return { category }
     return { category, smartMembers: new Set(this.displayedCategoryComics.map((comic: Comic): string => comic.id)) }
   }
@@ -721,11 +723,11 @@ export struct LibraryPage {
       (this.layoutMode === 'modern' && this.modernPageAnimating) || !this.displayedComics.length) return
     const rows = UIUtils.getTarget(this.displayedComics)
     const works = this.randomReadingMode === 'detail' ? rows : rows.filter(readableShelfWork)
-    if (!works.length) {
+    const id = drawShelfWork(this.host ?? this.libraryStore, works, this.displayedReadingProgress)
+    if (id === undefined) {
       this.showToast(s('common_unavailable'))
       return
     }
-    const id = works[Math.floor(Math.random() * works.length)].id
     if (this.randomReadingMode === 'detail') {
       this.openComicDetailFromLibrary(id)
       return

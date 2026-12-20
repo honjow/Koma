@@ -9,10 +9,13 @@ export interface ReaderShelfScope {
   category: string
   smartMembers?: Set<string>
   randomWork?: string
+  serverShelf?: boolean
 }
 
 export async function readerShelfBooks(library: LibraryStore, scope: ReaderShelfScope | undefined,
   current: () => boolean): Promise<Comic[]> {
+  // Server categories (including "all") never identify a category on the phone.
+  if (scope?.serverShelf) return []
   const members = scope?.smartMembers
   const category = members ? 'all' : scope?.category ?? 'all'
   await library.prepareShelfSummaries(category, current)

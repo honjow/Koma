@@ -93,6 +93,39 @@ function book(id,source=id){return {id,title:id,sortTitle:id,sourceKind:models.C
  chapters:[0,1].map(index=>({id:id+index,comicId:id,title:''+index,index,pageCount:1,pages:[],createdAt:1,updatedAt:1,sortKey:''+index,sourcePath:''+index}))}}
 const rule=(method,value,exclude=false)=>({method,value,exclude})
 const group=filters=>({id:'smart:1',name:'Smart',sortOrder:0,createdAt:1,updatedAt:1,filters})
+const { drawShelfWork } = load('model/LibraryRandomReading')
+test('random keeps only ten picks for one hour and leaves at least half of each eligible group', () => {
+ const pool = Array.from({length: 20}, (_, i) => book(String(i)))
+ const now = Date.now(), hour = 3600000, store = new InMemoryLibraryStore()
+ const draw = (rows, at = now, owner = store) => drawShelfWork(owner, rows, new Map(), at, () => 0.99999)
+ assert.equal(draw([]), undefined)
+ assert.deepEqual(Array.from({length: 12}, () => draw(pool)),
+  ['0','1','2','3','4','5','6','7','8','9','10','0'])
+ // More recent picks outside this category don't spend either of its two slots.
+ assert.equal(draw(pool.slice(6, 10).reverse()), '7')
+ assert.equal(draw(pool.slice(6, 9).reverse()), '8')
+ assert.equal(draw(pool.slice(7, 9).reverse()), '7')
+ assert.equal(draw([pool[7]]), '7')
+ assert.equal(draw(pool, now, new InMemoryLibraryStore()), '0')
+ assert.equal(draw(pool, now + hour - 1), '1')
+ assert.equal(draw(pool, now + hour), '0')
+})
+
+test('recent reading lowers relative odds, recovers smoothly and keeps an all-read pool usable', () => {
+ const rows = [book('unread'), book('read')], now = Date.now()
+ const pick = (days, roll) => drawShelfWork({}, rows,
+  new Map([['read', {updatedAt: now - days * 86400000}]]), now, () => roll)
+ assert.equal(pick(0, 0.09), 'read')
+ assert.equal(pick(1, 0.10), 'unread')
+ assert.equal(pick(4, 0.35), 'read')
+ assert.equal(pick(4, 0.36), 'unread')
+ assert.equal(pick(7, 0.49), 'read')
+ assert.equal(pick(7, 0.51), 'unread')
+ const both = new Map(rows.map(row => [row.id, {updatedAt: now}]))
+ assert.equal(drawShelfWork({}, rows, both, now, () => 0.49), 'read')
+ assert.equal(drawShelfWork({}, rows, both, now, () => 0.51), 'unread')
+})
+
 test('next title follows the category used to enter a multi-category book', async () => {
  const store = new InMemoryLibraryStore()
  const { readerShelfBooks, nextReaderBook } = load('model/ReaderNextBook')
@@ -104,6 +137,7 @@ test('next title follows the category used to enter a multi-category book', asyn
  assert.equal(await next({category:'A'}), '10')
  assert.equal(await next({category:'B'}), '2')
  assert.equal(await next({category:'all'}), '2')
+ assert.equal(await next({category:'all',serverShelf:true}), undefined)
  assert.equal(await next({category:'A'}, '10'), '11')
  assert.equal(await next({category:'A'}, '11'), undefined)
  assert.equal(await next({category:'smart', smartMembers:new Set(['1','11'])}), '11')
@@ -245,7 +279,7 @@ test('the shelf publishes the selected sort and direction in the same refresh', 
 test('smart counts belong to the published group even when two groups read the same public summaries', () => {
  const Shelf = shelfSubject(['projectShelfWorks', 'publishShelfProjection', 'filterSmartCategoryComics',
   'filterMetadataStatusComics', 'categoryReady', 'readingScope', 'readRandomWork', 'syncModernActions'], {
-  readableShelfWork: load('model/ReaderNextBook').readableShelfWork, UIUtils: { getTarget: rows => rows },
+  drawShelfWork, readableShelfWork: load('model/ReaderNextBook').readableShelfWork, UIUtils: { getTarget: rows => rows },
   comicMatchesSmartCategory: smart.comicMatchesSmartCategory, showLibraryComic, LIBRARY_COUNT_DURATION: 1,
   s: String, libraryViewModeLabelKey: String, librarySortLabel: String, librarySortSummary: String,
  })
@@ -275,7 +309,8 @@ test('smart counts belong to the published group even when two groups read the s
  shelf.publishShelfProjection(project(first))
  assert.deepEqual(counts(), ['1', '2'])
  const opened = []
- Object.assign(shelf, { active: true, randomReadingMode: 'read', selectedSmartCategory: () => first,
+ Object.assign(shelf, { active: true, libraryStore: new InMemoryLibraryStore(),
+  randomReadingMode: 'read', selectedSmartCategory: () => first,
   openComicDetailFromLibrary: id => opened.push('detail:' + id),
   onRandomReading: (id, scope) => {
    assert.equal(scope.category, first.id)
@@ -300,6 +335,32 @@ test('smart counts belong to the published group even when two groups read the s
  assert.deepEqual(counts(), ['0', '0'])
  shelf.readRandomWork()
  assert.deepEqual(opened, ['a', 'detail:a'])
+})
+
+test('random uses the readable subset and keeps picks across hosted shelf refreshes and destinations', () => {
+ const Shelf = shelfSubject(['readRandomWork', 'readingScope'], {
+  drawShelfWork, readableShelfWork: load('model/ReaderNextBook').readableShelfWork, UIUtils: { getTarget: rows => rows },
+ })
+ const opened = []
+ const shelf = Object.assign(new Shelf(), {
+  active: true, categoryReady: () => true, displayedCategory: 'all', randomReadingMode: 'read',
+  displayedReadingProgress: new Map(), libraryStore: {}, selectedSmartCategory: () => undefined,
+  onRandomReading: (id, scope) => opened.push([id, scope.serverShelf]), openComicDetailFromLibrary: id => opened.push([id]),
+ })
+ // On 197 only one title in a populated category had a linked source.
+ shelf.displayedComics = [book('linked'), book('mihon:1'), {...book('empty'), chapters: [], chapterCount: 0}]
+ shelf.readRandomWork()
+ shelf.readRandomWork()
+ assert.deepEqual(opened, [['linked', undefined], ['linked', undefined]])
+ shelf.host = {}
+ shelf.displayedComics = [book('a'), book('b')]
+ shelf.readRandomWork()
+ const [first, server] = opened.pop()
+ assert.equal(server, true)
+ shelf.libraryStore = {}
+ shelf.randomReadingMode = 'detail'
+ shelf.readRandomWork()
+ assert.deepEqual(opened.pop(), [first === 'a' ? 'b' : 'a'])
 })
 
 test('a modern shelf return reorders by the saved position and finds the replacement before refreshing chapter statistics', () => {

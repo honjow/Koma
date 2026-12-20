@@ -3,6 +3,7 @@ import { LibraryCategoryManagementPage } from './LibraryCategoryManagementPage'
 import { SuwayomiCategories } from '../model/SuwayomiCategories'
 import { LibraryPage, LibraryTitleBarPresentation } from './LibraryPage'
 import { SuwayomiShelf } from '../model/SuwayomiShelf'
+import type { ReaderShelfScope } from '../model/ReaderNextBook'
 import { createLibraryContinueReadingCard } from '../model/MockLibraryData'
 import { RouterHelper } from '../common/RouterHelper'
 import { SecondaryShelfChrome } from '../state/SecondaryShelfChrome'
@@ -33,6 +34,7 @@ export struct SuwayomiBrowsePage {
   @Event onRepair: () => void = () => {}
   @Local private repairConnection: boolean = false
   @Event onRead: (comic: string, chapter: string, entry: ReaderCardEntry) => void = () => {}
+  @Event onRandomReading: (server: string, comic: string, scope: ReaderShelfScope) => void = () => {}
   @Event onNavigate: (target: SuwayomiRoute) => void = () => {}
   @Local private client?: SuwayomiClient
   @Local private status: PrivateLibraryStatus = new PrivateLibraryStatus('Suwayomi')
@@ -120,13 +122,13 @@ export struct SuwayomiBrowsePage {
     }
   }
 
-  private openWork(key: string, resume: boolean = false): void {
+  private openWork(key: string, resume: boolean = false, scope?: ReaderShelfScope): void {
     const shelf = this.shelf
     if (!shelf?.frame || !shelf.sourceIds.has(key)) return
     const serverId = shelf.client.serverId
     const card = shelf.frame.store.getComicSummary(key)
     this.onNavigate({ screen: 'manga', expectedServerId: serverId, mangaId: suwayomiId(key, serverId, 'manga'),
-      title: card?.title, author: card?.author,
+      title: card?.title, author: card?.author, shelfScope: scope,
       resumeChapterId: resume ? shelf.frame.sessions.getProgress(key)?.chapterId : undefined,
       onMangaChanged: (row: SuwayomiManga): void => {
         void shelf.acceptDetail(row).catch((): void => {
@@ -154,7 +156,10 @@ export struct SuwayomiBrowsePage {
       continueReadingCard: shelf.frame!.cards[0] ?? createLibraryContinueReadingCard([]),
       modernContinueReadingCards: shelf.frame!.cards,
       onTitleBarChange: (titleBar: LibraryTitleBarPresentation): void => { chrome.titleBar = titleBar },
-      onOpenMangaDetail: (key: string): void => { this.openWork(key) },
+      onOpenMangaDetail: (key: string, scope: ReaderShelfScope): void => { this.openWork(key, false, scope) },
+      onRandomReading: (key: string, scope: ReaderShelfScope): void => {
+        if (this.shelf === shelf && shelf.sourceIds.has(key)) this.onRandomReading(shelf.client.serverId, key, scope)
+      },
       onContinueReading: (key: string): void => { this.openWork(key, true) },
       onRefresh: (): Promise<void> => this.refresh(true),
       onSearchRequested: (): void => { RouterHelper.openSearch({ serverShelf: shelf, sourceFilter: 'local' }) },

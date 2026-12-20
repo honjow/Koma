@@ -3317,7 +3317,8 @@ struct Index {
         if (!this.canOpenLibraryComic(mangaId)) return
         target.initialCard = SuwayomiWork.initialCard(target.expectedServerId, target.mangaId, target.title,
           target.author, target.source)
-        RouterHelper.pushMangaDetail({ mangaId, suwayomi: target, returnSearchFocus: this.detailSearchReturn(browse) })
+        RouterHelper.pushMangaDetail({ mangaId, suwayomi: target, shelfScope: target.shelfScope,
+          returnSearchFocus: this.detailSearchReturn(browse) })
       }
       return
     }
@@ -7367,9 +7368,8 @@ struct Index {
     }
   }
 
-  // A release opened from the updates page can be newer than the phone
-  // shelf's last accepted catalogue. Recover its complete chapter sequence
-  // without marking the phone shelf as updated or adding an unshelved book.
+  // A server shelf pick or release can be newer than the phone catalogue.
+  // Resolve the complete sequence without adding the book to the phone.
   /** @throws 显示本次打开失败，保留手机目录与原阅读进度。 */
   private async readerServerCatalogue(server: string, comicId: string): Promise<Comic | undefined> {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -7382,27 +7382,40 @@ struct Index {
     }
   }
 
-  private async readServerUpdate(param: SuwayomiRoute, route: SuwayomiVisibility,
-    comicId: string, chapterId: string, entry: ReaderCardEntry): Promise<void> {
-    if (!route.shown || !param.expectedServerId || route.updates.busy || !this.canOpenLibraryComic(comicId)) return
+  // Updates target a specific release. A random shelf pick only has a summary,
+  // so resolve the resume point after reconciling the server catalogue.
+  private async readServerWork(server: string | undefined, route: SuwayomiVisibility,
+    comicId: string, chapterId?: string, entry?: ReaderCardEntry, scope?: ReaderShelfScope): Promise<void> {
+    if (!route.shown || !server || !this.canOpenLibraryComic(comicId)) return
+    if (scope ? this.historyResumeLoadingTimer >= 0 : route.updates.busy) return
     const visit = route.visits
-    route.updates.busy = true
+    const generation = this.sourceReaderOpenRequest
+    const current = (): boolean => route.shown && route.visits === visit && this.appForegroundState.active &&
+      generation === this.sourceReaderOpenRequest && this.canOpenLibraryComic(comicId)
+    const timer = scope ? this.startHistoryResumeLoading(current) : undefined
+    if (!scope) route.updates.busy = true
     try {
-      const retained = await this.readOfflineReaderChapter(comicId, chapterId)
-      if (!route.shown || route.visits !== visit || !this.canOpenLibraryComic(comicId)) return
-      if (retained?.status === OfflineDownloadedChapterStatus.DOWNLOADED) {
-        await this.openDownloadedChapter(comicId, chapterId, retained, entry)
-        return
+      if (chapterId) {
+        const retained = await this.readOfflineReaderChapter(comicId, chapterId)
+        if (!current()) return
+        if (retained?.status === OfflineDownloadedChapterStatus.DOWNLOADED) {
+          await this.openDownloadedChapter(comicId, chapterId, retained, entry)
+          return
+        }
       }
-      const comic = await this.readerServerCatalogue(param.expectedServerId, comicId)
-      if (!route.shown || route.visits !== visit || !comic) return
-      if (comic.chapters.some((row: Chapter): boolean => row.id === chapterId)) {
-        await this.openReader(comicId, chapterId, 'resume', comic, undefined, undefined, entry)
+      const comic = await this.readerServerCatalogue(server, comicId)
+      if (!current() || !comic) return
+      const target = chapterId ?? this.readerChapterIdForComic(comic)
+      // With no resume or unread chapter, let the reader restart in catalogue
+      // order. A missing explicit ID must never silently open another chapter.
+      if (target === undefined ? comic.chapters.length > 0 : comic.chapters.some((row: Chapter): boolean => row.id === target)) {
+        await this.openReader(comicId, target, 'resume', comic, undefined, undefined, entry, undefined, scope)
       } else this.showToast(AppStrings.get('suwayomi_missing_chapter'))
     } catch (error) {
-      if (route.shown && route.visits === visit) this.showToast(privateLibraryFailureMessage(error as Error, 'Suwayomi'))
+      if (current()) this.showToast(privateLibraryFailureMessage(error as Error, 'Suwayomi'))
     } finally {
-      route.updates.busy = false
+      if (timer !== undefined && this.historyResumeLoadingTimer === timer) this.closeHistoryResumeLoading()
+      if (!scope) route.updates.busy = false
     }
   }
 
@@ -7413,7 +7426,7 @@ struct Index {
         SuwayomiBrowsePage({ params: param, routeVisibility: route,
           onNavigate: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
           onRead: (comic: string, chapter: string, entry: ReaderCardEntry): void => {
-            void this.readServerUpdate(param, route, comic, chapter, entry)
+            void this.readServerWork(param.expectedServerId, route, comic, chapter, entry)
           },
         })
       }
@@ -7476,6 +7489,9 @@ struct Index {
   private SuwayomiContent(param: SuwayomiRoute) {
     SuwayomiBrowsePage({
       params: param, routeVisibility: param.visibility,
+      onRandomReading: (server: string, comic: string, scope: ReaderShelfScope): void => {
+        if (param.visibility?.shelf) void this.readServerWork(server, param.visibility, comic, undefined, undefined, scope)
+      },
       onRepair: (): void => {
         if (param.visibility?.shown && param.visibility.shelf) {
           this.appPathStack.replacePath({ name: RouteName.SUWAYOMI_SERVER })

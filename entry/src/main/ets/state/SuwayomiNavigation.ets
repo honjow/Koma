@@ -1,4 +1,5 @@
 import type { Comic } from '../model/ComicModels'
+import type { ReaderShelfScope } from '../model/ReaderNextBook'
 import { LibraryUpdatesChrome } from './LibraryUpdatesChrome'
 import { LibraryCategoryManagementChrome } from '../model/HostedCategories'
 import { SecondaryShelfChrome } from './SecondaryShelfChrome'
@@ -80,6 +81,7 @@ export interface SuwayomiRoute extends PrivateLibraryRoute {
   available?: boolean
   mangaId?: number
   resumeChapterId?: string
+  shelfScope?: ReaderShelfScope
   source?: SuwayomiSource
   onMangaChanged?: (manga: SuwayomiManga) => void
 }

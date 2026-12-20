@@ -965,6 +965,53 @@ test('declared source chronology picks earliest unread without sorting tied or u
 })
 
 
+test('server shelf random uses the resolved catalogue, discards late results and keeps update taps explicit', async () => {
+  const Index = subject('../pages/Index.ets', 'Index', ['readServerWork'], {
+    AppStrings: { get: key => key }, OfflineDownloadedChapterStatus: { DOWNLOADED: 'downloaded' },
+    privateLibraryFailureMessage: () => 'offline',
+  })
+  const route = { shown: true, visits: 1, updates: { busy: false } }
+  const scope = { serverShelf: true, category: 'all', randomWork: 'server-book' }
+  const comic = { id: scope.randomWork, chapters: [{id: 'first'}, {id: 'saved'}] }
+  const calls = []
+  const host = Object.assign(new Index(), {
+    appForegroundState: { active: true }, sourceReaderOpenRequest: 0, historyResumeLoadingTimer: -1,
+    canOpenLibraryComic: () => true,
+    startHistoryResumeLoading() { return this.historyResumeLoadingTimer = 1 },
+    closeHistoryResumeLoading() { this.historyResumeLoadingTimer = -1 },
+    async readerServerCatalogue(server, work) {
+      assert.equal(server, 'server')
+      assert.equal(work, comic.id)
+      return comic
+    },
+    readerChapterIdForComic: work => work.chapters[1].id,
+    readOfflineReaderChapter: async () => undefined,
+    openReader: (...args) => calls.push([args[0], args[1], args[3], args[8]]),
+    showToast: text => calls.push(text),
+  })
+  const random = () => host.readServerWork('server', route, comic.id, undefined, undefined, scope)
+  await random()
+  assert.deepEqual(calls.shift(), [comic.id, 'saved', comic, scope])
+  await host.readServerWork('server', route, comic.id, 'first', {})
+  assert.deepEqual(calls.shift(), [comic.id, 'first', comic, undefined])
+  // As on the detail page, all-read flags can outlive the resume point.
+  // The ordinary reader starts the catalogue again only when no ID was requested.
+  host.readerChapterIdForComic = () => undefined
+  await random()
+  assert.deepEqual(calls.shift(), [comic.id, undefined, comic, scope])
+  await host.readServerWork('server', route, comic.id, 'removed', {})
+  assert.equal(calls.shift(), 'suwayomi_missing_chapter')
+  const late = random()
+  route.visits++
+  await late
+  assert.deepEqual(calls, [])
+  host.readerServerCatalogue = async () => { throw Error('unavailable') }
+  await random()
+  assert.deepEqual(calls, ['offline'])
+  assert.equal(route.updates.busy, false)
+  assert.equal(host.historyResumeLoadingTimer, -1)
+})
+
 test('ordinary first-read owners keep explicit chapter and resume before earliest-unread policy',()=>{
  const {firstReaderChapter}=chapterSequence()
  const {ComicSourceKind}=loadHostModel('ComicModels')

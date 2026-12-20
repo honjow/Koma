@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-20T07:27:03+08:00",
+  "updatedAt": "2026-12-20T08:27:20+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -98,11 +98,18 @@
         "READER_NEXT_BOOK_TITLE_ORDER"
       ],
       "registeredAt": "2026-12-20T07:09:03+08:00",
-      "updatedAt": "2026-12-20T07:27:03+08:00",
-      "status": "197 验证书名章节与方向分开提示，237 验证随机进入作品页及关闭入口",
-      "result": "现代书架在数量右边，简洁书架在排序左侧。随机范围跟随当前分类与筛选。默认直接阅读，跳过未匹配的 Mihon 占位作品及无章节作品。可选打开作品页或关闭。两台恢复现代模式、全部分类、默认直接阅读。",
-      "remaining": "未实测独立隐私书架。数据库回归的四项失败在改前代码同样出现。",
+      "updatedAt": "2026-12-20T08:27:20+08:00",
+      "status": "197 已对照单本与多本候选，201 在真实 Suwayomi 书架复现旧按钮无响应，修复后已打开正文和作品页",
+      "result": "现代书架放在数量右边，简洁书架放在排序左侧。默认直接阅读并分开提示书名章节和方向，可改为打开作品页或关闭。按当前分类筛选，直接阅读跳过未关联与无章节作品。两种去向共用本机内存记录，一小时内最多避开最近十部且不超过可选作品的一半。一天内读过的权重为 10%，到第七天平滑恢复。Suwayomi 先读取服务器目录和进度，末页不混入手机书架。",
+      "remaining": "201 首次随机的作品取页失败，重试仍收到图源错误，另两部已显示正文。未实测独立隐私书架。数据库回归的四项失败在改前代码同样出现。",
       "evidence": [
+        ".hvigor/outputs/random-shelf/build09.log",
+        ".hvigor/outputs/random-shelf/server09-library_smart_categories.log",
+        ".hvigor/outputs/random-shelf/server09-shared_reader_chapter_picker.log",
+        ".hvigor/outputs/random-shelf/server09-suwayomi_recovery.log",
+        ".hvigor/outputs/random-shelf/server09-rdb.log",
+        ".hvigor/outputs/random-shelf/draw-check.log",
+        ".hvigor/outputs/random-shelf/device201__LMR-AL00/not-applicable/portrait-1276x2848/random",
         ".hvigor/outputs/random-shelf/build06.log",
         ".hvigor/outputs/random-shelf/mode-library_smart_categories.log",
         ".hvigor/outputs/random-shelf/mode-shared_reader_chapter_picker.log",
@@ -15744,6 +15751,14 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "random-reading-weights-20261220",
+      "at": "2026-12-20T08:27:20+08:00",
+      "itemId": "LIBRARY_RANDOM_READING",
+      "kind": "verification",
+      "title": "随机阅读短期避重、近期阅读降权与 Suwayomi 书架接入",
+      "detail": "197 国漫 94 部中仅 1 部可直接阅读，全部有 3 部可读，连续两次打开不同作品。201 真实库 1069 部，旧包点击无响应，新包一次图源取页失败、两部显示正文、两次打开不同作品页，恢复直接阅读和浏览分段。"
+    },
     {
       "id": "random-reading-modes-20261220",
       "at": "2026-12-20T07:27:03+08:00",
