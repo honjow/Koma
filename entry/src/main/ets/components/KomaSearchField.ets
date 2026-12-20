@@ -18,19 +18,43 @@ export struct KomaSearchField {
   @Event submit: (value: string) => void = (_value: string) => {}
   @Event focusChange: (fieldId: string, focused: boolean) => void = (_fieldId: string, _focused: boolean) => {}
   private fieldId: string = `komaSearchField-${komaSearchFieldSeq++}`
+  private focusTimer: number = -1
+  private mounted: boolean = false
 
   aboutToAppear(): void {
+    this.mounted = true
     this.fieldText = this.value
-    if (this.autoFocus) {
-      this.requestSearchFocus()
-    }
+    this.onAutoFocusChange()
+  }
+
+  aboutToDisappear(): void {
+    this.mounted = false
+    this.cancelSearchFocus()
   }
 
   @Monitor('autoFocus')
   private onAutoFocusChange(): void {
-    if (this.autoFocus) {
-      this.requestSearchFocus()
-    }
+    this.cancelSearchFocus()
+    if (!this.mounted || !this.autoFocus) return
+    // Keep the original wait for the expanding field. Its window may close
+    // before ArkUI delivers the component's disappearance callback.
+    const timer: number = setTimeout((): void => {
+      if (this.focusTimer !== timer) return
+      this.focusTimer = -1
+      if (!this.mounted || !this.autoFocus) return
+      try {
+        this.getUIContext().getFocusController().requestFocus(this.fieldId)
+      } catch (_) {
+        // A detached window has no focus target.
+      }
+    }, 80)
+    this.focusTimer = timer
+  }
+
+  private cancelSearchFocus(): void {
+    if (this.focusTimer === -1) return
+    clearTimeout(this.focusTimer)
+    this.focusTimer = -1
   }
 
   @Monitor('value')
@@ -84,11 +108,5 @@ export struct KomaSearchField {
         this.fieldText = value
         this.submit(value)
       })
-  }
-
-  private requestSearchFocus(): void {
-    setTimeout(() => {
-      this.getUIContext().getFocusController().requestFocus(this.fieldId)
-    }, 80)
   }
 }

@@ -150,7 +150,11 @@ export struct ListDisclosureContent {
   @BuilderParam content: () => void
 
   onMeasureSize(_self: GeometryInfo, children: Measurable[], constraint: ConstraintSizeOptions): SizeResult {
-    const content = children[0].measure(constraint)
+    const child = children[0]
+    if (child === undefined) {
+      return { width: Number(constraint.minWidth) || 0, height: Number(constraint.minHeight) || 0 }
+    }
+    const content = child.measure(constraint)
     // The same viewport-bounded height clips the cards and takes up space in
     // the list. Following groups move with that edge; cards stay at their own
     // positions under the header.
@@ -158,7 +162,7 @@ export struct ListDisclosureContent {
   }
 
   onPlaceChildren(_self: GeometryInfo, children: Layoutable[], _constraint: ConstraintSizeOptions): void {
-    children[0].layout({ x: 0, y: 0 })
+    children[0]?.layout({ x: 0, y: 0 })
   }
 
   build() {

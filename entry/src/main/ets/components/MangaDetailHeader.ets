@@ -39,7 +39,19 @@ struct MangaDetailHeaderText {
   private measuredTitleHeight: number = 0
 
   onMeasureSize(_self: GeometryInfo, children: Measurable[], constraint: ConstraintSizeOptions): SizeResult {
-    const metadata = children[1].measure({ maxWidth: constraint.maxWidth, maxHeight: constraint.maxHeight })
+    // Title and metadata can detach between ArkUI measure and placement.
+    this.measuredTitleHeight = 0
+    const titleNode = children[0]
+    const metadataNode = children[1]
+    if (titleNode === undefined) {
+      return { width: Number(constraint.minWidth) || 0, height: Number(constraint.minHeight) || 0 }
+    }
+    if (metadataNode === undefined) {
+      const size = titleNode.measure(constraint)
+      this.measuredTitleHeight = size.height
+      return size
+    }
+    const metadata = metadataNode.measure({ maxWidth: constraint.maxWidth, maxHeight: constraint.maxHeight })
     const remaining = DETAIL_COVER_HEIGHT - metadata.height - ThemeConstants.SPACE_SM
     const ui = this.getUIContext()
     const measure = ui.getMeasureUtils()
@@ -57,7 +69,7 @@ struct MangaDetailHeaderText {
       : remaining
     // With no room left, the full title at the font-size floor sets the smallest
     // usable height. The page can scroll to reveal the rest of a very long title.
-    const title = children[0].measure({
+    const title = titleNode.measure({
       maxWidth: constraint.maxWidth,
       maxHeight: Math.max(budget, Math.ceil(fullHeightAtMinimum)),
     })
@@ -67,8 +79,9 @@ struct MangaDetailHeaderText {
   }
 
   onPlaceChildren(_self: GeometryInfo, children: Layoutable[], _constraint: ConstraintSizeOptions): void {
+    if (children[0] === undefined) return
     children[0].layout({ x: 0, y: 0 })
-    children[1].layout({ x: 0, y: this.measuredTitleHeight + ThemeConstants.SPACE_SM })
+    children[1]?.layout({ x: 0, y: this.measuredTitleHeight + ThemeConstants.SPACE_SM })
   }
 
   build() {

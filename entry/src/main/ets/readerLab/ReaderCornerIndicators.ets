@@ -38,6 +38,44 @@ const SOLID_BATTERY_ICON = $r('sys.symbol.battery_fill')
 // Descending thresholds keep the icon at or below the exact displayed percent.
 const BATTERY_FILL_LEVELS = [100, 95, 90, 80, 75, 70, 60, 50, 40, 30, 20, 15, 10, 5]
 
+// A late native unsubscribe can block the UI thread on the common-event lock.
+// Subscribe once on demand for this process. Only visible indicators own callbacks.
+class ReaderBatteryEvents {
+  private static readonly listeners = new Set<() => void>()
+  private static subscriber?: commonEventManager.CommonEventSubscriber
+  private static subscribing: boolean = false
+
+  static watch(listener: () => void): void {
+    ReaderBatteryEvents.listeners.add(listener)
+    listener()
+    if (ReaderBatteryEvents.subscriber === undefined && !ReaderBatteryEvents.subscribing) {
+      void ReaderBatteryEvents.subscribe()
+    }
+  }
+
+  static remove(listener: () => void): void {
+    ReaderBatteryEvents.listeners.delete(listener)
+  }
+
+  private static async subscribe(): Promise<void> {
+    ReaderBatteryEvents.subscribing = true
+    try {
+      const subscriber = await commonEventManager.createSubscriber({
+        events: [commonEventManager.Support.COMMON_EVENT_BATTERY_CHANGED],
+      })
+      if (ReaderBatteryEvents.listeners.size === 0) return
+      await commonEventManager.subscribeToEvent(subscriber, (): void => {
+        ReaderBatteryEvents.listeners.forEach((listener: () => void): void => listener())
+      })
+      ReaderBatteryEvents.subscriber = subscriber
+    } catch (_) {
+      // Keep the initial reading and let the next visible indicator try again.
+    } finally {
+      ReaderBatteryEvents.subscribing = false
+    }
+  }
+}
+
 @ComponentV2
 struct BatteryNumber {
   @Require @Param charge: number
@@ -144,8 +182,7 @@ export struct ReaderCornerIndicators {
   @Local private charge: number = -1
   @Local private cornerRadius: number = 0
   private timer: number = -1
-  private batteryRevision: number = 0
-  private batterySubscription?: commonEventManager.CommonEventSubscriber
+  private readonly batteryChanged = (): void => { this.updateBattery() }
   private readonly displayChanged = (): void => { this.refreshCorner() }
 
   aboutToAppear(): void {
@@ -157,7 +194,7 @@ export struct ReaderCornerIndicators {
 
   aboutToDisappear(): void {
     clearTimeout(this.timer)
-    this.stopBatterySubscription()
+    ReaderBatteryEvents.remove(this.batteryChanged)
     try { display.off('change', this.displayChanged) } catch (_) {}
   }
 
@@ -180,8 +217,8 @@ export struct ReaderCornerIndicators {
 
   @Monitor('showBattery')
   private refreshBatterySubscription(): void {
-    this.stopBatterySubscription()
-    if (this.showBattery) void this.watchBattery(this.batteryRevision)
+    if (this.showBattery) ReaderBatteryEvents.watch(this.batteryChanged)
+    else ReaderBatteryEvents.remove(this.batteryChanged)
   }
 
   private updateBattery(): void {
@@ -190,31 +227,6 @@ export struct ReaderCornerIndicators {
       if (level >= 0 && level <= 100) this.charge = level
     } catch (_) {
       // A transient read failure leaves the last known value on screen.
-    }
-  }
-
-  private async watchBattery(revision: number): Promise<void> {
-    try {
-      this.updateBattery()
-      const subscriber = await commonEventManager.createSubscriber({
-        events: [commonEventManager.Support.COMMON_EVENT_BATTERY_CHANGED],
-      })
-      await commonEventManager.subscribeToEvent(subscriber, (): void => {
-        if (this.batteryRevision === revision) this.updateBattery()
-      })
-      if (this.batteryRevision === revision) this.batterySubscription = subscriber
-      else commonEventManager.unsubscribe(subscriber)
-    } catch (_) {
-      // Keep a valid initial reading if the event service is unavailable.
-    }
-  }
-
-  private stopBatterySubscription(): void {
-    this.batteryRevision += 1
-    const subscriber = this.batterySubscription
-    this.batterySubscription = undefined
-    if (subscriber !== undefined) {
-      try { commonEventManager.unsubscribe(subscriber) } catch (_) {}
     }
   }
 

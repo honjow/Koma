@@ -12,6 +12,7 @@
 
 ## 布局与设置
 
+- 右下角电量开启时立即取值，随后按系统事件更新。首次使用才建立一份进程内共享订阅，组件隐藏或退出时移除自身回调，避免迟到的订阅在主线程退订时等锁。没有可见监听者时不读取电量。[组件生命周期](../../scripts/test_ui_lifecycle.cjs)
 - 阅读器只写当前作品编辑过的字段，其余继承全局。全局和作品入口共用选项与顺序。半模态基础分段为「布局」「常规」「滤镜」，作品设置可用时追加「快捷」。快捷项仍编辑原选项，「跟随全局设置」清除作品覆盖。保留分段和位置，重开滤镜恢复预览。[设置持久化](../../scripts/test_reader_preference_mutation_owner.cjs)
 - [方向菜单](../../entry/src/main/ets/components/ReaderDirectionMenu.ets)与单双页选择分开。分页、条漫与左右横向连续共用[方向判断](../../entry/src/main/ets/model/ReaderControlChoices.ets)。纵向保留上次水平顺序。条漫宽度和翻页距离只作用于纵向连续。自动分页按实际区域、原图尺寸和源页顺序配对，不额外取图。[方向往返](../../scripts/test_reader_mode_transitions.cjs) · [显示策略](../../scripts/test_reader_display.cjs)
 - 工具栏收起后不留不可见的操作区。翻页辅助服从实际设备能力、当前前台会话和权益。智控键上下滑对应前后页，失去使用条件释放订阅。眼动翻页默认关闭。[眼动输入](../../scripts/test_reader_gaze.cjs)
