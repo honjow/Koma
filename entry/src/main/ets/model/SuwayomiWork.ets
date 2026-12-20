@@ -1,4 +1,7 @@
 import { common } from '@kit.AbilityKit'
+import { url } from '@kit.ArkTS'
+import { syncReadingWorkAddress } from '../deviceSync/DeviceSyncData'
+import type { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiManga, SuwayomiCategory, SuwayomiSource, SuwayomiChapter, SuwayomiDetails,
   retainSuwayomiChapters, suwayomiChapterId, suwayomiComic,
   suwayomiId, suwayomiSavedCatalogue, suwayomiDownloadedComic } from '../remote/SuwayomiModels'
@@ -7,6 +10,32 @@ import { OfflineDownloadQueueEntry } from './OfflineDownloadQueueStore'
 import { OfflineDownloadStatus } from './OfflineDownloadStore'
 import { RemoteServerStore } from './RemoteServerStore'
 import { SuwayomiSync } from './SuwayomiSync'
+
+// An extension's work page is distinct from its relative manga key and the
+// authenticated server. Apply the same checks to a WebView's final location.
+export function suwayomiPublicPage(value: string | null | undefined, server: string): string | undefined {
+  if (typeof value !== 'string' || !syncReadingWorkAddress(value)) return undefined
+  try {
+    // A public page can redirect to a sign-in flow. Session path parameters
+    // and OAuth callbacks must never become an external share or browser URI.
+    let decoded = value
+    for (let pass = 0; pass < 3 && /%[a-f0-9]{2}/i.test(decoded); pass++) {
+      decoded = decodeURIComponent(decoded)
+    }
+    if (/%[a-f0-9]{2}/i.test(decoded) || /[/?&#;](?:jsessionid|phpsessid|sid|code|oauth_verifier)\s*=/i.test(decoded)) {
+      return undefined
+    }
+    const page = url.URL.parseURL(value)
+    const host = page.hostname.toLowerCase().replace(/\.$/, '')
+    const owner = url.URL.parseURL(server).hostname.toLowerCase().replace(/\.$/, '')
+    if (host === owner || !host.includes('.') || /(?:^|\.)(?:localhost|local|lan|internal|home\.arpa)$/.test(host) ||
+      !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$/.test(host) ||
+      page.username || page.password || page.port === '0') return undefined
+    return value
+  } catch (_error) {
+    return undefined
+  }
+}
 
 // One native detail destination owns the remote work. Membership and files
 // on the server must never stand in for Koma's favorite or phone downloads.
@@ -29,6 +58,22 @@ export class SuwayomiWork {
   private readonly context: common.UIAbilityContext
   private live: boolean = true
   private frame?: SuwayomiDetails
+  private frameOwner?: SuwayomiClient
+
+  // Category and favourite receipts replace manga, but do not replace the
+  // catalogue. Never take a link from an old backup or a different login.
+  get webUrl(): string | undefined {
+    const row = this.frame?.manga
+    if (!row || row.id !== this.id || !row.sourceId || row.sourceId === SUWAYOMI_LOCAL_SOURCE_ID ||
+      (row.source && row.source.id !== row.sourceId)) return undefined
+    return this.publicPage(row.realUrl)
+  }
+
+  publicPage(value: string | null | undefined): string | undefined {
+    const client = this.frameOwner
+    if (!this.live || !client || RemoteServerStore.currentSuwayomiSession(this.server) !== client) return undefined
+    return suwayomiPublicPage(value, client.baseUrl)
+  }
 
   constructor(context: common.UIAbilityContext, server: string, comicId: string) {
     this.context = context
@@ -104,13 +149,15 @@ export class SuwayomiWork {
   // Called synchronously by the shared native detail's initial seed, before
   // the navigation transition. Keep the phone's saved catalogue authoritative.
   preview(current?: () => Comic | undefined, phoneChapters?: () => Set<string> | undefined): Comic | undefined {
-    const initial = RemoteServerStore.currentSuwayomiSession(this.server)?.detailsPreview(this.id)
-    if (!initial) return undefined
+    const client = RemoteServerStore.currentSuwayomiSession(this.server)
+    const initial = client?.detailsPreview(this.id)
+    if (!client || !initial) return undefined
     const saved = current?.()
     const merged = suwayomiComic(this.server, initial, saved)
     const retained = saved ?? this.comic
     if (retained) retainSuwayomiChapters(merged, retained, phoneChapters)
     this.frame = initial
+    this.frameOwner = client
     this.manga = initial.manga
     this.markDownloads(initial.chapters)
     this.comic = merged
@@ -165,6 +212,7 @@ export class SuwayomiWork {
 
   dispose(): void {
     this.live = false
+    this.frameOwner = undefined
   }
 
   // The local source already lives on the server. Keep its confirmed
@@ -195,6 +243,7 @@ export class SuwayomiWork {
       const comic = suwayomiComic(this.server, details, saved)
       if (comic.id !== this.comicId) throw new Error('missing_catalogue')
       this.frame = details
+      this.frameOwner = client
       this.manga = details.manga
       // Only a complete catalogue reaches this point. A failed source fetch
       // may still be accompanied by a separately verified server directory.

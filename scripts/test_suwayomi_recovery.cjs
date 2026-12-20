@@ -2,6 +2,83 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const { globals, evaluate, read, withoutImports } = require('./remote_server_fixture.cjs')
 
+test('only the current Suwayomi detail may offer a public link and a receipt cannot clear it', async () => {
+  const baseUrl = 'https://books.example.org:8443'
+  const page = 'https://comics.example.org/work?id=8'
+  const { syncReadingWorkAddress } = evaluate(withoutImports(read('deviceSync/DeviceSyncData.ets')), globals)
+  const record = { server: { id: 'remote', baseUrl, authKind: 'none' } }
+  const row = { id: 8, sourceId: '120', source: { id: '120' }, title: 'Example', inLibrary: false,
+    chapters: { totalCount: 1 }, categories: { nodes: [] } }
+  const chapter = { id: 9, mangaId: 8, name: 'One', sourceOrder: 1, pageCount: 4, lastPageRead: 0,
+    lastReadAt: '0', isRead: false, isBookmarked: false, isDownloaded: false }
+  let link = page
+  let rejectField = false
+  let resolverFailure = false
+  let fetches = 0
+  const transport = { async request({ body }) {
+    const { query } = JSON.parse(body)
+    const fetch = query.includes('fetchMangaAndChapters')
+    if (fetch) fetches++
+    const result = { ...row }
+    if (query.includes('realUrl')) {
+      if (rejectField) return { status: 200, body: JSON.stringify({
+        data: null,
+        errors: [{ message: "Validation error (FieldUndefined@[manga/realUrl]) : Field 'realUrl' in type 'MangaType' is undefined" }]
+      }) }
+      if (resolverFailure) return { status: 200, body: JSON.stringify({
+        data: { result: null, catalogue: { nodes: [] } },
+        errors: [{ message: 'unavailable', path: fetch ? ['result', 'manga', 'realUrl'] : ['result', 'realUrl'] }]
+      }) }
+      result.realUrl = link
+    }
+    const data = fetch ? { result: { manga: result, chapters: [chapter] } } :
+      { result, catalogue: { nodes: [chapter] } }
+    return { status: 200, body: JSON.stringify({ data }) }
+  } }
+  let session = new globals.SuwayomiClient(record, transport)
+  class RemoteServerStore { static currentSuwayomiSession() { return session } }
+  const models = evaluate(withoutImports(read('model/ComicModels.ets')), globals)
+  const server = evaluate(withoutImports(read('remote/SuwayomiModels.ets')), { ...globals, ...models })
+  const { SuwayomiWork } = evaluate(withoutImports(read('model/SuwayomiWork.ets')).replace(/@ObservedV2|@Trace /g, ''),
+    { ...globals, ...server, syncReadingWorkAddress, RemoteServerStore, url: { URL: { parseURL: v => new URL(v) } } })
+  const work = new SuwayomiWork({}, 'remote', server.suwayomiComicId('remote', 8))
+  await session.details(8, false)
+  const comic = work.preview()
+  assert.equal(work.webUrl, page)
+  assert.equal(comic.sourceMetadata.webUrl, undefined)
+  work.manga = await session.manga(8)
+  assert.equal(work.webUrl, page)
+  for (const bad of [baseUrl + '/manga/8', 'http://books.example.org./x', 'https://lan.local/p', 'http://127.0.0.1/p',
+    page + '&code=abc&state=return', page + '&%254ASeSSionID=abc', 'https://comics.example.org/web;jsessionid=value',
+    'https://user:password@comics.example.org/p', page + '&%2574oken=abc', '/manga/8', 'file:///manga', null]) {
+    assert.equal(work.publicPage(bad), undefined)
+  }
+  row.inLibrary = true
+  link = null
+  await session.details(8, true)
+  work.preview()
+  assert.equal(work.webUrl, undefined)
+  link = page
+  await session.details(8, true)
+  work.preview()
+  assert.equal(work.webUrl, page)
+  const before = fetches
+  resolverFailure = true
+  assert.equal((await session.details(8, false)).chapters[0].id, 9)
+  assert.equal((await session.details(8, true)).chapters[0].id, 9)
+  assert.equal(fetches, before + 1)
+  resolverFailure = false
+  await session.details(8, false)
+  work.preview()
+  assert.equal(work.webUrl, page)
+  session = new globals.SuwayomiClient(record, transport)
+  assert.equal(work.webUrl, undefined)
+  rejectField = true
+  assert.equal((await session.details(8, false)).chapters.length, 1)
+  work.preview()
+  assert.equal(work.webUrl, undefined)
+})
+
 test('Suwayomi distinguishes a missing extension from a rejected session without replaying a source failure', async () => {
   // 2.4.2373 returns stored data plus a pathless error for a detail refresh.
   // Its page resolver instead wraps the same exception in a GraphQL error.

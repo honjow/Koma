@@ -1237,6 +1237,7 @@ export struct MangaDetailPage {
   }
 
   private mangaWebUrl(): string | undefined {
+    if (this.chrome.suwayomi) return this.chrome.suwayomi.webUrl
     const page = mangaHttpUrl(this.manga?.webUrl)
     if (page !== undefined) return page
     // Private-library sourcePath may be a feed/download URL rather than a work page.
@@ -1470,7 +1471,9 @@ export struct MangaDetailPage {
       const url = this.mangaWebUrl()
       if (url === undefined) return
       if (action === MangaDetailTitleAction.OPEN_WEBVIEW) {
-        RouterHelper.pushMangaWeb({ url, title: this.manga?.title ?? '', sourceId: this.manga?.sourceId })
+        const work = this.chrome.suwayomi
+        RouterHelper.pushMangaWeb({ url, title: this.manga?.title ?? '', sourceId: work ? undefined : this.manga?.sourceId,
+          allowPageLink: work ? (page: string): boolean => work.publicPage(page) !== undefined : undefined })
       } else {
         this.openMangaExternalLink(url)
       }
@@ -6193,7 +6196,7 @@ function mangaDetailFromComic(comic: Comic, registry: SourceRuntimeRegistry): Ma
       (registry.list().find((entry) => entry.sourceId === comic.sourceRuntimeId)?.manifestName?.trim() ||
         comic.sourceMetadata?.sourceName?.trim() || s('library_source_package')),
     url: comic.sourcePath,
-    webUrl: comic.sourceMetadata?.webUrl,
+    webUrl: comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ? undefined : comic.sourceMetadata?.webUrl,
   }
 }
 

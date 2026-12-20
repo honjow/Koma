@@ -39,6 +39,8 @@ export const SUWAYOMI_LOCAL_SOURCE_ID: string = '0'
 export interface SuwayomiManga {
   sourceId?: string
   source?: SuwayomiSource
+  // Extension-provided public work page. Keep this on the session frame only.
+  realUrl?: string | null
   id: number
   title: string
   inLibrary: boolean

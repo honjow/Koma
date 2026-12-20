@@ -56,6 +56,7 @@ export interface SourceWebSessionRouteParam {
 export interface MangaWebRouteParam {
   url: string
   title: string
+  allowPageLink?: (url: string) => boolean
   sourceId?: string
   sourceSession?: SourceWebSessionRouteParam
   onSessionCompleted?: () => void

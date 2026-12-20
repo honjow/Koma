@@ -124,7 +124,8 @@ export struct MangaWebPage {
   private currentPageLink(): string | undefined {
     if (!this.controllerReady) return undefined
     try {
-      return mangaHttpUrl(this.controller.getUrl())
+      const link = mangaHttpUrl(this.controller.getUrl())
+      return link && this.params.allowPageLink?.(link) === false ? undefined : link
     } catch (_error) {
       return undefined
     }

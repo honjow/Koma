@@ -7,6 +7,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const base = path.join(__dirname, '../entry/src/main/ets')
+const withoutImports = source => source.replace(/^import\b[\s\S]*?\bfrom\s+['"][^'"]+['"]\s*$/gm, '')
 
 function loadClass(source, mocks) {
   const exports = {}
@@ -22,14 +23,14 @@ function sheetFixture() {
   let failSyncSave = false
   const calls = { completes: [], events: [], closes: 0, toasts: [] }
   const controller = {
-    getCustomUserAgent: () => '', getUserAgent: () => 'ActualUA',
+    getCustomUserAgent: () => '', getUserAgent: () => 'ActualUA', setCustomUserAgent: () => {},
     getUrl: () => 'https://site.invalid/', loadUrl: () => {},
     accessBackward: () => false, accessForward: () => false,
   }
   const input = fs.readFileSync(path.join(base, 'components/SourceWebSessionSheet.ets'), 'utf8')
   // Remove only the UI DSL and ArkUI annotations; execute original method bodies.
-  const source = (input.slice(0, input.indexOf('  build() {')) + '}\n')
-    .replace(/^import .*\n/gm, '').replace('@ComponentV2', '')
+  const source = withoutImports(input.slice(0, input.indexOf('  build() {')) + '}\n')
+    .replace('@ComponentV2', '')
     .replace('export struct', 'export class')
     .replace(/^  @Monitor\([^\n]+\)\n/gm, '').replace(/@(Param|Event|Local) /g, '')
   const { SourceWebSessionSheet } = loadClass(source, {
@@ -41,6 +42,7 @@ function sheetFixture() {
       },
     },
     appSourceWebSessionStore: {
+      pendingLoginUserAgent: () => undefined,
       complete: (sourceId, sessionId, url, ua) => {
         calls.completes.push({ sourceId, sessionId, url, ua })
         return { sourceId, sessionId, state: 'available' }
@@ -48,7 +50,11 @@ function sheetFixture() {
     },
     connectLayoutSafeArea: () => ({ bottomAvoidHeight: 0 }),
     DiagnosticLogger: { info: () => {} },
-    cancelSourceWebProbe: () => {},
+    appSourceRuntimeRegistry: { lookup: () => ({}) },
+    sourceWebOrigin: value => new URL(value).origin,
+    sourceChallengeWebUserAgent: ua => ua,
+    sourceRenderedDocumentFallbackEnabled: () => false,
+    cancelSourceWebProbe: () => {}, cancelSourceWebDocument: () => {},
     AppStrings: { get: key => key }, mangaHttpUrl: value => value,
   })
   const sheet = new SourceWebSessionSheet()
@@ -135,10 +141,22 @@ for (const pageName of ['SourceBrowsePage', 'SourceSearchPage']) {
     const methods = input.slice(start, end)
     const canceled = []
     let sessionSequence = 0
+    // Native dismissal and explicit close both reach cancel since 5d2442ccd.
+    // Observe the actual pending sessions retired by the production store.
+    const { appSourceWebSessionStore } = loadClass(withoutImports(fs.readFileSync(
+      path.join(base, 'sourceRuntime/SourceWebSessionStore.ets'), 'utf8')), {})
+    const pending = appSourceWebSessionStore.pending
+    pending.delete = source => {
+      canceled.push(pending.get(source).status.sessionId)
+      return Map.prototype.delete.call(pending, source)
+    }
     const { Page } = loadClass(`export class Page { ${methods} }`, {
-      prepareSourceWebSession: () => ({ url: 'https://site.invalid/', title: 'test',
-        sourceSession: { sourceId: 's', sessionId: String(++sessionSequence) } }),
-      appSourceWebSessionStore: { cancel: (_source, id) => canceled.push(id) },
+      prepareSourceWebSession: () => {
+        const sourceSession = { sourceId: 's', sessionId: String(++sessionSequence) }
+        pending.set('s', { status: sourceSession })
+        return { url: 'https://site.invalid/', title: 'test', sourceSession }
+      },
+      appSourceWebSessionStore,
     })
     const page = new Page()
     const scope = pageName === 'SourceBrowsePage' ? 'browse' : 'search'
@@ -158,6 +176,7 @@ for (const pageName of ['SourceBrowsePage', 'SourceSearchPage']) {
     page.finishWebChallengeDismiss()
     assert.equal(page.webChallengeParams.sourceSession.sessionId, '2')
     assert.deepEqual(canceled, ['1'])
+    assert.equal(pending.get('s').status.sessionId, '2')
     assert.equal(page.webChallengeShown, true)
   })
 }
@@ -174,7 +193,7 @@ function mangaWebPageFixture() {
     finish:(status,detail)=>logs.push({event:'end',status,detail})}
   const {MangaWebPage} = loadClass(source, {
     webview:{WebviewController:function(){return controller}},Scroller:function(){},
-    DiagnosticLogger:{begin:(category,event,detail)=>{logs.push({category,event,detail});return trace}},
+    DiagnosticLogger:{begin:(category,event,detail='')=>{logs.push({category,event,detail});return trace}},
     mangaHttpUrl:value=>value,sourceWebOrigin:value=>new URL(value).origin,appSourceWebSessionStore:{cancel:()=>{}},
   })
   const page = new MangaWebPage();page.params={url,title:'PRIVATE_TITLE'};page.loadInitialPage()

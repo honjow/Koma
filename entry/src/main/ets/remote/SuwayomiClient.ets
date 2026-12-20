@@ -169,6 +169,25 @@ function invalid(): PrivateLibraryRequestError {
   return new PrivateLibraryRequestError('response')
 }
 
+// Only a pre-execution schema rejection permits removing the optional field.
+// In particular, never replay an extension fetch after a resolver error.
+function unknownWorkPageField<T>(reply: GraphEnvelope<T>): boolean {
+  return !!reply && reply.data == null && Array.isArray(reply.errors) && reply.errors.length > 0 &&
+    reply.errors.every((error: GraphError): boolean => !error?.path && typeof error?.message === 'string' &&
+      /^(?:Validation error .*FieldUndefined.*Field 'realUrl' in type 'Manga(?:Type)?' is undefined|Cannot query field "realUrl" on type "Manga(?:Type)?"\.)/.test(error.message))
+}
+
+// A resolver has already run. Discard the whole reply and read the catalogue
+// again without its optional link. Never run a source mutation a second time.
+class WorkPageResolutionError extends Error {}
+
+function failedWorkPageField<T>(reply: GraphEnvelope<T>, refresh: boolean): boolean {
+  const expected = refresh ? 'result/manga/realUrl' : 'result/realUrl'
+  return Array.isArray(reply?.errors) && reply.errors.length > 0 &&
+    reply.errors.every((error: GraphError): boolean => Array.isArray(error?.path) &&
+      error.path.length === (refresh ? 3 : 2) && error.path.join('/') === expected)
+}
+
 // Suwayomi 2.4 returns both a saved catalogue and a pathless error when
 // updating a missing source. Page requests use the GraphQL exception handler
 // instead. Never forward its message, URL, source ID or stack to the UI.
@@ -355,6 +374,8 @@ export class SuwayomiClient {
   // refresh. No credentials, search terms or server results are written to disk.
   // Never seed the view from a different account, even at the same URL.
   private readonly detailFrames = new Map<number, SuwayomiDetails>()
+  private supportsWorkPage: boolean = true
+  private get workFields(): string { return this.supportsWorkPage ? DETAIL + ' realUrl' : DETAIL }
   private readonly detailReads = new Set<DetailRead>()
   private readonly unverifiedFavorites = new Set<number>()
   private membershipRevision: number = 0
@@ -552,12 +573,23 @@ export class SuwayomiClient {
       headers: { authorization: auth?.authorization, cookie: auth?.cookie, contentType: 'application/json', accept: 'application/json' },
       body: JSON.stringify({ query, variables }) })
     this.ensureCurrent()
-    if (response.status !== 200) throw new PrivateLibraryRequestError('http', response.status)
+    const withPage = query.includes(' realUrl')
+    if (response.status !== 200 && !(withPage && response.status === 400)) {
+      throw new PrivateLibraryRequestError('http', response.status)
+    }
     let envelope: GraphEnvelope<T>
     try {
       envelope = JSON.parse(response.body) as GraphEnvelope<T>
     } catch (_) {
       throw invalid()
+    }
+    if (withPage && unknownWorkPageField(envelope)) {
+      this.supportsWorkPage = false
+      return this.request<T>(query.replace(' realUrl', ''), variables, auth)
+    }
+    if (response.status !== 200) throw new PrivateLibraryRequestError('http', response.status)
+    if (withPage && failedWorkPageField(envelope, query.includes('result:fetchMangaAndChapters('))) {
+      throw new WorkPageResolutionError()
     }
     // An HTTP 200 response with partial data and errors cannot replace a catalogue.
     if (envelope?.errors && (!Array.isArray(envelope.errors) || envelope.errors.length)) throw graphFailure(query, envelope)
@@ -862,8 +894,10 @@ export class SuwayomiClient {
       try {
         response = await this.readDetails(read, refresh, display && !!onSourceFailure)
       } catch (error) {
-        if (this.closed || !read.newer) throw error as Error
-        response = read.newer
+        if (this.closed) throw error as Error
+        if (read.newer) response = read.newer
+        else if (error instanceof WorkPageResolutionError) response = await this.storedDetails(id, false)
+        else throw error as Error
       }
       if (this.closed) throw new PrivateLibraryRequestError('credentials')
       const details = read.newer ?? response
@@ -893,11 +927,11 @@ export class SuwayomiClient {
     }
   }
 
-  private async storedDetails(id: number): Promise<SuwayomiDetails> {
+  private async storedDetails(id: number, withPage: boolean = true): Promise<SuwayomiDetails> {
     // Only the root chapters query supports SOURCE_ORDER. An absent or
     // partial catalogue must never trigger a source refresh.
     const data = await this.queryData<SuwayomiManga>(`query($id:Int!){
-        result:manga(id:$id){${DETAIL} ${this.onMembership ? SHELF_FACTS : 'chapters{totalCount}'}}
+        result:manga(id:$id){${withPage ? this.workFields : DETAIL} ${this.onMembership ? SHELF_FACTS : 'chapters{totalCount}'}}
         catalogue:chapters(condition:{mangaId:$id},order:[{by:SOURCE_ORDER}]){nodes{${CHAPTER}}}}`, { id })
     if (!data.catalogue) throw invalid()
     return checkedDetails({ manga: data.result, chapters: nodes(data.catalogue) }, id)
@@ -911,7 +945,7 @@ export class SuwayomiClient {
     try {
       return checkedDetails(await this.run<SuwayomiDetails>(`mutation($id:Int!){
         result:fetchMangaAndChapters(input:{id:$id,fetchManga:true,fetchChapters:true}){
-          manga{${DETAIL} ${this.onMembership ? SHELF_FACTS : 'chapters{totalCount}'}} chapters{${CHAPTER}}}}`, { id }), id)
+          manga{${this.workFields} ${this.onMembership ? SHELF_FACTS : 'chapters{totalCount}'}} chapters{${CHAPTER}}}}`, { id }), id)
     } catch (error) {
       if (!allowStored || read.newer || !(error instanceof PrivateLibraryRequestError) ||
         (error.kind !== 'source_missing' && error.kind !== 'source_unavailable' &&
