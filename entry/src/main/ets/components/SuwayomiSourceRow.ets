@@ -45,6 +45,31 @@ export function retainExtensionIcon(previous: SuwayomiExtension | undefined, cur
 // Keep extension artwork on the configured Suwayomi origin. Only a local
 // cache path enters the standard source row. Never pass a repository URL
 // or an authenticated address to the native image loader.
+export async function loadServerSourceIcon(context: common.UIAbilityContext, server: string, icon: string,
+  state: SourceIdentityIconState): Promise<void> {
+  const failed = state.uri
+  if (state.loading || !icon?.startsWith('/api/v1/extension/icon/') ||
+    (failed && failed === state.automaticRequestKey)) return
+  state.loading = true
+  try {
+    // The native prefix asks again with a nonempty path only after a
+    // decode failure. Repair that file once, even if the cache reuses it.
+    if (failed) {
+      state.automaticRequestKey = failed
+      await invalidateCachedCoverImagePath(context, failed)
+    }
+    const path = await resolveCachedCoverImage(context, { uri: icon.slice(1), identity: icon,
+      sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: server })
+    state.uri = path
+    if (failed === path) state.reloadRevision++
+  } catch (_error) {
+    // A later mount may retry a network failure. Keep the row usable.
+    if (failed) state.automaticRequestKey = ''
+  } finally {
+    state.loading = false
+  }
+}
+
 @ComponentV2
 export struct SuwayomiSourceRow {
   @Require @Param server: string
@@ -65,32 +90,8 @@ export struct SuwayomiSourceRow {
   @Event open: () => void = () => {}
   @Event action: () => void = () => {}
 
-  private async load(): Promise<void> {
-    const state = this.artwork
-    const server = this.server
-    const icon = this.icon
-    const failed = state.uri
-    if (state.loading || !icon?.startsWith('/api/v1/extension/icon/') ||
-      (failed && failed === state.automaticRequestKey)) return
-    state.loading = true
-    try {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-      // The native prefix asks again with a nonempty path only after a
-      // decode failure. Repair that file once, even if the cache reuses it.
-      if (failed) {
-        state.automaticRequestKey = failed
-        await invalidateCachedCoverImagePath(context, failed)
-      }
-      const path = await resolveCachedCoverImage(context, { uri: icon.slice(1), identity: icon,
-        sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: server })
-      state.uri = path
-      if (failed === path) state.reloadRevision++
-    } catch (_error) {
-      // A later mount may retry a network failure. Keep the row usable.
-      if (failed) state.automaticRequestKey = ''
-    } finally {
-      state.loading = false
-    }
+  private load(): Promise<void> {
+    return loadServerSourceIcon(this.getUIContext().getHostContext() as common.UIAbilityContext, this.server, this.icon, this.artwork)
   }
 
   build() {

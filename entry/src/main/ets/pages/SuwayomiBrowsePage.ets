@@ -1,3 +1,4 @@
+import type { SuwayomiMigrationOrigin, SuwayomiMigrationRequest } from '../model/SuwayomiMigrationService'
 import { ReaderCardEntry } from '../state/ReaderEntrySurface'
 import { LibraryCategoryManagementPage } from './LibraryCategoryManagementPage'
 import { SuwayomiCategories } from '../model/SuwayomiCategories'
@@ -35,6 +36,7 @@ export struct SuwayomiBrowsePage {
   @Local private repairConnection: boolean = false
   @Event onRead: (comic: string, chapter: string, entry: ReaderCardEntry) => void = () => {}
   @Event onRandomReading: (server: string, comic: string, scope: ReaderShelfScope) => void = () => {}
+  @Event onMigrationRequested: (request: SuwayomiMigrationRequest) => void = () => {}
   @Event onNavigate: (target: SuwayomiRoute) => void = () => {}
   @Local private client?: SuwayomiClient
   @Local private status: PrivateLibraryStatus = new PrivateLibraryStatus('Suwayomi')
@@ -149,6 +151,20 @@ export struct SuwayomiBrowsePage {
     // cards and revision in the same existing LibraryPage instance.
     LibraryPage({
       host: shelf, libraryStore: shelf.frame!.store, readerSessionStore: shelf.frame!.sessions,
+      onMigrationRequested: (ids: string[]): void => {
+        if (!shelf.frame || this.shelf !== shelf || shelf.progress || !ids.length) return
+        const origins: SuwayomiMigrationOrigin[] = []
+        for (const key of ids) {
+          const comic = shelf.frame.store.getComicSummary(key)
+          const sourceId = shelf.sourceIds.get(key)
+          if (!comic || !sourceId) {
+            komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('migration_source_changed') }))
+            return
+          }
+          origins.push({ comic, sourceId })
+        }
+        this.onMigrationRequested({ client: shelf.client, origins })
+      },
       serverRepairAvailable: this.repairConnection, onRepairServer: (): void => { this.onRepair() },
       libraryRevision: shelf.revision, readerProgressRevision: shelf.revision, modernHeader: chrome.header,
       modernSurfaceId: chrome.transitionSurfaceId,

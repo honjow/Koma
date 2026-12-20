@@ -1,3 +1,4 @@
+import type { SourceSelectionFeed, SourceSelectionFilterContext } from '../viewmodel/MangaMigrationProvider'
 import { ResultEntrance } from '../state/ResultEntrance'
 import { SourceSearchPresetSheetHost } from '../components/SourceSearchPresetSheetHost'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
@@ -55,6 +56,8 @@ interface SourceSearchGridProjection {
 
 @ComponentV2
 export struct SourceSearchPage {
+  @Param feed?: SourceSelectionFeed = undefined
+  @BuilderParam selectionFilters: (params: SourceSelectionFilterContext) => void = this.EmptySelectionFilters
   @Param selectionMode: boolean = false
   @Event onMangaSelected: (manga: SourceManga) => void = (_manga: SourceManga) => {}
   @Param source: SourceRuntimeRegistryInstalledSourceSummary = {
@@ -77,6 +80,7 @@ export struct SourceSearchPage {
 
   @Computed
   private get shelvedKeys(): Set<string> {
+    if (this.feed) return this.feed.shelved
     void this.libraryRevision
     return sourceLibraryKeys(this.libraryStore?.listSourceComicSummaries(this.source.sourceId) ?? [])
   }
@@ -104,6 +108,7 @@ export struct SourceSearchPage {
 
   @Monitor('chrome.visible', 'chrome.formRouteActive', 'viewModel.browseWebChallenge', 'viewModel.searchWebChallenge')
   private handleWebChallenge(): void {
+    if (this.feed) return
     if (!this.chrome.visible) {
       this.viewModel.cancelFilterDataLoad()
       if (!this.chrome.formRouteActive) this.closeWebChallenge()
@@ -176,7 +181,7 @@ export struct SourceSearchPage {
 
   @Monitor('languageState.revision', 'chrome.visible')
   private refreshSourceLanguage(): void {
-    if (this.chrome.visible) void this.viewModel.refreshSourceLanguage()
+    if (!this.feed && this.chrome.visible) void this.viewModel.refreshSourceLanguage()
   }
 
   @Local private authentication: SourceAuthenticationRequest | null = null
@@ -241,6 +246,15 @@ export struct SourceSearchPage {
     if (!this.searchFiltersReady) {
       return
     }
+    if (this.feed) {
+      this.feed.editing()
+      if (!value.trim()) this.feed.search('')
+      else this.searchTimer = setTimeout((): void => {
+        this.feed?.search(this.query)
+        this.searchTimer = 0
+      }, 300)
+      return
+    }
     if (value.trim().length === 0) {
       this.viewModel.clearSearch(this.currentSource())
       return
@@ -255,6 +269,7 @@ export struct SourceSearchPage {
     this.query = value
     this.syncTitleActions()
     this.clearPendingSearchTimer()
+    if (this.feed) { this.feed.search(value); return }
     if (!this.searchFiltersReady) {
       return
     }
@@ -274,6 +289,7 @@ export struct SourceSearchPage {
 
   private retrySearch(): void {
     this.clearPendingSearchTimer()
+    if (this.feed) { this.feed.retry(); return }
     if (!this.searchFiltersReady) {
       void this.initializeSearch()
       return
@@ -291,6 +307,7 @@ export struct SourceSearchPage {
   }
 
   private hasActiveSearchFilters(): boolean {
+    if (this.feed) return this.feed.hasFilters()
     return this.viewModel.hasSearchFilterChanges(this.query)
   }
 
@@ -307,11 +324,17 @@ export struct SourceSearchPage {
   }
 
   private resetSearchFilters(): void {
+    if (this.feed) { this.feed.resetFilters(this.query); return }
     this.viewModel.resetSearchFilters(this.query)
     this.submitSearch(this.query)
   }
 
   private openFilters(): void {
+    if (this.feed) {
+      this.getUIContext().getFocusController().clearFocus()
+      this.filtersShown = true
+      return
+    }
     this.filtersShown = true
     void this.loadFilterData()
   }
@@ -342,6 +365,7 @@ export struct SourceSearchPage {
   }
 
   private syncTitleActions(): void {
+    if (this.feed) { this.chrome.filtersAvailable = true; return }
     const source = this.currentSource()
     this.chrome.authenticationAvailable = source.enabled && source.authentication !== undefined
     this.chrome.webLoginAvailable = source.enabled && source.authentication?.kind === 'web'
@@ -477,6 +501,7 @@ export struct SourceSearchPage {
     if (row.item.kind === 'manga' && this.selectionMode) {
       Column() {
         MangaGridItem({ manga: row.item.manga!, inLibrary: row.item.inLibrary === true, reserveTitleSpace: true,
+          coverOptions: this.feed?.cover(row.item.manga!),
           onMangaTap: (selected: SourceManga) => { this.onMangaSelected(selected) } })
       }.width('100%')
       .priorityGesture(LongPressGesture({ repeat: false }).onAction((): void => { this.onMangaTap(row.item.manga!) }))
@@ -496,13 +521,26 @@ export struct SourceSearchPage {
         isError: this.viewModel.searchErrorMessage.length > 0,
         errorMessage: this.viewModel.searchErrorMessage.length > 0
           ? `${this.viewModel.searchErrorMessage} · ${s('common_retry')}` : '',
-        onRetry: () => { void this.viewModel.retrySearchPage() },
+        onRetry: () => { this.retrySearch() },
       })
     }
   }
 
   @Builder
+  private EmptySelectionFilters(_params: SourceSelectionFilterContext) {}
+
+  @Builder
   private SearchFiltersSheet() {
+    if (this.feed) {
+      this.selectionFilters({ feed: this.feed, query: this.query,
+        close: (): void => { this.clearPendingSearchTimer(); this.closeFilters() } })
+    } else {
+      this.NativeSearchFiltersSheet()
+    }
+  }
+
+  @Builder
+  private NativeSearchFiltersSheet() {
     SourceFiltersSheetScaffold({
       title: s('common_filter'),
       additionalActions: this.presetActions(),
@@ -546,6 +584,7 @@ export struct SourceSearchPage {
   }
 
   aboutToDisappear(): void {
+    this.feed?.dispose()
     this.viewModel.cancelFilterDataLoad()
     this.closeWebChallenge()
     this.routeActive = false
@@ -555,6 +594,15 @@ export struct SourceSearchPage {
   aboutToAppear(): void {
     this.routeActive = true
     void new SourceBrowsePreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).load().catch(() => {})
+    if (this.feed) {
+      this.searchFiltersReady = true
+      this.query = this.chrome.query
+      this.handledQueryChangeSeq = this.chrome.queryChangeSeq
+      this.handledQuerySubmitSeq = this.chrome.querySubmitSeq
+      this.syncTitleActions()
+      this.feed.attachSearch(this.query)
+      return
+    }
     this.viewModel.loadInstalledSources(this.source.sourceId)
     this.viewModel.setSearchMatchMode(this.chrome.matchMode)
     this.query = this.chrome.query
@@ -597,33 +645,35 @@ export struct SourceSearchPage {
   build() {
     if (this.languageState.effectiveLocale.length >= 0) {
       Stack() {
-        SourceSearchPresetSheetHost({
-          sourceId: this.source.sourceId, query: this.query, active: this.chrome.visible,
-          requestSeq: this.presetRequestSeq, viewModel: this.viewModel,
-          onApply: (query: string): void => {
-            this.chrome.query = query
-            this.query = query
-            this.rerunSearchIfReady()
-          },
-        })
-        SourceAuthenticationSheetHost({ request: this.authentication, active: this.chrome.formRouteActive })
-        SourceSettingsSheetHost({
-          sourceId: this.source.sourceId,
-          sourceName: this.source.displayName,
-          requestSeq: this.chrome.settingsRequestSeq,
-          active: this.chrome.formRouteActive,
-          deferAvailability: this.viewModel.loadingSearch,
-          onAvailabilityChanged: (available: boolean) => { this.chrome.settingsAvailable = available },
-          onSettingsSaved: () => {
-            this.chrome.markRefreshNeeded()
-            this.chrome.resume()
-          },
-        })
-        Column() {}
-          .width(0)
-          .height(0)
-          .bindSheet($$this.webChallengeShown, this.WebChallengeSheet,
-            sourceWebSessionSheetOptions(() => { this.finishWebChallengeDismiss() }))
+        if (!this.feed) {
+          SourceSearchPresetSheetHost({
+            sourceId: this.source.sourceId, query: this.query, active: this.chrome.visible,
+            requestSeq: this.presetRequestSeq, viewModel: this.viewModel,
+            onApply: (query: string): void => {
+              this.chrome.query = query
+              this.query = query
+              this.rerunSearchIfReady()
+            },
+          })
+          SourceAuthenticationSheetHost({ request: this.authentication, active: this.chrome.formRouteActive })
+          SourceSettingsSheetHost({
+            sourceId: this.source.sourceId,
+            sourceName: this.source.displayName,
+            requestSeq: this.chrome.settingsRequestSeq,
+            active: this.chrome.formRouteActive,
+            deferAvailability: this.viewModel.loadingSearch,
+            onAvailabilityChanged: (available: boolean) => { this.chrome.settingsAvailable = available },
+            onSettingsSaved: () => {
+              this.chrome.markRefreshNeeded()
+              this.chrome.resume()
+            },
+          })
+          Column() {}
+            .width(0)
+            .height(0)
+            .bindSheet($$this.webChallengeShown, this.WebChallengeSheet,
+              sourceWebSessionSheetOptions(() => { this.finishWebChallengeDismiss() }))
+        }
         SourceMangaGrid({
           scroller: this.gridScroller,
           useSharedColumnWidth: true,
@@ -632,7 +682,9 @@ export struct SourceSearchPage {
           pinnedOverlayHeight: SOURCE_SEARCH_TITLE_BOTTOM_HEIGHT,
           paginationItemIndex: this.paginationItemIndex,
           onPaginationRequested: () => {
-            if (this.paginationItemIndex >= 0) void this.viewModel.loadMoreSearch()
+            if (this.paginationItemIndex < 0) return
+            if (this.feed) void this.feed.load(true)
+            else void this.viewModel.loadMoreSearch()
           },
         }) {
           Repeat<SourceSearchGridRow>(this.gridProjection.rows)

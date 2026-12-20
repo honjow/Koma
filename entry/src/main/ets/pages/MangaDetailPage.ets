@@ -50,7 +50,7 @@ import { appSourceRuntimeRegistry, sourceDisplayName } from '../sourceRuntime/So
 import { trackerChapterProgress } from '../model/TrackerReadingProgress'
 import { mangaHttpUrl } from '../model/MangaWebLink'
 import { serverFilters, SourceCatalogFilterState } from '../state/SourceCatalogFilterState'
-import { SuwayomiCategory, suwayomiDownloadedComic, suwayomiShelfForDownload } from '../remote/SuwayomiModels'
+import { SuwayomiCategory, suwayomiDownloadedComic, suwayomiShelfForDownload, suwayomiTags } from '../remote/SuwayomiModels'
 import { SuwayomiWork } from '../model/SuwayomiWork'
 import { RemoteServerStore } from '../model/RemoteServerStore'
 import { SuwayomiSourceInstall, unavailableSuwayomiSource } from '../model/SuwayomiSourceInstall'
@@ -1997,7 +1997,9 @@ export struct MangaDetailPage {
   }
 
   private serverAction(action: MangaDetailTitleAction, work: SuwayomiWork): boolean {
-    if (action === MangaDetailTitleAction.SERVER_LIBRARY) {
+    if (action === MangaDetailTitleAction.MIGRATE) {
+      if (work.canMigrate) this.onMigrationRequested(work.comicId)
+    } else if (action === MangaDetailTitleAction.SERVER_LIBRARY) {
       if (!work.manga || work.busy) return true
       if (work.manga.inLibrary) this.requestServerRemoval(work, false)
       else void this.changeServerLibrary(work, true)
@@ -6183,7 +6185,9 @@ function mangaDetailFromComic(comic: Comic, registry: SourceRuntimeRegistry): Ma
     author: comicDisplayAuthor(comic),
     artist: comic.sourceMetadata?.artist,
     contentRating: comic.sourceMetadata?.contentRating,
-    tags: comic.sourceMetadata?.tags?.slice(),
+    // A phone catalogue saved by an older version can still contain empty genres.
+    tags: comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE ? suwayomiTags(comic.sourceMetadata?.tags) :
+      comic.sourceMetadata?.tags?.slice(),
     description: comic.subtitle,
     coverUrl: comic.coverUri,
     status,

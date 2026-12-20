@@ -671,13 +671,13 @@ export struct LibraryPage {
       items.splice(2, 0, ...downloads)
       if (remove) items.push(remove)
     }
-    if (this.selectionMode && !this.host) {
+    if (this.selectionMode) {
       items.splice(2, 0, this.titleMenuItem(s('migration_title'), $r('sys.symbol.arrow_right'), () => {
         const ids = Array.from(this.selectedIds)
         this.exitSelectionMode()
         this.onMigrationRequested(ids)
       }, this.selectedCount() > 0 && Array.from(this.selectedIds).every((id: string): boolean =>
-        canMigrateLibraryComic(this.libraryStore.getComicSummary(id)))))
+        this.host ? !this.host.progress && !!this.host.sourceIds.get(id) : canMigrateLibraryComic(this.libraryStore.getComicSummary(id)))))
     }
     this.onTitleBarChange({
       selectionMode: this.selectionMode,

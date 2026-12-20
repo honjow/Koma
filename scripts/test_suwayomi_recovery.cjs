@@ -8,7 +8,7 @@ test('only the current Suwayomi detail may offer a public link and a receipt can
   const { syncReadingWorkAddress } = evaluate(withoutImports(read('deviceSync/DeviceSyncData.ets')), globals)
   const record = { server: { id: 'remote', baseUrl, authKind: 'none' } }
   const row = { id: 8, sourceId: '120', source: { id: '120' }, title: 'Example', inLibrary: false,
-    chapters: { totalCount: 1 }, categories: { nodes: [] } }
+    genre: ['国漫', '', '热血', ' '], chapters: { totalCount: 1 }, categories: { nodes: [] } }
   const chapter = { id: 9, mangaId: 8, name: 'One', sourceOrder: 1, pageCount: 4, lastPageRead: 0,
     lastReadAt: '0', isRead: false, isBookmarked: false, isDownloaded: false }
   let link = page
@@ -44,6 +44,7 @@ test('only the current Suwayomi detail may offer a public link and a receipt can
   const work = new SuwayomiWork({}, 'remote', server.suwayomiComicId('remote', 8))
   await session.details(8, false)
   const comic = work.preview()
+  assert.deepEqual(Array.from(comic.sourceMetadata.tags), ['国漫', '热血'])
   assert.equal(work.webUrl, page)
   assert.equal(comic.sourceMetadata.webUrl, undefined)
   work.manga = await session.manga(8)

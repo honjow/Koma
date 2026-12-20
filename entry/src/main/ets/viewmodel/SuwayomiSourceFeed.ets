@@ -1,3 +1,6 @@
+import type { SourceSelectionFeed } from './MangaMigrationProvider'
+import type { MangaGridCoverOptions } from '../components/MangaGridItem'
+import { ComicSourceKind } from '../model/ComicModels'
 import { AppStrings } from '../i18n/AppStrings'
 import { SourceManga } from '../model/SourceModels'
 import { sourceLibraryKey } from '../model/SourceLibraryProjection'
@@ -8,10 +11,14 @@ import { SuwayomiFilter, SuwayomiFilterChange, SuwayomiListing, SuwayomiManga, S
 import { SourceBrowseRouteChromeState } from '../state/SourceRouteChromeState'
 import { BrowseContentState, BrowseLoadIntent, BrowseViewModel, SourceListingDescriptor } from './BrowseViewModel'
 
+export function serverSelectionCover(server: string, manga: SourceManga): MangaGridCoverOptions {
+  return { nativeImage: false, imageId: manga.id, sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: server }
+}
+
 // Only the provider differs. SourceBrowsePage still owns the selector, grid,
 // transitions, keyboard, pull-to-refresh, search delay and paging footer.
 @ObservedV2
-export class SuwayomiSourceFeed {
+export class SuwayomiSourceFeed implements SourceSelectionFeed {
   readonly presentation: BrowseViewModel = new BrowseViewModel()
   readonly client: SuwayomiClient
   readonly source: SuwayomiSource
@@ -85,9 +92,30 @@ export class SuwayomiSourceFeed {
     }
   }
 
+  private selection: boolean = false
+
+  hasFilters(): boolean { return this.filters.length > 0 }
+
+  resetFilters(query: string): void { this.search(query, []) }
+
+  attachSearch(query: string): void {
+    this.selection = true
+    this.mounted = true
+    this.search(query)
+    this.revalidateFilters()
+  }
+
+  cover(manga: SourceManga): MangaGridCoverOptions {
+    return serverSelectionCover(this.client.serverId, manga)
+  }
+
   attach(): void {
     this.mounted = true
     void this.load(false)
+    this.revalidateFilters()
+  }
+
+  private revalidateFilters(): void {
     if (this.definitions === undefined && this.client.knownFilters(this.source.id) !== undefined) {
       // A failed revalidation leaves the previous controls (including a
       // confirmed empty result) available, just like a native source.
@@ -144,7 +172,7 @@ export class SuwayomiSourceFeed {
       model.searchErrorMessage = ''
       this.searchKnown = false
       this.chrome.listingOffsetRevision++
-      if (!this.browseKnown) void this.load(false)
+      if (!this.selection && !this.browseKnown) void this.load(false)
       return
     }
     // Grid estimates abs offsets from recently measured rows. The results
@@ -188,7 +216,7 @@ export class SuwayomiSourceFeed {
     // must not rebuild badges from pre-detail membership.
     for (const item of this.browseRows) if (item.id === row.id) item.inLibrary = row.inLibrary
     for (const item of this.searchRows) if (item.id === row.id) item.inLibrary = row.inLibrary
-    const key = sourceLibraryKey('', String(row.id))
+    const key = sourceLibraryKey(this.selection ? this.source.id : '', String(row.id))
     const next = new Set(this.shelved)
     if (row.inLibrary) next.add(key)
     else next.delete(key)
@@ -200,10 +228,10 @@ export class SuwayomiSourceFeed {
     const marked = new Set(this.shelved)
     const works = rows.map((row: SuwayomiManga): SourceManga => {
       const id = String(row.id)
-      const key = sourceLibraryKey('', id)
+      const key = sourceLibraryKey(this.selection ? this.source.id : '', id)
       if (this.updates.get(row.id) ?? row.inLibrary) marked.add(key)
       else marked.delete(key)
-      return { id, sourceId: '', title: row.title, author: row.author || row.artist, coverUrl: suwayomiCover(row.id) }
+      return { id, sourceId: this.selection ? this.source.id : '', title: row.title, author: row.author || row.artist, coverUrl: suwayomiCover(row.id) }
     })
     this.shelved = marked
     if (this.searching) {
@@ -263,6 +291,7 @@ export class SuwayomiSourceFeed {
         if (ticket !== this.epoch) return
         const count = rows.length
         for (const row of result.mangas) {
+          if (this.selection && row.sourceId !== this.source.id) throw new PrivateLibraryRequestError('response')
           if (seen.has(row.id)) continue
           seen.add(row.id)
           rows.push(row)

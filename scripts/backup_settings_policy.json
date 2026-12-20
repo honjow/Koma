@@ -73,6 +73,9 @@
     ]
   },
   "deviceOnly": {
+    "model/MangaMigrationPreferencesStore.ets": [
+      "migration.suwayomi"
+    ],
     "components/ui/SourceUseNotice.ets": [
       "sourceUseNotice.confirmedActions"
     ],

@@ -1,3 +1,4 @@
+import type { SuwayomiMigrationRequest } from './SuwayomiMigrationService'
 import { common } from '@kit.AbilityKit'
 import { url } from '@kit.ArkTS'
 import { syncReadingWorkAddress } from '../deviceSync/DeviceSyncData'
@@ -59,6 +60,18 @@ export class SuwayomiWork {
   private live: boolean = true
   private frame?: SuwayomiDetails
   private frameOwner?: SuwayomiClient
+
+  get canMigrate(): boolean {
+    const row = this.manga
+    return this.live && !this.busy && !!this.frameOwner && !!this.frame && row?.id === this.id &&
+      row.inLibrary && !!row.sourceId && row.sourceId === this.frame.manga.sourceId &&
+      RemoteServerStore.currentSuwayomiSession(this.server) === this.frameOwner
+  }
+
+  migrationRequest(): SuwayomiMigrationRequest | undefined {
+    if (!this.canMigrate || !this.frameOwner || !this.frame || !this.manga?.sourceId) return undefined
+    return { client: this.frameOwner, origins: [{ comic: suwayomiComic(this.server, this.frame), sourceId: this.manga.sourceId }] }
+  }
 
   // Category and favourite receipts replace manga, but do not replace the
   // catalogue. Never take a link from an old backup or a different login.

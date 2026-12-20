@@ -30,6 +30,7 @@ interface CategoryWithMembership extends SuwayomiCategory {
 }
 
 interface GraphVariables {
+  targetId?: number
   position?: number
   ids?: number[]
   id?: number | string
@@ -56,6 +57,8 @@ interface GraphResult<T> {
   status?: SuwayomiQueue
   owner?: DownloadOwner
   catalogue?: SuwayomiNodes<SuwayomiChapter>
+  target?: SuwayomiManga
+  targetChapters?: SuwayomiNodes<SuwayomiChapter>
 }
 interface DownloadOwner {
   id: number
@@ -204,7 +207,7 @@ function missingSource(entry: GraphError): boolean {
 function rejectedBeforeResolver(query: string, entry: GraphError): boolean {
   if (typeof entry?.message !== 'string' || !Array.isArray(entry.path) || entry.path.length !== 1) return false
   const root = entry.path[0]
-  if (typeof root !== 'string' || !['result', 'catalogue', 'status', 'owner'].includes(root) ||
+  if (typeof root !== 'string' || !['result', 'catalogue', 'status', 'owner', 'target', 'targetChapters'].includes(root) ||
     !query.includes(root + ':')) return false
   const message = entry.message
   const prefix = 'Exception while fetching data (/' + root + ') : '
@@ -225,7 +228,8 @@ function graphFailure<T>(query: string, envelope: GraphEnvelope<T>): PrivateLibr
     return new PrivateLibraryRequestError('source_unavailable')
   }
   const result = envelope.data
-  if (!result || (result.result == null && result.catalogue == null && result.owner == null && result.status == null)) {
+  if (!result || (result.result == null && result.catalogue == null && result.owner == null && result.status == null &&
+    result.target == null && result.targetChapters == null)) {
     if (errors.every((entry: GraphError): boolean => rejectedBeforeResolver(query, entry))) {
       return new PrivateLibraryRequestError('credentials')
     }
@@ -676,12 +680,15 @@ export class SuwayomiClient {
     return this.record.server.authKind === 'simple' ? { cookie: this.token } : { authorization: this.token }
   }
 
-  private async run<T>(query: string, variables: GraphVariables = {}): Promise<T> {
-    return (await this.queryData<T>(query, variables)).result
+  private async run<T>(query: string, variables: GraphVariables = {}, beforeSend?: () => void): Promise<T> {
+    return (await this.queryData<T>(query, variables, beforeSend)).result
   }
 
-  private async queryData<T>(query: string, variables: GraphVariables): Promise<GraphResult<T>> {
+  private async queryData<T>(query: string, variables: GraphVariables, beforeSend?: () => void): Promise<GraphResult<T>> {
     const auth = await this.imageHeaders()
+    // A restore, account switch or new local page can intervene during
+    // authorisation. Re-check immediately before each authorised write.
+    beforeSend?.()
     try {
       return await this.request<T>(query, variables, auth)
     } catch (error) {
@@ -691,7 +698,9 @@ export class SuwayomiClient {
       if ((this.record.server.authKind !== 'login' && this.record.server.authKind !== 'simple') ||
         !(reason.kind === 'credentials' || (reason.kind === 'http' && reason.code === 401))) throw error as Error
       if (this.token === (auth.authorization ?? auth.cookie)) this.tokenUntil = 0
-      return this.request<T>(query, variables, await this.imageHeaders())
+      const refreshed = await this.imageHeaders()
+      beforeSend?.()
+      return this.request<T>(query, variables, refreshed)
     }
   }
 
@@ -937,6 +946,93 @@ export class SuwayomiClient {
     return checkedDetails({ manga: data.result, chapters: nodes(data.catalogue) }, id)
   }
 
+  // A migration must see this exact server read, including an empty or
+  // uninstalled source. Do not overlay preview membership, trigger a source
+  // fetch, or reconcile the phone's retained chapters into this catalogue.
+  migrationCatalogue(id: number): Promise<SuwayomiDetails> {
+    return this.withMigrationCatalogue<SuwayomiDetails>(id,
+      (result: SuwayomiDetails): Promise<SuwayomiDetails> => Promise.resolve(result))
+  }
+
+  async withMigrationCatalogue<T>(id: number,
+    use: (frame: SuwayomiDetails, current: () => void) => Promise<T>): Promise<T> {
+    const read = this.beginDetailRead(id)
+    try {
+      const result = await this.storedDetails(id, false)
+      this.checkMigrationRead(read)
+      return await use(result, (): void => this.checkMigrationRead(read))
+    } finally {
+      this.detailReads.delete(read)
+    }
+  }
+
+  private checkMigrationRead(read: DetailRead): void {
+    this.ensureCurrent()
+    if (read.newer || read.superseded || read.membership) throw new Error('migration_source_changed')
+  }
+
+  private publishMigration(frame: SuwayomiDetails, read: DetailRead): void {
+    const old = this.detailFrames.get(read.id)
+    if (old?.manga.sourceId === frame.manga.sourceId) frame.manga.realUrl = old?.manga.realUrl
+    this.observeMembership(frame.manga, read)
+    if (old) this.rememberDetails(frame)
+    this.detailReads.forEach((other: DetailRead): void => {
+      if (other.id === read.id && other.order < read.order) {
+        other.superseded = true
+        other.newer = frame
+      }
+    })
+  }
+
+  // The server has no all-or-nothing cross-work mutation. Read both sides
+  // together and keep both reads registered through the last authorised POST.
+  // A newer detail or membership receipt invalidates the whole decision.
+  async confirmMigration(id: number, targetId: number, check: () => void,
+    verify: (original: SuwayomiDetails, target: SuwayomiDetails) => boolean, removing: () => void): Promise<void> {
+    if (id === targetId) throw new Error('migration_same_manga')
+    const source = this.beginDetailRead(id)
+    const target = this.beginDetailRead(targetId)
+    const active = (): void => {
+      check()
+      this.checkMigrationRead(source)
+      this.checkMigrationRead(target)
+    }
+    try {
+      const fields = DETAIL + ' ' + (this.onMembership ? SHELF_FACTS : 'chapters{totalCount}')
+      const data = await this.queryData<SuwayomiManga>(`query($id:Int!,$targetId:Int!){
+        result:manga(id:$id){${fields}}
+        catalogue:chapters(condition:{mangaId:$id},order:[{by:SOURCE_ORDER}]){nodes{${CHAPTER}}}
+        target:manga(id:$targetId){${fields}}
+        targetChapters:chapters(condition:{mangaId:$targetId},order:[{by:SOURCE_ORDER}]){nodes{${CHAPTER}}}}`,
+        { id, targetId })
+      active()
+      if (!data.catalogue || !data.target || !data.targetChapters) throw invalid()
+      const before = checkedDetails({ manga: data.result, chapters: nodes(data.catalogue) }, id)
+      const after = checkedDetails({ manga: data.target, chapters: nodes(data.targetChapters) }, targetId)
+      const remove = verify(before, after)
+      this.publishMigration(before, source)
+      this.publishMigration(after, target)
+      this.invalidateLibrary()
+      if (remove) {
+        // Both in-library flags were just read even if a previous favourite
+        // mutation lost its receipt. Avoid an intervening unguarded re-read.
+        this.unverifiedFavorites.delete(id)
+        await this.setLibrary(id, false, undefined, (): void => { active(); removing() })
+        // This request invalidates our own original read. A concurrent
+        // removal of the target must still prevent a success report. A Web
+        // edit may not have reached this client, so read membership too.
+        check()
+        this.checkMigrationRead(target)
+        const saved = await this.manga(targetId)
+        check()
+        if (!saved.inLibrary || saved.sourceId !== after.manga.sourceId) throw new Error('migration_source_changed')
+      }
+    } finally {
+      this.detailReads.delete(source)
+      this.detailReads.delete(target)
+    }
+  }
+
   private async readDetails(read: DetailRead, refresh: boolean, allowStored: boolean): Promise<SuwayomiDetails> {
     const id = read.id
     const stored = refresh ? undefined : await this.storedDetails(id)
@@ -967,9 +1063,10 @@ export class SuwayomiClient {
     return plan
   }
 
-  async updateChapter(id: number, manga: number, patch: SuwayomiChapterPatch): Promise<SuwayomiChapter> {
+  async updateChapter(id: number, manga: number, patch: SuwayomiChapterPatch,
+    beforeSend?: () => void): Promise<SuwayomiChapter> {
     const result = await this.run<ChapterResult>(`mutation($id:Int!,$patch:UpdateChapterPatchInput!){
-      result:updateChapter(input:{id:$id,patch:$patch}){chapter{${CHAPTER}}}}`, { id, patch })
+      result:updateChapter(input:{id:$id,patch:$patch}){chapter{${CHAPTER}}}}`, { id, patch }, beforeSend)
     if (result.chapter?.id !== id) throw invalid()
     this.releaseRequest++
     this.releaseRows = undefined
@@ -978,13 +1075,14 @@ export class SuwayomiClient {
 
   // Batch only identical changes. Every returned chapter must still belong
   // to this manga and match the requested fields before it can be acknowledged.
-  async updateChapters(ids: number[], manga: number, patch: SuwayomiChapterPatch): Promise<SuwayomiChapter[]> {
+  async updateChapters(ids: number[], manga: number, patch: SuwayomiChapterPatch,
+    beforeSend?: () => void): Promise<SuwayomiChapter[]> {
     if (!ids.length) return []
-    if (ids.length === 1) return [await this.updateChapter(ids[0], manga, patch)]
+    if (ids.length === 1) return [await this.updateChapter(ids[0], manga, patch, beforeSend)]
     this.releaseRequest++
     this.releaseRows = undefined
     const result = await this.run<ChapterBatchResult>(`mutation($ids:[Int!]!,$patch:UpdateChapterPatchInput!){
-      result:updateChapters(input:{ids:$ids,patch:$patch}){chapters{${CHAPTER}}}}`, { ids, patch })
+      result:updateChapters(input:{ids:$ids,patch:$patch}){chapters{${CHAPTER}}}}`, { ids, patch }, beforeSend)
     if (!Array.isArray(result.chapters) || result.chapters.length !== ids.length) throw invalid()
     const wanted = new Set<number>(ids)
     return result.chapters.map((row: SuwayomiChapter): SuwayomiChapter => {
@@ -1002,7 +1100,7 @@ export class SuwayomiClient {
   }
 
   async setLibrary(id: number, inLibrary: boolean,
-    onConflict?: (current: SuwayomiManga) => void): Promise<SuwayomiManga> {
+    onConflict?: (current: SuwayomiManga) => void, beforeSend?: () => void): Promise<SuwayomiManga> {
     // A lost receipt followed by a failed read leaves the actual favorite
     // unknown. The next explicit attempt must read this account first. An
     // empty chapter list is valid and never authorizes a source refresh.
@@ -1013,15 +1111,21 @@ export class SuwayomiClient {
     }
     this.invalidateLibrary()
     const write = this.beginDetailRead(id)
+    let sent: boolean = false
+    const authorize = (): void => {
+      beforeSend?.()
+      sent = true
+    }
     let manga: SuwayomiShelfWork
     try {
       const result = await this.run<LibraryMembershipResult>(`mutation($id:Int!,$value:Boolean!){
-        result:updateManga(input:{id:$id,patch:{inLibrary:$value}}){manga{${DETAIL} ${SHELF_FACTS}}}}`, { id, value: inLibrary })
+        result:updateManga(input:{id:$id,patch:{inLibrary:$value}}){manga{${DETAIL} ${SHELF_FACTS}}}}`, { id, value: inLibrary }, authorize)
       manga = result.manga
       // A Web edit may have overtaken the receipt. Resolve the conflict
       // with a read, not another mutation or a stale favourite marker.
       if (write.membership || checkedManga(manga).id !== id || manga.inLibrary !== inLibrary) throw invalid()
     } catch (_error) {
+      if (!sent && beforeSend) throw _error as Error
       this.ensureCurrent()
       this.unverifiedFavorites.add(id)
       const current = await this.manga(id)
@@ -1041,7 +1145,7 @@ export class SuwayomiClient {
   // The native picker commits one delta on confirmation. Category zero is
   // virtual and is never sent as a real membership.
   async setCategories(id: number, added: number[], removed: number[],
-    onConflict?: (current: SuwayomiManga) => void): Promise<SuwayomiManga> {
+    onConflict?: (current: SuwayomiManga) => void, beforeSend?: () => void): Promise<SuwayomiManga> {
     if (!positive(id) || !added.length && !removed.length ||
       added.concat(removed).some((category: number): boolean => !positive(category)) ||
       added.some((category: number): boolean => removed.includes(category))) throw invalid()
@@ -1055,13 +1159,19 @@ export class SuwayomiClient {
         removed.every((item: number): boolean => !memberships.has(item))
     }
     const write = this.beginDetailRead(id)
+    let sent: boolean = false
+    const authorize = (): void => {
+      beforeSend?.()
+      sent = true
+    }
     let manga: SuwayomiManga
     try {
       const result = await this.run<MangaResult>(`mutation($id:Int!,$patch:UpdateMangaCategoriesPatchInput!){
-        result:updateMangaCategories(input:{id:$id,patch:$patch}){manga{${DETAIL}}}}`, { id, patch })
+        result:updateMangaCategories(input:{id:$id,patch:$patch}){manga{${DETAIL}}}}`, { id, patch }, authorize)
       manga = checkedManga(result.manga)
       if (write.membership || !saved(manga)) throw invalid()
     } catch (_error) {
+      if (!sent && beforeSend) throw _error as Error
       // Both pickers must resolve a lost receipt before deciding to keep the
       // draft. Read just this book, never replay the write or compare unrelated
       // categories another client may have changed in the meantime.
@@ -1123,7 +1233,7 @@ export class SuwayomiClient {
       input.filters = changes
     }
     const result = await this.run<SuwayomiResults>(`mutation($input:FetchSourceMangaInput!){
-      result:fetchSourceManga(input:$input){mangas{${CARD}} hasNextPage}}`, { input })
+      result:fetchSourceManga(input:$input){mangas{${CARD} sourceId} hasNextPage}}`, { input })
     if (!Array.isArray(result.mangas) || typeof result.hasNextPage !== 'boolean') throw invalid()
     result.mangas.forEach(checkedManga)
     this.remember(key, revision, result)

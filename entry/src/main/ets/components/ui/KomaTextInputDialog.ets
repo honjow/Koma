@@ -1,4 +1,4 @@
-import { CustomContentDialogV2 } from '@kit.ArkUI'
+import { CustomContentDialogV2, LengthMetrics } from '@kit.ArkUI'
 import { AppStrings } from '../../i18n/AppStrings'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 import { KomaFormTextField } from './KomaFormTextField'
@@ -22,6 +22,56 @@ export struct KomaDialogActionRow {
         .layoutWeight(1).enabled(this.confirmEnabled && !this.busy)
         .onClick(() => { this.confirm() })
     }.width('100%').padding({ top: ThemeConstants.SPACE_SM })
+  }
+}
+
+// The stacked variant keeps the system dialog's title, content insets and
+// three native text buttons. It shares the form row's dismissal contract:
+// an asynchronous action must finish before its caller closes the dialog.
+@ComponentV2
+export struct KomaDialogWithPendingActions {
+  @Require @Param title: string
+  @BuilderParam actions: () => void = this.emptyBody
+  @BuilderParam body: () => void = this.emptyBody
+
+  @Builder
+  private emptyBody() {}
+
+  @Builder
+  private content() {
+    Column({ space: ThemeConstants.SPACE_SM }) {
+      Column() {
+        this.body()
+      }.width('100%').padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
+      Column({ space: ThemeConstants.SPACE_XS }) {
+        this.actions()
+      }.width('100%')
+    }.width('100%')
+  }
+
+  build() {
+    CustomContentDialogV2({
+      primaryTitle: this.title,
+      contentAreaPadding: { start: LengthMetrics.vp(ThemeConstants.SPACE_LG), end: LengthMetrics.vp(ThemeConstants.SPACE_LG),
+        top: LengthMetrics.vp(0), bottom: LengthMetrics.vp(ThemeConstants.SPACE_SM) },
+      contentBuilder: () => { this.content() },
+    })
+  }
+}
+
+@ComponentV2
+export struct KomaDialogTextAction {
+  @Require @Param label: string
+  @Param isEnabled: boolean = true
+  @Event action: () => void = () => {}
+
+  build() {
+    Button(this.label)
+      .buttonStyle(ButtonStyleMode.TEXTUAL)
+      .width('100%')
+      .constraintSize({ minHeight: ThemeConstants.BUTTON_HEIGHT })
+      .enabled(this.isEnabled)
+      .onClick(() => { this.action() })
   }
 }
 

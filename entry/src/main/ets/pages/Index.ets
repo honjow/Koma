@@ -1,3 +1,4 @@
+import { SuwayomiSelectionFilters } from './SuwayomiFilters'
 import { SuwayomiWork } from '../model/SuwayomiWork'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
@@ -184,7 +185,10 @@ import { MihonImportService } from '../model/MihonImportService'
 import { LibraryFilterStore } from '../model/LibraryFilterStore'
 import { LibraryPageUpdateState } from '../state/LibraryPageUpdateState'
 import { SourceMangaDetailSnapshot, sourceMangaDetailSnapshotCache } from '../model/SourceMangaDetailSnapshotCache'
-import { MangaMigrationPreferencesStore } from '../model/MangaMigrationPreferencesStore'
+import { LocalMangaMigration } from '../viewmodel/LocalMangaMigration'
+import { SuwayomiMigration } from '../viewmodel/SuwayomiMigration'
+import type { MangaMigrationProvider } from '../viewmodel/MangaMigrationProvider'
+import type { SuwayomiMigrationOrigin, SuwayomiMigrationRequest } from '../model/SuwayomiMigrationService'
 import { MigrationCommand } from '../state/MangaMigrationRouteChromeState'
 import { MangaMigrationRouteParam, MangaMigrationSearchRouteParam } from '../common/RouterHelper'
 import { SOURCE_SEARCH_TITLE_BOTTOM_HEIGHT, SourceSearchTitleFieldContentBuilder } from '../components/SourceSearchTitleField'
@@ -3304,7 +3308,8 @@ struct Index {
     return { source: chrome, fieldId: chrome.focusedSearchFieldId }
   }
 
-  private pushSuwayomi(target: SuwayomiRoute = {}, browse?: SourceBrowseRouteChromeState): void {
+  private pushSuwayomi(target: SuwayomiRoute = {}, browse?: SourceBrowseRouteChromeState,
+    newInstance: boolean = false): void {
     if (target.screen === 'source' && (!target.expectedServerId || !target.source ||
       !serverFilters(target.expectedServerId).canOpenCatalog(target.source.contentWarning))) return
     // Every entry uses the same detail, including unshelved search results.
@@ -3318,7 +3323,7 @@ struct Index {
         target.initialCard = SuwayomiWork.initialCard(target.expectedServerId, target.mangaId, target.title,
           target.author, target.source)
         RouterHelper.pushMangaDetail({ mangaId, suwayomi: target, shelfScope: target.shelfScope,
-          returnSearchFocus: this.detailSearchReturn(browse) })
+          returnSearchFocus: this.detailSearchReturn(browse) }, newInstance)
       }
       return
     }
@@ -4792,18 +4797,38 @@ struct Index {
     return true
   }
 
-  private async openMangaMigration(comicIds: string[], fromDetail: boolean, fromMihon: boolean = false): Promise<void> {
-    if (this.migrationOpening) return
+  private async openMangaMigration(comicIds: string[], fromDetail: boolean, fromMihon: boolean = false,
+    remote?: SuwayomiMigrationRequest): Promise<void> {
+    if (this.migrationOpening || !comicIds.length) return
     this.migrationOpening = true
+    const depth = this.appPathStack.size()
+    const route = depth ? this.appPathStack.getParamByIndex(depth - 1) as Object | undefined : undefined
+    const current = (): boolean => depth === this.appPathStack.size() &&
+      (!depth || this.appPathStack.getParamByIndex(depth - 1) === route)
     try {
-      const store = new MangaMigrationPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
-      const selectedSources = await store.load()
-      const matchOptions = await store.loadOptions()
-      const param: MangaMigrationRouteParam = { comicIds, fromDetail, fromMihon, selectedSources, matchOptions }
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      const provider: MangaMigrationProvider = remote
+        ? await SuwayomiMigration.create(context, remote, (target: SuwayomiRoute, completed: boolean): void => {
+          this.pushSuwayomi(target, undefined, completed)
+        })
+        : new LocalMangaMigration(context, comicIds, fromMihon, this.sourceRegistry, this.libraryStore,
+          this.readerSessionStore, (): void => {
+            this.onMangaDetailLibraryChanged()
+            this.readerProgressRevision += 1
+          }, this.ensureLibraryPersistenceService())
+      const selectedSources = await provider.preferences.load()
+      const matchOptions = await provider.preferences.loadOptions()
+      if (!current()) return
+      if (!provider.originals.length) throw new Error('migration_source_changed')
+      const param: MangaMigrationRouteParam = { provider, comicIds, fromDetail, fromMihon, selectedSources, matchOptions }
       RouterHelper.ensureMigrationRouteChrome(param)
       this.appPathStack.pushPath({ name: RouteName.MANGA_MIGRATION, param })
-    } catch (_) {
-      komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('migration_preferences_load_failed') }))
+    } catch (error) {
+      if (!current()) return
+      if ((error as Error).message === 'migration_source_changed') this.showToast(AppStrings.get('migration_source_changed'))
+      else if (!remote || (error as Error).message === 'migration_preferences_load_failed') {
+        this.showToast(AppStrings.get('migration_preferences_load_failed'))
+      } else this.showToast(privateLibraryFailureMessage(error as Error, 'Suwayomi'))
     } finally { this.migrationOpening = false }
   }
 
@@ -5889,24 +5914,35 @@ struct Index {
   @Builder
   private SourceSearchDestination(param: SourceSearchRouteParam) {
     HdsNavDestination() {
-      SourceSearchPage({
-        libraryStore: this.libraryStore, libraryRevision: this.libraryRevision,
-        source: param.source,
-        chrome: param.chrome,
-        selectionMode: param.onMangaSelected !== undefined,
-        onMangaTap: (manga: SourceManga) => {
-          RouterHelper.pushMangaDetail({ mangaId: manga.id, sourceId: manga.sourceId, initialManga: manga })
-        },
-        onMangaSelected: (manga: SourceManga) => {
-          if (param.onMangaSelected !== undefined) {
-            const onSelected = param.onMangaSelected
+      if (param.feed) {
+        SourceSearchPage({ feed: param.feed, viewModel: param.feed.presentation, chrome: param.chrome, selectionMode: true,
+          selectionFilters: SuwayomiSelectionFilters,
+          onMangaTap: (manga: SourceManga): void => { param.onPreview?.(manga) },
+          onMangaSelected: (manga: SourceManga): void => {
             this.appPathStack.pop(false)
-            onSelected(manga)
-          } else {
+            param.onMangaSelected?.(manga)
+          },
+        })
+      } else if (param.source) {
+        SourceSearchPage({
+          libraryStore: this.libraryStore, libraryRevision: this.libraryRevision,
+          source: param.source,
+          chrome: param.chrome,
+          selectionMode: param.onMangaSelected !== undefined,
+          onMangaTap: (manga: SourceManga) => {
             RouterHelper.pushMangaDetail({ mangaId: manga.id, sourceId: manga.sourceId, initialManga: manga })
-          }
-        },
-      })
+          },
+          onMangaSelected: (manga: SourceManga) => {
+            if (param.onMangaSelected !== undefined) {
+              const onSelected = param.onMangaSelected
+              this.appPathStack.pop(false)
+              onSelected(manga)
+            } else {
+              RouterHelper.pushMangaDetail({ mangaId: manga.id, sourceId: manga.sourceId, initialManga: manga })
+            }
+          },
+        })
+      }
     }
     .onShown(() => { param.chrome.resume() })
     .onHidden((reason: VisibilityChangeReason) => { param.chrome.hide(reason === VisibilityChangeReason.CONTENT_COVER) })
@@ -5992,7 +6028,7 @@ struct Index {
   @Builder
   private MigrationSearchDestination(param: MangaMigrationSearchRouteParam) {
     HdsNavDestination() {
-      SearchPage({ chrome: param.chrome, migrationSources: param.sourceIds,
+      SearchPage({ chrome: param.chrome, migrationSources: param.sourceIds, migrationCatalog: param.catalog,
         onMigrationShelfResults: param.onShelfResults,
         automaticallyOpenWebChallenge: !param.fromMihon,
         libraryStore: this.libraryStore, libraryRevision: this.libraryRevision,
@@ -6194,6 +6230,12 @@ struct Index {
             onManageCategories: (): void => { this.openLibraryCategories() },
             onOpenExistingFavorite: (comicId: string): void => { this.openLibraryMangaDetail(comicId, true) },
             onMigrationRequested: (comicId: string) => {
+              const work = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).suwayomi
+              if (work) {
+                const request = work.migrationRequest()
+                if (request) void this.openMangaMigration([comicId], true, false, request)
+                return
+              }
               const imported = this.libraryStore.getMihonImportWork(comicId)
               void this.openMangaMigration([comicId], true, imported !== undefined && !imported.targetComicId)
             }
@@ -6232,13 +6274,12 @@ struct Index {
     } else if (name === RouteName.MANGA_MIGRATION) {
       HdsNavDestination() {
         MangaMigrationPage({
-          comicIds: (param as MangaMigrationRouteParam).comicIds,
+          provider: (param as MangaMigrationRouteParam).provider,
           fromMihon: (param as MangaMigrationRouteParam).fromMihon === true,
           initialSources: (param as MangaMigrationRouteParam).selectedSources ?? [],
           initialMatchOptions: (param as MangaMigrationRouteParam).matchOptions ?? { deepSearch: false, prioritizeChapters: false },
           chrome: RouterHelper.ensureMigrationRouteChrome(param as MangaMigrationRouteParam),
-          registry: this.sourceRegistry, libraryStore: this.libraryStore,
-          persistence: this.ensureLibraryPersistenceService(), readerStore: this.readerSessionStore,
+          libraryStore: this.libraryStore, persistence: this.ensureLibraryPersistenceService(),
           onBusyChanged: (busy: boolean): void => { (param as MangaMigrationRouteParam).committing = busy },
           onOpenSearch: (search: MangaMigrationSearchRouteParam): void => {
             const top = this.appPathStack.getAllPathName().length - 1
@@ -6247,11 +6288,10 @@ struct Index {
                 { launchMode: LaunchMode.NEW_INSTANCE })
             }
           },
-          onLibraryChanged: (): void => {
-            this.onMangaDetailLibraryChanged()
-            this.readerProgressRevision += 1
-          },
           onComplete: (ids: string[]): void => {
+            // An asynchronous result may only pop the migration route that issued it.
+            const top = this.appPathStack.size() - 1
+            if (top < 0 || this.appPathStack.getParamByIndex(top) !== param) return
             const route = param as MangaMigrationRouteParam
             const fromDetail = route.fromDetail === true
             DiagnosticLogger.info('manga_migration', 'return', `fromDetail=${fromDetail} targets=${ids.length}`)
@@ -6267,6 +6307,11 @@ struct Index {
             }
             this.appPathStack.pop(false)
             if (fromDetail && ids.length === 1) {
+              if (route.provider.completed) {
+                this.removeMigratedDetail()
+                route.provider.completed(ids[0])
+                return
+              }
               const returnToken = this.removeMigratedDetail(ids[0])
               // NavPathStack otherwise reuses the just-popped same-name detail,
               // retaining the old source's component state after the migration.
@@ -7489,6 +7534,10 @@ struct Index {
   private SuwayomiContent(param: SuwayomiRoute) {
     SuwayomiBrowsePage({
       params: param, routeVisibility: param.visibility,
+      onMigrationRequested: (request: SuwayomiMigrationRequest): void => {
+        const ids = request.origins.map((origin: SuwayomiMigrationOrigin): string => origin.comic.id)
+        void this.openMangaMigration(ids, false, false, request)
+      },
       onRandomReading: (server: string, comic: string, scope: ReaderShelfScope): void => {
         if (param.visibility?.shelf) void this.readServerWork(server, param.visibility, comic, undefined, undefined, scope)
       },
@@ -8423,7 +8472,7 @@ struct Index {
     const source = param.source
     const chrome = param.chrome
     const title: Record<string, Object> = {}
-    title['mainTitle'] = sourceDisplayName(source.sourceId, source.displayName) || AppStrings.get('tab_search')
+    title['mainTitle'] = (source ? sourceDisplayName(source.sourceId, source.displayName) : chrome.sourceName) || AppStrings.get('tab_search')
     const bottomBuilder: Record<string, Object> = {}
     bottomBuilder['builderComponent'] = this.sourceSearchFieldContent(chrome)
     bottomBuilder['height'] = SOURCE_SEARCH_TITLE_BOTTOM_HEIGHT
@@ -8443,6 +8492,10 @@ struct Index {
       const filterItem: Record<string, Object> = {}
       filterItem['content'] = filterContent
       menuItems.push(filterItem)
+    }
+    if (!source) {
+      if (menuItems.length) content['menu'] = { 'value': menuItems, 'maxCount': SOURCE_ROUTE_TITLE_MENU_MAX_COUNT } as Record<string, Object>
+      return this.sourceRouteTitleBarOpts(content)
     }
     if (chrome.authenticationAvailable) {
       const authenticationContent: Record<string, Object> = {
@@ -8676,7 +8729,9 @@ struct Index {
           isEnabled: !chrome.personalizationBusy, action: (): void => {} })
         if (chrome.coverEnhancementAvailable) add(work, 'cover_sr_title', MangaDetailTitleAction.ENHANCE_COVER, !chrome.personalizationBusy)
       }
-      if (chrome.migrationAvailable) add(work, 'migration_title', MangaDetailTitleAction.MIGRATE)
+      if (chrome.suwayomi ? chrome.suwayomi.canMigrate : chrome.migrationAvailable) {
+        add(work, 'migration_title', MangaDetailTitleAction.MIGRATE)
+      }
       if (chrome.localMetadataAvailable) add(work, 'manga_detail_menu_edit_local_metadata', MangaDetailTitleAction.EDIT_LOCAL_METADATA)
       if (chrome.originalFileAvailable) {
         add(opening, 'archive_export_original', MangaDetailTitleAction.EXPORT_ORIGINAL, !chrome.archiveBusy)

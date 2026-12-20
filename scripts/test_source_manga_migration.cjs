@@ -344,6 +344,26 @@ test('migration source choice survives a new store, keeps order and explicit emp
     { deepSearch: true, prioritizeChapters: true })
 })
 
+test('migration preferences isolate native and server choices across overlapping saves and failed flush', async () => {
+  preferenceData.clear()
+  const { MangaMigrationPreferencesStore } = load('model/MangaMigrationPreferencesStore')
+  const open = scope => new MangaMigrationPreferencesStore({ filesDir: 'owned' }, scope)
+  const a = open('alpha'), b = open('beta')
+  const options = { deepSearch: true, prioritizeChapters: false }
+  await Promise.all([open().save(['local']), a.save(['901', '902']), b.save(['902']), a.saveOptions(options)])
+  const flush = preferencePort.flush
+  try {
+    preferencePort.flush = async () => { preferencePort.flush = flush; throw new Error('disk full') }
+    await assert.rejects(a.save([]), /disk full/)
+  } finally { preferencePort.flush = flush }
+  await b.save(['903'])
+  assert.deepEqual(clone(await open().load()), ['local'])
+  assert.deepEqual(clone(await open('alpha').load()), ['901', '902'])
+  assert.deepEqual(clone(await open('alpha').loadOptions()), options)
+  assert.deepEqual(clone(await open('beta').load()), ['903'])
+  assert.equal((await open('beta').loadOptions()).deepSearch, false)
+})
+
 test('migration search uses only selected sources in saved order and publishes each result independently', async () => {
   const source = fs.readFileSync(path.join(root, 'model/CrossSearchService.ets'), 'utf8')
   const ast = ts.createSourceFile('cross.ts', source, ts.ScriptTarget.Latest, true)

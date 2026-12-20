@@ -1,3 +1,4 @@
+import type { MigrationCatalog } from '../viewmodel/MangaMigrationProvider'
 import type { SuwayomiShelf } from '../model/SuwayomiShelf'
 import { ResultEntrance } from '../state/ResultEntrance'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
@@ -94,6 +95,7 @@ export struct SearchPage {
   @Local private candidate?: SourceManga = undefined
   @Local private previewShown: boolean = false
   private coverCommitted: boolean = false
+  @Param migrationCatalog?: MigrationCatalog = undefined
   @Param migrationSources: string[] | undefined = undefined
   @Event onMigrationShelfResults: (query: string) => CrossSearchSection | undefined = (_query: string) => undefined
   @Param automaticallyOpenWebChallenge: boolean = true
@@ -462,7 +464,9 @@ export struct SearchPage {
       this.resultsMatchMode === this.matchMode && this.resultsLibrarySourceKey === sourceKey
     if (!sameSearch) this.resultsLibraryRevision = this.libraryRevision
     const shelf = this.onMigrationShelfResults(query)
-    const pending = service.pendingSections(sourceFilter, this.migrationSources, pinnedIds)
+    const catalog = this.migrationCatalog
+    const pending = catalog ? (this.migrationSources ?? []).map((id: string): CrossSearchSection => catalog.pending(id)) :
+      service.pendingSections(sourceFilter, this.migrationSources, pinnedIds)
     if (shelf !== undefined) pending.unshift(shelf)
     // A refresh keeps results owned by this same query/filter until replacement
     // data arrives. A changed query/filter starts with its existing pending UI.
@@ -474,6 +478,23 @@ export struct SearchPage {
     this.resultsMatchMode = this.matchMode
     this.resultsLibrarySourceKey = sourceKey
     this.loading = true
+  }
+
+  private async searchCatalog(catalog: MigrationCatalog, ids: string[], query: string, current: () => boolean,
+    publish: (section: CrossSearchSection) => void): Promise<CrossSearchSection[]> {
+    const rows = ids.map((id: string): CrossSearchSection => catalog.pending(id))
+    let next = 0
+    const worker = async (): Promise<void> => {
+      while (current() && next < ids.length) {
+        const index = next++
+        const result = await catalog.resolve(ids[index], query, current)
+        if (!current()) return
+        rows[index] = result
+        publish(result)
+      }
+    }
+    await Promise.all([worker(), worker()])
+    return rows
   }
 
   private async runSearch(value: string, recordQuery: boolean = true): Promise<void> {
@@ -520,7 +541,7 @@ export struct SearchPage {
     if (recordQuery && this.coverTarget === undefined && this.migrationSources === undefined && !this.serverShelf && this.privateShelfAccess === undefined) this.recordHistory(query)
     console.info(`[Search] step=ui_search_start serial=${serial}`)
     try {
-      const result = await service.search(query, sourceFilter, (section: CrossSearchSection) => {
+      const publish = (section: CrossSearchSection): void => {
         if (!this.ownsRoute(routeEpoch) || serial !== this.searchSerial) {
           return
         }
@@ -533,9 +554,13 @@ export struct SearchPage {
         this.sections = nextSections
         this.handleWebChallenges()
         console.info(`[Search] step=ui_section_resolved serial=${serial} source=${section.id} state=${section.state}`)
-      }, (): boolean => this.ownsRoute(routeEpoch) && serial === this.searchSerial &&
-        webChallengeEpoch === this.webChallengeEpoch && this.chrome.formRouteActive,
-        sourceIds, this.librarySource, undefined, this.resultsMatchMode, pinnedIds, this.privateShelfAccess)
+      }
+      const current = (): boolean => this.ownsRoute(routeEpoch) && serial === this.searchSerial
+      const result = this.migrationCatalog
+        ? await this.searchCatalog(this.migrationCatalog, sourceIds ?? [], query, current, publish)
+        : await service.search(query, sourceFilter, publish,
+          (): boolean => current() && webChallengeEpoch === this.webChallengeEpoch && this.chrome.formRouteActive,
+          sourceIds, this.librarySource, undefined, this.resultsMatchMode, pinnedIds, this.privateShelfAccess)
       if (!this.ownsRoute(routeEpoch) || serial !== this.searchSerial) {
         console.info(`[Search] step=ui_search_stale serial=${serial}`)
         return
@@ -936,6 +961,10 @@ export struct SearchPage {
     if (!ownsOpen()) return
     this.webDavOpenFailure = undefined
     this.webDavOpening = false
+    if (this.migrationCatalog) {
+      this.migrationCatalog.preview(this.selectionManga(item))
+      return
+    }
     if (this.coverTarget !== undefined) {
       if (item.sourceKind === 'wasm') this.previewCover(this.selectionManga(item))
       return
@@ -1299,6 +1328,7 @@ export struct SearchPage {
   }
 
   private failedPrivateSection(section: CrossSearchSection): boolean {
+    if (this.migrationCatalog) return section.state === 'failed' || section.state === 'timeout'
     return !this.serverShelf && this.privateShelfAccess === undefined && this.migrationSources === undefined &&
       this.coverTarget === undefined && (section.state === 'failed' || section.state === 'timeout') &&
       (section.sourceKind === 'komga' || section.sourceKind === 'kavita' || section.sourceKind === 'suwayomi' ||
@@ -1314,10 +1344,15 @@ export struct SearchPage {
     if (section.sourceKind === 'webdav') this.webDavOpenFailure = undefined
     this.privateRetries = this.privateRetries.concat([id])
     try {
-      const outcome = await service.searchPrivateSection(section.sourceKind, this.resultsQuery, this.resultsMatchMode)
+      const catalog = this.migrationCatalog
+      const source = catalog ? this.migrationSources?.find((key: string): boolean => catalog.pending(key).id === id) : undefined
+      if (catalog && !source) return
+      const replacement = catalog && source ? await catalog.resolve(source, this.resultsQuery,
+        (): boolean => this.ownsRoute(epoch) && serial === this.searchSerial) :
+        (await service.searchPrivateSection(section.sourceKind, this.resultsQuery, this.resultsMatchMode)).section
       if (!this.ownsRoute(epoch) || serial !== this.searchSerial) return
       this.sections = this.sections.map((current: CrossSearchSection): CrossSearchSection =>
-        current.id === id ? outcome.section : current)
+        current.id === id ? replacement : current)
     } catch (error) {
       DiagnosticLogger.error('search_page', 'private_retry_failed', safeSearchDiagnostic(error as Error).code)
     } finally {
@@ -1421,6 +1456,7 @@ export struct SearchPage {
   }
 
   private canContinueSection(section: CrossSearchSection): boolean {
+    if (this.migrationCatalog) return this.migrationCatalog.continuation(section) !== undefined
     if ((section.state !== 'ready' && section.hasMore !== true) ||
       section.sourceKind !== 'wasm' || !section.id.startsWith('wasm:')) return false
     const entry = appSourceRuntimeRegistry.lookup(section.id.substring('wasm:'.length)).entry
@@ -1436,6 +1472,13 @@ export struct SearchPage {
   }
 
   private openSectionResults(section: CrossSearchSection): void {
+    if (this.migrationCatalog) {
+      const id = this.migrationCatalog.continuation(section)
+      if (id && this.resultsQuery) {
+        this.migrationCatalog.openResults(id, this.resultsQuery, (manga: SourceManga): void => this.onMangaSelected(manga))
+      }
+      return
+    }
     const source = this.continuationSource(section)
     if (source !== undefined && this.resultsQuery.length > 0) {
       RouterHelper.pushSourceSearch({ source: source }, this.resultsQuery,
@@ -1452,6 +1495,7 @@ export struct SearchPage {
         ForEach(section.items, (item: CrossSearchResultItem) => {
           Column() {
             MangaGridItem({ manga: this.selectionManga(item), reserveTitleSpace: true,
+              coverOptions: this.migrationCatalog ? this.resultCoverOptions(item) : undefined,
               onMangaTap: (): void => { this.onMangaSelected(this.selectionManga(item)) } })
           }
           .width(ThemeConstants.SOURCE_GRID_MIN_COLUMN_WIDTH)
@@ -1470,7 +1514,8 @@ export struct SearchPage {
 
   private selectionManga(item: CrossSearchResultItem): SourceManga {
     return { id: item.sourceMangaId ?? '', sourceId: item.sourceId ?? '', title: item.title,
-      coverUrl: item.coverUri, coverHeaders: item.coverHeaders, url: item.sourceMangaUrl }
+      coverUrl: item.coverUri, coverHeaders: item.coverHeaders, url: item.sourceMangaUrl,
+      author: this.migrationCatalog ? item.subtitle : undefined }
   }
 
   @Builder

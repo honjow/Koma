@@ -282,6 +282,18 @@
       "value": "マンガまたはソースが変更されました。もう一度選んでください"
     },
     {
+      "name": "migration_chapter_mismatch",
+      "value": "章が一致しません。別の作品を選ぶか、読書進捗をオフにしてください"
+    },
+    {
+      "name": "migration_sync_busy",
+      "value": "読書進捗の同期後に再試行してください"
+    },
+    {
+      "name": "migration_unmatched_progress",
+      "value": "%s 話分の読書進捗またはブックマークを対応付けられませんでした。元の記録は残ります。"
+    },
+    {
       "name": "migration_unmatched_read",
       "value": "%s話の読み込みがマッチしませんでした。元の履歴は保持されます"
     },

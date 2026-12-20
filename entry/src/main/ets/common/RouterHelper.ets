@@ -1,3 +1,4 @@
+import type { MangaMigrationProvider, MigrationCatalog, SourceSelectionFeed } from '../viewmodel/MangaMigrationProvider'
 import type { ReaderShelfScope } from '../model/ReaderNextBook'
 import type { ReaderSessionConfig } from '../model/ReaderSessionStore'
 import type { SuwayomiShelf } from '../model/SuwayomiShelf'
@@ -94,7 +95,9 @@ export interface SourceBrowseRouteParam {
 }
 
 export interface SourceSearchRouteParam {
-  source: SourceRuntimeRegistryInstalledSourceSummary
+  source?: SourceRuntimeRegistryInstalledSourceSummary
+  feed?: SourceSelectionFeed
+  onPreview?: (manga: SourceManga) => void
   chrome: SourceSearchRouteChromeState
   onMangaSelected?: (manga: SourceManga) => void
 }
@@ -104,6 +107,7 @@ export interface SourceRelatedRouteParam {
 }
 
 export interface MangaMigrationRouteParam {
+  provider: MangaMigrationProvider
   comicIds: string[]
   fromDetail: boolean
   fromMihon?: boolean
@@ -114,6 +118,7 @@ export interface MangaMigrationRouteParam {
 }
 
 export interface MangaMigrationSearchRouteParam {
+  catalog?: MigrationCatalog
   chrome: SearchRouteChromeState
   sourceIds: string[]
   fromMihon: boolean
@@ -276,6 +281,13 @@ export class RouterHelper {
     }
     stack.pushPath({ name: RouteName.SOURCE_SEARCH, param: routeParam })
     RouterHelper.recordSourceUse(param.source)
+  }
+
+  static pushSelectionSearch(id: string, title: string, query: string, feed: SourceSelectionFeed,
+    onMangaSelected: (manga: SourceManga) => void, onPreview: (manga: SourceManga) => void): void {
+    const param: SourceSearchRouteParam = { feed, onMangaSelected, onPreview,
+      chrome: new SourceSearchRouteChromeState(title, query, id) }
+    RouterHelper.appPathStack?.pushPath({ name: RouteName.SOURCE_SEARCH, param })
   }
 
   private static recordSourceUse(source: SourceRuntimeRegistryInstalledSourceSummary): void {

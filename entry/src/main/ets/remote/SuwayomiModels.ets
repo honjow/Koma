@@ -319,6 +319,12 @@ export function suwayomiCover(id: number): string {
   return `api/v1/manga/${id}/thumbnail`
 }
 
+// Some extensions return empty genre entries between real labels. Drop
+// those entries before either shelf previews or full details render chips.
+export function suwayomiTags(genre?: string[]): string[] | undefined {
+  return genre?.filter((tag: string): boolean => typeof tag === 'string' && tag.trim().length > 0)
+}
+
 export interface SuwayomiDownloadIdentity {
   serverId: string
   mangaId: number
@@ -389,7 +395,7 @@ export function suwayomiComic(server: string, details: SuwayomiDetails, saved?: 
     author: manga.author || manga.artist || undefined, subtitle: manga.description || undefined,
     sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: server, remoteResourceId: String(manga.id),
     sourcePath: comicId, coverUri: suwayomiCover(manga.id), categoryIds: saved?.categoryIds?.slice(),
-    sourceMetadata: { sourceName: manga.source?.name || 'Suwayomi', artist: manga.artist || undefined, tags: manga.genre,
+    sourceMetadata: { sourceName: manga.source?.name || 'Suwayomi', artist: manga.artist || undefined, tags: suwayomiTags(manga.genre),
       status: manga.status === 'ON_HIATUS' ? 'hiatus' : manga.status?.toLowerCase() },
     preferredDirection: saved?.preferredDirection ?? ReadingDirection.RIGHT_TO_LEFT,
     chapters, chapterCount: chapters.length, updateSchedule: saved?.updateSchedule,

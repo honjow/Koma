@@ -1,38 +1,29 @@
+import { PrivateLibraryFailure, PrivateLibraryState } from '../components/PrivateLibraryState'
 import { komaToastOptions, komaShowToast, komaAlertOptions, komaCustomDialogOptions } from '../theme/KomaPopupOptions'
-import { common } from '@kit.AbilityKit'
-import { AdvancedDialogV2Button, CustomContentDialogV2 } from '@kit.ArkUI'
+import { CustomContentDialogV2 } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { Comic } from '../model/ComicModels'
 import { SourceManga } from '../model/SourceModels'
 import { LibraryStore, InMemoryLibraryStore } from '../model/LibraryStore'
 import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
-import { ReaderSessionStore, InMemoryReaderSessionStore } from '../model/ReaderSessionStore'
-import { canMigrateLibraryComic } from '../model/SourceMangaMigration'
-import { PreparedMangaMigration, prepareMangaMigration, commitMangaMigration } from '../model/SourceMangaMigrationService'
+import type { MangaMigrationOptions } from '../model/SourceMangaMigration'
 import { SourceRuntimeError } from '../model/SourceRuntimeError'
-import { MihonImportService } from '../model/MihonImportService'
-import { mihonMatchText, mihonPlaceholder, suggestedMihonShelfWorks } from '../model/MihonImportPlanning'
+import { mihonMatchText } from '../model/MihonImportPlanning'
 import { CrossSearchResultItem, CrossSearchSection } from '../model/CrossSearchService'
-import { SourceRuntimeRegistry, SourceRuntimeRegistryInstalledSourceSummary,
-  sourceRuntimeEntryEnabled } from '../sourceRuntime/SourceRuntimeRegistry'
-import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
-import { openSourceWebSession } from '../sourceRuntime/SourceWebSessionNavigation'
-import { MangaMigrationSearchRouteParam, RouterHelper } from '../common/RouterHelper'
-import { BrowseViewModel } from '../viewmodel/BrowseViewModel'
+import { MangaMigrationProvider, MigrationCandidate, MigrationSource } from '../viewmodel/MangaMigrationProvider'
+import { MangaMigrationSearchRouteParam } from '../common/RouterHelper'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
-import { KomaDialogActionRow } from '../components/ui/KomaTextInputDialog'
+import { KomaDialogActionRow, KomaDialogTextAction, KomaDialogWithPendingActions } from '../components/ui/KomaTextInputDialog'
 import { GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
 import { MangaGridItem } from '../components/MangaGridItem'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
-import { MangaMigrationPreferencesStore, MigrationMatchOptions } from '../model/MangaMigrationPreferencesStore'
+import { MigrationMatchOptions } from '../model/MangaMigrationPreferencesStore'
 import { MangaMigrationRouteChromeState } from '../state/MangaMigrationRouteChromeState'
 import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
 import { chooseMigrationCandidate, migrationSearchQueries, latestMigrationChapter } from '../model/MangaMigrationMatching'
-import { sourceLanguageName } from '../sourceRuntime/SourceLanguagePresentation'
-import { resolveSourceLocalizedName } from '../sourceRuntime/SourceLocalizedNames'
 import { SearchPage } from './SearchPage'
 
 function s(key: string): string { return AppStrings.get(key) }
@@ -43,6 +34,7 @@ interface MigrationRowUpdate {
   target?: SourceManga
   error?: string
   errorSourceId?: string
+  progressBlocked?: boolean
   unmatchedReadCount?: number
   targetComicId?: string
 }
@@ -56,6 +48,7 @@ class MigrationRow {
   @Trace target?: SourceManga = undefined
   @Trace error?: string = undefined
   @Trace errorSourceId?: string = undefined
+  @Trace progressBlocked: boolean = false
   @Trace unmatchedReadCount?: number = undefined
   @Trace targetComicId?: string = undefined
 
@@ -64,22 +57,21 @@ class MigrationRow {
 
 @ComponentV2
 export struct MangaMigrationPage {
-  @Param comicIds: string[] = []
+  @Require @Param provider: MangaMigrationProvider
   @Param fromMihon: boolean = false
   @Param initialSources: string[] = []
   @Param initialMatchOptions: MigrationMatchOptions = { deepSearch: false, prioritizeChapters: false }
   @Param chrome: MangaMigrationRouteChromeState = new MangaMigrationRouteChromeState()
   @Param libraryStore: LibraryStore = new InMemoryLibraryStore()
   @Param persistence?: LibraryStorePersistenceService = undefined
-  @Param readerStore: ReaderSessionStore = new InMemoryReaderSessionStore()
-  @Param registry: SourceRuntimeRegistry = new SourceRuntimeRegistry()
-  @Event onLibraryChanged: () => void = () => {}
   @Event onComplete: (targetIds: string[]) => void = () => {}
   @Event onBusyChanged: (busy: boolean) => void = () => {}
   @Event onOpenSearch: (param: MangaMigrationSearchRouteParam) => void = () => {}
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private stage: string = 'sources'
-  @Local private sources: SourceRuntimeRegistryInstalledSourceSummary[] = []
+  @Local private sourceLoading: boolean = false
+  @Local private sourceFailure?: PrivateLibraryFailure = undefined
+  @Local private sources: MigrationSource[] = []
   @Local private selectedSources: string[] = []
   @Local private rows: MigrationRow[] = []
   @Local private readProgress: boolean = true
@@ -94,44 +86,58 @@ export struct MangaMigrationPage {
   private batchSearch?: SearchRouteChromeState
   private initialized: boolean = false
   private handledCommandSeq: number = 0
-  private prepared: Map<string, PreparedMangaMigration> = new Map()
+  private prepared: Map<string, MigrationCandidate> = new Map()
   private generations: Map<string, number> = new Map()
   private matchingRun: number = 0
   private active: boolean = false
-  private searcher: BrowseViewModel = new BrowseViewModel()
   private scroller: Scroller = new Scroller()
 
   aboutToAppear(): void {
     this.active = true
     if (this.initialized) return
     this.initialized = true
-    this.sources = this.registry.listInstalledSourceSummaries().filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
-      source.enabled && source.capabilities.includes('search'))
-    this.rows = this.comicIds.map((id: string): Comic | undefined => {
-      const comic = this.libraryStore.getComic(id)
-      if (comic !== undefined || !this.fromMihon) return comic
-      const original = this.libraryStore.readMihonImport(id)
-      return original === undefined ? undefined : mihonPlaceholder(original)
-    })
-      .filter((comic: Comic | undefined): boolean => canMigrateLibraryComic(comic))
-      .map((comic: Comic | undefined): MigrationRow => new MigrationRow(comic as Comic))
+    this.sources = this.provider.sources
+    this.rows = this.provider.originals.map((comic: Comic): MigrationRow => new MigrationRow(comic))
     this.selectedSources = this.initialSources.filter((id: string): boolean =>
-      this.sources.some((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.sourceId === id))
+      this.sources.some((source: MigrationSource): boolean => source.sourceId === id))
     if (this.fromMihon && this.rows.length === 1) {
       const originalName = this.rows[0].comic.sourceMetadata?.sourceName?.trim()
-      const suggested = this.sources.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
-        source.displayName === originalName || resolveSourceLocalizedName(source.displayName, source.localizedNames,
-          this.languageState.effectiveLocale, source.presentation) === originalName)
+      const suggested = this.sources.filter((source: MigrationSource): boolean =>
+        source.displayName === originalName || source.label(this.languageState.effectiveLocale) === originalName)
       if (suggested.length === 1) this.selectedSources = [suggested[0].sourceId]
     }
     this.deepSearch = this.initialMatchOptions.deepSearch
     this.prioritizeChapters = this.initialMatchOptions.prioritizeChapters
+    if (this.provider.loadSources) void this.loadSources()
     if (this.fromMihon && this.rows.length === 1 &&
       (this.selectedSources.length > 0 || this.mihonShelfMatches(this.rows[0].comic).length > 0)) {
       this.searchManually(this.rows[0])
       return
     }
     this.syncChrome()
+  }
+
+  private async loadSources(): Promise<void> {
+    if (!this.provider.loadSources || this.sourceLoading) return
+    this.sourceFailure = undefined
+    // Show the authenticated session's rows immediately. Always reconcile
+    // the Web catalogue, without restoring an order the user just changed.
+    this.sourceLoading = this.sources.length === 0
+    const previous = this.selectedSources
+    try {
+      const sources = await this.provider.loadSources()
+      if (!this.active) return
+      this.sources = sources
+      const order = previous === this.selectedSources && this.stage === 'sources' ? this.initialSources : this.selectedSources
+      this.selectedSources = order.filter((id: string): boolean =>
+        sources.some((row: MigrationSource): boolean => row.sourceId === id))
+    } catch (error) {
+      if (this.active && !this.sources.length) this.sourceFailure = { titleKey: 'migration_preferences_load_failed',
+        message: this.failureText(error as Object), retry: (): Promise<void> => this.loadSources() }
+    } finally {
+      this.sourceLoading = false
+      if (this.active) this.syncChrome()
+    }
   }
 
   aboutToDisappear(): void { this.active = false; this.closeSingleConfirmation() }
@@ -159,7 +165,7 @@ export struct MangaMigrationPage {
     else if (this.chrome.command === 'copy' && this.readyCount() > 0) this.confirm(true)
     else if (this.chrome.command === 'move' && this.readyCount() > 0) this.confirm(false)
     else if (this.chrome.command === 'finish') this.finish()
-    else if (this.chrome.command === 'retryFailed') void this.runMatches(this.rows.filter((row: MigrationRow): boolean => row.state === 'failed'))
+    else if (this.chrome.command === 'retryFailed') void this.runMatches(this.rows.filter((row: MigrationRow): boolean => row.state === 'failed'), true)
     else if (this.chrome.command === 'sources') {
       this.matchingRun += 1
       this.rows.filter((row: MigrationRow): boolean => row.state === 'searching').forEach((row: MigrationRow): void => {
@@ -174,7 +180,7 @@ export struct MangaMigrationPage {
 
   private saveSelectedSources(): Promise<void> {
     if (this.fromMihon) return Promise.resolve()
-    return new MangaMigrationPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext).save(this.selectedSources)
+    return this.provider.preferences.save(this.selectedSources)
   }
 
   private showSaveFailure(): void {
@@ -182,7 +188,7 @@ export struct MangaMigrationPage {
   }
 
   private saveMatchOptions(): void {
-    void new MangaMigrationPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
+    void this.provider.preferences
       .saveOptions({ deepSearch: this.deepSearch, prioritizeChapters: this.prioritizeChapters })
       .catch((): void => { this.showSaveFailure() })
   }
@@ -203,6 +209,7 @@ export struct MangaMigrationPage {
     row.target = next.target
     row.error = next.error
     row.errorSourceId = next.errorSourceId
+    row.progressBlocked = next.progressBlocked === true
     row.unmatchedReadCount = next.unmatchedReadCount
     row.targetComicId = next.targetComicId
     this.syncChrome()
@@ -215,34 +222,29 @@ export struct MangaMigrationPage {
     void this.saveSelectedSources().catch((): void => { this.showSaveFailure() })
   }
 
-  private selected(): SourceRuntimeRegistryInstalledSourceSummary[] {
-    return this.selectedSources.map((id: string): SourceRuntimeRegistryInstalledSourceSummary | undefined =>
-      this.sources.find((source: SourceRuntimeRegistryInstalledSourceSummary): boolean => source.sourceId === id))
-      .filter((source: SourceRuntimeRegistryInstalledSourceSummary | undefined): boolean => source !== undefined) as SourceRuntimeRegistryInstalledSourceSummary[]
+  private selected(): MigrationSource[] {
+    return this.selectedSources.map((id: string): MigrationSource | undefined =>
+      this.sources.find((source: MigrationSource): boolean => source.sourceId === id))
+      .filter((source: MigrationSource | undefined): boolean => source !== undefined) as MigrationSource[]
   }
 
   @Computed
-  get availableSources(): SourceRuntimeRegistryInstalledSourceSummary[] {
-    return this.sources.filter((source: SourceRuntimeRegistryInstalledSourceSummary): boolean =>
+  get availableSources(): MigrationSource[] {
+    return this.sources.filter((source: MigrationSource): boolean =>
       !this.selectedSources.includes(source.sourceId))
   }
 
   private sourceName(id: string, fallback: string = ''): string {
-    const entry = this.registry.lookup(id).entry
-    const name = entry?.enabled && entry.sourceId === id ? entry.manifestName : undefined
-    return sourceDisplayName(id, name ?? (fallback.trim() || id))
+    return this.provider.sourceName(id, fallback)
   }
 
   private originalManga(comic: Comic): SourceManga {
-    return { id: comic.remoteResourceId ?? comic.id, sourceId: comic.sourceRuntimeId ?? '', title: comic.title,
+    return { id: comic.remoteResourceId ?? comic.id, sourceId: this.provider.sourceId(comic), title: comic.title,
       coverUrl: comic.coverUri, url: comic.sourcePath }
   }
 
   private mihonShelfMatches(comic: Comic): Comic[] {
-    const record = this.libraryStore.getMihonImportWork(comic.id)
-    if (record === undefined) return []
-    return suggestedMihonShelfWorks(record.work, this.libraryStore.listComicSummaries(false)).filter((candidate: Comic): boolean =>
-      sourceRuntimeEntryEnabled(this.registry.lookup(candidate.sourceRuntimeId ?? '').entry))
+    return this.provider.shelfMatches?.(comic) ?? []
   }
 
   private mihonShelfResults(query: string): CrossSearchSection | undefined {
@@ -261,22 +263,13 @@ export struct MangaMigrationPage {
       state: 'ready', resultCount: items.length, diagnosticCode: '', errorText: '', items }
   }
 
-  private cachedMihonTarget(manga: SourceManga | undefined): Comic | undefined {
-    if (!this.fromMihon || manga === undefined ||
-      !sourceRuntimeEntryEnabled(this.registry.lookup(manga.sourceId).entry)) return undefined
-    const candidate = this.libraryStore.listComicSummaries(false).find((comic: Comic): boolean =>
-      comic.sourceRuntimeId === manga.sourceId && comic.remoteResourceId === manga.id &&
-      this.libraryStore.listComicChapterIds(comic.id).length > 0)
-    return candidate === undefined ? undefined : this.libraryStore.getComic(candidate.id)
-  }
-
   private failureText(error: Object): string {
     if (error instanceof SourceRuntimeError) return error.userTextFor(s('migration_failed'))
     const code = (error as Error).message
     if (code === 'migration_catalog_unavailable') return s('migration_catalog_unavailable')
     if (code === 'migration_same_manga') return s('migration_same_manga')
     if (code === 'migration_source_changed') return s('migration_source_changed')
-    return s('migration_failed')
+    return this.provider.failure?.(error as Error) ?? s('migration_failed')
   }
 
   private async match(row: MigrationRow, run?: number): Promise<void> {
@@ -291,7 +284,7 @@ export struct MangaMigrationPage {
     this.updateRow(id, { comic: row.comic, state: 'searching' })
     let errorText = ''
     let errorSource = ''
-    let best: PreparedMangaMigration | undefined = undefined
+    let best: MigrationCandidate | undefined = undefined
     let bestManga: SourceManga | undefined = undefined
     for (const source of this.selected()) {
       if (!current()) return
@@ -299,18 +292,18 @@ export struct MangaMigrationPage {
         const candidates: SourceManga[] = []
         for (const query of migrationSearchQueries(row.comic.title, this.deepSearch)) {
           if (!current()) return
-          const result = await this.searcher.searchSource(source, query, 1, '', current)
+          const result = await this.provider.search(source.sourceId, query, current)
           if (!current()) return
           result.manga.forEach((manga: SourceManga): void => {
-            if ((manga.sourceId !== row.comic.sourceRuntimeId || manga.id !== row.comic.remoteResourceId) &&
+            if ((manga.sourceId !== this.provider.sourceId(row.comic) || manga.id !== row.comic.remoteResourceId) &&
               !candidates.some((value: SourceManga): boolean => value.id === manga.id)) candidates.push(manga)
           })
         }
         const selected = chooseMigrationCandidate(row.comic.title, candidates, this.deepSearch)
         if (selected === undefined) continue
-        const target = await prepareMangaMigration(this.registry, selected, current)
+        const target = await this.provider.prepare(row.comic, selected, current)
         if (!current()) return
-        if (best === undefined || (latestMigrationChapter(target.chapters) ?? 0) > (latestMigrationChapter(best.chapters) ?? 0)) {
+        if (best === undefined || (latestMigrationChapter(target.comic.chapters) ?? 0) > (latestMigrationChapter(best.comic.chapters) ?? 0)) {
           best = target
           bestManga = selected
         }
@@ -344,14 +337,32 @@ export struct MangaMigrationPage {
     await this.runMatches(pending)
   }
 
-  private async runMatches(pending: MigrationRow[]): Promise<void> {
+  private async runMatches(pending: MigrationRow[], retryFailed: boolean = false): Promise<void> {
     if (this.committing) return
     const run = ++this.matchingRun
+    // Reserve each row at queue time. Skipping or choosing by hand while
+    // earlier searches occupy both workers cancels the queued attempt.
+    const retryTargets = new Map<string, SourceManga>()
+    const queued = pending.map((row: MigrationRow): number => {
+      const id = row.comic.id
+      // A migration may already have reached the server before a lost
+      // receipt. Keep its exact manual destination on a failed-only retry.
+      if (this.provider?.retrySelectedTarget && row.state === 'failed' && row.target && retryFailed) {
+        retryTargets.set(id, row.target)
+      }
+      this.prepared.delete(id)
+      this.updateRow(id, { comic: row.comic, state: 'searching', target: retryTargets.get(id) })
+      return this.generations.get(id) ?? 0
+    })
     let next = 0
     const worker = async (): Promise<void> => {
       while (this.active && run === this.matchingRun && next < pending.length) {
-        const row = pending[next++]
-        await this.match(row, run)
+        const index = next++
+        const row = pending[index]
+        if (queued[index] !== (this.generations.get(row.comic.id) ?? 0)) continue
+        const selected = retryTargets.get(row.comic.id)
+        if (selected) await this.selectTarget(row.comic, selected)
+        else await this.match(row, run)
       }
     }
     // Source calls still pass through the shared per-source admission owner.
@@ -360,8 +371,8 @@ export struct MangaMigrationPage {
 
   private searchManually(row: MigrationRow): void {
     if (this.committing) return
-    this.generations.set(row.comic.id, (this.generations.get(row.comic.id) ?? 0) + 1)
-    if (row.state === 'searching') this.updateRow(row.comic.id, { comic: row.comic, state: 'idle' })
+    // Entering search is not a choice. A cancelled picker must not strand
+    // the interrupted work at idle. selectTarget takes over on actual choice.
     if (this.rows.length > 1) {
       // The review stays mounted while the search destination is on top.
       // Matches, transfer options and scroll position belong to the review.
@@ -372,7 +383,7 @@ export struct MangaMigrationPage {
       this.batchSearch = chrome
       this.onOpenSearch({
         chrome,
-        sourceIds: this.selectedSources.slice(),
+        sourceIds: this.selectedSources.slice(), catalog: this.provider.catalog,
         fromMihon: this.fromMihon,
         onChooseSources: (): void => { this.chrome.request('sources') },
         onShelfResults: (query: string): CrossSearchSection | undefined => this.mihonShelfResults(query),
@@ -404,12 +415,8 @@ export struct MangaMigrationPage {
       this.showSingleConfirmation()
     }
     try {
-      if (comic.sourceRuntimeId === manga.sourceId && comic.remoteResourceId === manga.id) throw new Error('migration_same_manga')
-      if (this.cachedMihonTarget(manga) !== undefined) {
-        this.updateRow(id, { comic, target: manga, state: 'ready' })
-        return
-      }
-      const prepared = await prepareMangaMigration(this.registry, manga, current)
+      if (this.provider.sourceId(comic) === manga.sourceId && comic.remoteResourceId === manga.id) throw new Error('migration_same_manga')
+      const prepared = await this.provider.prepare(comic, manga, current)
       if (!current()) return
       this.prepared.set(id, prepared)
       this.updateRow(id, { comic, target: manga, state: 'ready' })
@@ -425,53 +432,85 @@ export struct MangaMigrationPage {
     this.updateRow(row.comic.id, { comic: row.comic, state: 'skipped' })
   }
 
+  private setReadProgress(value: boolean): void {
+    if (this.committing || value === this.readProgress) return
+    this.readProgress = value
+    if (value) return
+    // Keep the exact chosen destination. The next confirmation still checks
+    // both catalogues. A transport or write failure always needs a fresh retry.
+    for (const row of this.rows) {
+      if (row.state !== 'failed' || !row.progressBlocked || !this.prepared.has(row.comic.id)) continue
+      row.progressBlocked = false
+      row.error = undefined
+      row.state = 'ready'
+    }
+    this.syncChrome()
+  }
+
   private readyCount(): number { return this.rows.filter((row: MigrationRow): boolean => row.state === 'ready').length }
 
+  private readySelection(): Map<string, MigrationCandidate> {
+    const selection = new Map<string, MigrationCandidate>()
+    for (const row of this.rows) {
+      const target = this.prepared.get(row.comic.id)
+      if (row.state === 'ready' && target) selection.set(row.comic.id, target)
+    }
+    return selection
+  }
+
+  private confirmationTitle(title: string): string {
+    const scope = this.provider.confirmationScope?.()
+    return scope ? scope + ' · ' + title : title
+  }
+
   private confirm(copy: boolean): void {
+    // A slow match can finish behind this dialog. Only confirmed rows and
+    // their exact prepared destinations belong to this action.
+    const selection = this.readySelection()
+    if (!selection.size) return
     const action = s(this.fromMihon ? 'mihon_import_match_action' : copy ? 'migration_copy' : 'migration_move')
-    this.getUIContext().showAlertDialog(komaAlertOptions({ title: action,
+    this.getUIContext().showAlertDialog(komaAlertOptions({ title: this.confirmationTitle(action),
       message: s(this.fromMihon ? 'mihon_import_link_confirm' :
-        copy ? 'migration_copy_confirm' : 'migration_move_confirm').replace('%s', `${this.readyCount()}`),
+        copy ? 'migration_copy_confirm' : 'migration_move_confirm').replace('%s', `${selection.size}`),
       autoCancel: true,
       primaryButton: { value: s('common_cancel'), action: () => {} },
-      secondaryButton: { value: action, action: () => { void this.commit(copy) } },
+      secondaryButton: { value: action, action: () => { void this.commit(copy, selection) } },
     }))
   }
 
-  private async commit(copy: boolean): Promise<void> {
-    if (this.committing || this.persistence === undefined) return
+  private async commit(copy: boolean, selection: Map<string, MigrationCandidate> = this.readySelection()): Promise<void> {
+    if (this.committing || !selection.size || !this.active) return
     this.committing = true
     this.syncChrome()
     this.onBusyChanged(true)
+    const options: MangaMigrationOptions = { copy, readProgress: this.readProgress, categories: this.categories }
+    const destinations = new Set<string>()
+    const conflicts = new Set<string>()
+    if (this.provider.distinctDestinations) {
+      for (const row of this.rows) if (row.targetComicId) destinations.add(row.targetComicId)
+      for (const selected of Array.from(selection.values())) {
+        if (destinations.has(selected.comic.id)) conflicts.add(selected.comic.id)
+        destinations.add(selected.comic.id)
+      }
+    }
     try {
-      const pending = this.rows.filter((row: MigrationRow): boolean => row.state === 'ready')
-      for (const row of pending) {
-        const target = this.prepared.get(row.comic.id)
+      for (const row of this.rows) {
+        const id = row.comic.id
+        const target = selection.get(id)
         if (!this.active) break
+        if (!target) continue
+        const current = (): boolean => this.active && row.state === 'ready' && this.prepared.get(id) === target
+        if (!current()) continue
         try {
-          const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-          let unmatchedReadCount = 0
-          let targetComicId: string | undefined
-          if (this.fromMihon) {
-            const selection = target?.comic ?? this.cachedMihonTarget(row.target)?.id
-            if (selection === undefined) throw new Error('migration_source_changed')
-            const result = await new MihonImportService(context, this.libraryStore).link(row.comic.id, selection)
-            unmatchedReadCount = result.unmatchedChapters
-            targetComicId = result.targetComicId
-          } else {
-            if (target === undefined) throw new Error('migration_source_changed')
-            const result = await commitMangaMigration(context, this.registry, this.libraryStore, this.persistence,
-              this.readerStore, row.comic.id, target, { copy, readProgress: this.readProgress, categories: this.categories })
-            unmatchedReadCount = result.unmatchedReadCount
-            targetComicId = result.targetComicId
-          }
-          this.updateRow(row.comic.id, { comic: row.comic, target: row.target, state: 'done',
-            unmatchedReadCount, targetComicId })
-          this.onLibraryChanged()
+          if (conflicts.has(target.comic.id)) throw new Error('migration_same_manga')
+          const result = await target.commit(options, current)
+          this.updateRow(id, { comic: row.comic, target: row.target, state: 'done',
+            unmatchedReadCount: result.unmatchedReadCount, targetComicId: result.targetComicId })
         } catch (error) {
-          this.updateRow(row.comic.id, { comic: row.comic, target: row.target, state: 'failed', error: this.failureText(error as Object) })
-          this.onLibraryChanged()
-        }
+          this.updateRow(id, { comic: row.comic, target: row.target, state: 'failed',
+            error: this.failureText(error as Object),
+            progressBlocked: options.readProgress && this.provider.canRetryWithoutProgress?.(error as Error) === true })
+        } finally { this.provider.libraryChanged?.() }
       }
     } finally {
       this.committing = false
@@ -479,6 +518,10 @@ export struct MangaMigrationPage {
       this.onBusyChanged(false)
       if (this.rows.length === 1 && this.rows[0].state === 'done') {
         this.closeSingleConfirmation()
+        const unmatched = this.rows[0].unmatchedReadCount ?? 0
+        if (unmatched > 0 && this.provider.unmatchedNotice) {
+          komaShowToast(this.getUIContext(), komaToastOptions({ message: this.provider.unmatchedNotice(unmatched) }))
+        }
         this.finish()
       }
     }
@@ -495,7 +538,7 @@ export struct MangaMigrationPage {
 
   private verify(row: MigrationRow): void {
     const sourceId = row.errorSourceId ?? row.target?.sourceId ?? ''
-    openSourceWebSession(sourceId, this.sourceName(sourceId), (): void => {
+    this.provider.verify?.(sourceId, (): void => {
       if (row.target !== undefined) void this.selectTarget(row.comic, row.target)
       else void this.match(row)
     })
@@ -504,29 +547,35 @@ export struct MangaMigrationPage {
   private previewManga(manga: SourceManga): void {
     if (this.committing) return
     this.closeSingleConfirmation()
-    RouterHelper.pushMangaDetail({ mangaId: manga.id, sourceId: manga.sourceId, initialManga: manga })
+    this.provider.preview(manga)
+  }
+
+  // A blocked progress transfer leaves both catalogues valid. Keep the
+  // comparison visible while the user decides whether to change editions.
+  private hasComparison(row: MigrationRow): boolean {
+    return row.state === 'ready' || row.state === 'done' || row.progressBlocked
   }
 
   @Builder
   private MatchComparison(row: MigrationRow) {
       Row({ space: ThemeConstants.SPACE_MD }) {
         Column({ space: ThemeConstants.SPACE_SM }) {
-          MangaGridItem({ manga: this.originalManga(row.comic),
+          MangaGridItem({ manga: this.originalManga(row.comic), coverOptions: this.provider.cover?.(this.originalManga(row.comic)),
             onMangaTap: (): void => { this.previewManga(this.originalManga(row.comic)) } })
-          Text(this.sourceName(row.comic.sourceRuntimeId ?? '', row.comic.sourceMetadata?.sourceName ?? '')).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          Text(this.sourceName(this.provider.sourceId(row.comic), row.comic.sourceMetadata?.sourceName ?? '')).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
             .fontColor(ThemeConstants.TEXT_SECONDARY).maxLines(2)
-          Text(this.chapterSummary(row.comic.chapters.length, latestMigrationChapter(row.comic.chapters)))
+          Text(this.originalChapterSummary(row))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
         }.layoutWeight(1)
         SymbolGlyph($r('sys.symbol.arrow_right')).fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor([ThemeConstants.TEXT_SECONDARY])
         Column({ space: ThemeConstants.SPACE_SM }) {
           if (row.target !== undefined) {
-            MangaGridItem({ manga: row.target, onMangaTap: (manga: SourceManga): void => {
+            MangaGridItem({ manga: row.target, coverOptions: this.provider.cover?.(row.target), onMangaTap: (manga: SourceManga): void => {
               this.previewManga(manga)
             } })
             Text(this.sourceName(row.target.sourceId)).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
               .fontColor(ThemeConstants.TEXT_SECONDARY).maxLines(2)
-            if (row.state === 'ready' || row.state === 'done') {
+            if (this.hasComparison(row)) {
               Text(this.targetChapterSummary(row))
                 .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
             }
@@ -543,8 +592,14 @@ export struct MangaMigrationPage {
     return latest === undefined ? text : text + ' · ' + s('migration_latest_chapter').replace('%s', `${latest}`)
   }
 
+  private originalChapterSummary(row: MigrationRow): string {
+    const comic = this.hasComparison(row) ?
+      this.prepared.get(row.comic.id)?.original ?? row.comic : row.comic
+    return this.chapterSummary(comic.chapters.length || comic.chapterCount || 0, latestMigrationChapter(comic.chapters))
+  }
+
   private targetChapterSummary(row: MigrationRow): string {
-    const chapters = this.prepared.get(row.comic.id)?.chapters ?? this.cachedMihonTarget(row.target)?.chapters
+    const chapters = this.prepared.get(row.comic.id)?.comic.chapters
     return chapters === undefined ? '' : this.chapterSummary(chapters.length, latestMigrationChapter(chapters))
   }
 
@@ -566,7 +621,7 @@ export struct MangaMigrationPage {
             else if (this.fromMihon) this.searchManually(row)
             else void this.match(row)
           } })
-        if ((this.registry.lookup(row.errorSourceId ?? '').entry?.webSessionOrigins?.length ?? 0) > 0) {
+        if (this.provider.canVerify?.(row.errorSourceId ?? '')) {
           ConciseListRow({ title: s('source_web_open'), isEnabled: !this.committing,
             action: (): void => { this.verify(row) } })
         }
@@ -574,7 +629,8 @@ export struct MangaMigrationPage {
       if (row.state === 'done') {
         ConciseListRow({ title: s('migration_done'), showChevron: false,
           subtitle: (row.unmatchedReadCount ?? 0) > 0
-            ? s('migration_unmatched_read').replace('%s', `${row.unmatchedReadCount}`) : '' })
+            ? this.provider.unmatchedNotice?.(row.unmatchedReadCount ?? 0) ??
+              s('migration_unmatched_read').replace('%s', `${row.unmatchedReadCount}`) : '' })
       } else if (row.state === 'skipped') {
         ConciseListRow({ title: s('migration_skipped'), showChevron: false, isEnabled: !this.committing,
           actionButtonText: s('common_retry'), actionButtonAction: (): void => {
@@ -593,13 +649,15 @@ export struct MangaMigrationPage {
   }
 
   @Builder
-  private SourceSelectionRow(source: SourceRuntimeRegistryInstalledSourceSummary, selected: boolean) {
+  private SourceSelectionRow(source: MigrationSource, selected: boolean) {
     // This snapshot already holds the row metadata. Rebuilding all summaries
     // here would synchronously recheck every installed source's icon file.
-    ConciseListRow({ title: resolveSourceLocalizedName(source.displayName, source.localizedNames,
-      this.languageState.effectiveLocale, source.presentation), showChevron: false, wrapTitle: true,
-      subtitle: sourceLanguageName(source.language), hasSourceIdentityPrefix: true,
-      sourceIdentityIconUri: source.icon ?? '',
+    ConciseListRow({ title: source.label(this.languageState.effectiveLocale), showChevron: false, wrapTitle: true,
+      subtitle: source.language, subtitleContentRating: source.adult === true, hasSourceIdentityPrefix: true,
+      sourceIdentityIconUri: source.artwork?.uri ?? source.icon ?? '', decodeSourceIdentityLocally: !!source.artwork,
+      sourceIdentityIconDecodeScope: source.artwork?.decodeScope ?? 0,
+      sourceIdentityIconReloadRevision: source.artwork?.reloadRevision ?? 0,
+      onSourceIdentityIconNeeded: (): void => { source.loadIcon?.() },
       isEnabled: !this.starting,
       surfaceRadius: ThemeConstants.GROUPED_LIST_INNER_RADIUS,
       suffixBuilderParam: selected ? (): void => { this.SelectedSourceActions(source.sourceId) } : undefined,
@@ -626,7 +684,7 @@ export struct MangaMigrationPage {
   private TransferOptions() {
     GroupedListSection({ title: s('migration_include') }) {
       ConciseListRow({ title: s('migration_read_progress'), hasSwitch: true, checked: this.readProgress,
-        isEnabled: !this.committing, switchAction: (value: boolean): void => { this.readProgress = value } })
+        isEnabled: !this.committing, switchAction: (value: boolean): void => { this.setReadProgress(value) } })
       ListDivider()
       ConciseListRow({ title: s('migration_categories'), hasSwitch: true, checked: this.categories,
         isEnabled: !this.committing, switchAction: (value: boolean): void => { this.categories = value } })
@@ -674,13 +732,13 @@ export struct MangaMigrationPage {
             // append error/retry rows that move the options or dialog buttons.
             Row({ space: ThemeConstants.SPACE_SM }) {
               Text(this.rows[0].state === 'failed' ? (this.rows[0].error ?? s('migration_failed')) :
-                this.chapterSummary(this.rows[0].comic.chapters.length, latestMigrationChapter(this.rows[0].comic.chapters))
-                  + (this.rows[0].state === 'ready' ? ' → ' + this.targetChapterSummary(this.rows[0]) : ''))
+                this.originalChapterSummary(this.rows[0])
+                  + (this.hasComparison(this.rows[0]) ? ' → ' + this.targetChapterSummary(this.rows[0]) : ''))
                 .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
                 .fontColor(this.rows[0].state === 'failed' ? ThemeConstants.DANGER : ThemeConstants.TEXT_SECONDARY)
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
               if (this.rows[0].state === 'failed' && !this.committing) {
-                if ((this.registry.lookup(this.rows[0].errorSourceId ?? '').entry?.webSessionOrigins?.length ?? 0) > 0) {
+                if (this.provider.canVerify?.(this.rows[0].errorSourceId ?? '')) {
                   Button(s('source_web_open'), { buttonStyle: ButtonStyleMode.TEXTUAL })
                     .fontSize(ThemeConstants.FONT_SIZE_CAPTION).height(24)
                     .onClick((): void => { this.closeSingleConfirmation(); this.verify(this.rows[0]) })
@@ -699,9 +757,9 @@ export struct MangaMigrationPage {
             if (!hideTransferOptions) {
               Row({ space: ThemeConstants.SPACE_SM }) {
                 Checkbox({ name: 'migrationReadProgress' }).select(this.readProgress).enabled(!this.committing)
-                  .onChange((checked: boolean): void => { this.readProgress = checked })
+                  .onChange((checked: boolean): void => { this.setReadProgress(checked) })
                 Text(s('migration_read_progress')).layoutWeight(1).fontColor(ThemeConstants.TEXT_PRIMARY)
-                  .onClick((): void => { if (!this.committing) this.readProgress = !this.readProgress })
+                  .onClick((): void => { this.setReadProgress(!this.readProgress) })
               }.width('100%')
               Row({ space: ThemeConstants.SPACE_SM }) {
                 Checkbox({ name: 'migrationCategories' }).select(this.categories).enabled(!this.committing)
@@ -721,18 +779,21 @@ export struct MangaMigrationPage {
         primaryTitle: this.rows[0]?.target?.title ?? s('mihon_import_match_action'),
         contentBuilder: () => { this.MihonSingleConfirmationContent() },
       })
-    } else CustomContentDialogV2({
-      primaryTitle: this.rows[0]?.target?.title ?? s('migration_include'),
-      contentBuilder: () => { this.SingleConfirmationContent() },
-      buttons: [
-        new AdvancedDialogV2Button({ content: s('migration_show_manga'), enabled: !this.committing,
-          action: (): void => { const target = this.rows[0]?.target; if (target !== undefined) this.previewManga(target) } }),
-        new AdvancedDialogV2Button({ content: s('migration_copy'), enabled: !this.committing && this.readyCount() > 0,
-          action: (): void => { void this.commit(true) } }),
-        new AdvancedDialogV2Button({ content: s('migration_move'), enabled: !this.committing && this.readyCount() > 0,
-          action: (): void => { void this.commit(false) } }),
-      ],
+    } else KomaDialogWithPendingActions({
+      title: this.confirmationTitle(this.rows[0]?.target?.title ?? s('migration_include')),
+      body: () => { this.SingleConfirmationContent() },
+      actions: () => { this.SingleActions() },
     })
+  }
+
+  @Builder
+  private SingleActions() {
+    KomaDialogTextAction({ label: s('migration_show_manga'), isEnabled: !this.committing,
+      action: (): void => { const target = this.rows[0]?.target; if (target !== undefined) this.previewManga(target) } })
+    KomaDialogTextAction({ label: s('migration_copy'), isEnabled: !this.committing && this.rows[0]?.state === 'ready',
+      action: (): void => { void this.commit(true) } })
+    KomaDialogTextAction({ label: s('migration_move'), isEnabled: !this.committing && this.rows[0]?.state === 'ready',
+      action: (): void => { void this.commit(false) } })
   }
 
   @Builder
@@ -747,12 +808,15 @@ export struct MangaMigrationPage {
 
   build() {
     Stack() {
-    if (this.stage === 'search') {
-      SearchPage({ chrome: this.chrome.search, migrationSources: this.selectedSources,
+    if (this.sourceLoading || this.sourceFailure) {
+      PrivateLibraryState({ loading: this.sourceLoading, failure: this.sourceFailure })
+    } else if (this.stage === 'search') {
+      SearchPage({ chrome: this.chrome.search, migrationSources: this.selectedSources, migrationCatalog: this.provider.catalog,
         onMigrationShelfResults: (query: string): CrossSearchSection | undefined => this.mihonShelfResults(query),
         automaticallyOpenWebChallenge: !this.fromMihon,
         libraryStore: this.libraryStore, libraryPersistenceService: this.persistence,
         onMangaSelected: (manga: SourceManga): void => { this.selectSearchTarget(manga) } })
+        .hitTestBehavior(this.committing ? HitTestMode.None : HitTestMode.Default)
     } else {
     SecondaryListScaffold({ scroller: this.scroller, listSpace: this.stage === 'sources' ? 0 : ThemeConstants.SPACE_SM - 2 }) {
       if (this.stage === 'sources') {
@@ -762,7 +826,7 @@ export struct MangaMigrationPage {
           }.margin({ bottom: ThemeConstants.SPACE_XS })
           // Native onMove needs direct ListItem children. Derive the group edges
           // from the live order so moving one source keeps the other row identities.
-          ForEach(this.selected(), (source: SourceRuntimeRegistryInstalledSourceSummary) => {
+          ForEach(this.selected(), (source: MigrationSource) => {
             ListItem() {
               Column() {
                 this.SourceSelectionRow(source, true)
@@ -776,7 +840,7 @@ export struct MangaMigrationPage {
               topRight: source.sourceId === this.selectedSources[0] ? ThemeConstants.RADIUS_CARD : 0,
               bottomLeft: source.sourceId === this.selectedSources[this.selectedSources.length - 1] ? ThemeConstants.RADIUS_CARD : 0,
               bottomRight: source.sourceId === this.selectedSources[this.selectedSources.length - 1] ? ThemeConstants.RADIUS_CARD : 0 })
-          }, (source: SourceRuntimeRegistryInstalledSourceSummary) => source.sourceId)
+          }, (source: MigrationSource) => source.sourceId)
           .onMove((from: number, to: number): void => { this.moveSource(from, to) })
         }
         if (this.rows.length > 1 && !this.fromMihon) {
@@ -794,10 +858,10 @@ export struct MangaMigrationPage {
           GroupedListSection({ title: s('migration_available_sources') }) {
             // ArkUI otherwise prefixes the row key with the builder's index,
             // rebuilding every following HDS row and icon when a source moves.
-            ForEach(this.availableSources, (source: SourceRuntimeRegistryInstalledSourceSummary) => {
+            ForEach(this.availableSources, (source: MigrationSource) => {
               this.SourceSelectionRow(source, false)
               if (source.sourceId !== this.availableSources[this.availableSources.length - 1]?.sourceId) ListDivider()
-            }, (source: SourceRuntimeRegistryInstalledSourceSummary) => source.sourceId)
+            }, (source: MigrationSource) => source.sourceId)
             if (this.sources.length === 0) ConciseListRow({ title: s('migration_no_sources'), showChevron: false })
           }
         }.margin({ top: this.selectedSources.length > 0 || this.rows.length > 1 ? ThemeConstants.SPACE_SM - 2 : 0 })

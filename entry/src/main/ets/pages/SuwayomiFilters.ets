@@ -1,3 +1,4 @@
+import type { SourceSelectionFilterContext } from '../viewmodel/MangaMigrationProvider'
 import { SourceFilter } from '../model/SourceModels'
 import { SourceFilterControlValue, SourceFilterControlValues } from '../components/SourceFilterControls'
 import { SourceFiltersSheetScaffold } from '../components/SourceFiltersSheetScaffold'
@@ -225,5 +226,22 @@ export struct SuwayomiFilters {
       submitLabel: this.controls.length ? s('tab_search') : this.feed.filters.length ? s('common_reset') : undefined, onClose: this.onClose,
       onFilterChange: (filter: SourceFilter, value: SourceFilterControlValue | undefined): void => { this.change(filter, value) },
       onReset: (): void => { this.changes = [] }, onSubmit: (text: Record<string, string>): void => { void this.submit(text) } })
+  }
+}
+
+// Reuse the ordinary source's definition checks, values, reset and form
+// layout. The selection page need not know which server supplies a filter.
+@Builder
+export function SuwayomiSelectionFilters(params: SourceSelectionFilterContext) {
+  if (params.feed instanceof SuwayomiSourceFeed) {
+    SuwayomiFilters({
+      feed: params.feed as SuwayomiSourceFeed,
+      onClose: params.close,
+      onApply: (changes: SuwayomiFilterChange[]): void => {
+        params.close()
+        const feed = params.feed as SuwayomiSourceFeed
+        feed.search(params.query, changes)
+      },
+    })
   }
 }

@@ -37,18 +37,18 @@ test('page matching consumes similarity, source priority and the latest-chapter 
   const js = ts.transpileModule('exports.Subject = class { ' + method + ' }', {
     compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText
   const requested = [], prepared = [], exports = {}
-  new Function('exports', 'chooseMigrationCandidate', 'migrationSearchQueries', 'latestMigrationChapter', 'prepareMangaMigration', js)(
-    exports, choose, queries, latest, async (_registry, manga) => {
-      prepared.push(manga.id)
-      return { chapters: [{ chapterNumber: manga.sourceId === 'a' ? 5 : 20 }] }
-    })
+  new Function('exports', 'chooseMigrationCandidate', 'migrationSearchQueries', 'latestMigrationChapter', js)(
+    exports, choose, queries, latest)
   const subject = Object.assign(new exports.Subject(), { active: true, stage: 'matches', matchingRun: 1,
     generations: new Map(), prepared: new Map(), deepSearch: false, prioritizeChapters: false,
     selected: () => [{ sourceId: 'a' }, { sourceId: 'b' }],
     updateRow(_id, update) { Object.assign(this.row, update) }, failureText: e => e.message,
-    searcher: { searchSource: async source => {
-      requested.push(source.sourceId)
-      return { manga: ['Something unrelated', 'Dragon Ball'].map(title => ({ id: source.sourceId + title, sourceId: source.sourceId, title })) }
+    provider: { sourceId: row => row.sourceRuntimeId, search: async sourceId => {
+      requested.push(sourceId)
+      return { manga: ['Something unrelated', 'Dragon Ball'].map(title => ({ id: sourceId + title, sourceId, title })) }
+    }, prepare: async (_comic, manga) => {
+      prepared.push(manga.id)
+      return { comic: { chapters: [{ chapterNumber: manga.sourceId === 'a' ? 5 : 20 }] } }
     } } })
   subject.row = { comic: { id: 'old', title: 'Dragon Ball', sourceRuntimeId: 'old', remoteResourceId: 'old' } }
   await subject.match(subject.row, 1)
@@ -66,17 +66,39 @@ test('retry-failed title action preserves ready, skipped and completed matches',
   const page = fs.readFileSync('entry/src/main/ets/pages/MangaMigrationPage.ets', 'utf8').replace('export struct MangaMigrationPage', 'export class MangaMigrationPage')
   const ast = ts.createSourceFile('migration.ts', page, ts.ScriptTarget.Latest, true)
   const owner = ast.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'MangaMigrationPage')
-  const methods = owner.members.filter(n => ['handleTitleCommand', 'runMatches'].includes(n.name?.getText(ast)))
+  const methods = owner.members.filter(n => ['handleTitleCommand', 'runMatches', 'updateRow', 'skip', 'readySelection', 'commit'].includes(n.name?.getText(ast)))
     .map(n => n.getText(ast).replace(/@Monitor\([^\n]*\)\s*/, '')).join('\n')
   const js = ts.transpileModule('exports.Subject = class { ' + methods + ' }', {
     compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText
   const exports = {}; new Function('exports', js)(exports)
   const processed = [], retained = { id: 'chosen' }
   const subject = Object.assign(new exports.Subject(), { active: true, stage: 'matches', matchingRun: 0,
-    committing: false, handledCommandSeq: 0, chrome: { commandSeq: 1, command: 'retryFailed', busy: false },
+    prepared: new Map(), generations: new Map(), syncChrome() {}, committing: false, handledCommandSeq: 0, chrome: { commandSeq: 1, command: 'retryFailed', busy: false },
     rows: ['ready', 'failed', 'skipped', 'done'].map(state => ({ comic: { id: state }, state, target: retained })),
     match: async row => { processed.push(row.comic.id) } })
   subject.handleTitleCommand(); await new Promise(setImmediate)
   assert.deepEqual(processed, ['failed'])
   assert.equal(subject.rows[0].state, 'ready'); assert.equal(subject.rows[0].target, retained)
+
+  // A later queue slot can be skipped while both workers are in flight.
+  subject.rows = ['1', '2', '3'].map(id => ({ comic: { id }, state: 'idle' }))
+  const matching = subject.runMatches(subject.rows)
+  subject.skip(subject.rows[2])
+  await matching
+  assert.deepEqual(processed, ['failed', '1', '2'])
+  assert.equal(subject.rows[2].state, 'skipped')
+
+  // A result arriving after confirmation is never silently included.
+  const written = []
+  Object.assign(subject, { provider: { distinctDestinations: true }, onBusyChanged() {}, onLibraryChanged() {} })
+  for (const row of subject.rows) {
+    subject.prepared.set(row.comic.id, { comic: { id: 'new-' + row.comic.id },
+      async commit() { written.push(row.comic.id); return { targetComicId: 'new-' + row.comic.id } } })
+  }
+  subject.rows[0].state = 'ready'
+  const accepted = subject.readySelection()
+  subject.rows[1].state = 'ready'
+  await subject.commit(true, accepted)
+  assert.deepEqual(written, ['1'])
+  assert.equal(subject.rows[1].state, 'ready')
 })

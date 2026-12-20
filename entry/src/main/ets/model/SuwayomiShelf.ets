@@ -13,7 +13,7 @@ import { SuwayomiSync } from './SuwayomiSync'
 import type { ServerReadBatch } from './PrivateLibraryFeedback'
 import { SuwayomiClient } from '../remote/SuwayomiClient'
 import { SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiCategory, SuwayomiChapter, SuwayomiManga, SuwayomiNodes, SuwayomiShelfBatch, SuwayomiShelfWork, suwayomiChapterId,
-  suwayomiComicId, suwayomiCover, suwayomiId } from '../remote/SuwayomiModels'
+  suwayomiComicId, suwayomiCover, suwayomiId, suwayomiTags } from '../remote/SuwayomiModels'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 
 export interface ServerShelfStart {
@@ -126,7 +126,7 @@ export class ServerShelfSnapshot {
       sourceKind: ComicSourceKind.SUWAYOMI_REMOTE, remoteServerId: server, remoteResourceId: String(row.id),
       sourcePath: id, coverUri: suwayomiCover(row.id),
       categoryIds: categories.map((c): string => serverShelfCategory(c.id)),
-      sourceMetadata: { sourceName: row.source?.name || 'Suwayomi', artist: row.artist || undefined, tags: row.genre,
+      sourceMetadata: { sourceName: row.source?.name || 'Suwayomi', artist: row.artist || undefined, tags: suwayomiTags(row.genre),
         status: row.status === 'ON_HIATUS' ? 'hiatus' : row.status?.toLowerCase() },
       preferredDirection: ReadingDirection.RIGHT_TO_LEFT, chapters: [], chapterCatalogDeferred: true,
       chapterCount: row.chapters.totalCount, pageCount: 0, createdAt: added, updatedAt: updated, lastImportedAt: added,

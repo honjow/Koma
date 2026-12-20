@@ -86,7 +86,7 @@ export struct MangaGridItem {
     else {
       const source = new MangaDetailTransitionCoverSource()
       source.uri = this.displayCoverUri()
-      source.sourceRuntimeId = manga.sourceId
+      source.sourceRuntimeId = this.coverRuntimeId()
       source.sourceImageId = this.coverOptions?.imageId ?? manga.id
       source.sourceMangaUrl = this.coverOptions?.transitionSourcePath ?? manga.url ?? ''
       source.sourceCoverHeaders = manga.coverHeaders
@@ -122,8 +122,14 @@ export struct MangaGridItem {
     return this.coverUriOverride ?? this.manga.coverUrl ?? ''
   }
 
+  // A server source ID identifies the extension used for matching and
+  // selection. Its thumbnails belong to the server, never a local runtime.
+  private coverRuntimeId(): string {
+    return this.coverOptions?.remoteServerId ? '' : this.manga.sourceId
+  }
+
   private coverFailureKey(): string {
-    return cachedCoverFailureKey(this.displayCoverUri(), this.manga.sourceId, this.coverOptions?.imageId ?? this.manga.id,
+    return cachedCoverFailureKey(this.displayCoverUri(), this.coverRuntimeId(), this.coverOptions?.imageId ?? this.manga.id,
       this.coverOptions?.sourceKind, this.coverOptions?.remoteServerId, this.manga.url, this.manga.coverHeaders)
   }
 
@@ -163,14 +169,14 @@ export struct MangaGridItem {
           CachedCoverImage({
             uri: this.displayCoverUri(),
             // Both layouts reuse cards. Keep the old cover only while the same work reloads.
-            coverOwnerId: JSON.stringify([this.manga.sourceId, this.manga.id]),
+            coverOwnerId: JSON.stringify([this.coverOptions?.remoteServerId, this.manga.sourceId, this.manga.id]),
             objectFit: ImageFit.Cover,
             // The previous layout's PixelMap is already in memory. Present it
             // with the first frame instead of showing a placeholder for one tick.
             immediateAppearance: this.previousLayoutEdge > 0 || this.layoutMotion?.movingCard(this.layoutCoverId) === true,
             decodeMaxEdge: this.previousLayoutEdge || (this.listLayout ?
               coverDecodeEdgeForDisplay(this.getUIContext(), SOURCE_LIST_COVER_HEIGHT) : this.gridCoverDecodeEdge),
-            sourceRuntimeId: this.manga.sourceId,
+            sourceRuntimeId: this.coverRuntimeId(),
             sourceImageId: this.coverOptions?.imageId ?? this.manga.id,
             sourceMangaUrl: this.manga.url ?? '',
             sourceCoverHeaders: this.manga.coverHeaders,

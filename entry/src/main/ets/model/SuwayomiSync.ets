@@ -56,6 +56,28 @@ export class SuwayomiSync {
     this.sessions = appReaderSessionStore(context.filesDir)
   }
 
+  // Keep the same per-work ordering as foreground reconciliation. A migration
+  // cannot acknowledge local outbox writes or remove a work they still address.
+  async migrate<T>(client: SuwayomiClient, original: string, target: string,
+    current: () => boolean, run: (check: () => void) => Promise<T>): Promise<T> {
+    if (original === target) throw new Error('migration_same_manga')
+    const keys = [original, target].sort()
+    const guards = keys.map((key: string): (() => void) => this.guard(key))
+    const check = (): void => {
+      if (!current() || RemoteServerStore.currentSuwayomiSession(client.serverId) !== client) {
+        throw new Error('migration_source_changed')
+      }
+      for (const guard of guards) guard()
+      for (const key of keys) {
+        if (this.sessions.pendingSuwayomi(client.serverId, key).length) throw new Error('sync_local_busy')
+      }
+    }
+    return ordered<T>(keys[0], (): Promise<T> => ordered<T>(keys[1], (): Promise<T> => {
+      check()
+      return run(check)
+    }))
+  }
+
   // Isolated verification suppresses unsolicited work on launch. Keep
   // explicit chapter actions and ordinary user launches on the real path.
   bind(sendOnLaunch: boolean, onReconciled?: (comicId: string) => void): void {

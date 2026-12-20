@@ -282,6 +282,18 @@
       "value": "만화나 소스가 변경되었습니다. 다시 선택해 주세요"
     },
     {
+      "name": "migration_chapter_mismatch",
+      "value": "회차가 일치하지 않습니다. 다른 작품을 선택하거나 읽기 진행률을 해제하세요"
+    },
+    {
+      "name": "migration_sync_busy",
+      "value": "읽기 진행률 동기화 후 다시 시도하세요"
+    },
+    {
+      "name": "migration_unmatched_progress",
+      "value": "%s개 챕터의 진도 또는 북마크를 연결하지 못했습니다. 원본 기록은 유지됩니다."
+    },
+    {
       "name": "migration_unmatched_read",
       "value": "읽은 챕터 %s개를 일치시키지 못했습니다. 기존 읽기 기록은 유지됩니다"
     },
