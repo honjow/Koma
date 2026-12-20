@@ -1,19 +1,82 @@
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { fileIo as fs } from '@kit.CoreFileKit'
 
-/** Commit a complete same-directory sibling before replacing the live app document. */
+const TEXT_BLOCK_CHARS = 64 * 1024
+
+// Preserve the exact concatenation, including a surrogate pair split across two
+// input fragments. Both passes use the same boundaries without retaining blocks.
+function visitTextBlocks(parts: string[], consume: (block: string) => void): void {
+  const pending: string[] = []
+  let size = 0
+  for (const part of parts) {
+    let start = 0
+    while (start < part.length) {
+      const end = Math.min(part.length, start + TEXT_BLOCK_CHARS - size)
+      pending.push(part.slice(start, end))
+      size += end - start
+      start = end
+      if (size < TEXT_BLOCK_CHARS) continue
+      const block = pending.join('')
+      pending.length = 0
+      size = 0
+      const last = block.charCodeAt(block.length - 1)
+      if (last >= 0xd800 && last <= 0xdbff) {
+        consume(block.slice(0, -1))
+        pending.push(block.slice(-1))
+        size = 1
+      } else {
+        consume(block)
+      }
+    }
+  }
+  if (size > 0) consume(pending.join(''))
+}
+
+/** @throws 写入或回读失败时保留原文档。 */
 export function writeAppTextFile(filePath: string, payload: string): void {
+  writeAppTextParts(filePath, [payload])
+}
+
+/** Commit a complete same-directory sibling before replacing the live app document.
+ * @throws 短写、刷盘或分块回读校验失败时放弃提交。 */
+export function writeAppTextParts(filePath: string, parts: string[]): void {
   const tempPath = `${filePath}.tmp`
   let file: fs.File | undefined = undefined
   try {
-    // The live document stays intact until the complete sibling is committed.
     file = fs.openSync(tempPath, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
-    fs.writeSync(file.fd, payload, { encoding: 'utf-8' })
+    const fd = file.fd
+    const small = parts.length === 1 && parts[0].length <= TEXT_BLOCK_CHARS
+    const lengths: number[] = []
+    if (small) {
+      fs.writeSync(fd, parts[0], { encoding: 'utf-8' })
+    } else {
+      visitTextBlocks(parts, (block: string): void => {
+        // Offsets in readTextSync count UTF-8 bytes, not UTF-16 code units.
+        const bytes = fs.writeSync(fd, block, { encoding: 'utf-8' })
+        if (bytes < block.length) throw new Error('Incomplete app file persistence write')
+        lengths.push(bytes)
+      })
+    }
     fs.fsyncSync(file.fd)
     fs.closeSync(file)
     file = undefined
-    if (fs.readTextSync(tempPath, { encoding: 'utf-8' }) !== payload) {
-      throw new Error('Incomplete app file persistence write')
+    if (small) {
+      if (fs.readTextSync(tempPath, { encoding: 'utf-8' }) !== parts[0]) {
+        throw new Error('Incomplete app file persistence write')
+      }
+    } else {
+      let index = 0
+      let offset = 0
+      visitTextBlocks(parts, (block: string): void => {
+        const length = lengths[index++]
+        if (fs.readTextSync(tempPath, { encoding: 'utf-8', offset, length }) !== block) {
+          throw new Error('Incomplete app file persistence write')
+        }
+        offset += length
+      })
+      if (fs.statSync(tempPath).size !== offset) {
+        throw new Error('Incomplete app file persistence write')
+      }
     }
     fs.renameSync(tempPath, filePath)
   } catch (error) {

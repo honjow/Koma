@@ -4,7 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit'
 import { taskpool, util } from '@kit.ArkTS'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import syncCheckpoint, { SyncCheckpointOutline } from 'libkoma_sync_checkpoint.so'
-import { writeAppTextFile } from '../model/AppFileTextPersistence'
+import { writeAppTextFile, writeAppTextParts } from '../model/AppFileTextPersistence'
 import { isSyncReplica, SyncEditKind, SyncFact, SyncGroup, SyncVersion } from './DeviceSyncFacts'
 import { canonicalSyncDirectory, SyncConnectionDraft } from './DeviceSyncWebDav'
 import { syncUtf8 } from './DeviceSyncWire'
@@ -566,7 +566,7 @@ class SyncStateJson {
 @Concurrent
 function stageSyncState(path: string, parts: string[]): string {
   try {
-    writeAppTextFile(path, parts.join(''))
+    writeAppTextParts(path, parts)
     return ''
   } catch (error) {
     return (error as Error).message || 'sync_local_state_write_failed'
