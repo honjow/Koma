@@ -353,11 +353,9 @@ test('automatic entry weighs frame count and severity at each refresh rate', asy
   ]) {
     const scenarios = [
       { times: Array(5).fill(tolerated), switches: false },
-      { times: Array(3).fill(slow), switches: false },
-      { times: [long, slow], switches: false },
-      { times: Array(4).fill(slow), switches: true },
-      { times: [long, long], switches: true },
-      { times: [long, slow, slow], switches: true },
+      { times: [slow], switches: false },
+      { times: [slow, slow], switches: true },
+      { times: [long], switches: true },
       { times: [veryLong], switches: true },
     ]
     for (const { times, switches } of scenarios) {
@@ -365,10 +363,10 @@ test('automatic entry weighs frame count and severity at each refresh rate', asy
       f.display.refreshRate = refreshRate
       await sampler.load(f.context)
       sampler.bindWindow(f.mainWindow)
-      for (let token = 1; token <= 3; token++) {
+      for (let token = 1; token <= 2; token++) {
         completeDetailEntry(f, sampler, token, { animationWorkMs: times })
         await new Promise(setImmediate)
-        assert.equal(sampler.usesSmooth('seamless'), switches && token === 3,
+        assert.equal(sampler.usesSmooth('seamless'), switches && token === 2,
           `${refreshRate} Hz entry ${token}, frames ${times}`)
       }
     }
@@ -381,10 +379,13 @@ test('repeated slow automatic entries change only that motion and survive a new 
   await sampler.load(f.context)
   assert.equal(sampler.usesSmooth('seamless'), false)
   sampler.bindWindow(f.mainWindow)
-  completeDetailEntry(f, sampler, 1, { preparationWorkMs: 11, animationWorkMs: [2, 11, 11, 11] })
-  completeDetailEntry(f, sampler, 2, { extraPrepMs: 100 })
+  // 197 at 120 Hz reported 17.94 and 17.88 ms. The former four-point
+  // threshold missed such a frame, and a fast entry used to erase the evidence.
+  completeDetailEntry(f, sampler, 1, { preparationWorkMs: 17.94 })
+  completeDetailEntry(f, sampler, 2)
+  await new Promise(setImmediate)
   assert.equal(sampler.usesSmooth('seamless'), false)
-  completeDetailEntry(f, sampler, 3, { preparationWorkMs: 30 })
+  completeDetailEntry(f, sampler, 3, { preparationWorkMs: 17.88 })
   await new Promise(setImmediate)
   assert.equal(sampler.usesSmooth('seamless'), true)
   assert.equal(sampler.usesSmooth('coverExpand'), false)
@@ -394,22 +395,28 @@ test('repeated slow automatic entries change only that motion and survive a new 
   assert.equal(restarted.usesSmooth('coverExpand'), false)
 })
 
-test('fast entries reset the streak and invalid or cancelled entries cannot train it', async () => {
+test('two fast entries expire an isolated delay and cancelled or invalid entries do not train Auto', async () => {
   const f = fixture(), sampler = f.createPerformanceSampler()
   await sampler.load(f.context)
   sampler.bindWindow(f.mainWindow)
-  const slow = { animationWorkMs: [11, 11, 11, 11] }
+  const slow = { extraPrepMs: 100 }
   completeDetailEntry(f, sampler, 1, slow)
-  completeDetailEntry(f, sampler, 2, slow)
+  completeDetailEntry(f, sampler, 2)
   completeDetailEntry(f, sampler, 3)
   completeDetailEntry(f, sampler, 4, { ...slow, success: false })
   completeDetailEntry(f, sampler, 5, { ...slow, fallback: 'coverExpand' })
   completeDetailEntry(f, sampler, 6, { ...slow, beforeFinish: () => { f.display.rotation = 90 } })
   completeDetailEntry(f, sampler, 7, { ...slow, beforeFinish: () => sampler.cancel() })
   completeDetailEntry(f, sampler, 8, slow)
-  completeDetailEntry(f, sampler, 9, slow)
   await new Promise(setImmediate)
   assert.equal(sampler.usesSmooth('seamless'), false)
+  completeDetailEntry(f, sampler, 9, { ...slow, success: false })
+  completeDetailEntry(f, sampler, 10, { mode: 'coverExpand', ...slow })
+  completeDetailEntry(f, sampler, 11)
+  completeDetailEntry(f, sampler, 12, slow)
+  await new Promise(setImmediate)
+  assert.equal(sampler.usesSmooth('seamless'), true)
+  assert.equal(sampler.usesSmooth('coverExpand'), false)
 })
 
 test('a failed autosave leaves the initial decision in use and can be retried', async () => {

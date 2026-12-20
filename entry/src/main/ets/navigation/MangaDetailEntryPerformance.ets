@@ -16,13 +16,13 @@ const LEARNED_SMOOTH_KEYS: string[] = CUSTOM_MOTIONS.map(
 )
 const NANOS_PER_SECOND: number = 1_000_000_000
 const NANOS_PER_MILLISECOND: number = 1_000_000
-const SLOW_ENTRIES_TO_SWITCH: number = 3
+const ENTRY_WINDOW: number = 3
+const SLOW_ENTRIES_TO_SWITCH: number = 2
 const TOLERATED_FRAME_BUDGET_MULTIPLIER: number = 1.25
 const LONG_FRAME_BUDGET_MULTIPLIER: number = 2
-const VERY_LONG_FRAME_BUDGET_MULTIPLIER: number = 3
 const SLOW_FRAME_POINTS: number = 1
 const LONG_FRAME_POINTS: number = 2
-const FRAME_POINTS_TO_MARK_SLOW: number = 4
+const FRAME_POINTS_TO_MARK_SLOW: number = 2
 // Standard entry schedules three frames. Allow two extra frames at 60 Hz (or at
 // the display rate if lower) so normal UI pacing on a high-refresh panel passes.
 const PREPARATION_FRAME_ALLOWANCE: number = 5
@@ -78,14 +78,10 @@ class EntrySample {
     this.frames++
     if (workNs <= this.frameBudgetNs * TOLERATED_FRAME_BUDGET_MULTIPLIER) return
     this.slowFrames++
-    // Four ordinary overruns, two long frames, or one frame spanning three display intervals
-    // can mark this entry slow. The entry streak still filters isolated incidents.
-    if (workNs >= this.frameBudgetNs * VERY_LONG_FRAME_BUDGET_MULTIPLIER) {
-      this.framePenaltyPoints += FRAME_POINTS_TO_MARK_SLOW
-    } else {
-      this.framePenaltyPoints += workNs >= this.frameBudgetNs * LONG_FRAME_BUDGET_MULTIPLIER ?
-        LONG_FRAME_POINTS : SLOW_FRAME_POINTS
-    }
+    // One frame spanning two refresh intervals or two smaller overruns.
+    // A single marginal miss still doesn't mark the entry slow.
+    this.framePenaltyPoints += workNs >= this.frameBudgetNs * LONG_FRAME_BUDGET_MULTIPLIER ?
+      LONG_FRAME_POINTS : SLOW_FRAME_POINTS
   }
 
   preparationNs(): number {
@@ -112,7 +108,7 @@ export class MangaDetailEntryPerformance {
   private store: preferences.Preferences | undefined
   private mainWindow: window.Window | undefined
   private active: EntrySample | undefined
-  private slowEntries: Map<string, number> = new Map()
+  private recentEntries: Map<string, boolean[]> = new Map()
   private learned: Set<string> = new Set()
   private saving: Set<string> = new Set()
   private preferenceWrites: Promise<void> = Promise.resolve()
@@ -187,16 +183,21 @@ export class MangaDetailEntryPerformance {
     if (!screen || screen.id !== sample.screen.id || screen.rotation !== sample.screen.rotation ||
       screen.refreshRate !== sample.screen.refreshRate) return
 
-    const consecutive = sample.isSlow() ? (this.slowEntries.get(sample.mode) ?? 0) + 1 : 0
-    this.slowEntries.set(sample.mode, consecutive)
-    hiTraceMeter.traceByValue(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaDetailAutoSlowEntries', consecutive)
+    // Count valid entries per motion. One fast entry can separate two visible
+    // stalls, while two fast entries retire an isolated cold start.
+    const recent: boolean[] = this.recentEntries.get(sample.mode) ?? []
+    recent.push(sample.isSlow())
+    if (recent.length > ENTRY_WINDOW) recent.shift()
+    this.recentEntries.set(sample.mode, recent)
+    const slowCount = recent.filter((slow: boolean): boolean => slow).length
+    hiTraceMeter.traceByValue(hiTraceMeter.HiTraceOutputLevel.COMMERCIAL, 'KomaDetailAutoSlowEntries', slowCount)
     DiagnosticLogger.info('detail-entry', 'auto_sample',
       `mode=${sample.mode} hz=${screen.refreshRate} appFrames=${sample.frames} slowFrames=${sample.slowFrames} ` +
       `framePenaltyPoints=${sample.framePenaltyPoints} ` +
       `prepMs=${(sample.preparationNs() / NANOS_PER_MILLISECOND).toFixed(2)} ` +
       `prepWorkMs=${(sample.preparationFrameNs / NANOS_PER_MILLISECOND).toFixed(2)} ` +
-      `animationWorkMs=${(sample.animationFrameNs / NANOS_PER_MILLISECOND).toFixed(2)} consecutive=${consecutive}`)
-    if (consecutive >= SLOW_ENTRIES_TO_SWITCH) this.rememberSmooth(sample.mode)
+      `animationWorkMs=${(sample.animationFrameNs / NANOS_PER_MILLISECOND).toFixed(2)} recentSlow=${slowCount}`)
+    if (slowCount >= SLOW_ENTRIES_TO_SWITCH) this.rememberSmooth(sample.mode)
   }
 
   cancel(token?: number): void {
