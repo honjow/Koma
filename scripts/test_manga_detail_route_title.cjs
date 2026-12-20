@@ -20,6 +20,7 @@ function method(page, name, folder = 'pages') {
 
 const code = ts.transpileModule(`
   ${method('OfflineDownloadQueueStore', 'hasOfflineDownloadSourceIdentity', 'model')}
+  ${method('SuwayomiModels', 'suwayomiDownloadIdentity', 'remote')}
   const komaContentStorageBase = () => ''
   const komaRuntimeStorageKey = () => ''
   const OfflineDownloadedChapterStatus = { DOWNLOADED: 'downloaded' }
@@ -85,6 +86,12 @@ const libraryStore = {
 }
 index.libraryStore = libraryStore
 downloads.libraryStore = libraryStore
+const serverRoutes = []
+downloads.onOpenServerWork = (work, title) => serverRoutes.push({ work, title })
+downloads.openDownloadEntry({ comicId: 'suwayomi:suwayomi-test:manga:42',
+  chapterId: 'suwayomi:suwayomi-test:chapter:7', comicTitle: 'Server title' })
+assert.deepEqual(serverRoutes, [{ work: { serverId: 'suwayomi-test', mangaId: 42 }, title: 'Server title' }])
+assert.equal(routes.length, 0, 'A server download must not fall through to the local source route')
 
 for (const [comicId, sourceId, title] of [
   ['library-a', 'source-a', 'Source A title'],
