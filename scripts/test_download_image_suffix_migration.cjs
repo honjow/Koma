@@ -24,7 +24,7 @@ const io = {
   readSync: (fd, array) => fs.readSync(fd, Buffer.from(array), 0, array.byteLength, null),
 }
 const logger = { exception() {}, info() {}, warn() {} }
-const persistence = load('AppFileTextPersistence', { '@kit.CoreFileKit': { fileIo: io }, '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger } })
+const persistence = load('AppFileTextPersistence', { '@kit.ArkTS': { buffer: Buffer }, '@kit.CoreFileKit': { fileIo: io }, '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger } })
 const index = load('DownloadDirectoryIndex', { '@kit.CoreFileKit': { fileIo: io }, './AppFileTextPersistence': persistence })
 const overlays = load('SourceTextOverlay')
 const models = load('ComicModels', { '../i18n/AppStrings': { AppStrings: { get: x => x } } })

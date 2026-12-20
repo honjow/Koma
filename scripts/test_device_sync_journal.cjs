@@ -22,27 +22,26 @@ test('sync staging bounds both file passes and keeps the previous file on short 
   const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'koma-stage-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const target = path.join(root, 'state.json')
-  let fault = '', largestRead = 0, largestWrite = 0
+  let fault = '', largestRead = 0, largestWrite = 0, reads = 0, opens = 0
   const fileIo = {
     OpenMode: { WRITE_ONLY: 1, CREATE: 2, TRUNC: 4, READ_ONLY: 0 },
-    openSync: (name, mode) => ({ fd: fs.openSync(name, mode ? 'w' : 'r') }),
+    openSync(name, mode) { opens++; return { fd: fs.openSync(name, mode ? 'w' : 'r') } },
     closeSync: file => fs.closeSync(file.fd), fsyncSync: fs.fsyncSync,
     accessSync: fs.existsSync, renameSync: fs.renameSync, unlinkSync: fs.unlinkSync, statSync: fs.statSync,
     writeSync(fd, text) {
       largestWrite = Math.max(largestWrite, Buffer.byteLength(text))
       return fs.writeSync(fd, fault === 'short' ? text.slice(1) : text)
     },
-    readTextSync(name, { offset = 0, length = fs.statSync(name).size }) {
+    readSync(fd, bytes, { length }) {
       largestRead = Math.max(largestRead, length)
-      const bytes = Buffer.alloc(length)
-      const fd = fs.openSync(name, 'r')
-      try { assert.equal(fs.readSync(fd, bytes, 0, length, offset), length) } finally { fs.closeSync(fd) }
-      if (fault === 'corrupt' && offset > 0) bytes[0] ^= 1
-      return bytes.toString()
+      const count = fs.readSync(fd, Buffer.from(bytes), 0, fault === 'short-read' ? length - 1 : length, null)
+      if (++reads === 2 && fault === 'corrupt') new Uint8Array(bytes)[0] ^= 1
+      return count
     },
   }
   const persistence = compile('../model/AppFileTextPersistence', {
-    '@kit.CoreFileKit': { fileIo }, '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { exception() {} } },
+    '@kit.CoreFileKit': { fileIo }, '@kit.ArkTS': { buffer: Buffer },
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { exception() {} } },
   })
   const { writeSyncParts } = compile('DeviceSyncStorage', {
     '@kit.CoreFileKit': { fileIo }, '@kit.AssetStoreKit': {},
@@ -53,8 +52,10 @@ test('sync staging bounds both file passes and keeps the previous file on short 
   const parts = ['["', 'a'.repeat(65533), '\uD83D', '', '\uDCDA', '中文🍋'.repeat(160000), '"]']
   await writeSyncParts(target, parts)
   assert.equal(fs.readFileSync(target, 'utf8'), parts.join(''))
-  assert.ok(largestWrite < 256 * 1024 && largestRead < 256 * 1024)
-  for (fault of ['short', 'corrupt']) {
+  assert.ok(largestWrite < 256 * 1024 && largestRead < 256 * 1024 && reads > 1)
+  assert.equal(opens, 2)
+  for (fault of ['short', 'corrupt', 'short-read']) {
+    reads = 0
     fs.writeFileSync(target, 'previous')
     await assert.rejects(writeSyncParts(target, parts), /Incomplete/)
     assert.equal(fs.readFileSync(target, 'utf8'), 'previous')

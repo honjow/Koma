@@ -37,7 +37,7 @@ const io = {
   readSync: (fd, data) => fs.readSync(fd, Buffer.from(data), 0, data.byteLength, null),
 }
 const logger = { exception() {}, info() {} }
-const persistence = load('AppFileTextPersistence', { '@kit.CoreFileKit': { fileIo: io }, '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger } })
+const persistence = load('AppFileTextPersistence', { '@kit.ArkTS': { buffer: Buffer }, '@kit.CoreFileKit': { fileIo: io }, '../diagnostics/DiagnosticLogger': { DiagnosticLogger: logger } })
 const directoryIndex = load('DownloadDirectoryIndex', { '@kit.CoreFileKit': { fileIo: io }, './AppFileTextPersistence': persistence })
 const activity = load('BackupRestoreActivity')
 const overlays = load('SourceTextOverlay')

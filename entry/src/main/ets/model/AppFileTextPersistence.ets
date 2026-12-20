@@ -1,4 +1,5 @@
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { buffer } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
 
 const TEXT_BLOCK_CHARS = 64 * 1024
@@ -32,13 +33,13 @@ function visitTextBlocks(parts: string[], consume: (block: string) => void): voi
   if (size > 0) consume(pending.join(''))
 }
 
-/** @throws 写入或回读失败时保留原文档。 */
+/** Commit a complete same-directory sibling before replacing the live app document. */
 export function writeAppTextFile(filePath: string, payload: string): void {
   writeAppTextParts(filePath, [payload])
 }
 
-/** Commit a complete same-directory sibling before replacing the live app document.
- * @throws 短写、刷盘或分块回读校验失败时放弃提交。 */
+/** Like writeAppTextFile, discard the sibling and propagate any write,
+ * flush or verification failure to the owner of the transaction. */
 export function writeAppTextParts(filePath: string, parts: string[]): void {
   const tempPath = `${filePath}.tmp`
   let file: fs.File | undefined = undefined
@@ -47,13 +48,15 @@ export function writeAppTextParts(filePath: string, parts: string[]): void {
     const fd = file.fd
     const small = parts.length === 1 && parts[0].length <= TEXT_BLOCK_CHARS
     const lengths: number[] = []
+    let largestBlock = 0
     if (small) {
       fs.writeSync(fd, parts[0], { encoding: 'utf-8' })
     } else {
       visitTextBlocks(parts, (block: string): void => {
-        // Offsets in readTextSync count UTF-8 bytes, not UTF-16 code units.
+        // Reads must follow UTF-8 byte counts, not UTF-16 code units.
         const bytes = fs.writeSync(fd, block, { encoding: 'utf-8' })
         if (bytes < block.length) throw new Error('Incomplete app file persistence write')
+        largestBlock = Math.max(largestBlock, bytes)
         lengths.push(bytes)
       })
     }
@@ -65,15 +68,22 @@ export function writeAppTextParts(filePath: string, parts: string[]): void {
         throw new Error('Incomplete app file persistence write')
       }
     } else {
+      // Reuse one descriptor and one buffer even for thousands of blocks.
+      file = fs.openSync(tempPath, fs.OpenMode.READ_ONLY)
+      const reader = file.fd
+      const bytes = new ArrayBuffer(largestBlock)
       let index = 0
       let offset = 0
       visitTextBlocks(parts, (block: string): void => {
         const length = lengths[index++]
-        if (fs.readTextSync(tempPath, { encoding: 'utf-8', offset, length }) !== block) {
+        if (fs.readSync(reader, bytes, { length }) !== length ||
+          buffer.from(bytes, 0, length).toString('utf-8') !== block) {
           throw new Error('Incomplete app file persistence write')
         }
         offset += length
       })
+      fs.closeSync(file)
+      file = undefined
       if (fs.statSync(tempPath).size !== offset) {
         throw new Error('Incomplete app file persistence write')
       }
