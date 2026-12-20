@@ -20,3 +20,4 @@ Komga、Kavita、Suwayomi、WebDAV 和 OPDS 逐级导航。保留每级筛选、
 
 - 书架、历史和足迹按服务器与作品身份回到原内容。OPDS 用可复核的目录、出版物或原搜索意图定位。WebDAV 在后台解析并自然排序，按需读图。[OPDS](../../scripts/test_opds_parser.mjs) · [WebDAV](../../scripts/test_webdav_propfind.mjs)
 - Suwayomi 分清本机和服务端的书架、下载队列与操作。服务端移出失败只核对原作品归属，不顺带保存草稿或刷新图源。跨设备恢复不靠同名猜配。具体范围见[服务端接入](../plans/active/suwayomi-11-independent-acceptance.md)和[失败恢复测试](../../scripts/test_suwayomi_recovery.cjs)。
+- Suwayomi 的接口和图片从首次请求起选 HTTP/1.1，保留 HTTPS 和证书校验。仅在系统无法解析 `.local` 时使用指定 IP 的 RCP 请求，API 23–25 在这条路径仍由系统协商。HTTP/2 帧错误无法判断写操作是否已执行，保留错误码，不据此重发。UI_LOGIN 仅用 JWT 到期时间缩短续期窗口。并发请求共用一次续期，图片只在原会话的 Bearer 请求被 401 拒绝后重取一次。只有确认刷新令牌被拒绝才重新提交登录信息。

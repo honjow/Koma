@@ -991,6 +991,7 @@
     { "name": "server_hint_timeout", "value": "服务器响应超时。请检查网络和服务器状态后重试" },
     { "name": "server_hint_network", "value": "无法连接服务器。请检查网络、服务器地址和端口" },
     { "name": "server_hint_dns", "value": "无法解析服务器域名。请检查域名和当前网络的 DNS 设置" },
+    { "name": "server_hint_http2", "value": "HTTP/2 帧错误。请检查服务器或反向代理的 HTTP/2 配置" },
     { "name": "server_hint_tls", "value": "无法建立安全连接。请检查 HTTPS 证书是否有效、域名是否匹配" },
     { "name": "server_hint_rate_limit", "value": "请求过于频繁，请稍后重试" },
     { "name": "server_hint_server", "value": "服务器处理请求时出错。请稍后重试，或检查 %s 和代理的运行状态" },

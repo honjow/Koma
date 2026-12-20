@@ -1,4 +1,5 @@
 import type { KomgaHeaders, KomgaHttpAdapter } from './KomgaClient'
+import { jwtExpiryMs } from '../JwtExpiry'
 import { PrivateLibraryRequestError } from './PrivateLibraryRequest'
 import {
   SUWAYOMI_LOCAL_SOURCE_ID, SuwayomiDownloadChapter, SuwayomiDownloadManga,
@@ -215,6 +216,17 @@ function rejectedBeforeResolver(query: string, entry: GraphError): boolean {
     /^Unauthorized\r?\n\r?\nsuwayomi\.tachidesk\.server\.user\.UnauthorizedException: Unauthorized(?:\r?\n|$)/.test(message.slice(prefix.length))
 }
 
+// Suwayomi 2.4 returns JWT verification failures as HTTP 200 GraphQL
+// errors. Only the refresh resolver can ask us to submit the password again.
+function rejectedRefresh(entry: GraphError): boolean {
+  if (!Array.isArray(entry.path) || entry.path.length !== 1 || entry.path[0] !== 'result') return false
+  return /^Exception while fetching data \(\/result\) : [^\r\n]*\r?\n\r?\ncom\.auth0\.jwt\.exceptions\.(?:TokenExpiredException|JWTDecodeException|SignatureVerificationException|AlgorithmMismatchException|IncorrectClaimException|MissingClaimException|InvalidClaimException|JWTVerificationException):/.test(entry.message ?? '')
+}
+
+function authRejected(reason: PrivateLibraryRequestError): boolean {
+  return reason.kind === 'credentials' || (reason.kind === 'http' && reason.code === 401)
+}
+
 function graphFailure<T>(query: string, envelope: GraphEnvelope<T>): PrivateLibraryRequestError {
   const errors = envelope.errors
   if (!Array.isArray(errors) || !errors.length ||
@@ -231,6 +243,9 @@ function graphFailure<T>(query: string, envelope: GraphEnvelope<T>): PrivateLibr
   if (!result || (result.result == null && result.catalogue == null && result.owner == null && result.status == null &&
     result.target == null && result.targetChapters == null)) {
     if (errors.every((entry: GraphError): boolean => rejectedBeforeResolver(query, entry))) {
+      return new PrivateLibraryRequestError('credentials')
+    }
+    if (query.includes('result:refreshToken(') && errors.length === 1 && rejectedRefresh(errors[0])) {
       return new PrivateLibraryRequestError('credentials')
     }
     if (query.includes('result:login(') && errors.length === 1 &&
@@ -649,29 +664,45 @@ export class SuwayomiClient {
           'mutation($token:String!){result:refreshToken(input:{refreshToken:$token}){accessToken}}',
           { token: this.refreshToken })).result
       } catch (error) {
-        if ((error as PrivateLibraryRequestError).kind === 'network') throw error as Error
+        // A rejected refresh token is a GraphQL error on 2.4. A broken
+        // gateway, throttling or a malformed response is not a reason to
+        // discard it and submit the password again.
+        if (!authRejected(error as PrivateLibraryRequestError)) throw error as Error
+        this.ensureCurrent()
         this.refreshToken = undefined
       }
     }
-    if (!reply) {
+    if (reply === undefined) {
       const input: AuthInput = { username: credential.username, password: credential.password }
       reply = (await this.request<TokenResult>(
         'mutation($input:LoginInput!){result:login(input:$input){accessToken refreshToken}}', { input })).result
-      this.refreshToken = reply.refreshToken
     }
-    if (!reply.accessToken) throw new PrivateLibraryRequestError('credentials')
+    this.ensureCurrent()
+    if (typeof reply.accessToken !== 'string' || !reply.accessToken.trim() ||
+      (reply.refreshToken != null && (typeof reply.refreshToken !== 'string' || !reply.refreshToken.trim()))) throw invalid()
+    if (reply.refreshToken) this.refreshToken = reply.refreshToken
     this.token = 'Bearer ' + reply.accessToken
-    this.tokenUntil = Date.now() + 4 * 60 * 1000
+    // jwtTokenExpiry is configurable. Short-lived tokens must expire for
+    // image GETs too. A decoded claim may only shorten the existing window.
+    const now = Date.now()
+    const expiresAt = jwtExpiryMs(reply.accessToken)
+    this.tokenUntil = now + 4 * 60 * 1000
+    if (expiresAt !== undefined) {
+      const margin = Math.min(30000, Math.max(0, (expiresAt - now) / 10))
+      this.tokenUntil = Math.min(this.tokenUntil, expiresAt - margin)
+    }
     return this.token
   }
 
-  async imageHeaders(): Promise<KomgaHeaders> {
+  async imageHeaders(rejected?: string): Promise<KomgaHeaders> {
     this.ensureCurrent()
     if (this.record.server.authKind === 'none') return {}
     if (this.record.server.authKind === 'basic') {
       if (!this.basic) throw new PrivateLibraryRequestError('credentials')
       return { authorization: 'Basic ' + this.basic }
     }
+    // A late rejection must not invalidate a newer session token.
+    if (rejected !== undefined && this.token === rejected) this.tokenUntil = 0
     if (!this.token || this.tokenUntil <= Date.now()) {
       if (!this.authorizing) this.authorizing = this.login().finally(() => { this.authorizing = undefined })
       await this.authorizing
@@ -696,9 +727,8 @@ export class SuwayomiClient {
       // already have changed the queue or installed an extension.
       const reason = error as PrivateLibraryRequestError
       if ((this.record.server.authKind !== 'login' && this.record.server.authKind !== 'simple') ||
-        !(reason.kind === 'credentials' || (reason.kind === 'http' && reason.code === 401))) throw error as Error
-      if (this.token === (auth.authorization ?? auth.cookie)) this.tokenUntil = 0
-      const refreshed = await this.imageHeaders()
+        !authRejected(reason)) throw error as Error
+      const refreshed = await this.imageHeaders(auth.authorization ?? auth.cookie)
       beforeSend?.()
       return this.request<T>(query, variables, refreshed)
     }

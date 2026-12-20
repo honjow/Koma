@@ -991,6 +991,7 @@
     { "name": "server_hint_timeout", "value": "The request timed out. Check your network and server, then try again" },
     { "name": "server_hint_network", "value": "Can’t reach the server. Check your network, server address and port" },
     { "name": "server_hint_dns", "value": "Can’t resolve the server name. Check the hostname and your DNS settings" },
+    { "name": "server_hint_http2", "value": "HTTP/2 framing error. Check the HTTP/2 settings on the server or reverse proxy" },
     { "name": "server_hint_tls", "value": "Can’t establish a secure connection. Check that the HTTPS certificate is valid and matches the hostname" },
     { "name": "server_hint_rate_limit", "value": "Too many requests. Wait a moment and try again" },
     { "name": "server_hint_server", "value": "The server couldn’t process the request. Try again later or check %s and your proxy" },

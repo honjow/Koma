@@ -42,7 +42,7 @@ const SUWAYOMI_DOWNLOAD_FAILURES: string[] = [
   'suwayomi_source_missing', 'suwayomi_source_unavailable', 'suwayomi_source_failed',
   'suwayomi_server_operation_failed', 'suwayomi_chapter_pages_failed',
   'server_hint_credentials', 'server_hint_forbidden', 'server_hint_endpoint', 'server_hint_response',
-  'server_hint_timeout', 'server_hint_network', 'server_hint_dns', 'server_hint_tls',
+  'server_hint_timeout', 'server_hint_network', 'server_hint_dns', 'server_hint_tls', 'server_hint_http2',
   'server_hint_rate_limit', 'server_hint_server', 'server_hint_request',
 ]
 

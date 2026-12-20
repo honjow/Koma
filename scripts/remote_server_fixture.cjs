@@ -21,7 +21,8 @@ function enums(file) {
 const globals = {
   AppStrings: { get: key => key },
   buffer: { from: (value, encoding) => Buffer.from(Uint8Array.from(Buffer.from(value, encoding)).buffer) },
-  util: { generateRandomUUID: randomUUID },
+  util: { generateRandomUUID: randomUUID,
+    Base64Helper: class { decodeSync(value) { return new Uint8Array(Buffer.from(value, 'base64')) } } },
   sha256Hex: value => createHash('sha256').update(value).digest('hex'),
   appMembership: { hasProAccess: () => false },
   DiagnosticLogger: { error() {}, warn() {} },
@@ -33,6 +34,7 @@ const globals = {
   ...enums('remote/OpdsModels.ets'),
 }
 const withoutImports = source => source.replace(/import[\s\S]*?from '[^']+'\n/g, '')
+Object.assign(globals, evaluate(withoutImports(read('JwtExpiry.ets')), globals))
 Object.assign(globals, evaluate(read('remote/LocalNameQuery.ets'), globals))
 Object.assign(globals, evaluate(withoutImports(read('remote/LocalNameRequest.ets')), globals))
 Object.assign(globals, evaluate(read('remote/PrivateLibraryRequest.ets'), globals))

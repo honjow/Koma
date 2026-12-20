@@ -66,7 +66,7 @@ import {
   RemoteServerStore,
   WebDavServerRecord,
 } from './RemoteServerStore'
-import { privateServerHeadersForRequest } from './CoverImageCacheService'
+import { fetchSuwayomiImage, privateServerHeadersForRequest } from './CoverImageCacheService'
 import { KomgaHeaders } from '../remote/KomgaClient'
 import { privateLibraryHttpUrl } from '../remote/PrivateLibraryRequest'
 import type { SuwayomiClient } from '../remote/SuwayomiClient'
@@ -325,11 +325,18 @@ class ReaderRemoteRequest {
   readonly url: string
   readonly requestUrl: string
   readonly headers?: RemoteImageCacheHeaders
+  readonly suwayomi?: SuwayomiClient
 
-  constructor(url: string, requestUrl: string, headers?: RemoteImageCacheHeaders) {
+  constructor(url: string, requestUrl: string, headers?: RemoteImageCacheHeaders, suwayomi?: SuwayomiClient) {
     this.url = url
     this.requestUrl = requestUrl
     this.headers = headers
+    this.suwayomi = suwayomi
+  }
+
+  /** @throws 远程会话或图片请求失败时交由阅读或下载入口处理。 */
+  fetch(load: (headers?: RemoteImageCacheHeaders) => Promise<ArrayBuffer>): Promise<ArrayBuffer> {
+    return this.suwayomi ? fetchSuwayomiImage(this.suwayomi, this.requestUrl, load) : load(this.headers)
   }
 }
 
@@ -347,18 +354,21 @@ async function resolveReaderRemoteRequest(
   if (context === undefined || identity === undefined || !identity.remoteServerId?.trim()) {
     throw new Error('reader_remote_server_identity_missing')
   }
-  const resolved = await resolveServerImageHeaders(context, identity)
+  const suwayomi = kind === ComicSourceKind.SUWAYOMI_REMOTE ?
+    await new RemoteServerStore(context).suwayomiClient(identity.remoteServerId) : undefined
+  const resolved = suwayomi ? new ResolvedReaderImageHeaders(suwayomi.baseUrl, await suwayomi.imageHeaders()) :
+    await resolveServerImageHeaders(context, identity)
   if (resolved.headers === null) throw new Error('reader_remote_server_unavailable')
   const prefix = resolved.urlPrefix.endsWith('/') ? resolved.urlPrefix : `${resolved.urlPrefix}/`
   const url = isRemoteHttpUrl(uri) ? uri : `${prefix}${uri.replace(/^\/+/, '')}`
   const headers = privateServerHeadersForRequest(uri, resolved.urlPrefix, resolved.headers)
-  if (kind === ComicSourceKind.SUWAYOMI_REMOTE) {
+  if (suwayomi) {
     // A chapter's positional URL can be reused when the source adds a release.
     // Include its immutable page key in the cache, never in the HTTP request.
     if (!url.startsWith(prefix) || !/^api\/v1\/manga\/[1-9]\d*\/chapter\/\d+\/page\/\d+$/.test(url.slice(prefix.length))) {
       throw new Error('reader_remote_server_unavailable')
     }
-    return new ReaderRemoteRequest(url + '#' + (identity.pageId ?? identity.remoteServerId), url, headers)
+    return new ReaderRemoteRequest(url + '#' + (identity.pageId ?? identity.remoteServerId), url, headers, suwayomi)
   }
   const imagePrefix = `${normalizeKavitaBaseUrl(resolved.urlPrefix)}/api/Reader/image?`
   const requestUrl = resolved.kavitaImageApiKey !== undefined && url.startsWith(imagePrefix)
@@ -378,11 +388,6 @@ function resolveServerImageHeaders(
         return new ResolvedReaderImageHeaders('', null)
       }
       return new ResolvedReaderImageHeaders(privateLibraryHttpUrl(record.server.baseUrl), store.getKomgaImageHeaders(record))
-    })
-  }
-  if (comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE) {
-    return store.suwayomiClient(comic.remoteServerId ?? '').then(async (client: SuwayomiClient): Promise<ResolvedReaderImageHeaders> => {
-      return new ResolvedReaderImageHeaders(client.baseUrl, await client.imageHeaders())
     })
   }
   if (comic.sourceKind === ComicSourceKind.KAVITA_REMOTE) {
@@ -803,6 +808,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
       usingCache: false,
       // The API provides same-server paths. Do not forward a login cookie
       // or bearer token if a proxy redirects one to a different host.
+      usingProtocol: sameServerOnly ? http.HttpProtocol.HTTP1_1 : undefined,
       maxRedirects: sameServerOnly ? 0 : undefined,
       header: httpHeadersForReaderRequest(extraHeaders),
       readTimeout,
@@ -820,7 +826,7 @@ async function downloadReaderRemoteBytes(url: string, extraHeaders?: RemoteImage
       async (ip: string): Promise<ReaderImageResponse> => {
         const response = await requestSourceRcpHop(url, 'GET', extraHeaders ?? {}, '', readTimeout,
           requestCurrent ?? ((): boolean => true), {
-            ip, maxBytes: chapterImage ? READER_PAGE_IMAGE_BUFFER_BYTES : NETWORKKIT_DEFAULT_BUFFER_BYTES,
+            ip, preferHttp11: true, maxBytes: chapterImage ? READER_PAGE_IMAGE_BUFFER_BYTES : NETWORKKIT_DEFAULT_BUFFER_BYTES,
             onProgress: (loaded: number, total: number): void => {
               if (total > 0) {
                 declaredBytes = total
@@ -943,10 +949,10 @@ export async function fetchAndCacheReaderRemoteImage(
   if (readerImageCacheStore === null) throw new Error('reader_remote_image_cache_unconfigured')
   const request = await resolveReaderRemoteRequest(uri, identity, context)
   return fetchReaderRemoteFile(readerImageCacheStore, request.url, request.headers,
-    (report, headerMeasured) => downloadReaderRemoteBytes(request.requestUrl, request.headers,
+    (report, headerMeasured) => request.fetch((headers?: RemoteImageCacheHeaders) => downloadReaderRemoteBytes(request.requestUrl, headers,
       identity?.sourceRuntimeId ?? '', undefined, chapterImage, undefined, coverImage, onSize, true,
       onProgress === undefined ? undefined : report, headerMeasured, undefined, undefined,
-      identity?.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE),
+      request.suwayomi !== undefined)),
     undefined, forceReload, onSize, onProgress, undefined, onFetch)
 }
 
@@ -2225,8 +2231,9 @@ async function readOfflineDownloadSourceBytes(source: ReaderPageRenderSource, co
     const request = await resolveReaderRemoteRequest(source.imageUri, source, context)
     const cached = await readerImageCacheStore?.get(request.url, request.headers)
     const bytes = await readOfflineDownloadCache(cached)
-    return bytes ?? downloadReaderRemoteBytesWithRetry(request.requestUrl, request.headers, sourceId,
-      undefined, undefined, cancellation, source.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE)
+    return bytes ?? request.fetch((headers?: RemoteImageCacheHeaders) =>
+      downloadReaderRemoteBytesWithRetry(request.requestUrl, headers, sourceId,
+        undefined, undefined, cancellation, request.suwayomi !== undefined))
   }
   throw new Error('reader_page_source_unavailable')
 }

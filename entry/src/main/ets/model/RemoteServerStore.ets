@@ -458,6 +458,9 @@ export class HarmonyHttpAdapter implements KomgaHttpAdapter {
       const ordinary = async (): Promise<KomgaHttpResponse> => {
         const response = await httpRequest.request(request.url, {
           method: request.method === 'POST' ? http.RequestMethod.POST : http.RequestMethod.GET,
+          // A reverse proxy can negotiate h2 but fail framing (2300016) after
+          // receiving a mutation. Choose HTTP/1.1 up front, never replay it.
+          usingProtocol: this.provider === 'Suwayomi' ? http.HttpProtocol.HTTP1_1 : undefined,
           // A GraphQL login POST contains a password. Never replay it after a redirect.
           maxRedirects: this.provider === 'Suwayomi' && !formPost ? 0 : undefined,
           customMethod: request.method === 'PATCH' ? 'PATCH' : undefined,
@@ -480,7 +483,8 @@ export class HarmonyHttpAdapter implements KomgaHttpAdapter {
       if (this.provider !== 'Suwayomi') return await ordinary()
       return await withLocalNameFallback<KomgaHttpResponse>(request.url, ordinary, async (ip: string): Promise<KomgaHttpResponse> => {
         const response = await requestSourceRcpHop(request.url, request.method, headers as Record<string, string>,
-          request.body ?? '', REMOTE_SERVER_READ_TIMEOUT_MS, (): boolean => true, { ip, maxBytes: 100 * 1024 * 1024 })
+          request.body ?? '', REMOTE_SERVER_READ_TIMEOUT_MS, (): boolean => true,
+          { ip, preferHttp11: true, maxBytes: 100 * 1024 * 1024 })
         const cookies = suwayomiResponseCookies(response.status, response.headers, '')
         try {
           return { status: response.status, cookies, body: sourceRcpResponseText(response.bytes) }

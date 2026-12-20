@@ -51,6 +51,7 @@ export function privateLibraryReasonKey(error: PrivateLibraryRequestError): stri
   if (error.kind === 'network') {
     if (code === 2300028) return 'server_hint_timeout'
     if (code === 2300006 || code === 2300005) return 'server_hint_dns'
+    if (code === 2300016 || code === 1007900016) return 'server_hint_http2'
     if (code === 2300060 || code === 2300051 || code === 2300035) return 'server_hint_tls'
     if (code === 2300047) return 'server_hint_response'
     return 'server_hint_network'

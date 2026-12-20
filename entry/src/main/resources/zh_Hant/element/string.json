@@ -991,6 +991,7 @@
     { "name": "server_hint_timeout", "value": "伺服器回應逾時。請檢查網路與伺服器狀態後再試" },
     { "name": "server_hint_network", "value": "無法連線至伺服器。請檢查網路、伺服器位址和連接埠" },
     { "name": "server_hint_dns", "value": "無法解析伺服器網域名稱。請檢查網域名稱與目前網路的 DNS 設定" },
+    { "name": "server_hint_http2", "value": "HTTP/2 訊框錯誤。請檢查伺服器或反向代理的 HTTP/2 設定" },
     { "name": "server_hint_tls", "value": "無法建立安全連線。請檢查 HTTPS 憑證是否有效、網域名稱是否相符" },
     { "name": "server_hint_rate_limit", "value": "請求過於頻繁，請稍後再試" },
     { "name": "server_hint_server", "value": "伺服器處理請求時發生錯誤。請稍後再試，或檢查 %s 與代理的執行狀態" },

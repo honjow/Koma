@@ -19,6 +19,7 @@ import {
   WebDavServerRecord,
 } from './RemoteServerStore'
 import { KomgaHeaders } from '../remote/KomgaClient'
+import type { SuwayomiClient } from '../remote/SuwayomiClient'
 import { privateLibraryHttpUrl, privateLibraryOrigin } from '../remote/PrivateLibraryRequest'
 
 const COVER_IMAGE_CACHE_DIRECTORY_NAME: string = 'cover-image-cache'
@@ -38,7 +39,7 @@ class ResolvedCoverImageRequest {
   url: string
   cacheNamespace: string
   headers: RemoteImageCacheHeaders | undefined
-  authorize?: () => Promise<RemoteImageCacheHeaders | undefined>
+  suwayomi?: SuwayomiClient
 
   constructor(url: string, cacheNamespace: string, headers?: RemoteImageCacheHeaders) {
     this.url = url
@@ -96,6 +97,26 @@ export function privateServerHeadersForRequest(
     return undefined
   }
   return imageHeaders(headers)
+}
+
+// Only retry a rejected Bearer GET, once, on the original session. An old
+// response must never load credentials for a newly selected account.
+/** @throws 图片获取失败，或原会话已关闭时向封面、阅读与下载入口传播。 */
+export async function fetchSuwayomiImage(client: SuwayomiClient, url: string,
+  load: (headers?: RemoteImageCacheHeaders) => Promise<ArrayBuffer>): Promise<ArrayBuffer> {
+  // The cache lookup can outlive a session. Bind the actual request to the
+  // original client again, even if a cache key already included its headers.
+  if (!url.startsWith(client.baseUrl.replace(/\/$/, '') + '/api/v1/')) throw new Error('cover_image_suwayomi_invalid')
+  const headers = privateServerHeadersForRequest(url, client.baseUrl, await client.imageHeaders())
+  try {
+    return await load(headers)
+  } catch (error) {
+    const rejected = headers?.['Authorization']
+    const message = (error as Error).message
+    if (!rejected?.startsWith('Bearer ') ||
+      (message !== 'cover_image_http_401' && message !== 'reader_remote_image_http_401')) throw error as Error
+    return load(privateServerHeadersForRequest(url, client.baseUrl, await client.imageHeaders(rejected)))
+  }
 }
 
 function matchingServerId(configuredServerId: string, requestedServerId?: string): boolean {
@@ -288,8 +309,7 @@ async function resolveCoverRequest(
     // Opening a downloaded book after a cold start must not need a new login
     // to display a thumbnail already in this account's cache.
     const target = configuredCoverRequest(request, url)
-    target.authorize = async (): Promise<RemoteImageCacheHeaders | undefined> =>
-      privateServerHeadersForRequest(url, client.baseUrl, await client.imageHeaders())
+    target.suwayomi = client
     return target
   }
   if (request.sourceKind === ComicSourceKind.KAVITA_REMOTE) {
@@ -319,6 +339,7 @@ async function downloadCoverBytes(url: string, headers?: RemoteImageCacheHeaders
         method: http.RequestMethod.GET,
         expectDataType: http.HttpDataType.ARRAY_BUFFER,
         usingCache: false,
+        usingProtocol: sameServerOnly ? http.HttpProtocol.HTTP1_1 : undefined,
         maxRedirects: sameServerOnly ? 0 : undefined,
         header: httpHeaders(headers),
         readTimeout: 15000,
@@ -333,7 +354,7 @@ async function downloadCoverBytes(url: string, headers?: RemoteImageCacheHeaders
     if (!sameServerOnly) return await ordinary()
     return await withLocalNameFallback<ArrayBuffer>(url, ordinary, async (ip: string): Promise<ArrayBuffer> => {
       const response = await requestSourceRcpHop(url, 'GET', headers ?? {}, '', 15000,
-        (): boolean => true, { ip, maxBytes: 50 * 1024 * 1024 })
+        (): boolean => true, { ip, preferHttp11: true, maxBytes: 50 * 1024 * 1024 })
       if (response.status !== 200) throw new Error(`cover_image_http_${response.status}`)
       return response.bytes
     })
@@ -415,9 +436,9 @@ export async function resolveCachedCoverImage(
   if (existing !== undefined) {
     return existing
   }
-  const response = resolved.authorize ?
-    resolved.authorize().then((headers: RemoteImageCacheHeaders | undefined): Promise<ArrayBuffer> =>
-      downloadCoverBytes(resolved.url, headers, true)) : downloadCoverBytes(resolved.url, resolved.headers)
+  const response = resolved.suwayomi ? fetchSuwayomiImage(resolved.suwayomi, resolved.url,
+    (headers?: RemoteImageCacheHeaders): Promise<ArrayBuffer> => downloadCoverBytes(resolved.url, headers, true)) :
+    downloadCoverBytes(resolved.url, resolved.headers)
   const loading = response
     .then((bytes: ArrayBuffer): Promise<string> => {
       return cache.put(resolved.url, resolved.headers, bytes, resolved.cacheNamespace)

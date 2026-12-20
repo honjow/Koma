@@ -1,6 +1,113 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { globals, evaluate, read, withoutImports } = require('./remote_server_fixture.cjs')
+const { globals, evaluate, read, withoutImports, serverRuntime } = require('./remote_server_fixture.cjs')
+
+test('Suwayomi negotiates HTTP/1.1 before login and never repeats an ambiguous write', async () => {
+  const baseUrl = 'https://library.example.org/sub'
+  const calls = []
+  const { HarmonyHttpAdapter } = serverRuntime({ http: {
+    RequestMethod: { POST: 'POST', GET: 'GET' }, HttpDataType: { STRING: 'string' }, HttpProtocol: { HTTP1_1: 0 },
+    createHttp: () => ({ destroy() {}, async request(url, options) {
+      const op = options.extraData && JSON.parse(options.extraData).query.match(/result:(\w+)/)[1]
+      calls.push([url, op, options.usingProtocol, options.header.Authorization, options.maxRedirects])
+      if (op && (options.usingProtocol !== 0 || op === 'createCategory')) {
+        throw Object.assign(Error('HTTP2 framing layer'), { code: 2300016 })
+      }
+      const result = op === 'login' ? { accessToken: 'access', refreshToken: 'refresh' } : { nodes: [] }
+      return { responseCode: 200, result: JSON.stringify({ data: { result } }), header: {} }
+    } }),
+  } })
+  const account = { server: { id: 'test', baseUrl, authKind: 'login' }, credential: { username: 'test', password: 'fixture' } }
+  const client = new globals.SuwayomiClient(account, new HarmonyHttpAdapter('Suwayomi'))
+  assert.deepEqual(await client.categories(), [])
+  await assert.rejects(client.editCategory('one'), e =>
+    globals.privateLibraryFailureMessage(e, 'Suwayomi') === 'server_hint_http2 (2300016)')
+  await new HarmonyHttpAdapter('Komga').request({ method: 'GET', url: baseUrl, headers: {} })
+  const api = baseUrl + '/api/graphql'
+  assert.deepEqual(calls, [
+    [api, 'login', 0, undefined, 0],
+    [api, 'categories', 0, 'Bearer access', 0],
+    [api, 'createCategory', 0, 'Bearer access', 0],
+    [baseUrl, undefined, undefined, undefined, undefined],
+  ])
+})
+
+test('UI_LOGIN observes a short JWT lifetime and shares a refresh across image and GraphQL requests', async () => {
+  const now = 1800000000000
+  let time = now
+  const { jwtExpiryMs, PrivateLibraryRequestError, validSuwayomiUrl } = globals
+  const { SuwayomiClient } = evaluate(withoutImports(read('remote/SuwayomiClient.ets')),
+    { jwtExpiryMs, PrivateLibraryRequestError, validSuwayomiUrl, Date: { now: () => time } })
+  const jwt = exp => 'fixture.' + Buffer.from(JSON.stringify({ exp })).toString('base64url') + '.test'
+  const calls = []
+  let refreshReply
+  const client = new SuwayomiClient({ server: { id: 's', baseUrl: 'https://fixture.invalid', authKind: 'login' },
+    credential: { username: 'test', password: 'fixture' } }, { async request({ body, headers }) {
+    const { query, variables } = JSON.parse(body)
+    const op = query.match(/result:(\w+)/)[1]
+    calls.push(op)
+    if (op === 'refreshToken') {
+      assert.equal(variables.token, 'refresh')
+      if (refreshReply) return refreshReply
+    }
+    if (op === 'categories') assert.equal(headers.authorization, 'Bearer ' + jwt(time / 1000 + 16))
+    const result = op === 'categories' ? { nodes: [] } : { accessToken: jwt(time / 1000 + 16),
+      refreshToken: op === 'login' ? 'refresh' : undefined }
+    return { status: 200, body: JSON.stringify({ data: { result } }) }
+  } })
+  const first = await client.imageHeaders()
+  time += 17000
+  const [renewed, , concurrent] = await Promise.all([client.imageHeaders(), client.categories(), client.imageHeaders()])
+  assert.notEqual(renewed.authorization, first.authorization)
+  assert.equal(renewed.authorization, concurrent.authorization)
+  assert.deepEqual(calls, ['login', 'refreshToken', 'categories'])
+  time += 17000
+  const failure = message => ({ status: 200, body: JSON.stringify({ data: { result: null },
+    errors: [{ path: ['result'], message: 'Exception while fetching data (/result) : ' + message }] }) })
+  for (const [reply, expected] of [
+    [{ status: 503, body: '' }, { kind: 'http', code: 503 }],
+    [{ status: 403, body: '' }, { kind: 'http', code: 403 }],
+    [failure('Database unavailable'), { kind: 'server_operation' }],
+    [{ status: 200, body: '{"data":{"result":{}}}' }, { kind: 'response' }],
+  ]) {
+    refreshReply = reply
+    const start = calls.length
+    await assert.rejects(client.imageHeaders(), expected)
+    assert.deepEqual(calls.slice(start), ['refreshToken'])
+  }
+  refreshReply = failure('The Token has expired.\r\n\r\ncom.auth0.jwt.exceptions.TokenExpiredException: The Token has expired.')
+  await client.categories()
+  assert.deepEqual(calls.slice(-3), ['refreshToken', 'login', 'categories'])
+})
+
+test('concurrent Suwayomi image 401s renew the original session once and stop on a second 401', async () => {
+  const baseUrl = 'https://fixture.invalid'
+  const { fetchSuwayomiImage } = evaluate(withoutImports(read('model/CoverImageCacheService.ets')), globals)
+  const ops = []
+  const client = new globals.SuwayomiClient({ server: { id: 's', baseUrl, authKind: 'login' }, credential: {} },
+    { async request({ body }) {
+      ops.push(JSON.parse(body).query.match(/result:(\w+)/)[1])
+      const result = { accessToken: 'token' + ops.length, refreshToken: 'refresh' }
+      return { status: 200, body: JSON.stringify({ data: { result } }) }
+    } })
+  await assert.rejects(fetchSuwayomiImage(client, baseUrl + '.elsewhere/api/v1/manga/1/thumbnail',
+    async () => assert.fail('unexpected request')), /suwayomi_invalid/)
+  assert.equal(ops.length, 0)
+  const image = async kind => fetchSuwayomiImage(client, baseUrl + '/api/v1/manga/1/' +
+    (kind === 'cover' ? 'thumbnail' : 'chapter/1/page/0'), async headers => {
+    if (headers.Authorization === 'Bearer token1') throw Error(kind + '_image_http_401')
+    return headers.Authorization
+  })
+  assert.deepEqual(await Promise.all([image('cover'), image('reader_remote')]), ['Bearer token2', 'Bearer token2'])
+  assert.deepEqual(ops, ['login', 'refreshToken'])
+  const url = baseUrl + '/api/v1/manga/1/thumbnail'
+  await assert.rejects(fetchSuwayomiImage(client, url, async () => { throw Error('cover_image_http_403') }), /http_403/)
+  assert.equal((await client.imageHeaders('Bearer token1')).authorization, 'Bearer token2')
+  const fail = async () => { throw Error('cover_image_http_401') }
+  await assert.rejects(fetchSuwayomiImage(client, url, fail), /http_401/)
+  await assert.rejects(fetchSuwayomiImage(client, url, async () => { client.close(); return fail() }), { kind: 'credentials' })
+  assert.deepEqual(ops, ['login', 'refreshToken', 'refreshToken'])
+})
 
 test('only the current Suwayomi detail may offer a public link and a receipt cannot clear it', async () => {
   const baseUrl = 'https://books.example.org:8443'

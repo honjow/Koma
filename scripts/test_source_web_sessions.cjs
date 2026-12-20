@@ -38,6 +38,7 @@ function credentialFixture(verifyHop) {
   const descriptor = moduleFrom('SourceAuthenticationDescriptor', () => ({ url: { URL } }))
   const mocks = name => {
     if (name === '../Sha256') return moduleFrom('../Sha256', mocks)
+    if (name === '../JwtExpiry') return moduleFrom('../JwtExpiry', mocks)
     if (name === '@kit.AssetStoreKit') return { asset }
     if (name === '@kit.ArkTS') return { buffer: { from }, util: { generateRandomUUID: () => crypto.randomUUID(),
       Base64Helper: class { decodeSync(value) { return new Uint8Array(Buffer.from(value, 'base64')) } } } }

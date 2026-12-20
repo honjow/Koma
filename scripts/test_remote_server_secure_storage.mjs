@@ -203,6 +203,7 @@ const replies = [
 ]
 const { HarmonyHttpAdapter } = runtime.serverRuntime({ http: {
   RequestMethod: { GET: 'GET', POST: 'POST' }, HttpDataType: { STRING: 'string' },
+  HttpProtocol: { HTTP1_1: 0 },
   InterceptorType: { REDIRECTION: 'REDIRECTION' },
   HttpInterceptorChain: class {
     addChain([stop]) { this.stop = stop; return true }

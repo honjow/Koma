@@ -1,4 +1,4 @@
-import { buffer, util } from '@kit.ArkTS'
+import { jwtExpiryMs } from '../JwtExpiry'
 import { webview } from '@kit.ArkWeb'
 import { SourceWebTokenDescriptor, sourceAuthenticationOrigin } from './SourceAuthenticationDescriptor'
 import { requestSourceRcpHop, sourceRcpResponseText } from './SourceRcpTransport'
@@ -9,16 +9,8 @@ export interface SourceWebTokenValue {
 }
 
 export function parseSourceWebAccessToken(token: string): SourceWebTokenValue | undefined {
-  if (token.length > 8192 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) return undefined
-  try {
-    let payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    payload = payload.padEnd(Math.ceil(payload.length / 4) * 4, '=')
-    const bytes = new util.Base64Helper().decodeSync(payload)
-    const claims = JSON.parse(buffer.from(bytes).toString('utf8')) as Record<string, Object>
-    const exp = claims?.['exp']
-    if (typeof exp !== 'number' || !Number.isSafeInteger(exp * 1000) || !Number.isInteger(exp) || exp <= 0) return undefined
-    return { token, expiresAt: exp * 1000 }
-  } catch (_error) { return undefined }
+  const expiresAt = jwtExpiryMs(token)
+  return expiresAt === undefined ? undefined : { token, expiresAt }
 }
 
 /** Read one value in the active main document. It is never published as WebView session data.

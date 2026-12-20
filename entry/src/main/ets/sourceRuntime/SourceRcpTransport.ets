@@ -8,6 +8,7 @@ export interface SourceRcpHopOptions {
   ip?: string
   maxBytes?: number
   freshHttp11?: boolean
+  preferHttp11?: boolean
   onProgress?: (loaded: number, total: number) => void
 }
 
@@ -43,12 +44,13 @@ export async function requestSourceRcpHop(fullUrl: string, method: string, heade
   const transfer: rcp.TransferConfiguration = {
     autoRedirect: false, timeout: { connectMs: timeoutMs, transferMs: timeoutMs, inactivityMs: timeoutMs },
   }
-  if (options.freshHttp11 === true) {
-    transfer.connectionReusePolicy = 'forbidden'
-    // Keep the same boundary as SOURCE_FRESH_HTTP_MIN_SDK even for direct callers.
+  if (options.freshHttp11 === true) transfer.connectionReusePolicy = 'forbidden'
+  if (options.freshHttp11 === true || options.preferHttp11 === true) {
+    // A source requesting a fresh HTTP/1.1 connection requires API 26.
+    // Suwayomi's .local DNS fallback must remain usable on API 23–25.
     if (deviceInfo.apiAvailable('26.0.0')) {
       transfer.httpVersionSelectCallback = (_target: rcp.URL): rcp.HttpVersion => '1.1'
-    } else {
+    } else if (options.freshHttp11 === true) {
       throw new SourceRcpTransportFailure('unsupported')
     }
   }
@@ -110,6 +112,11 @@ export async function requestSourceRcpHop(fullUrl: string, method: string, heade
   } catch (error) {
     if (error instanceof SourceRcpTransportFailure) throw error
     const code = (error as SourceRcpTransportFailure).code
+    if (!failure && options.preferHttp11 && code === 1007900016) {
+      const framing = new SourceRcpTransportFailure('network_error', true)
+      framing.code = code
+      throw framing
+    }
     throw new SourceRcpTransportFailure(failure.length > 0 ? failure : code === 1007900028 ? 'timeout' : 'network_error', true)
   } finally { clearInterval(timer); session.close() }
 }
