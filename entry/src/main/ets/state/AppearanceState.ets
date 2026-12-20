@@ -39,7 +39,12 @@ export function normalizeAppearanceDetailTransitionMode(mode: string): string {
 export class AppearanceState {
   @Trace detailTransitionMode: string = DEFAULT_DETAIL_TRANSITION_MODE
   @Trace animationSpeed: AnimationSpeed = AnimationSpeed.BALANCED
-  @Trace materialLevel: MaterialLevel = MaterialLevel.ADAPTIVE
+  // A hand-picked Adaptive must survive a device preset of Off and a settings reload.
+  @Trace materialLevelOverride: MaterialLevel | undefined = undefined
+  @Trace materialLevelPreset: MaterialLevel = MaterialLevel.ADAPTIVE
+  get materialLevel(): MaterialLevel {
+    return this.materialLevelOverride ?? this.materialLevelPreset
+  }
   @Trace detailEntryMode: MangaDetailEntryMode = MangaDetailEntryMode.AUTO
   @Trace detailReadStyle: MangaDetailReadStyle = MangaDetailReadStyle.TINTED
   @Trace detailReadOpacity: number = DETAIL_READ_OPACITY_DEFAULT

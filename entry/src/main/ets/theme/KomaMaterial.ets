@@ -5,6 +5,20 @@ import { BlurStrategy, hdsMaterial, HdsNavigationTitleBarStyle, ScrollEffectType
 import { MaterialLevel } from '../model/AppearancePreferenceValues'
 import { connectAppearanceState } from '../state/AppearanceState'
 
+export function komaDeviceMaterialPreset(): MaterialLevel {
+  if (deviceInfo.apiAvailable('26.0.0')) {
+    try {
+      const tier = uiMaterial.getGlobalMaterialLevel()
+      if (tier === uiMaterial.MaterialLevel.GENTLE || tier === uiMaterial.MaterialLevel.SMOOTH) {
+        return MaterialLevel.OFF
+      }
+    } catch (_) {
+      // Keep the existing default if the device cannot report a tier.
+    }
+  }
+  return MaterialLevel.ADAPTIVE
+}
+
 // This choice belongs to the device. Read it at the surface that paints the effect,
 // so a retained tab can update without replacing its content or losing scroll state.
 export function komaBlurDisabled(): boolean {

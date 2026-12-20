@@ -36,6 +36,16 @@ function load(available, uiMaterial, state = { materialLevel: 'adaptive' }, hdsM
   return { ...evaluate('./KomaPopupOptions'), ...evaluate('./KomaMaterial') }
 }
 
+test('the device preset follows the system material tier and falls back safely when unavailable', () => {
+  const native = { Material: { empty: {} }, MaterialLevel: { EXQUISITE: 0, GENTLE: 1, SMOOTH: 2 } }
+  for (const [tier, expected] of [[0, 'adaptive'], [1, 'off'], [2, 'off'], [99, 'adaptive']]) {
+    const api = load(true, { ...native, getGlobalMaterialLevel: () => tier })
+    assert.equal(api.komaDeviceMaterialPreset(), expected)
+  }
+  const unavailable = load(true, { ...native, getGlobalMaterialLevel() { throw Error('unavailable') } })
+  assert.equal(unavailable.komaDeviceMaterialPreset(), 'adaptive')
+})
+
 test('light keeps HDS glass and softens the shelf and search material before off removes blur', () => {
   const state = { materialLevel: 'adaptive' }
   const empty = {}
@@ -70,6 +80,7 @@ test('API23 startup never reads the absent material enum for menus, context menu
   const state = { materialLevel: 'adaptive' }
   const noArkMaterial = new Proxy({}, { get: () => { throw Error('API26 namespace accessed') } })
   const api = load(false, noArkMaterial, state)
+  assert.equal(api.komaDeviceMaterialPreset(), 'adaptive')
   const menu = { placement: 'bottom', offset: { x: 1, y: 2 } }
   const context = { responseType: 'long-press' }
   const sheet = { height: 480, onDisappear: () => {} }

@@ -58,10 +58,11 @@ export const MATERIAL_LEVEL_LABELS: Record<MaterialLevel, string> = {
   [MaterialLevel.OFF]: 'appearance_material_off',
 }
 
-export function normalizeMaterialLevel(value: Object): MaterialLevel {
+export function savedMaterialLevel(value: Object): MaterialLevel | undefined {
+  if (value === MaterialLevel.ADAPTIVE) return MaterialLevel.ADAPTIVE
   if (value === MaterialLevel.LIGHT) return MaterialLevel.LIGHT
   if (value === MaterialLevel.OFF) return MaterialLevel.OFF
-  return MaterialLevel.ADAPTIVE
+  return undefined
 }
 
 export enum AnimationSpeed {

@@ -2,7 +2,7 @@ import { SuwayomiSelectionFilters } from './SuwayomiFilters'
 import { SuwayomiWork } from '../model/SuwayomiWork'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
-import { komaHdsMaterial, komaBlurDisabled, komaTitleBarStyle } from '../theme/KomaMaterial'
+import { komaDeviceMaterialPreset, komaHdsMaterial, komaBlurDisabled, komaTitleBarStyle } from '../theme/KomaMaterial'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ReadButtonBounds, ReaderCardBounds, ReaderCardEntry, ReaderEntrySurface, readerCardBounds } from '../state/ReaderEntrySurface'
 import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
@@ -5527,6 +5527,9 @@ struct Index {
   }
 
   aboutToAppear(): void {
+    // ArkUI can still report SMOOTH for all devices during ability creation.
+    // Resolve in the root UI context before the shelf and its controls are built.
+    this.appearanceState.materialLevelPreset = komaDeviceMaterialPreset()
     this.healthSchedulerMounted = true
     this.miniBarEntry.readButtonBounds = (): ReadButtonBounds | undefined => this.resumeMiniBarBounds()
     this.resumeMiniBarContent = new ComponentContent<ResumeMiniBarContentParams>(this.getUIContext(),

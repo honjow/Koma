@@ -522,6 +522,28 @@ test('detail entry respects the saved override and rolls back a failed write', a
   assert.equal(f.state.detailEntryMode, 'smooth')
 })
 
+test('a device preset remains local and a manual choice wins across reloads, including explicit adaptive', async () => {
+  const f = fixture(), store = new f.Store(f.context)
+  await store.load()
+  f.state.materialLevelPreset = 'off'
+  assert.equal(f.state.materialLevel, 'off')
+  await store.load()
+  assert.equal(f.state.materialLevel, 'off')
+  assert.equal(f.values.has('appearance.materialLevel'), false)
+  f.failNextFlush()
+  await assert.rejects(store.saveMaterialLevel('light'), /disk full/)
+  await store.load()
+  assert.equal(f.state.materialLevel, 'off')
+  for (const level of ['adaptive', 'light', 'off']) {
+    await store.saveMaterialLevel(level)
+    const restart = fixture()
+    restart.values.set('appearance.materialLevel', f.values.get('appearance.materialLevel'))
+    await new restart.Store(restart.context).load()
+    restart.state.materialLevelPreset = level === 'off' ? 'adaptive' : 'off'
+    assert.equal(restart.state.materialLevel, level)
+  }
+})
+
 test('only a successful local save changes the material level, independently of motion speed', async () => {
   const f = fixture(), store = new f.Store(f.context)
   await store.load()

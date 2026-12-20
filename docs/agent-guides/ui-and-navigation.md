@@ -16,7 +16,7 @@
 - 默认只放标题和控件或当前值。确实影响选择或有误操作风险才补说明。各语言短文案省略句末句号，中文词间不加空格，正式正文和原文引用除外。语言名称用各自原名。[语言设置](../../scripts/test_language_settings.cjs)
 - 自定义主题色在半模态中预览，确认并保存成功后才全局应用。图标选择反映系统已生效的结果，会员权限只影响新选择。设置、搜索和实际入口的可用性一致。
 - 普通半模态用原生双向绑定。需接管关闭、返回或关闭后续操作时用 `KomaManagedSheet`。内页优先处理返回，一次展示只清理一次。留白和滚动透底由 `KomaModalScaffold` 统一处理，网页保持全幅。双按钮左取消、右确认。[关闭与回弹](../../scripts/test_managed_sheet_dismissal.cjs)
-- 菜单锚点和生命周期归 `KomaMenuController`。光感由 `KomaMaterial` 和 `KomaPopupOptions` 统一处理。本机默认自适应，轻量仍模糊，关闭去掉模糊但保留透明和边缘渐隐。封面与正文效果独立。低版本判断须早于新 API 的枚举求值。[材质与回退](../../scripts/test_popup_options_compat.cjs)
+- 菜单锚点和生命周期归 `KomaMenuController`。光感由 `KomaMaterial` 和 `KomaPopupOptions` 统一处理。本机手选优先。应用创建时可能误报低档，在首页首次构建前才取系统光感等级。中低档预设关闭，高档或取不到等级时自适应。轻量仍模糊，关闭保留半透明和边缘渐隐。封面与正文效果独立。低版本判断须早于新 API 的枚举求值。[材质与回退](../../scripts/test_popup_options_compat.cjs)
 
 ## 动效速度与入场
 
