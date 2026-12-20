@@ -23,7 +23,7 @@ const ports = {
   '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
   './KomaContentStorage': { ensureKomaContentStorageBase: async context => context.filesDir,
     komaRuntimeStorageKey: context => context.filesDir },
-  '@kit.ArkTS': { buffer: Buffer },
+  '@kit.ArkTS': { buffer: Buffer, taskpool: { execute: async (worker, batch) => worker(structuredClone(batch)) } },
   '@kit.CoreFileKit': { fileIo: { accessSync: () => false } },
   '../i18n/AppStrings': { AppStrings: { get: key => key } },
   '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {}, debug() {}, error() {}, exception() {} } },
@@ -84,9 +84,10 @@ test('legacy EPUB page anchoring survives restart and a failed write leaves prog
   assert.equal(cold.getProgress('epub').updatedAt, before.updatedAt)
 })
 
-test('new ZIP imports and old persisted ZIPs both turn from image 9 to images 10 and 11', () => {
+test('new ZIP imports and old persisted ZIPs both turn from image 9 to images 10 and 11', async () => {
   const { buildComicFromArchive } = load('import/ArchiveImportService')
-  const { correctedLocalZipPages, isPersistedLocalZip } = load('import/LocalZipPageOrder')
+  const { prepareLocalZipRepairs, isPersistedLocalZip } = load('import/LocalZipPageOrder')
+  const correctedLocalZipPages = async chapter => (await prepareLocalZipRepairs([chapter], () => true))[0]?.ordered
   const { createReaderSessionConfigFromComic } = load('model/ReaderSessionStore')
   const names = Array.from({ length: 12 }, (_, index) => `${index + 1}.jpg`)
   const byCharacter = names.slice().sort()
@@ -95,14 +96,14 @@ test('new ZIP imports and old persisted ZIPs both turn from image 9 to images 10
     entries: byCharacter.map(path => ({ path })), orderedImagePaths: order }).comic
   const fresh = importBook(undefined)
   assert.deepEqual(clone(fresh.chapters[0].pages.map(page => page.fileName)), names)
-  assert.equal(correctedLocalZipPages(fresh.chapters[0]), undefined)
+  assert.equal(await correctedLocalZipPages(fresh.chapters[0]), undefined)
 
   const legacy = importBook(byCharacter)
   const chapter = legacy.chapters[0]
   assert.equal(isPersistedLocalZip(legacy), true)
   assert.deepEqual(clone(chapter.pages.slice(0, 4).map(page => page.fileName)), ['1.jpg', '10.jpg', '11.jpg', '12.jpg'])
   const oldImageTen = chapter.pages[1]
-  const ordered = correctedLocalZipPages(chapter)
+  const ordered = await correctedLocalZipPages(chapter)
   assert.deepEqual(clone(ordered.map(page => page.fileName)), names)
   assert.equal(ordered[9].id, oldImageTen.id)
   assert.equal(ordered[9].uri, oldImageTen.uri)
@@ -126,6 +127,30 @@ test('new ZIP imports and old persisted ZIPs both turn from image 9 to images 10
   assert.equal(cold.reconcileLocalArchivePositions(legacy.id, chapter.id, config.pageIds, true), true)
   assert.equal(cold.getProgress(legacy.id).pageIndex, 9)
   assert.equal(cold.getProgress(legacy.id).updatedAt, savedTimestamp)
+})
+
+test('ZIP repair skips ambiguous chapters, drops stale work and never mutates the old catalog', async () => {
+  const { prepareLocalZipRepairs, matchesLocalZipRepair } = load('import/LocalZipPageOrder')
+  const entry = (name, index) => ({ id: 'p' + index, index, uri: 'file:///root/import/b/extract/' + name + '.jpg' })
+  const original = { id: 'c', pageCount: 3, pages: [1, 10, 2].map(entry) }
+  const badId = clone(original), badPath = clone(original), missing = clone(original), custom = clone(original)
+  badId.pages[1].id = badId.pages[0].id
+  badPath.pages[1].uri = badPath.pages[0].uri
+  missing.pageCount++
+  custom.pages.reverse()
+  const chapters = [badId, badPath, missing, custom, original]
+  let active = true
+  const pending = prepareLocalZipRepairs(chapters, () => active)
+  active = false
+  assert.equal((await pending).length, 0)
+  const repairs = await prepareLocalZipRepairs(chapters, () => true)
+  assert.equal(repairs.length, 1)
+  assert.equal(repairs[0].index, 4)
+  assert.equal(matchesLocalZipRepair(chapters, repairs[0]), true)
+  assert.deepEqual(clone(repairs[0].ordered.map(p => p.id)), ['p0', 'p2', 'p1'])
+  assert.deepEqual(original.pages.map(p => p.index), [0, 1, 2])
+  original.pages[1].uri = 'file:///root/import/b/extract/changed.jpg'
+  assert.equal(matchesLocalZipRepair(chapters, repairs[0]), false)
 })
 
 test('target preparation reuses a complete preview but rejects a changed source, route or incomplete catalog', async () => {

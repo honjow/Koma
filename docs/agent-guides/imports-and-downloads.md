@@ -4,7 +4,7 @@
 
 - 系统选择文件后整批确认，默认保存副本。取消不入库、不留授权。逐本提交，失败继续下一本，按实际入库数反馈。
 - 副本只读应用留存文件。读取原文件只持有所选文件的读权。重新关联先确认同一原件、页序和进度，成功落库后才释放旧权限。详情导出或分享唯一原件，章节操作只导出该章的 CBZ。
-- ZIP、CBZ 对包内完整图片路径自然排序。旧页表仅在完整且能唯一对应时更正，续读跟着原图走，保留章节和页身份。EPUB 用书内阅读顺序。PDF 按页渲染。不要用书架排序代替页序验证。[多目录和归档](../../scripts/test_local_import_multichapter.cjs) · [旧 ZIP 续读](../../scripts/test_source_manga_migration.cjs) · [旧 EPUB](../../scripts/test_legacy_epub_order.cjs)
+- ZIP、CBZ 对包内完整图片路径自然排序。旧页表把图片路径交给后台核对一次，仅在完整且能唯一对应时更正。提交前复核打开请求、目录和原页，续读跟着原图走，保留章节和页身份。EPUB 用书内阅读顺序。PDF 按页渲染。不要用书架排序代替页序验证。[多目录和归档](../../scripts/test_local_import_multichapter.cjs) · [旧 ZIP 续读](../../scripts/test_source_manga_migration.cjs) · [旧 EPUB](../../scripts/test_legacy_epub_order.cjs)
 - 保留用户修改的资料、分类、笔记、封面和未变章节的进度。作者优先用元数据，缺失时识别文件名中的 `[社团(作者)]` 或 `[作者]`，识别不了显示「作者未知」。
 
 ## 文件夹与移出

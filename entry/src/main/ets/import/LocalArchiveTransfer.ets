@@ -11,7 +11,7 @@ import { parsePdfPageUri, renderPdfPage } from './PdfPageService'
 import { archiveImageSuffix, getBaseName, isSupportedArchivePath } from './ImageSortUtils'
 import { openLocalFolderArchive, removeLocalFolderArchive } from './LocalFolderArchiveReader'
 import { linkedChapterPages, openLinkedArchive, verifiedLinkedArchive } from './LocalLinkedArchive'
-import { correctedLocalZipPages, isPersistedLocalZip } from './LocalZipPageOrder'
+import { isPersistedLocalZip, prepareLocalZipRepairs } from './LocalZipPageOrder'
 import { managedLocalArchivePath } from './ManagedLocalArchive'
 
 /** A folder may represent several documents, or just loose images. There
@@ -141,7 +141,9 @@ export async function writeLocalChapter(cacheDir: string, comic: Comic, chapter:
         pages = opened.pages
       }
     } else if (isPersistedLocalZip(comic)) {
-      pages = correctedLocalZipPages(chapter) ?? pages
+      const repairs = await prepareLocalZipRepairs([chapter], isActive)
+      if (!isActive()) throw new Error(CHAPTER_ARCHIVE_CANCELED)
+      pages = repairs[0]?.ordered ?? pages
     }
     if (pages.length === 0 || (chapter.pageCount > 0 && pages.length !== chapter.pageCount)) {
       throw new Error('chapter_archive_read_failed')
