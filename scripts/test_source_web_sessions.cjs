@@ -1340,6 +1340,13 @@ test('authentication service keeps input outside source requests and retires que
         assert.ok(call.id)
         assert.equal(f.host.credentialRequestAllowed(call.id, scope.credentialGrantId, 'https://other.invalid/'), false)
         const expectedUrl = entry.authentication.loginUrls ? reply.authentication.loginUrl : auth.loginUrl
+        if (req.operation === 'refresh_authentication') {
+          assert.equal((await f.rpc(scope, 'credential_input')).ok, false)
+          assert.equal(f.host.credentialRequestAllowed(call.id, scope.credentialGrantId, expectedUrl), true)
+          assert.equal(f.host.credentialRequestAllowed(call.id, scope.credentialGrantId, auth.loginUrl), false)
+          assert.ok(req.hostFeatures.includes('source_authentication_refresh_v1'))
+          return JSON.stringify({ ok: true, operation: req.operation, data: { authenticated: true } })
+        }
         if (req.operation === 'authenticate') {
           assert.equal((await f.rpc(scope, 'credential_input')).credentials.password, 'synthetic-password')
           assert.equal(f.host.credentialRequestAllowed(call.id, scope.credentialGrantId, expectedUrl), true)
@@ -1395,6 +1402,10 @@ test('authentication service keeps input outside source requests and retires que
   reply.authentication = { ...entry.authentication, loginUrl: 'https://mirror.invalid/auth' }
   await native.run('get_authentication')
   assert.equal(native.loginUrl, reply.authentication.loginUrl)
+  reply.refreshNeeded = true
+  assert.equal(await native.run('get_authentication'), true)
+  assert.deepEqual(calls.slice(-2).map(raw => JSON.parse(raw).operation), ['get_authentication', 'refresh_authentication'])
+  assert.equal(native.cachedStatus().authenticated, true)
   assert.equal(await native.run('authenticate', 'synthetic-user', 'synthetic-password'), true)
   reply.authentication = { ...reply.authentication, sessionCookieNames: ['extra'] }
   await assert.rejects(native.run('get_authentication'), /invalid_response/)

@@ -15,7 +15,7 @@ export function sourceHostFeatures(): string[] {
   // Check layout support separately: an older text_page_image_v1 host
   // cannot render them, even if a saved source preference remains enabled.
   const features = ['text_page_image_v1', 'source_text_layout_v1', 'text_page_image_zaimanhua_comments_v1', 'source_text_page_request_v1', 'source_setting_observations_v1', 'source_chapter_exclusions_v1', 'source_setting_uuid_list_v1', 'source_public_cookie_override_v1', 'source_homepage_choices_v1', 'source_settings_context_v1', 'source_http_batch_v1', 'source_filter_scope_header_v1', 'source_filter_fetching_v1', 'source_filter_tristate_v1', 'chapter_reading_order_v1', 'chapter_reading_variants_v1', 'source_private_session_v1', 'source_page_image_processing_v1', 'source_chapter_identity_v1', 'source_java_regex_v1', 'source_page_text_overlay_v1', 'source_authentication_v1', 'source_private_session_process_v1', 'source_private_session_replace_v1', 'source_required_image_decode_jm_stripes_v1', 'source_setting_positive_integer_v1', 'source_dns_bootstrap_v1',
-    'source_anonymous_http_v1', 'source_native_cookie_session_v1', 'source_http_response_url_v1',
+    'source_anonymous_http_v1', 'source_native_cookie_session_v1', 'source_authentication_refresh_v1', 'source_http_response_url_v1',
     'source_http_response_metadata_v1', 'source_web_token_v1',
     'source_http_bytes_v1', 'source_http_cookie_session_v1',
     'source_http_headers_v1', 'source_http_request_bytes_v1',
@@ -43,7 +43,7 @@ export function sourceRequestWithHostFeatures(requestJson: string, challengeCaus
     if (request !== null && !Array.isArray(request) &&
       ['search', 'get_manga', 'get_listings', 'get_manga_list', 'get_home', 'get_filters',
         'get_settings', 'get_chapters', 'get_pages', 'get_comments', 'get_image_request',
-        'get_authentication', 'authenticate', 'logout'].includes(request['operation'] as string)) {
+        'get_authentication', 'refresh_authentication', 'authenticate', 'logout'].includes(request['operation'] as string)) {
       const args = request['args'] as Record<string, Object | undefined> | undefined
       if (typeof args?.['mangaUrl'] === 'string') {
         // Cover requests carry the work ID in pageId. Body pages resolve the

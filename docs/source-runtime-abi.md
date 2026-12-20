@@ -75,6 +75,7 @@
 | get_settings | koma_source_get_settings |
 | get_image_request | koma_source_get_image_request |
 | get_authentication（可选） | koma_source_get_authentication |
+| refresh_authentication（可选） | koma_source_refresh_authentication |
 | authenticate（可选） | koma_source_authenticate |
 | logout（可选） | koma_source_logout |
 
@@ -338,6 +339,8 @@ JSON POST 使用 HTTP 信封的 `body` 字段传入已经序列化的正文字�
 有包声明的源明确返回 `auth_required` 时，宿主在打开该源时显示统一的登录提示和登录按钮。源声明登录方式、官方入口和字段标签，宿主负责账号表单或网页跳转、取消和返回。仅在部分作品需要登录的源可在受限操作返回同一状态，公开入口照常工作。无登录声明的旧源保留原网页验证入口。
 
 `source_authentication_v1` 由Host公共入口消费包声明 `authentication`。`kind:"credentials"` 要求精确HTTPS `loginUrl`、`credentialStorage:"private"|"memory"`，可给 `usernameLabel/passwordLabel`。表单复用公共Modal/输入/按钮，显示真实HTTPS域与账号材料保存用途；private表示源依原协议将账号密码与token安全存入本源Asset以续登录，memory表示账号密码仅本次输入。凭据不属于普通settings、备份或诊断。`kind:"web"` 不带原生凭据保存声明，登录origin必须在包明确的 `webSessionOrigins`；复用既有Web会话、实际UA与显式完成授权。
+
+`source_authentication_refresh_v1` 允许原生 Cookie 书源在账号页按需续期。书源只在宿主支持且所选域存在待续期凭据时，随本地状态返回 `refreshNeeded:true`。宿主确认描述与镜像、释放只读授权后，单独调用一次 `refresh_authentication`。仅允许当前登录域，不提供表单凭据。该操作返回 `data.authenticated`，不递归续期。临时网络错误不得清除原会话或将状态检查失败当作未登录。旧宿主和未声明续期的书源沿用原流程。
 
 `get_authentication` 不访问网络。输入为本源设置和公开的 `settingObservations`，返回 `data:{authentication:descriptor,authenticated:boolean}`。凭据登录的描述必须与包声明一致。网页登录可返回当前镜像的 `loginUrl`，但类型不可变且 HTTPS 来源必须已在包内声明。`authenticate` 和 `logout` 返回 `data.authenticated`，不得附带令牌或原始私有响应。
 

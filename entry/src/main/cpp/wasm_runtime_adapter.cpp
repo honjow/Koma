@@ -523,7 +523,8 @@ std::string ExtractOperation(const std::string &requestJson)
                 operation == "get_pages" || operation == "get_comments" || operation == "get_listings" ||
                 operation == "get_manga_list" || operation == "get_home" ||
                 operation == "get_filters" || operation == "get_settings" ||
-                operation == "get_authentication" || operation == "authenticate" || operation == "logout" ||
+                operation == "get_authentication" || operation == "refresh_authentication" ||
+                operation == "authenticate" || operation == "logout" ||
                 operation == "get_image_request" ||
                 operation == "test_oversized_result" ||
                 operation == "test_malformed_result") {
@@ -577,6 +578,9 @@ const char *ExportForOperation(const std::string &operation)
     }
     if (operation == "get_authentication") {
         return "koma_source_get_authentication";
+    }
+    if (operation == "refresh_authentication") {
+        return "koma_source_refresh_authentication";
     }
     if (operation == "authenticate") {
         return "koma_source_authenticate";

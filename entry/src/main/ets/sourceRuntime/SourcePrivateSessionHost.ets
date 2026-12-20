@@ -223,7 +223,7 @@ export class SourcePrivateSessionHost {
   /** UI action only. The reference travels in trusted Native context, never source args/settings. */
   static grantCredentials(sourceId: string, packageIdentity: string, origin: string, operation: string,
     username: string, password: string, current: () => boolean): string {
-    if (!['get_authentication', 'authenticate', 'logout'].includes(operation) ||
+    if (!['get_authentication', 'refresh_authentication', 'authenticate', 'logout'].includes(operation) ||
       sourceAuthenticationOrigin(origin) !== origin || sourceId.length === 0 || packageIdentity.length === 0 ||
       SourcePrivateSessionHost.bytes(username + password).length > MAX_VALUE_BYTES || !current()) throw new Error('source_login_not_allowed')
     const id = util.generateRandomUUID(true)

@@ -8200,7 +8200,7 @@
       "kind": "pending_verification",
       "priority": "用户直接要求",
       "owner": "device_preparation 宿主实现，Root 审查和 237 验收",
-      "status": "登录入口及账号缓存修复已发布，真实账号登录待验证",
+      "status": "登录入口及账号缓存修复已发布，Komiic 账号页续期已隔离验证，真实账号登录及自然到期待验证",
       "reportedAt": null,
       "reportedDate": "2026-11-05",
       "reportedAtSource": "本会话用户要求必须登录的源在未登录页面明确说明并提供快捷入口，参考Mihon；精确消息时刻未核实。",
@@ -15768,6 +15768,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "komiic-renew-1220",
+      "at": "2026-12-20T21:39:27+08:00",
+      "itemId": "SOURCE_EXPLICIT_LOGIN_ENTRY",
+      "kind": "verification",
+      "title": "Komiic 账号页在判定未登录前尝试续期",
+      "detail": "旧包在模拟过期时只看本地时间。0.1.36 与支持续期的宿主配合，在当前镜像到期前一小时内或过期后尝试续期，核实账号后写回。双镜像隔离测试、拒绝与服务异常分支、宿主会话测试和调试构建通过。用户已重新登录，原现场及真实自然到期未验证。",
+      "evidence": [
+        ".hvigor/outputs/komiic-renew1220/test.log",
+        ".hvigor/outputs/komiic-renew1220/build.log"
+      ]
+    },
     {
       "id": "detail-entry-lower-20261220",
       "at": "2026-12-20T18:33:12+08:00",

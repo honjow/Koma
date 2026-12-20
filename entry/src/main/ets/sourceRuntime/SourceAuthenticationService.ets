@@ -129,6 +129,17 @@ export class SourceAuthenticationService {
   }
   /** @throws 授权检查、登录或退出失败时向交互入口传播。 */
   async run(operation: 'get_authentication' | 'authenticate' | 'logout', username: string = '', password: string = ''): Promise<boolean> {
+    const status = await this.execute(operation, username, password)
+    if (status !== undefined) return status
+    // Local status has validated the selected origin and released its read-only
+    // grant. Renewal gets no form credentials and cannot schedule itself.
+    const renewed = await this.execute('refresh_authentication', '', '')
+    if (renewed === undefined) throw new Error('source_login_invalid_response')
+    return renewed
+  }
+
+  private async execute(operation: 'get_authentication' | 'refresh_authentication' | 'authenticate' | 'logout',
+    username: string, password: string): Promise<boolean | undefined> {
     if (operation === 'logout' && this.descriptor.webToken !== undefined) {
       if (!this.isCurrent()) throw new Error('source_login_not_allowed')
       // Drop a pending browser handoff before clearing the current private account.
@@ -200,6 +211,11 @@ export class SourceAuthenticationService {
         const sessionRevision = this.sessionRevision()
         if (operation === 'get_authentication' && beforeSession !== sessionRevision) {
           throw new Error('source_login_status_changed')
+        }
+        if (operation === 'get_authentication' && data['refreshNeeded'] === true &&
+          (this.descriptor.sessionCookieNames?.length ?? 0) > 0) {
+          SourceAuthenticationService.snapshots.delete(this.entry.sourceId)
+          return undefined
         }
         SourceAuthenticationService.snapshots.set(this.entry.sourceId, { authenticated, loginUrl: this.loginUrl,
           packageIdentity: this.packageIdentity, settingsRevision: this.settingsRevision, sessionRevision, checkedAt: Date.now() })
