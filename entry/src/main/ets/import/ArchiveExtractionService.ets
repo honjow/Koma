@@ -1,18 +1,17 @@
 import { fileIo as fs, ListFileOptions } from '@kit.CoreFileKit'
 import { taskpool } from '@kit.ArkTS'
 import { Chapter, Page, ReadingDirection, normalizeSortKey } from '../model/ComicModels'
-import { ComicZipEntry, extractNativeComicArchive, nativeComicArchive } from './NativeArchiveExtraction'
+import { extractNativeComicArchive, nativeComicArchive } from './NativeArchiveExtraction'
 import { isComicZip, readComicZipInfo } from './ComicZipPage'
 import { findExtractedEpubCover, readOrderedEpubImages } from './EpubArchiveReader'
 import { inspectPdf, pdfPageUri, renderPdfPage } from './PdfPageService'
-import { ArchiveImageChapter, archiveImageChapters } from './ArchiveImageChapters'
 import { parseLocalLibrarySidecarMetadata } from '../model/LocalLibraryMetadataService'
 import {
   ArchiveEntryCandidate,
   ArchiveImportRequest,
   ArchiveImportResult,
 } from './ArchiveImportService'
-import { buildArchiveImportTask } from './ArchiveImportWorker'
+import { archiveNameOrderTask, buildArchiveImportTask, buildIndexedZipTask, IndexedZipRequest, IndexedZipResult } from './ArchiveImportWorker'
 import {
   getBaseName,
   isEpubArchivePath,
@@ -20,7 +19,6 @@ import {
   isSupportedArchivePath,
   isSupportedImagePath,
   stripExtension,
-  compareNaturalPath,
 } from './ImageSortUtils'
 
 /** Page order and model generation are independent of the live import state.
@@ -231,39 +229,36 @@ export class ArchiveExtractionService {
     }
     // A ZIP/CBZ page holds an archive entry reference. Only retained child
     // archives need a seekable file of their own to preserve nested chapters.
-    let zipFiles: ComicZipEntry[] = []
+    let entries: ArchiveEntryCandidate[]
+    let nested: string[]
+    let importResult: ArchiveImportResult
+    let epubPaths: string[] | undefined = undefined
     if (indexedZip) {
-      zipFiles = (await nativeComicArchive.listZip(zipSource)).filter(
-        (entry: ComicZipEntry): boolean => isSafeArchiveEntryPath(entry.path))
+      const input: IndexedZipRequest = { source: zipSource, expand: request.expandNestedArchives !== false,
+        book: { archivePath: request.archivePath, extractionDir: request.extractionDir, entries: [],
+          zipPageArchive: pageArchive, comicId: request.comicId, title: request.title,
+          importedAt: request.importedAt, readingDirection: request.readingDirection } }
+      const zip = await taskpool.execute(buildIndexedZipTask, input) as IndexedZipResult
+      assertNotCancelled(request.cancelToken)
+      entries = zip.entries
+      nested = zip.nested
+      importResult = zip.importResult
     } else {
       await extractNativeComicArchive(request.sandboxZipPath, request.extractionDir)
+      assertNotCancelled(request.cancelToken)
+      entries = await this.listImageEntries(request.extractionDir)
+      const isEpub = isEpubArchivePath(request.archivePath)
+      nested = request.expandNestedArchives === false || isEpub ? [] : await this.listNestedArchives(request.extractionDir)
+      if (entries.length === 0 && nested.length === 0) {
+        throw new Error(`Archive contains no supported image pages: ${request.archivePath}`)
+      }
+      epubPaths = isEpub ? await readOrderedEpubImages(request.extractionDir) : undefined
+      importResult = await buildArchivePages({
+        orderedImagePaths: epubPaths, archivePath: request.archivePath, entries,
+        extractionDir: request.extractionDir, comicId: request.comicId, title: request.title,
+        importedAt: request.importedAt, readingDirection: request.readingDirection,
+      }, request.cancelToken)
     }
-    assertNotCancelled(request.cancelToken)
-
-    const entries: ArchiveEntryCandidate[] = indexedZip ? zipFiles.filter(
-      (entry: ComicZipEntry): boolean => isSupportedImagePath(entry.path)).map(
-      (entry: ComicZipEntry): ArchiveEntryCandidate => ({ path: entry.path, byteSize: entry.size })) :
-      await this.listImageEntries(request.extractionDir)
-    const isEpub = isEpubArchivePath(request.archivePath)
-    const nested = request.expandNestedArchives === false || isEpub ? [] :
-      (indexedZip ? zipFiles.map((entry: ComicZipEntry): string => entry.path)
-        .filter((path: string): boolean => isSupportedArchivePath(path)).sort(compareNaturalPath) :
-        await this.listNestedArchives(request.extractionDir))
-    if (entries.length === 0 && nested.length === 0) {
-      throw new Error(`Archive contains no supported image pages: ${request.archivePath}`)
-    }
-    const epubPaths = isEpub ? await readOrderedEpubImages(request.extractionDir) : undefined
-    const importResult = await buildArchivePages({
-      orderedImagePaths: epubPaths,
-      archivePath: request.archivePath,
-      entries,
-      extractionDir: request.extractionDir,
-      zipPageArchive: pageArchive,
-      comicId: request.comicId,
-      title: request.title,
-      importedAt: request.importedAt,
-      readingDirection: request.readingDirection,
-    }, request.cancelToken)
     if (epubPaths !== undefined && request.skipEpubCover !== true) {
       importResult.comic.coverUri = await findExtractedEpubCover(request.extractionDir, epubPaths)
     }
@@ -282,30 +277,10 @@ export class ArchiveExtractionService {
       // Optional metadata is not required to read the archive.
     }
 
-    const imageGroups = request.expandNestedArchives === false || !/\.zip$/i.test(request.archivePath.replace(/%2e/ig, '.')) ? [] :
-      archiveImageChapters(entries.map((entry: ArchiveEntryCandidate): string => entry.path))
-    if (nested.length > 0 || imageGroups.length > 0) {
+    if (nested.length > 0 || importResult.comic.chapters.length > 1) {
       const comic = importResult.comic
       const imagesAreCoverOnly = entries.length === 1 && stripExtension(getBaseName(entries[0].path)).toLowerCase() === 'cover'
-      const chapters: Chapter[] = []
-      if (imageGroups.length > 0) {
-        for (const group of imageGroups) {
-          const selected = new Set<string>(group.paths)
-          const groupResult = await buildArchivePages({ archivePath: request.archivePath, extractionDir: request.extractionDir,
-            zipPageArchive: pageArchive,
-            comicId: comic.id, title: group.title, importedAt: request.importedAt, readingDirection: request.readingDirection,
-            entries: entries.filter((entry: ArchiveEntryCandidate): boolean => selected.has(entry.path)) }, request.cancelToken)
-          chapters.push(groupResult.comic.chapters[0])
-        }
-        const grouped = new Set<string>()
-        imageGroups.forEach((group: ArchiveImageChapter): void => group.paths.forEach((path: string): void => { grouped.add(path) }))
-        const cover = entries.find((entry: ArchiveEntryCandidate): boolean => !grouped.has(entry.path))
-        if (cover !== undefined) {
-          comic.coverUri = comic.chapters[0].pages.find((page: Page): boolean => page.sortKey === normalizeSortKey(cover.path))?.uri
-        }
-      } else if (entries.length > 0 && !imagesAreCoverOnly) {
-        chapters.push(...comic.chapters)
-      }
+      const chapters: Chapter[] = entries.length > 0 && !imagesAreCoverOnly ? comic.chapters.slice() : []
       for (let index = 0; index < nested.length; index += 1) {
         assertNotCancelled(request.cancelToken)
         const childPath = nested[index]
@@ -343,23 +318,34 @@ export class ArchiveExtractionService {
         }
         child.importResult.comic.chapters.forEach((chapter: Chapter): void => { chapters.push(chapter) })
       }
-      chapters.sort((left: Chapter, right: Chapter): number => compareNaturalPath(left.title, right.title))
-      chapters.forEach((chapter: Chapter, chapterIndex: number): void => {
+      const order = await taskpool.execute(archiveNameOrderTask, chapters.map((chapter: Chapter): string =>
+        chapter.title)) as number[]
+      assertNotCancelled(request.cancelToken)
+      let deadline = Date.now() + 3
+      let pageCount = 0
+      for (let chapterIndex = 0; chapterIndex < order.length; chapterIndex++) {
+        const chapter = chapters[order[chapterIndex]]
         const chapterId = `${comic.id}-chapter-${chapterIndex + 1}`
         chapter.id = chapterId
         chapter.comicId = comic.id
         chapter.index = chapterIndex
         chapter.sortKey = normalizeSortKey(chapter.title)
-        chapter.pages.forEach((page: Page, pageIndex: number): void => {
+        for (let pageIndex = 0; pageIndex < chapter.pages.length; pageIndex++) {
+          if (++pageCount % 128 === 0 && Date.now() >= deadline) {
+            await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0) })
+            assertNotCancelled(request.cancelToken)
+            deadline = Date.now() + 3
+          }
+          const page = chapter.pages[pageIndex]
           page.id = `${chapterId}-page-${pageIndex + 1}`
           page.comicId = comic.id
           page.chapterId = chapterId
-        })
-      })
-      comic.chapters = chapters
+        }
+      }
+      comic.chapters = order.map((index: number): Chapter => chapters[index])
       comic.chapterCount = chapters.length
       comic.pageCount = chapters.reduce((sum: number, chapter: Chapter): number => sum + chapter.pageCount, 0)
-      if (comic.coverUri === undefined) comic.coverUri = chapters[0]?.pages[0]?.uri
+      if (comic.coverUri === undefined) comic.coverUri = comic.chapters[0]?.pages[0]?.uri
     }
 
     return {
@@ -376,9 +362,10 @@ export class ArchiveExtractionService {
     const listed = await fs.listFile(extractionDir, { recursion: true, listNum: 0 })
     const candidates = listed.map(normalizeListedEntryPath)
       .filter((path: string): boolean => isSafeArchiveEntryPath(path) && isSupportedArchivePath(path))
-      .sort(compareNaturalPath)
+    const order = await taskpool.execute(archiveNameOrderTask, candidates) as number[]
     const files: string[] = []
-    for (const candidate of candidates) {
+    for (const index of order) {
+      const candidate = candidates[index]
       if ((await fs.stat(createExtractedPagePath(extractionDir, candidate))).isFile()) files.push(candidate)
     }
     return files

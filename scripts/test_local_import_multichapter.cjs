@@ -434,13 +434,39 @@ const archiveExtraction = load('import/ArchiveExtractionService', {
   './ComicZipPage': migrationZip,
   './EpubArchiveReader': {},
   './PdfPageService': pdf,
-  './ArchiveImageChapters': load('import/ArchiveImageChapters', {
-    './ImageSortUtils': imageSort,
-    '../model/LocalLibraryFolderContract': { scanLocalLibraryFolderEntries: () => ({ series: [] }) },
-  }),
   '../model/LocalLibraryMetadataService': { parseLocalLibrarySidecarMetadata: () => ({ status: 'missing' }) },
-  './ArchiveImportWorker': load('import/ArchiveImportWorker', { './ArchiveImportService': archiveModel }),
+  './ArchiveImportWorker': load('import/ArchiveImportWorker', {
+    './ArchiveImportService': archiveModel, './NativeArchiveExtraction': { nativeComicArchive: zipNative },
+    '../model/ComicModels': models, './ImageSortUtils': imageSort,
+    './ArchiveImageChapters': load('import/ArchiveImageChapters', {
+      './ImageSortUtils': imageSort,
+      '../model/LocalLibraryFolderContract': { scanLocalLibraryFolderEntries: () => ({ series: [] }) },
+    }),
+  }),
   './ImageSortUtils': imageSort,
+})
+
+test('a ZIP with explicit chapter folders retains its cover and natural page identity after grouping', async t => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'koma-group-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const pack = path.join(dir, 'archive.zip')
+  execFileSync('python3', ['-c', [
+    'import sys, zipfile',
+    'with zipfile.ZipFile(sys.argv[1], "w") as archive:',
+    '    for path in sys.argv[2:]: archive.writestr(path, path)',
+  ].join('\n'), pack, 'Chapter 10/1.jpg', 'Chapter 2/10.jpg', 'cover.jpg', 'Chapter 2/2.jpg', '../outside.jpg'])
+  const request = { archivePath: pack, sandboxZipPath: pack, extractionDir: path.join(dir, 'extract'),
+    cleanOutputDir: false, comicId: 'book' }
+  const { comic } = (await archiveExtraction.extractArchive(request)).importResult
+  assert.deepEqual(comic.chapters.map(chapter => chapter.title), ['Chapter 2', 'Chapter 10'])
+  assert.equal(migrationZip.parseComicZipPage(comic.coverUri).entry, 'cover.jpg')
+  assert.equal(comic.pageCount, 3)
+  assert.deepEqual(comic.chapters.flatMap(chapter => chapter.pages.map(p => [p.id, p.fileName])), [
+    ['book-chapter-1-page-1', '2.jpg'], ['book-chapter-1-page-2', '10.jpg'], ['book-chapter-2-page-1', '1.jpg'],
+  ])
+  const flat = await archiveExtraction.extractArchive({ ...request, expandNestedArchives: false })
+  assert.equal(flat.importResult.comic.chapters.length, 1)
+  assert.equal(flat.importResult.comic.pageCount, 4)
 })
 
 test('folder ZIP opens without a copy, preserves nested pages, and releases the session', async t => {
