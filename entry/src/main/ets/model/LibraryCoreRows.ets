@@ -196,15 +196,28 @@ function readPageText(row: relationalStore.ResultSet, offset: number): SourceTex
   return text
 }
 
+const pageExtraColumns: string[] = [
+  'text_template', 'text_heading', 'text_request_template', 'overlay_version',
+  'required_decode_kind', 'required_decode_rows', 'required_decode_bytes', 'required_decode_pixels',
+  'comic_id_override', 'chapter_id_override',
+  'text_layout_width', 'text_layout_padding_x', 'text_layout_padding_y', 'text_layout_font_size',
+  'text_layout_heading_size', 'text_layout_gap', 'text_layout_min_height', 'text_layout_max_height',
+  'text_layout_flow', 'text_layout_overflow',
+]
+
+// Bind only the image columns if the entire work has ordinary page owners
+// and no text or decoder metadata. The writer verifies each omitted value.
+export function plainPageNulls(rows: ShelfPageRow[]): number {
+  return rows.every((row: ShelfPageRow): boolean => row.page.comicId === row.ownerId &&
+    row.page.chapterId === row.ownerChapterId && row.page.sourceText === undefined &&
+    row.page.sourceTextRequest === undefined && row.page.sourceTextOverlay === undefined &&
+    row.page.requiredImageDecode === undefined) ? pageExtraColumns.length : 0
+}
+
 export const shelfPages = new LocalDataRows<ShelfPageRow>('shelf_pages', ['comic_id', 'chapter_id', 'chapter_occurrence', 'page_id', 'page_occurrence'], [
     'list_order', 'page_index', 'file_name', 'uri', 'sort_key',
-    'width', 'height', 'byte_size', 'text_template', 'text_heading',
-    'text_request_template', 'overlay_version', 'required_decode_kind', 'required_decode_rows', 'required_decode_bytes',
-    'required_decode_pixels', 'comic_id_override', 'chapter_id_override',
-    'text_layout_width', 'text_layout_padding_x', 'text_layout_padding_y', 'text_layout_font_size',
-    'text_layout_heading_size', 'text_layout_gap', 'text_layout_min_height', 'text_layout_max_height',
-    'text_layout_flow', 'text_layout_overflow',
-  ], 'comic_id, chapter_id, chapter_occurrence, list_order',
+    'width', 'height', 'byte_size',
+  ].concat(pageExtraColumns), 'comic_id, chapter_id, chapter_occurrence, list_order',
   (entry: ShelfPageRow): LocalColumnValue[] => [
     entry.ownerId, entry.ownerChapterId, entry.chapterOccurrence,
     entry.page.id, entry.occurrence, entry.order,

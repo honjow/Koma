@@ -179,8 +179,13 @@ export class LocalDataRows<T> {
   /** Upsert only the given rows; callers that already know the affected scope avoid replacing an owner snapshot.
    * @throws 编码或批量写入失败时向调用者传播。 */
   putMany(store: relationalStore.RdbStore, records: T[], trailingNulls: number = 0): void {
-    // A large chapter receipt often has no positions. Keep explicit NULLs
-    // in the upsert so clearing an old page still writes every column.
+    this.writeBatches(store, records, trailingNulls)
+  }
+
+  /** @throws 编码不完整、非空列被省略或批量写入失败时回滚所属事务。 */
+  private writeBatches(store: relationalStore.RdbStore, records: T[], trailingNulls: number,
+    previous?: Map<string, string[]>): void {
+    // Keep explicit NULLs in the upsert so a replacement can clear old data.
     const bound = this.columnCount - trailingNulls
     if (bound < this.keyCount || bound > this.columnCount) throw new Error('invalid_local_column_count')
     const maxRows = Math.floor(900 / bound)
@@ -191,6 +196,7 @@ export class LocalDataRows<T> {
       const args: LocalColumnValue[] = []
       for (const record of batch) {
         const values = this.encode(record)
+        if (previous !== undefined && previous.size > 0) previous.delete(this.encodedKey(values))
         if (trailingNulls > 0) {
           for (let i = bound; i < values.length; i++) {
             if (values[i] !== null) throw new Error('unexpected_local_column')
@@ -249,7 +255,8 @@ export class LocalDataRows<T> {
   }
 
   /** @throws 查询、编码或写入失败时向调用者传播。 */
-  replace(store: relationalStore.RdbStore, records: T[], scopeColumn?: string, scope?: string): void {
+  replace(store: relationalStore.RdbStore, records: T[], scopeColumn?: string, scope?: string,
+    trailingNulls: number = 0): void {
     const predicate = scopeColumn === undefined ? '' : ' WHERE ' + scopeColumn + ' = ?'
     const scopeArgs: LocalColumnValue[] = scopeColumn === undefined ? [] : [scope ?? null]
     if (records.length === 0) {
@@ -257,17 +264,7 @@ export class LocalDataRows<T> {
       return
     }
     const previous = this.previousKeys(store.querySqlSync(this.selectKeys + predicate, scopeArgs))
-    const maxRows = Math.floor(900 / this.columnCount)
-    for (let start = 0; start < records.length; start += maxRows) {
-      const batch = records.slice(start, start + maxRows)
-      const args: LocalColumnValue[] = []
-      for (const record of batch) {
-        const values = this.encode(record)
-        previous.delete(this.encodedKey(values))
-        args.push(...values)
-      }
-      store.executeSync(this.batchStatement(batch.length), args)
-    }
+    this.writeBatches(store, records, trailingNulls, previous)
     for (const key of previous.values()) store.executeSync(this.deleteKey, key)
   }
 

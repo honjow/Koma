@@ -13,7 +13,7 @@ import { clampPageIndex, isDeferredFolderArchive, LIBRARY_UNCATEGORIZED_ID, loca
 import type { LibrarySmartCategory } from './LibrarySmartCategory'
 import type { SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
 import type { MihonImportIdentity, MihonImportRecord, MihonImportWork } from './MihonBackupReader'
-import { shelfChapters, shelfPages, shelfWorks, shelfWorkDetails, ShelfChapterRow, ShelfPageRow, ShelfWorkRow } from './LibraryCoreRows'
+import { plainPageNulls, shelfChapters, shelfPages, shelfWorks, shelfWorkDetails, ShelfChapterRow, ShelfPageRow, ShelfWorkRow } from './LibraryCoreRows'
 import { appendMetadataItem, appendPageContent, metadataItems, metadataRow, shelfMemberships, shelfMetadataLists,
   ShelfSharedChapter, shelfSharedChapters, shelfSharedChaptersAll, shelfSharedChaptersLocal, shelfMembershipsAll, shelfMembershipsLocal,
   shelfPageBalloons, shelfPageKey, shelfPageLines, ShelfMembershipRow, ShelfPageBalloon, ShelfPageLine, ShelfWorkListValue, ShelfWorkMetadata } from './LibraryRelations'
@@ -300,7 +300,9 @@ class ShelfWorkRows {
     shelfMembershipsLocal.replace(store, this.localMembers, scope, comicId)
     if (!replaceCatalog) return
     shelfChapters.replace(store, this.chapters, scope, comicId)
-    shelfPages.replace(store, this.pages, scope, comicId)
+    const nulls = this.works.length === 1 && this.works[0].work.localImportOrigin !== undefined ?
+      plainPageNulls(this.pages) : 0
+    shelfPages.replace(store, this.pages, scope, comicId, nulls)
     shelfPageLines.replace(store, this.lines, scope, comicId)
     shelfPageBalloons.replace(store, this.balloons, scope, comicId)
   }

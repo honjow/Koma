@@ -2389,6 +2389,17 @@ test('a picked archive publishes only after its worker commits, and a stale repl
     assert.equal(saved.chapters[0].pages[10].id, 'one-10')
     assert.equal(saved.chapters[0].pages[10].uri, 'file:///three/10.png')
     assert.equal(shelf.readWork('three'), undefined)
+    // Mixed old catalogs must retain optional columns. A later image-only
+    // replacement must explicitly clear them, including the related text rows.
+    const mixed = structuredClone(saved)
+    const text = { template: 'webtoon-author-notes', heading: 'Afterword', paragraphs: ['One', 'Two'] }
+    mixed.chapters[0].pages[10].sourceText = text
+    shelf.commitLocalImport(mixed, saved)
+    assert.deepEqual(shelf.readWork('one').chapters[0].pages[10].sourceText, text)
+    shelf.commitLocalImport(saved, mixed)
+    assert.deepEqual(shelf.readWork('one'), saved)
+    const rows = db.querySqlSync('SELECT COUNT(*) FROM shelf_page_text_lines WHERE comic_id = ?', ['one'])
+    try { assert.ok(rows.goToNextRow()); assert.equal(rows.getLong(0), 0) } finally { rows.close() }
   } finally {
     env.close()
   }
