@@ -522,6 +522,13 @@ export async function withShelfSnapshot<T>(context: common.UIAbilityContext,
   }
 }
 
+export interface LocalImportVersion {
+  id: string
+  sourcePath: string
+  createdAt: number
+  updatedAt: number
+}
+
 /** Durable shelf columns back normal mutations; compatibility snapshots remain at existing callers. */
 export class LibraryRdbStorage {
   private readonly store: relationalStore.RdbStore
@@ -1518,6 +1525,48 @@ export class LibraryRdbStorage {
     }
   }
 
+  // A committed worker transaction also invalidates live, in-flight catalog reads.
+  localImportCommitted(): void {
+    this.writeRevision += 1
+  }
+
+  /** @throws 读取排序位置失败时回滚所属写事务。 */
+  private nextWorkOrder(): number {
+    const rows = this.store.querySqlSync('SELECT COALESCE(MAX(list_order), -1) + 1 FROM shelf_work_details')
+    try {
+      return rows.goToNextRow() ? rows.getLong(0) : 0
+    } finally {
+      rows.close()
+    }
+  }
+
+  /** Only on the picker worker. Keep the batched statements on that thread:
+   * dispatching each batch separately prolongs the write lock on large books.
+   * @throws 排队期间作品被移除、修改或身份被占用时撤销整个事务。 */
+  commitLocalImport(work: PersistedComic, previous: LocalImportVersion | null): void {
+    writeUserRecords(this.store, (): void => {
+      const row = this.store.querySqlSync('SELECT list_order, source_path, created_at, updated_at ' +
+        'FROM shelf_work_details WHERE comic_id = ?', [work.id])
+      let order: number | undefined = undefined
+      try {
+        if (row.goToNextRow()) {
+          if (previous === null || previous.id !== work.id || row.getString(1) !== previous.sourcePath ||
+            row.getLong(2) !== previous.createdAt || row.getLong(3) !== previous.updatedAt) {
+            throw new Error('local_import_changed')
+          }
+          order = row.getLong(0)
+        } else if (previous !== null) {
+          throw new Error('local_import_changed')
+        }
+      } finally {
+        row.close()
+      }
+      new ShelfWorkRows([work], order ?? this.nextWorkOrder()).replace(this.store, work.id)
+      if (previous === null) this.saveSyncCollections({ present: true, works: [work] })
+    })
+    this.writeRevision += 1
+  }
+
   /** Folder imports can add and refresh works in one atomic batch. Existing
    * order and all unrelated rows remain owned by their original records.
    * @throws 创建、写入、提交或回滚事务失败时向调用者传播。 */
@@ -1662,13 +1711,7 @@ export class LibraryRdbStorage {
         this.store.executeSync(REMEMBER_LOCAL_FOLDER_EXCLUSION, [work.sourcePath, work.rootUri])
       }
       if (image.works.length > 0) {
-        const rows = this.store.querySqlSync('SELECT COALESCE(MAX(list_order), -1) + 1 FROM shelf_work_details')
-        let order = 0
-        try {
-          if (rows.goToNextRow()) order = rows.getLong(0)
-        } finally {
-          rows.close()
-        }
+        let order = this.nextWorkOrder()
         for (const work of image.works) {
           new ShelfWorkRows([work], order).replace(this.store, work.id)
           order += 1

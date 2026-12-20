@@ -16,12 +16,13 @@ import { MihonImportRecord, MihonImportWork } from './MihonBackupReader'
 import { LibrarySmartCategory, validateLibrarySmartCategories } from './LibrarySmartCategory'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import { common } from '@kit.AbilityKit'
+import { taskpool } from '@kit.ArkTS'
 import type { LocalDataReader } from './LocalDataRows'
 import { LibraryMembershipEdit, LibraryRdbStorage, LibraryReadingMetadata, LibraryShelfSyncEdits,
   LibraryShelfSyncImage, LocalFolderAvailabilityChanges, LocalFolderCategoryLink, LocalFolderCategoryWrite,
-  LocalFolderExcludedWork } from './LibraryRdbStorage'
+  LocalImportVersion, LocalFolderExcludedWork } from './LibraryRdbStorage'
 import type { LibraryChapterUpdate } from './LibraryChapterUpdates'
-import { openUserDataDatabase } from './UserDataDatabase'
+import { openPreparedUserDataWriter, openUserDataDatabase } from './UserDataDatabase'
 import {
   Chapter,
   ChapterId,
@@ -1186,6 +1187,27 @@ export function readLibraryLaunchSnapshot(database: LibraryRdbStorage, savedCate
   return { category, saved: prepareLibrary(withLegacyLibraryCategories(saved)), missing }
 }
 
+// A page save can take a synchronous write lock. The entire import transaction
+// must be able to finish even when that save is waiting on the UI thread.
+/** @throws 数据库未就绪、作品已变更或事务失败时不发布此次导入。 */
+@Concurrent
+async function commitPickedWork(context: common.Context, work: PersistedComic,
+  previous: LocalImportVersion | null): Promise<void> {
+  const store = await openPreparedUserDataWriter(context)
+  try {
+    const database = new LibraryRdbStorage(store)
+    if (!database.migrated()) throw new Error('library_database_unavailable')
+    database.commitLocalImport(work, previous)
+  } finally {
+    try {
+      await store.close()
+    } catch (error) {
+      // A failed close must not make the picker discard a committed copy.
+      DiagnosticLogger.exception('persistence', 'local_import_writer_close_failed', error as Error)
+    }
+  }
+}
+
 export class LibraryStorePersistenceService {
   private libraryStore: LibraryStore
   private adapter: LibraryStorePersistenceAdapter
@@ -1309,6 +1331,22 @@ export class LibraryStorePersistenceService {
       validateLibraryStoreDocument(saved)
       installLibrary(this.libraryStore, prepareLibrary(withLegacyLibraryCategories(saved)))
     }
+  }
+
+  /** Picker imports are local, without a remote shelf move to consume. Publish
+   * the merged book only once its complete catalog is durable.
+   * @throws 写入失败时保留原作品，交还导入入口处理临时副本。 */
+  async persistLocalImport(context: common.Context, comic: Comic, previous?: Comic): Promise<void> {
+    const database = this.databaseForEdits()
+    if (database === undefined) throw new Error('library_database_unavailable')
+    if (comic.localImportOrigin === undefined || comic.sourceRuntimeId !== undefined ||
+      comic.remoteResourceId !== undefined) throw new Error('invalid_local_import')
+    const version: LocalImportVersion | null = previous === undefined ? null :
+      { id: previous.id, sourcePath: previous.sourcePath, createdAt: previous.createdAt, updatedAt: previous.updatedAt }
+    await taskpool.execute(commitPickedWork, context, persistComic(comic), version)
+    database.localImportCommitted()
+    this.libraryStore.upsertComic(comic)
+    signalDeviceSyncChange('shelf')
   }
 
   /** Ordinary edits require a scoped writer. Whole-library encoding belongs to backup export only.

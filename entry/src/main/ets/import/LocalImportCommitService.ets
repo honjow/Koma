@@ -1,11 +1,12 @@
 import { hash } from '@kit.CoreFileKit'
+import type { common } from '@kit.AbilityKit'
 import { util } from '@kit.ArkTS'
 import { sha256HexAsync } from '../Sha256'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { Chapter, Comic, ComicSourceKind, Page, copyLocalImportOrigin, copyComicPersonalFields,
   assignComicSourceCover } from '../model/ComicModels'
 import { LibraryStore } from '../model/LibraryStore'
-import { LibraryStorePersistenceService, upsertComicAndPersistLibraryStore } from '../model/LibraryPersistence'
+import type { LibraryStorePersistenceService } from '../model/LibraryPersistence'
 import { parsePdfPageUri } from './PdfPageService'
 import { parseComicZipPage, readComicZipPage } from './ComicZipPage'
 import { isEpubArchivePath } from './ImageSortUtils'
@@ -232,7 +233,8 @@ export class LocalImportCommitService {
     return result
   }
 
-  commit(fresh: Comic, replacing?: Comic, copyHash?: (work: Comic) => Promise<string>): Promise<string | undefined> {
+  commit(fresh: Comic, context: common.Context, replacing?: Comic,
+    copyHash?: (work: Comic) => Promise<string>): Promise<string | undefined> {
     return this.runExclusive(async (): Promise<string | undefined> => {
       const samePath = findPreviousLocalImport(this.libraryStore, fresh)
       const previous = replacing === undefined ? samePath : this.libraryStore.getComic(replacing.id)
@@ -256,7 +258,7 @@ export class LocalImportCommitService {
         throw new Error('Local import changed during commit')
       }
       const merged = mergeLocalImport(latest, fresh, matches)
-      upsertComicAndPersistLibraryStore(this.libraryStore, this.persistenceService, merged)
+      await this.persistenceService.persistLocalImport(context, merged, latest)
       return previous?.localImportOrigin?.linkedArchiveHash !== undefined &&
         (merged.localImportOrigin?.linkedArchiveHash === undefined || merged.sourcePath !== previous.sourcePath)
         ? previous.localImportOrigin.sourceUris[0] : undefined

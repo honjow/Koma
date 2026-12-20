@@ -860,6 +860,8 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   const rdb = require('./user_data_rdb_fixture.cjs').createRdbPort()
   test.after(() => rdb.close())
   const rdbModules = new Map()
+  const arkts = { util: { generateRandomUUID: () => randomUUID() },
+    taskpool: { execute: async (fn, ...args) => fn(...structuredClone(args)) } }
   function dbLoad(name) {
     if (rdbModules.has(name)) return rdbModules.get(name)
     const exports = {}; rdbModules.set(name, exports)
@@ -867,8 +869,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText
     new Function('require', 'exports', js)(key => {
       if (key === '@kit.ArkData') return { relationalStore: rdb.relationalStore }
-      if (key === '@kit.ArkTS') return { util: { generateRandomUUID: () => randomUUID() },
-        taskpool: { execute: async (fn, ...args) => fn(...structuredClone(args)) } }
+      if (key === '@kit.ArkTS') return arkts
       if (key === '@kit.BasicServicesKit') return { deviceInfo: {
         deviceType: id === A ? 'phone' : 'tablet',
         marketName: id === A ? 'HUAWEI Pura 80 Pro' : 'HUAWEI MatePad Mini 悦读版',
@@ -950,6 +951,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     './LibraryTitleSort': compile('../model/LibraryTitleSort', {}),
     './LibrarySmartCategory': smart, '../i18n/AppStrings': strings, '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } } })
   const persistence = compile('../model/LibraryPersistence', {
+    '@kit.ArkTS': arkts,
     './ComicModels': comics, './LibraryStore': stores, './LibrarySmartCategory': smart, '@kit.CoreFileKit': nativeFs,
     './AppFileTextPersistence': { writeAppTextFile }, '../deviceSync/DeviceSyncSignals': signals,
     '../deviceSync/DeviceSyncData': data, '../deviceSync/DeviceSyncFacts': facts,

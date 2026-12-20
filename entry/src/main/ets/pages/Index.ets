@@ -5049,7 +5049,7 @@ struct Index {
     if (persistenceService === undefined) throw new Error('Local import persistence unavailable')
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-      const released = await this.ensureLocalImportCommitService(persistenceService).commit(comic, replacing,
+      const released = await this.ensureLocalImportCommitService(persistenceService).commit(comic, context, replacing,
         (work: Comic): Promise<string> => managedLocalArchiveHash(context, work))
       if (released !== undefined) await releaseLinkedArchive(released)
     } catch (error) {

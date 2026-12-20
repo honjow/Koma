@@ -2324,6 +2324,76 @@ test('dismiss, resume and explicitly erase keep independent work, chapter and se
   }
 })
 
+test('a picked archive publishes only after its worker commits, and a stale replacement leaves the newer edit intact', async () => {
+  let beforeWrite
+  const env = fixture(new Map(), new Map([
+    ['@kit.ArkTS', { taskpool: { async execute(worker, ...args) {
+      const request = structuredClone(args)
+      beforeWrite?.()
+      return worker(...request)
+    } } }],
+    ['./PdfPageService', { parsePdfPageUri: () => undefined }],
+    ['@kit.CoreFileKit', { fileIo: fs, hash: { hash: async file => path.basename(file) } }],
+  ]))
+  try {
+    const context = { filesDir: '/local-archive' }
+    const { LocalImportCommitService } = env.load('../import/LocalImportCommitService')
+    const { ComicSourceKind } = env.load('ComicModels')
+    const { LibraryStorePersistenceService } = env.load('LibraryPersistence')
+    const library = new (env.load('LibraryStore').InMemoryLibraryStore)()
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const shelf = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(db)
+    await shelf.migrate()
+    const service = new LibraryStorePersistenceService(library, { databaseForEdits: () => shelf })
+    const imports = new LocalImportCommitService(library, service)
+    const book = (id, time) => {
+      const sourcePath = 'file://picked.zip'
+      const pages = Array.from({ length: 137 }, (_, index) => ({
+        id: id + '-' + index, comicId: id, chapterId: id + '-chapter', index, fileName: index + '.png',
+        uri: 'file:///' + id + '/' + index + '.png', sortKey: String(index),
+      }))
+      return { id, title: id, sortTitle: id, sourceKind: ComicSourceKind.LOCAL_ARCHIVE, sourcePath,
+        localImportOrigin: { kind: 'archive', sourceUris: [sourcePath] }, preferredDirection: 'rtl',
+        chapterCount: 1, pageCount: pages.length, createdAt: time, updatedAt: time,
+        chapters: [{ id: id + '-chapter', comicId: id, title: 'chapter', sourcePath, pages, index: 0,
+          sortKey: 'chapter', pageCount: pages.length, createdAt: time, updatedAt: time }] }
+    }
+    const revision = shelf.currentWriteRevision()
+    env.failNextCommit()
+    await assert.rejects(imports.commit(book('one', 1), context), /interrupted write/)
+    assert.equal(shelf.readWork('one'), undefined)
+    assert.equal(library.getComic('one'), undefined)
+    assert.equal(shelf.currentWriteRevision(), revision)
+    let first = true
+    beforeWrite = () => {
+      assert.equal(library.getComic('one'), undefined)
+      first = false
+    }
+    await imports.commit(book('one', 1), context)
+    assert.equal(first, false)
+    assert.equal(shelf.currentWriteRevision(), revision + 1)
+    assert.equal(shelf.readWork('one').chapters[0].pages.length, 137)
+    beforeWrite = () => {
+      const edited = { ...library.getComic('one'), title: 'Edited while queued', updatedAt: 3 }
+      service.persistExistingWorks([edited], false)
+      library.upsertComic(edited)
+    }
+    await assert.rejects(imports.commit(book('two', 2), context), /local_import_changed/)
+    assert.equal(shelf.readWork('one').title, 'Edited while queued')
+    assert.equal(library.getComic('one').chapters[0].pages[10].uri, 'file:///one/10.png')
+    beforeWrite = undefined
+    await imports.commit(book('three', 4), context)
+    const saved = shelf.readWork('one')
+    assert.equal(saved.title, 'Edited while queued')
+    assert.equal(saved.chapters[0].id, 'one-chapter')
+    assert.equal(saved.chapters[0].pages[10].id, 'one-10')
+    assert.equal(saved.chapters[0].pages[10].uri, 'file:///three/10.png')
+    assert.equal(shelf.readWork('three'), undefined)
+  } finally {
+    env.close()
+  }
+})
+
 test('local shelf edits keep unrelated catalog rows and atomically save the affected memberships', async () => {
   const env = fixture()
   try {
