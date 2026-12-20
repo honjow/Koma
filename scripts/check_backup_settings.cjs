@@ -321,6 +321,9 @@ async function verifyRoundTrip() {
     'library.gridColumnWidth': 146,
     'library.gridSpacing': 'comfortable',
     'library.layoutMotion': 'synchronized',
+    // This field is a mode, not the numeric fallback from the fixture's
+    // alternating primitive values. Exercise the non-default detail route.
+    'library.randomReadingMode': 'detail',
     'library.independentPrivateShelf': true,
     'migration.selectedSources': JSON.stringify(['source-b', 'source-a']),
     'migration.matchOptions': JSON.stringify({ deepSearch: true, prioritizeChapters: false }),
@@ -440,6 +443,7 @@ async function verifyRoundTrip() {
     { name: sourceGroup.name, values: { 'source_index.repositories.v1': '[]' }, clearedKeys: [] },
     { name: sourceGroup.name, values: { 'source_index.repositories.v1': '[]', 'source_index.url': 'https://extra.example.test/' }, clearedKeys: [] },
     { name: 'koma_manga_migration_v1', values: { 'migration.selectedSources': '[1]' }, clearedKeys: [] },
+    { name: 'koma_library_filter_preferences', values: { 'library.randomReadingMode': 7 }, clearedKeys: [] },
     { name: 'koma_search_history_v1', values: { 'search.results.only': true }, clearedKeys: [] },
     { name: 'koma_search_history_v1', values: { 'search.match.mode': 'unknown' }, clearedKeys: [] },
     { name: 'koma_download_notifications_v1', values: { 'download.notifications.sound': 'unknown' }, clearedKeys: [] },
