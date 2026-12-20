@@ -57,6 +57,7 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
   const isolation = compile(read('state/KomaDeviceVerificationIsolation'), {})
   const dependencies = {
     ...isolation,
+    komaDeviceMaterialPreset: () => 'adaptive',
     DiagnosticLogger: { warn() {}, exception() {} },
     ComponentContent: class {}, wrapBuilder: builder => builder, buildResumeMiniBarContent() {},
     appReaderContinuation: { attachSourceHandlers() {} }, STARTUP_SHELF_KEY: 'startup',
@@ -97,7 +98,7 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
     libraryUpdateState = { busy: false };
     catalogFilters = { prepare: async () => {} };
     appForegroundState; libraryStore; sourceRegistry; libraryPersistenceService;
-    libraryPageUpdates = {}; miniBarEntry = {};
+    libraryPageUpdates = {}; miniBarEntry = {}; appearanceState = {};
     getUIContext() { return { getHostContext: () => getContext(), getSharedLocalStorage: () => undefined } }
     ensureLibraryPersistenceService() { return this.libraryPersistenceService }
     savedShelfCategory() { return "all" } afterTwoFrames(action) { action() }

@@ -191,6 +191,7 @@ function detailFixture() {
   const f = chapterFixture(), out = {}, notifications = [], errors = [], frames = []
   const ports = {
     exports: out, sameMangaDetail, sourceChapterDisplayRows, OfflineDownloadStatus, isOfflineDownloadTaskPending,
+    ComicSourceKind: comics.ComicSourceKind,
     refreshSourceMangaDetailAndPersistLibraryStore: persistence.refreshSourceMangaDetailAndPersistLibraryStore,
     refreshSourceComicCoverAndPersistLibraryStore: refresh,
     DiagnosticLogger: { exception: (...args) => errors.push(args) },
@@ -204,6 +205,7 @@ function detailFixture() {
   }
   new Function(...Object.keys(ports), compiled)(...Object.values(ports))
   const page = new out.Page()
+  page.chrome = { suwayomi: false }
   Object.assign(page, { detailEntryStage: out.DetailEntryStage.READY, chapters: [], sourceChaptersResolved: true, sourceDetailSettingsFingerprint: '', libraryStore: f.store, libraryPersistenceService: f.service,
     isCurrentSourceDetailRequest: () => true, sourceDetailWithRouteIdentity: detail => ({ ...detail }),
     sourceComicId: () => 'owned-work', findSourceRuntimeComic: () => f.store.getComic('owned-work'),
