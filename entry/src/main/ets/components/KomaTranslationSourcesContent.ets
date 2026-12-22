@@ -19,6 +19,8 @@ import { KomaFormTextField } from './ui/KomaFormTextField'
 import { KomaActionButton } from './ui/KomaActionButton'
 import { KomaMenuController } from './ui/KomaMenuController'
 import { KomaModalScaffold } from './KomaModalScaffold'
+import { KomaEmptyState } from './ui/KomaEmptyState'
+import { openKomaBlockingLoading } from './ui/KomaBlockingLoading'
 
 function t(key: string): string { return AppStrings.get(key) }
 
@@ -30,11 +32,13 @@ export class ModelSourcesTitleAction {
   @Trace requestId: number = 0
 }
 
-/** NextE's source list/detail responsibilities, backed by Koma's existing secure settings owner. */
+/** A shared service registry. It does not own the translation configuration draft. */
 @ComponentV2
 export struct KomaTranslationSourcesContent {
+  @Param inModal: boolean = false
   @Param titleAction: ModelSourcesTitleAction = new ModelSourcesTitleAction()
   @Local private settings: KomaTranslationSettingsSnapshot = new KomaTranslationSettingsSnapshot()
+  @Local private loadFailed: boolean = false
   @Local private editing: KomaTranslationLlmSource = new KomaTranslationLlmSource()
   @Local private editorShown: boolean = false
   @Local private ready: boolean = false
@@ -68,11 +72,16 @@ export struct KomaTranslationSourcesContent {
   }
 
   private async load(): Promise<void> {
+    this.loadFailed = false
     try {
       const value = await KomaTranslationSettings.load(this.context())
       value.llmSources.forEach((source: KomaTranslationLlmSource) => { source.codexTokens = '' })
       if (this.active) { this.settings = value; this.ready = true }
-    } catch (_error) { if (this.active) this.toast('reader_translation_settings_load_failed') }
+    } catch (_error) {
+      if (!this.active) return
+      if (this.ready) this.toast('reader_translation_settings_load_failed')
+      else this.loadFailed = true
+    }
   }
 
   private toast(key: string): void {
@@ -277,6 +286,7 @@ export struct KomaTranslationSourcesContent {
     const lifetime = this.editorLifetime
     const source = this.editing.copy()
     this.busy = true
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), t('comic_translation_configuration_saving'))
     try {
       const next = await KomaTranslationSettings.load(this.context())
       source.profile.displayName = source.profile.displayName.trim()
@@ -291,7 +301,10 @@ export struct KomaTranslationSourcesContent {
       if (close && this.editorCurrent(id, lifetime)) this.closeEditor()
       return true
     } catch (_error) { if (this.editorCurrent(id, lifetime)) this.toast('reader_translation_settings_save_failed'); return false }
-    finally { if (this.active) this.busy = false }
+    finally {
+      closeLoading()
+      if (this.active) this.busy = false
+    }
   }
 
   private confirmDelete(): void {
@@ -308,6 +321,7 @@ export struct KomaTranslationSourcesContent {
     const id = this.editing.profile.sourceProfileId
     const lifetime = this.editorLifetime
     this.busy = true
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), t('server_status_removing'))
     try {
       const next = await KomaTranslationSettings.load(this.context())
       next.llmSources = next.llmSources.filter((source: KomaTranslationLlmSource): boolean =>
@@ -318,7 +332,10 @@ export struct KomaTranslationSourcesContent {
       await this.load()
       if (this.editorCurrent(id, lifetime)) this.closeEditor()
     } catch (_error) { if (this.editorCurrent(id, lifetime)) this.toast('reader_translation_settings_save_failed') }
-    finally { if (this.active) this.busy = false }
+    finally {
+      closeLoading()
+      if (this.active) this.busy = false
+    }
   }
 
   @Builder
@@ -334,12 +351,12 @@ export struct KomaTranslationSourcesContent {
           ListDivider()
           Column({ space: ThemeConstants.SPACE_MD }) {
             KomaFormTextField({ label: t('llm_source_name'), value: this.editing.profile.displayName,
-              isEnabled: !this.busy, change: (value: string) => { this.edit('name', value) } })
+              change: (value: string) => { if (!this.busy) this.edit('name', value) } })
             if (!this.isCodexSource()) {
               KomaFormTextField({ label: t('llm_source_base_url'), value: this.editing.profile.baseUrl,
-                isEnabled: !this.busy, change: (value: string) => { this.edit('url', value) } })
+                change: (value: string) => { if (!this.busy) this.edit('url', value) } })
               KomaFormTextField({ label: t('llm_source_api_key'), value: this.editing.apiKey, isPassword: true,
-                isEnabled: !this.busy, change: (value: string) => { this.edit('key', value) } })
+                change: (value: string) => { if (!this.busy) this.edit('key', value) } })
             }
           }.padding(ThemeConstants.SPACE_MD)
         }
@@ -365,12 +382,12 @@ export struct KomaTranslationSourcesContent {
         } else {
           GroupedListSection({ inModal: true, title: t('llm_sources_title') }) {
             ConciseListRow({ title: t('llm_source_support_manga'), hasSwitch: true, showChevron: false,
-              isEnabled: !this.busy, checked: this.editing.profile.capabilities.responses,
-              switchAction: (value: boolean) => { this.capability('responses', value) } })
+              checked: this.editing.profile.capabilities.responses,
+              switchAction: (value: boolean) => { if (!this.busy) this.capability('responses', value) } })
             ListDivider()
             ConciseListRow({ title: t('llm_source_support_catalog'), hasSwitch: true, showChevron: false,
-              isEnabled: !this.busy, checked: this.editing.profile.capabilities.modelCatalog,
-              switchAction: (value: boolean) => { this.capability('catalog', value) } })
+              checked: this.editing.profile.capabilities.modelCatalog,
+              switchAction: (value: boolean) => { if (!this.busy) this.capability('catalog', value) } })
           }
           Text(t('llm_source_support_manga_hint'))
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
@@ -401,17 +418,22 @@ export struct KomaTranslationSourcesContent {
   build() {
     Column({ space: ThemeConstants.SPACE_LG }) {
       if (this.settings.llmSources.length > 0) {
-        GroupedListSection() {
+        GroupedListSection({ inModal: this.inModal }) {
           ForEach(this.settings.llmSources, (source: KomaTranslationLlmSource, index: number) => {
             if (index > 0) ListDivider()
             ConciseListRow({ title: source.profile.displayName,
               subtitle: source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL ?
                 t('llm_source_type_codex') : source.profile.baseUrl,
-              isEnabled: this.ready && !this.busy, action: () => { this.open(source) } })
+              action: () => { this.open(source) } })
           }, (source: KomaTranslationLlmSource): string => source.profile.sourceProfileId)
         }
       } else if (this.ready) {
-        ConciseListRow({ title: t('llm_sources_empty'), showChevron: false })
+        KomaEmptyState({ icon: $r('sys.symbol.cloud'), title: t('llm_sources_empty') })
+      } else if (this.loadFailed) {
+        KomaEmptyState({ title: t('reader_translation_settings_load_failed'), actionLabel: t('common_retry'),
+          showAction: true, action: (): void => { void this.load() } })
+      } else {
+        LoadingProgress().width(28).height(28).margin({ top: ThemeConstants.SPACE_XL })
       }
     }
     .width('100%')

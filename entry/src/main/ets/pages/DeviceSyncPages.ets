@@ -4,6 +4,7 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
+import { openKomaBlockingLoading } from '../components/ui/KomaBlockingLoading'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { komaToastOptions, komaShowToast, komaAlertOptions, komaPromptDialogOptions } from '../theme/KomaPopupOptions'
 import { FormTitleActionState } from '../state/FormTitleActionState'
@@ -510,57 +511,77 @@ export struct DeviceSyncConnectionPage {
 
   private async test(): Promise<void> {
     if (!this.canEditDraft()) return
+    const draft = this.draft()
     this.testing = true
     this.updateAction()
     this.tested = false
     this.error = ''
     try {
-      await appDeviceSync.test(this.draft(), [])
-      if (this.visible) this.tested = true
-    } catch (error) { if (this.visible) this.error = (error as Error).message }
+      await appDeviceSync.test(draft, [])
+      if (this.matchesDraft(draft)) this.tested = true
+    } catch (error) { if (this.matchesDraft(draft)) this.error = (error as Error).message }
     finally { this.testing = false; this.updateAction() }
+  }
+
+  private matchesDraft(draft: SyncConnectionDraft): boolean {
+    return this.visible && this.directory === draft.directory && this.username === draft.username &&
+      this.password === draft.password
   }
 
   private async save(): Promise<void> {
     if (!this.canEditDraft()) return
+    const draft = this.draft()
     this.chrome.busy = true
     this.updateAction()
     this.error = ''
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), t('device_sync_saving'))
     try {
-      await appDeviceSync.saveConfiguration(this.draft())
+      await appDeviceSync.saveConfiguration(draft)
+      closeLoading()
       if (this.visible) this.onSaved()
     } catch (error) { if (this.visible) this.error = (error as Error).message }
-    finally { this.chrome.busy = false; this.updateAction() }
+    finally {
+      closeLoading()
+      this.chrome.busy = false
+      this.updateAction()
+    }
   }
 
   build() {
     SecondaryListScaffold({ inModal: this.inModal, scroller: this.chrome.scroller, bottomPadding: ThemeConstants.SPACE_XL }) {
-      ListItem() {
-        GroupedListSection({ inModal: this.inModal, title: t('device_sync_connection'),
-          subtitle: t(this.state.configured ? 'device_sync_save_replace_detail' : 'device_sync_save_detail') }) {
-          Column({ space: ThemeConstants.SPACE_MD }) {
-            KomaFormTextField({ label: t('device_sync_address'), placeholder: 'https://', value: this.directory,
-              isEnabled: this.canEditDraft(), change: (value: string): void => { this.directory = value; this.changed() } })
-            KomaFormTextField({ label: t('device_sync_user'), value: this.username, isEnabled: this.canEditDraft(),
-              change: (value: string): void => { this.username = value; this.changed() } })
-            KomaFormTextField({ label: t('device_sync_password'), value: this.password, isPassword: true,
-              isEnabled: this.canEditDraft(), change: (value: string): void => { this.password = value; this.changed() } })
-          }.width('100%').padding(ThemeConstants.SPACE_MD)
+      if (this.loading) {
+        ListItem() {
+          Row() { LoadingProgress().width(28).height(28) }
+            .width('100%').justifyContent(FlexAlign.Center).padding({ top: ThemeConstants.SPACE_XL })
         }
-      }
-      ListItem() {
-        GroupedListSection({ inModal: this.inModal }) {
-          ConciseListRow({ title: t(this.testing ? 'device_sync_testing_draft' : this.tested ? 'device_sync_test_ok' : 'device_sync_test'),
-            subtitle: t('device_sync_test_detail'), showChevron: false,
-            isEnabled: this.canEditDraft() && this.directory.trim().length > 0,
-            action: (): void => { void this.test() } })
+      } else {
+        ListItem() {
+          GroupedListSection({ inModal: this.inModal, title: t('device_sync_connection'),
+            subtitle: t(this.state.configured ? 'device_sync_save_replace_detail' : 'device_sync_save_detail') }) {
+            Column({ space: ThemeConstants.SPACE_MD }) {
+              KomaFormTextField({ label: t('device_sync_address'), placeholder: 'https://', value: this.directory,
+                change: (value: string): void => { if (!this.chrome.busy) { this.directory = value; this.changed() } } })
+              KomaFormTextField({ label: t('device_sync_user'), value: this.username,
+                change: (value: string): void => { if (!this.chrome.busy) { this.username = value; this.changed() } } })
+              KomaFormTextField({ label: t('device_sync_password'), value: this.password, isPassword: true,
+                change: (value: string): void => { if (!this.chrome.busy) { this.password = value; this.changed() } } })
+            }.width('100%').padding(ThemeConstants.SPACE_MD)
+          }
         }
-      }
-      if (this.chrome.busy || this.error.length > 0) {
         ListItem() {
           GroupedListSection({ inModal: this.inModal }) {
-            ConciseListRow({ title: t(this.chrome.busy ? 'device_sync_saving' : 'device_sync_connection_failed'),
-              subtitle: errorText(this.error), subtitleMaxLines: 6, showChevron: false })
+            ConciseListRow({ title: t(this.testing ? 'device_sync_testing_draft' : this.tested ? 'device_sync_test_ok' : 'device_sync_test'),
+              subtitle: t('device_sync_test_detail'), showChevron: false,
+              isEnabled: this.canEditDraft() && this.directory.trim().length > 0,
+              action: (): void => { void this.test() } })
+          }
+        }
+        if (this.error.length > 0) {
+          ListItem() {
+            GroupedListSection({ inModal: this.inModal }) {
+              ConciseListRow({ title: t('device_sync_connection_failed'),
+                subtitle: errorText(this.error), subtitleMaxLines: 6, showChevron: false })
+            }
           }
         }
       }

@@ -6,6 +6,7 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { GroupedListSection } from '../components/ui/GroupedListSection'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
+import { openKomaBlockingLoading } from '../components/ui/KomaBlockingLoading'
 import { RemoteServerStore, WebDavServerRecord, remoteServerDraftErrorKey } from '../model/RemoteServerStore'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { AppStrings } from '../i18n/AppStrings'
@@ -84,6 +85,7 @@ export struct WebDavServerPage {
     }
     this.testing = true
     this.setStatus('')
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_testing'))
     try {
       const store = this.store()
       let record: WebDavServerRecord
@@ -117,6 +119,7 @@ export struct WebDavServerPage {
         this.showToast(s('webdav_toast_failed'))
       }
     } finally {
+      closeLoading()
       this.testing = false
     }
   }
@@ -126,6 +129,7 @@ export struct WebDavServerPage {
       return
     }
     this.removing = true
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_removing'))
     try {
       await this.store().clearWebDav()
       this.baseUrl = ''
@@ -140,6 +144,7 @@ export struct WebDavServerPage {
       void error
       this.setStatus('server_status_remove_failed')
     } finally {
+      closeLoading()
       this.removing = false
     }
   }
@@ -171,13 +176,13 @@ export struct WebDavServerPage {
   private FormCard() {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       Column({ space: ThemeConstants.SPACE_LG }) {
-        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://test.webdav.org/', value: this.baseUrl, isEnabled: !this.formBusy(), change: (value: string) => {
+        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://test.webdav.org/', value: this.baseUrl, change: (value: string) => {
           if (!this.formBusy() && value !== this.baseUrl) {
             this.baseUrl = value
             this.draftEdited()
           }
         } })
-        KomaFormTextField({ label: s('webdav_label_root_path'), placeholder: s('webdav_placeholder_root_path'), value: this.rootPath, isEnabled: !this.formBusy(), change: (value: string) => {
+        KomaFormTextField({ label: s('webdav_label_root_path'), placeholder: s('webdav_placeholder_root_path'), value: this.rootPath, change: (value: string) => {
           if (!this.formBusy() && value !== this.rootPath) {
             this.rootPath = value
             this.draftEdited()
@@ -188,13 +193,13 @@ export struct WebDavServerPage {
           .fontSize(ThemeConstants.FONT_SIZE_META)
           .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
-        KomaFormTextField({ label: s('common_username'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
+        KomaFormTextField({ label: s('common_username'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.username, change: (value: string) => {
           if (!this.formBusy() && value !== this.username) {
             this.username = value
             this.draftEdited()
           }
         } })
-        KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
+        KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.password, isPassword: true, change: (value: string) => {
           if (!this.formBusy() && value !== this.password) {
             this.password = value
             this.draftEdited()
@@ -260,11 +265,22 @@ export struct WebDavServerPage {
         bottomPadding: ThemeConstants.SPACE_XL,
         includeKeyboardPadding: true,
       }) {
-        ListItem() {
-          this.FormCard()
-        }
-        ListItem() {
-          this.FormActions()
+        if (this.loading) {
+          ListItem() {
+            Row() {
+              LoadingProgress().width(28).height(28)
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.Center)
+            .padding({ top: ThemeConstants.SPACE_XL })
+          }
+        } else {
+          ListItem() {
+            this.FormCard()
+          }
+          ListItem() {
+            this.FormActions()
+          }
         }
       }
     }

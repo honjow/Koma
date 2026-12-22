@@ -129,7 +129,8 @@ export struct BackupManagementPage {
   @Local private autoPreferences: BackupAutomaticPreferences = DEFAULT_BACKUP_AUTOMATIC_PREFERENCES
   @Local private automaticPreferencesState: BackupPreferenceLoadState = 'loading'
   private automaticPreferencesEpoch: number = 0
-  @Local private automaticPreferencesSaving: boolean = false
+  @Local private automaticPreferencesPending: number = 0
+  private pendingAutomaticPatches: Map<string, BackupAutomaticPreferencesPatch> = new Map()
   @Local private draftParts: string[] = []
   @Local private restoreParts: string[] = []
   @Local private availableParts: string[] = []
@@ -170,7 +171,7 @@ export struct BackupManagementPage {
   private onRefreshRevision(): void {
     this.loadLocalBackups()
     this.loadCloudBackups()
-    if (!this.automaticPreferencesSaving) this.loadAutomaticPreferences()
+    if (this.automaticPreferencesPending === 0) this.loadAutomaticPreferences()
     this.loadContentPreferences()
   }
 
@@ -353,16 +354,21 @@ export struct BackupManagementPage {
   }
 
   private saveAutomaticPreferences(patch: BackupAutomaticPreferencesPatch): void {
-    if (this.automaticPreferencesState !== 'ready' || this.automaticPreferencesSaving) return
-    this.automaticPreferencesSaving = true
+    if (this.automaticPreferencesState !== 'ready') return
+    const field = patch.directoryUri !== undefined ? 'directoryUri' : Object.keys(patch)[0]
+    if (JSON.stringify(this.pendingAutomaticPatches.get(field)) === JSON.stringify(patch)) return
+    this.pendingAutomaticPatches.set(field, patch)
+    // The backup service merges each patch against the latest persisted values
+    // in its write queue. Unrelated rows can stay available while it saves.
+    this.automaticPreferencesPending += 1
     const epoch = ++this.automaticPreferencesEpoch
     void this.backupService().saveAutomaticPreferences(patch)
       .then((preferencesValue: BackupAutomaticPreferences) => {
-        if (epoch !== this.automaticPreferencesEpoch) return
-        this.autoPreferences = preferencesValue
         void synchronizeBackgroundMaintenance(this.context()).catch((error: Error): void => {
           DiagnosticLogger.exception('maintenance', 'backup_schedule_failed', error)
         })
+        if (epoch !== this.automaticPreferencesEpoch) return
+        this.autoPreferences = preferencesValue
         this.showToast(t('backup_auto_saved_toast'))
       })
       .catch((error: Error) => {
@@ -377,7 +383,10 @@ export struct BackupManagementPage {
         }
         this.showInfoDialog(t('backup_settings_save_failed'), t('backup_try_again'))
       })
-      .finally(() => { this.automaticPreferencesSaving = false })
+      .finally(() => {
+        if (this.pendingAutomaticPatches.get(field) === patch) this.pendingAutomaticPatches.delete(field)
+        this.automaticPreferencesPending -= 1
+      })
   }
 
   private saveContentPreferences(preferencesValue: BackupContentPreferences): void {
@@ -512,7 +521,7 @@ export struct BackupManagementPage {
   }
 
   private selectAutomaticDirectory(): void {
-    if (this.busy || this.automaticPreferencesSaving) return
+    if (this.busy) return
     this.busy = true
     void selectAutomaticBackupDirectory(this.context())
       .then((selection: AutomaticBackupDirectorySelection | undefined): void => {
@@ -525,17 +534,18 @@ export struct BackupManagementPage {
   }
 
   private setAutomaticBackupEnabled(enabled: boolean): void {
-    if (this.busy || this.automaticPreferencesState !== 'ready' || enabled === this.autoPreferences.enabled) return
+    if (this.busy || this.automaticPreferencesState !== 'ready' ||
+      (this.automaticPreferencesPending === 0 && enabled === this.autoPreferences.enabled)) return
     this.saveAutomaticPreferences({ enabled })
   }
 
   private setAutomaticBackupInterval(intervalHours: number): void {
-    if (this.busy || intervalHours === this.autoPreferences.intervalHours) return
+    if (this.busy || (this.automaticPreferencesPending === 0 && intervalHours === this.autoPreferences.intervalHours)) return
     this.saveAutomaticPreferences({ intervalHours })
   }
 
   private setAutomaticBackupRetention(retentionCount: number): void {
-    if (this.busy || retentionCount === this.autoPreferences.retentionCount) return
+    if (this.busy || (this.automaticPreferencesPending === 0 && retentionCount === this.autoPreferences.retentionCount)) return
     this.saveAutomaticPreferences({ retentionCount })
   }
 
@@ -585,7 +595,7 @@ export struct BackupManagementPage {
   }
 
   private openAutomaticEncryptionDialog(): void {
-    if (this.busy || this.backupDialogShown || this.automaticPreferencesSaving) return
+    if (this.busy || this.backupDialogShown || this.automaticPreferencesPending > 0) return
     this.clearSaveDialog()
     this.encryptBackup = true
     this.openBackupDialog('automaticEncryption')
@@ -1139,7 +1149,7 @@ export struct BackupManagementPage {
         isEnabled: this.contentPreferencesState === 'ready' && !this.contentPreferencesSaving, action: () => { this.openSaveDialog() } })
       ListDivider()
       ConciseListRow({ title: t('backup_scope_export'), leadingIcon: $r('sys.symbol.book'),
-        isEnabled: !this.contentPreferencesSaving, action: () => { this.exportCustomCovers() } })
+        action: () => { this.exportCustomCovers() } })
       ListDivider()
       ConciseListRow({ title: t('backup_restore_from_file'), leadingIcon: $r('sys.symbol.doc_plaintext'),
         action: () => { void this.importBackup() } })
@@ -1508,11 +1518,11 @@ export struct BackupManagementPage {
       subtitle: locked && this.autoPreferences.cloudEnabled === true ? t('backup_auto_cloud_paused') : '',
       showVipBadge: this.membership.shouldShowVipBadges(), showChevron: false, hasSwitch: true,
       checked: !locked && this.autoPreferences.cloudEnabled === true,
-      switchReadOnly: locked, isEnabled: locked || !this.automaticPreferencesSaving,
+      switchReadOnly: locked,
       action: locked ? () => { this.showToast(t('membership_pro_required')) } : undefined,
       switchAction: (enabled: boolean): void => {
         if (!this.membership.hasProAccess()) this.showToast(t('membership_pro_required'))
-        else if (!this.busy && enabled !== (this.autoPreferences.cloudEnabled === true)) {
+        else if (!this.busy && (this.automaticPreferencesPending > 0 || enabled !== (this.autoPreferences.cloudEnabled === true))) {
           this.saveAutomaticPreferences({ cloudEnabled: enabled })
         }
       } })
@@ -1534,7 +1544,6 @@ export struct BackupManagementPage {
       ConciseListRow({
         title: t('backup_auto_enabled_title'), leadingIcon: $r('sys.symbol.arrow_counterclockwise_clock'),
         hasSwitch: true, checked: this.autoPreferences.enabled, showChevron: false,
-        isEnabled: !this.automaticPreferencesSaving,
         switchAction: (value: boolean) => { this.setAutomaticBackupEnabled(value) },
       })
       ListDivider()
@@ -1558,15 +1567,15 @@ export struct BackupManagementPage {
         ListDivider()
         ConciseListRow({ title: t('backup_auto_directory'), leadingIcon: $r('sys.symbol.folder'),
           trailingText: this.autoPreferences.directoryUri ? decodeURIComponent(this.autoPreferences.directoryUri.split('/').pop() ?? '') : t('backup_auto_directory_local'),
-          isEnabled: !this.automaticPreferencesSaving, trailingDropdown: true, dropdownMenuEnabled: true,
+          trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticDirectoryMenu(select) } })
         ListDivider()
         this.AutomaticCloudBackupRow(!this.membership.hasProAccess())
         ListDivider()
         ConciseListRow({ title: t('backup_auto_background'), subtitle: t('backup_auto_enabled_detail'), leadingIcon: $r('sys.symbol.arrow_clockwise'), hasSwitch: true,
-          checked: this.autoPreferences.backgroundEnabled === true, showChevron: false, isEnabled: !this.automaticPreferencesSaving,
+          checked: this.autoPreferences.backgroundEnabled === true, showChevron: false,
           switchAction: (enabled: boolean) => {
-            if (!this.busy && enabled !== (this.autoPreferences.backgroundEnabled === true)) {
+            if (!this.busy && (this.automaticPreferencesPending > 0 || enabled !== (this.autoPreferences.backgroundEnabled === true))) {
               this.saveAutomaticPreferences({ backgroundEnabled: enabled })
             }
           } })
@@ -1574,14 +1583,14 @@ export struct BackupManagementPage {
         ConciseListRow({
           title: t('backup_auto_interval_label'), leadingIcon: $r('sys.symbol.clock'),
           trailingText: backupAutomaticIntervalLabel(this.autoPreferences.intervalHours),
-          trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.automaticPreferencesSaving,
+          trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticIntervalMenu(select) },
         })
         ListDivider()
         ConciseListRow({
           title: t('backup_auto_retention_label'), leadingIcon: $r('sys.symbol.list_number'),
           trailingText: backupAutomaticRetentionLabel(this.autoPreferences.retentionCount),
-          trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.automaticPreferencesSaving,
+          trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutomaticRetentionMenu(select) },
         })
         ListDivider()
@@ -1604,7 +1613,7 @@ export struct BackupManagementPage {
         action: () => { this.openAutomaticEncryptionDialog() } })
       ListDivider()
       ConciseListRow({ title: t('backup_auto_run_now_action'), leadingIcon: $r('sys.symbol.play_circle'), subtitle: t('backup_auto_run_now_detail'), showChevron: false,
-        isEnabled: !this.automaticPreferencesSaving && !this.contentPreferencesSaving,
+        isEnabled: this.automaticPreferencesPending === 0 && !this.contentPreferencesSaving,
         action: () => { this.runAutomaticBackupNow() } })
     }
   }

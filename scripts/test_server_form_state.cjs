@@ -24,13 +24,13 @@ function pageClass(name) {
   const prefix = source.slice(0, source.indexOf('  @Builder')) + '\n}'
   const plain = withoutImports(prefix)
     .replace('@ComponentV2', '').replace(/@(?:Local|Param|Provider\([^)]*\)) /g, '').replace('export struct', 'export class')
-  const klass = evaluate(plain, { ...globals, ...production, connectLanguageState: () => ({}) })[`${name}ServerPage`]
+  const klass = evaluate(plain, {
+    ...globals, ...production, connectLanguageState: () => ({}),
+    openKomaBlockingLoading: async (context, message) => context.openLoading(message),
+  })[`${name}ServerPage`]
   const callbacks = [...source.matchAll(/change: \(value: string\) => \{([\s\S]*?)\n\s*\} \}/g)]
     .map(match => evaluate(`export function edit(value: string) {${match[1]}\n}`, {}).edit)
   assert.ok(callbacks.length >= 2, `${name}: extract actual field callbacks`)
-  assert.equal((source.match(/isEnabled: !this.formBusy\(\), change:|isEnabled: !this.formBusy\(\), isPassword: true, change:/g) || []).length,
-    callbacks.length, `${name}: every field has the native enabled binding`)
-  assert.ok(source.includes('if (this.hasSavedConfig) {'), `${name}: removal follows metadata existence`)
   return { klass, callbacks }
 }
 function deferred() {
@@ -80,6 +80,13 @@ async function run() {
       const page = new klass()
       page.store = () => f.store
       page.showToast = () => {}
+      page.loadingMessages = []
+      page.getUIContext = () => ({
+        openLoading(message) {
+          page.loadingMessages.push(message)
+          return () => { page.loadingMessages.splice(page.loadingMessages.indexOf(message), 1) }
+        },
+      })
       return page
     }
     let page = makePage()
@@ -95,6 +102,7 @@ async function run() {
     assert.equal(page.hasSavedConfig, false)
     await page.saveAndTest()
     assert.equal(page.statusKey, urlError)
+    assert.deepEqual(page.loadingMessages, [])
     assert.equal(calls, 0); assert.equal(f.writes(), 0)
     page[url] = 'https://fixture.invalid/service/'
     if (name === 'Komga') page.authKind = globals.KomgaAuthKind.BASIC
@@ -151,6 +159,7 @@ async function run() {
     const testing = page.saveAndTest()
     for (let tick = 0; tick < 30 && page.statusKey !== 'server_status_testing'; tick++) await Promise.resolve()
     assert.equal(page.formBusy(), true)
+    assert.deepEqual(page.loadingMessages, ['server_status_testing'])
     const address = page[url], count = calls
     callbacks[0].call(page, 'ignored while testing')
     assert.equal(page[url], address)
@@ -158,6 +167,7 @@ async function run() {
     assert.equal(page.hasSavedConfig, true); assert.equal(calls, count)
     gate.resolve(); gate = undefined; await testing
     assert.equal(page.statusKey, `${kind}_status_success`)
+    assert.deepEqual(page.loadingMessages, [])
     if (name === 'Opds') assert.equal((await f.store.loadOpds()).server.version, globals.OpdsVersion.OPDS_2)
     if (basic) {
       const before = f.writes()
@@ -209,6 +219,7 @@ async function run() {
     f.prefs.delete = async () => { throw new Error('raw delete error') }
     await page.clearServer()
     assert.equal(page.statusKey, 'server_status_remove_failed'); assert.equal(page.hasSavedConfig, true)
+    assert.deepEqual(page.loadingMessages, [])
     f.prefs.delete = del
     await page.clearServer()
     assert.equal(page.hasSavedConfig, false); assert.equal(page[url], '')

@@ -3891,11 +3891,11 @@ export struct SettingsPage {
     } else if (this.pane === 'grid-column-width') {
       LibraryGridWidthSettings()
     } else if (this.pane === 'translation') {
-      KomaTranslationSettingsContent({ sheetPresentation: false, onClose: () => { this.onClosePane() },
+      KomaTranslationSettingsContent({ inModal: this.inModal, onClose: () => { this.onClosePane() },
         titleAction: this.formTitleAction,
         onOpenSources: () => { this.onOpenSettingsPane('llm-sources') } })
     } else if (this.pane === 'llm-sources') {
-      KomaTranslationSourcesContent({ titleAction: this.modelSourcesTitleAction })
+      KomaTranslationSourcesContent({ inModal: this.inModal, titleAction: this.modelSourcesTitleAction })
     } else if (this.pane === 'enhancement-models') {
       if (this.readerPreferencesReady) {
         ReaderSuperResolutionModelsContent({ preferences: this.readerPreferences, modelsChanged: () => { this.onEnhancementModelsChanged() },

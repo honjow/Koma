@@ -6714,9 +6714,7 @@ struct Index {
       .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.settingsPaneTitleBarOpts(param as SettingsPaneRouteParam)))
-      // Search can scroll the list before the first gesture. The HDS title
-      // needs the same scroller to render its material at the landing offset.
-      .bindToScrollable((param as SettingsPaneRouteParam).searchTarget ? [(param as SettingsPaneRouteParam).scroller] : [])
+      .bindToScrollable(this.settingsPaneTitleScrollers(param as SettingsPaneRouteParam))
     } else if (name === RouteName.BACKUP_MANAGEMENT) {
       HdsNavDestination() {
         KomaModalContent({ useInset: inModal }) {
@@ -8545,6 +8543,12 @@ struct Index {
       content['menu'] = { 'value': actions, 'maxCount': 1 } as Record<string, Object>
     }
     return options
+  }
+
+  private settingsPaneTitleScrollers(param: SettingsPaneRouteParam): Scroller[] {
+    // Translation panes keep their own scroll position while a child covers them.
+    // HDS uses that same list to derive the title material on entry and return.
+    return param.searchTarget || param.pane === 'translation' || param.pane === 'llm-sources' ? [param.scroller] : []
   }
 
   private settingsPaneTitleActions(param: SettingsPaneRouteParam): HdsNavigationMenuItemOptions[] {

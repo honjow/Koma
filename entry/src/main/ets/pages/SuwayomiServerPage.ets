@@ -6,6 +6,7 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { GroupedListSection, ListDivider } from '../components/ui/GroupedListSection'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
+import { openKomaBlockingLoading } from '../components/ui/KomaBlockingLoading'
 import { KomaMenuListRow } from '../components/ui/KomaMenuListRow'
 import { RemoteServerStore, remoteServerDraftErrorKey } from '../model/RemoteServerStore'
 import { privateLibraryDiagnostic, privateLibraryFailureMessage, privateLibraryFormFailed } from '../model/PrivateLibraryFeedback'
@@ -87,6 +88,7 @@ export struct SuwayomiServerPage {
     if (this.formBusy()) return
     this.getUIContext().getFocusController().clearFocus()
     this.testing = true
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_testing'))
     try {
       const store = this.store()
       let record: SuwayomiRecord
@@ -123,6 +125,7 @@ export struct SuwayomiServerPage {
         this.hasSavedConfig = true
       }
     } finally {
+      closeLoading()
       this.testing = false
     }
   }
@@ -130,6 +133,7 @@ export struct SuwayomiServerPage {
   private async clearServer(): Promise<void> {
     if (this.formBusy() || !this.hasSavedConfig) return
     this.removing = true
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_removing'))
     try {
       await this.store().clearSuwayomi()
       this.baseUrl = ''
@@ -143,6 +147,7 @@ export struct SuwayomiServerPage {
     } catch (_error) {
       this.setStatus('server_status_remove_failed')
     } finally {
+      closeLoading()
       this.removing = false
     }
   }
@@ -203,7 +208,7 @@ export struct SuwayomiServerPage {
   private FormCard() {
     GroupedListSection() {
       Column() {
-        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://suwayomi.example.org', value: this.baseUrl, isEnabled: !this.loading && !this.removing, change: (value: string) => {
+        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://suwayomi.example.org', value: this.baseUrl, change: (value: string) => {
           if (!this.formBusy() && value !== this.baseUrl) {
             this.baseUrl = value
             this.draftEdited()
@@ -214,7 +219,7 @@ export struct SuwayomiServerPage {
       KomaMenuListRow({
         title: s('suwayomi_authentication'), subtitle: this.serverMode(this.authKind),
         trailingText: this.authLabel(this.authKind), trailingDropdown: true, showChevron: false,
-        isEnabled: !this.loading && !this.removing, isMenuOpen: this.authMenuOpen,
+        isMenuOpen: this.authMenuOpen,
         action: (): void => {
           this.getUIContext().getFocusController().clearFocus()
           if (!this.formBusy()) this.authMenuOpen = !this.authMenuOpen
@@ -225,13 +230,13 @@ export struct SuwayomiServerPage {
       if (this.authKind !== 'none') {
         ListDivider()
         Column({ space: ThemeConstants.SPACE_LG }) {
-          KomaFormTextField({ label: s('common_username'), isUsername: true, placeholder: this.hasSavedCredential ? s('server_saved_credential_placeholder') : s('common_username'), value: this.username, isEnabled: !this.loading && !this.removing, change: (value: string) => {
+          KomaFormTextField({ label: s('common_username'), isUsername: true, placeholder: this.hasSavedCredential ? s('server_saved_credential_placeholder') : s('common_username'), value: this.username, change: (value: string) => {
             if (!this.formBusy() && value !== this.username) {
               this.username = value
               this.draftEdited()
             }
           } })
-          KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedCredential ? s('server_saved_credential_placeholder') : s('common_password'), value: this.password, isEnabled: !this.loading && !this.removing, isPassword: true, change: (value: string) => {
+          KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedCredential ? s('server_saved_credential_placeholder') : s('common_password'), value: this.password, isPassword: true, change: (value: string) => {
             if (!this.formBusy() && value !== this.password) {
               this.password = value
               this.draftEdited()
@@ -313,20 +318,27 @@ export struct SuwayomiServerPage {
         bottomPadding: ThemeConstants.SPACE_XL,
         includeKeyboardPadding: true,
       }) {
-        ListItem() {
-          this.FormCard()
-        }
-        ListItem() {
-          this.FormActions()
+        if (this.loading) {
+          ListItem() {
+            Row() {
+              LoadingProgress().width(28).height(28)
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.Center)
+            .padding({ top: ThemeConstants.SPACE_XL })
+          }
+        } else {
+          ListItem() {
+            this.FormCard()
+          }
+          ListItem() {
+            this.FormActions()
+          }
         }
       }
     }
     .width('100%')
     .height('100%')
-    // None passes taps to the TextInputs. Block their editing while preserving
-    // the current renderers, last result and save button through the request.
-    .focusable(!this.testing)
-    .hitTestBehavior(this.testing ? HitTestMode.Block : HitTestMode.Default)
     .backgroundColor(this.inModal ? Color.Transparent : ThemeConstants.BG_SUB)
   }
 }

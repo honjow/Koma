@@ -26,7 +26,7 @@ export function komaModalCardSurface(): ResourceColor {
 }
 
 type KomaPopupOptions = ContextMenuOptions | AlertDialogParam | promptAction.CustomDialogOptions |
-  promptAction.ShowDialogOptions | TextPickerDialogOptionsExt | DatePickerDialogOptions
+  promptAction.DialogOptions | promptAction.ShowDialogOptions | TextPickerDialogOptionsExt | DatePickerDialogOptions
 
 // Material.empty only removes the inherited immersive surface. It does not
 // select ArkUI's fallback blur or tint. Specify both for OFF, and never leave
@@ -119,8 +119,12 @@ export function applyKomaInformationDialogSurface(options: AlertDialogParam): vo
 }
 
 export function komaLoadingDialogOptions(options: promptAction.CustomDialogOptions): promptAction.CustomDialogOptions {
-  options.backgroundBlurStyle = applyPopupSurface(options, 'native')
+  applyKomaLoadingDialogSurface(options)
   return options
+}
+
+export function applyKomaLoadingDialogSurface(options: promptAction.CustomDialogOptions | promptAction.DialogOptions): void {
+  options.backgroundBlurStyle = applyPopupSurface(options, 'native')
 }
 
 export function komaPromptDialogOptions(options: promptAction.ShowDialogOptions): promptAction.ShowDialogOptions {

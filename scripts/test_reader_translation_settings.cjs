@@ -150,13 +150,16 @@ test('an in-flight source save or deletion retains its original identity after l
   const profile = id => ({ profile: { sourceProfileId: id, displayName: id, sourceRevision: 1 } })
   for (const action of ['saveSource', 'deleteSource']) {
     const gate = deferred(), output = {}, cleared = []; let saved, closed = false
-    new Function('exports', 'KomaTranslationSettings', 'ComicTranslationCodexUsageService', executable)(output,
+    new Function('exports', 'KomaTranslationSettings', 'ComicTranslationCodexUsageService',
+      'openKomaBlockingLoading', 't', executable)(output,
       { load: () => gate.promise, saveSources: async (_context, next) => { saved = structuredClone(next) } },
-      { clearCachedSource: async (_context, id) => { cleared.push(id) } })
+      { clearCachedSource: async (_context, id) => { cleared.push(id) } },
+      async () => () => {}, key => key)
     const editor = new output.Editor()
     editor.active = true; editor.editorShown = true; editor.editorLifetime = 1; editor.busy = false
     editor.editing = { ...profile('original'), copy: () => profile('original') }
     editor.context = () => ({}); editor.load = async () => {}; editor.toast = () => assert.fail('unexpected error')
+    editor.getUIContext = () => ({})
     editor.closeEditor = () => { closed = true }
     const pending = editor[action]()
     editor.editing = profile('next-editor'); editor.editorLifetime = 2

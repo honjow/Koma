@@ -99,13 +99,18 @@ async function backupEncodingReleasesAfterCapture() {
 function fixture() {
   const calls = [], page = new BackupManagementPage(), dialogs = []
   let nextDialogId = 0
+  let savedAutomaticPreferences = { enabled: true }
   const ui = { get dialog() { return dialogs.at(-1)?.options } }
   const service = {
     refreshLocalBackupList: async () => {},
-    loadAutomaticPreferences: async () => ({ enabled: true }),
+    loadAutomaticPreferences: async () => ({ ...savedAutomaticPreferences }),
     automaticEncryptionConfigured: async () => false,
     saveAutomaticEncryption: async passphrase => { calls.push(['automatic encryption', passphrase]) },
-    saveAutomaticPreferences: async patch => { calls.push(patch); return patch },
+    saveAutomaticPreferences: async patch => {
+      calls.push(patch)
+      savedAutomaticPreferences = { ...savedAutomaticPreferences, ...patch }
+      return savedAutomaticPreferences
+    },
     loadContentPreferences: async () => ({}),
     exportLocal: async () => { calls.push('local') },
     exportEncryptedLocal: async passphrase => { calls.push(['encrypted local', passphrase]) },
@@ -206,6 +211,12 @@ async function run() {
   page.setAutomaticBackupEnabled(false)
   await drain()
   assert.deepEqual(calls.splice(0), [{ enabled: false }, 'backup_auto_saved_toast'])
+
+  page.setAutomaticBackupEnabled(true)
+  page.setAutomaticBackupInterval(24)
+  await drain()
+  assert.deepEqual(calls.splice(0), [{ enabled: true }, { intervalHours: 24 }, 'backup_auto_saved_toast'])
+  assert.deepEqual(page.autoPreferences, { enabled: true, intervalHours: 24 })
 
   page.openSaveDialog()
   page.submitBackupSave()

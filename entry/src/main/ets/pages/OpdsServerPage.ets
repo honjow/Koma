@@ -6,6 +6,7 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { GroupedListSection } from '../components/ui/GroupedListSection'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
+import { openKomaBlockingLoading } from '../components/ui/KomaBlockingLoading'
 import { RemoteServerStore, OpdsServerRecord, remoteServerDraftErrorKey } from '../model/RemoteServerStore'
 import { OpdsVersion } from '../remote/OpdsModels'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -87,6 +88,7 @@ export struct OpdsServerPage {
     this.testing = true
     this.setStatus('')
     this.detectedVersion = ''
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_testing'))
     try {
       const store = this.store()
       let record: OpdsServerRecord
@@ -132,6 +134,7 @@ export struct OpdsServerPage {
         this.showToast(s('opds_toast_failed'))
       }
     } finally {
+      closeLoading()
       this.testing = false
     }
   }
@@ -141,6 +144,7 @@ export struct OpdsServerPage {
       return
     }
     this.removing = true
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_removing'))
     try {
       await this.store().clearOpds()
       this.rootUrl = ''
@@ -155,6 +159,7 @@ export struct OpdsServerPage {
       void error
       this.setStatus('server_status_remove_failed')
     } finally {
+      closeLoading()
       this.removing = false
     }
   }
@@ -190,19 +195,19 @@ export struct OpdsServerPage {
   private FormCard() {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       Column({ space: ThemeConstants.SPACE_LG }) {
-        KomaFormTextField({ label: s('opds_label_catalog_url'), placeholder: 'https://demo.komga.org/opds/v2/catalog', value: this.rootUrl, isEnabled: !this.formBusy(), change: (value: string) => {
+        KomaFormTextField({ label: s('opds_label_catalog_url'), placeholder: 'https://demo.komga.org/opds/v2/catalog', value: this.rootUrl, change: (value: string) => {
           if (!this.formBusy() && value !== this.rootUrl) {
             this.rootUrl = value
             this.draftEdited()
           }
         } })
-        KomaFormTextField({ label: s('common_username'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
+        KomaFormTextField({ label: s('common_username'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.username, change: (value: string) => {
           if (!this.formBusy() && value !== this.username) {
             this.username = value
             this.draftEdited()
           }
         } })
-        KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
+        KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_optional_placeholder'), value: this.password, isPassword: true, change: (value: string) => {
           if (!this.formBusy() && value !== this.password) {
             this.password = value
             this.draftEdited()
@@ -275,11 +280,22 @@ export struct OpdsServerPage {
         bottomPadding: ThemeConstants.SPACE_XL,
         includeKeyboardPadding: true,
       }) {
-        ListItem() {
-          this.FormCard()
-        }
-        ListItem() {
-          this.FormActions()
+        if (this.loading) {
+          ListItem() {
+            Row() {
+              LoadingProgress().width(28).height(28)
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.Center)
+            .padding({ top: ThemeConstants.SPACE_XL })
+          }
+        } else {
+          ListItem() {
+            this.FormCard()
+          }
+          ListItem() {
+            this.FormActions()
+          }
         }
       }
     }

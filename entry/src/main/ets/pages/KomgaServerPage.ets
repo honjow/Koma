@@ -5,6 +5,7 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { GroupedListSection } from '../components/ui/GroupedListSection'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
+import { openKomaBlockingLoading } from '../components/ui/KomaBlockingLoading'
 import { KomaSegmentedControl } from '../components/ui/KomaSegmentedControl'
 import { RemoteServerStore, KomgaServerRecord, remoteServerDraftErrorKey } from '../model/RemoteServerStore'
 import { privateLibraryDiagnostic, privateLibraryFailureMessage, privateLibraryFormFailed } from '../model/PrivateLibraryFeedback'
@@ -91,6 +92,7 @@ export struct KomgaServerPage {
     }
     this.testing = true
     this.setStatus('')
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_testing'))
     try {
       const store = this.store()
       let record: KomgaServerRecord
@@ -128,6 +130,7 @@ export struct KomgaServerPage {
         this.showToast(s(stage))
       }
     } finally {
+      closeLoading()
       this.testing = false
     }
   }
@@ -137,6 +140,7 @@ export struct KomgaServerPage {
       return
     }
     this.removing = true
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_removing'))
     try {
       await this.store().clearKomga()
       this.baseUrl = ''
@@ -151,6 +155,7 @@ export struct KomgaServerPage {
       void error
       this.setStatus('server_status_remove_failed')
     } finally {
+      closeLoading()
       this.removing = false
     }
   }
@@ -206,7 +211,7 @@ export struct KomgaServerPage {
   private FormCard() {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       Column({ space: ThemeConstants.SPACE_LG }) {
-        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://demo.komga.org', value: this.baseUrl, isEnabled: !this.formBusy(), change: (value: string) => {
+        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://demo.komga.org', value: this.baseUrl, change: (value: string) => {
           if (!this.formBusy() && value !== this.baseUrl) {
             this.baseUrl = value
             this.draftEdited()
@@ -220,23 +225,22 @@ export struct KomgaServerPage {
             this.setAuthIndex(index)
           },
         })
-        .enabled(!this.formBusy())
 
         if (this.authKind === KomgaAuthKind.API_KEY) {
-          KomaFormTextField({ label: s('komga_label_api_key'), placeholder: 'X-API-Key', value: this.apiKey, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
+          KomaFormTextField({ label: s('komga_label_api_key'), placeholder: 'X-API-Key', value: this.apiKey, isPassword: true, change: (value: string) => {
             if (!this.formBusy() && value !== this.apiKey) {
               this.apiKey = value
               this.draftEdited()
             }
           } })
         } else if (this.authKind === KomgaAuthKind.BASIC) {
-          KomaFormTextField({ label: s('common_username'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_username'), value: this.username, isEnabled: !this.formBusy(), change: (value: string) => {
+          KomaFormTextField({ label: s('common_username'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_username'), value: this.username, change: (value: string) => {
             if (!this.formBusy() && value !== this.username) {
               this.username = value
               this.draftEdited()
             }
           } })
-          KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_password'), value: this.password, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
+          KomaFormTextField({ label: s('common_password'), placeholder: this.hasSavedBasicCredential ? s('server_saved_credential_placeholder') : s('common_password'), value: this.password, isPassword: true, change: (value: string) => {
             if (!this.formBusy() && value !== this.password) {
               this.password = value
               this.draftEdited()
@@ -303,11 +307,22 @@ export struct KomgaServerPage {
         bottomPadding: ThemeConstants.SPACE_XL,
         includeKeyboardPadding: true,
       }) {
-        ListItem() {
-          this.FormCard()
-        }
-        ListItem() {
-          this.FormActions()
+        if (this.loading) {
+          ListItem() {
+            Row() {
+              LoadingProgress().width(28).height(28)
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.Center)
+            .padding({ top: ThemeConstants.SPACE_XL })
+          }
+        } else {
+          ListItem() {
+            this.FormCard()
+          }
+          ListItem() {
+            this.FormActions()
+          }
         }
       }
     }

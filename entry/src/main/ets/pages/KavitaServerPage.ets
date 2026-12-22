@@ -6,6 +6,7 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { GroupedListSection } from '../components/ui/GroupedListSection'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { KomaFormTextField } from '../components/ui/KomaFormTextField'
+import { openKomaBlockingLoading } from '../components/ui/KomaBlockingLoading'
 import { RemoteServerStore, KavitaServerRecord, remoteServerDraftErrorKey } from '../model/RemoteServerStore'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { AppStrings } from '../i18n/AppStrings'
@@ -81,6 +82,7 @@ export struct KavitaServerPage {
     }
     this.testing = true
     this.setStatus('')
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_testing'))
     try {
       const store = this.store()
       let record: KavitaServerRecord
@@ -109,6 +111,7 @@ export struct KavitaServerPage {
         this.showToast(s('kavita_toast_failed'))
       }
     } finally {
+      closeLoading()
       this.testing = false
     }
   }
@@ -118,6 +121,7 @@ export struct KavitaServerPage {
       return
     }
     this.removing = true
+    const closeLoading = await openKomaBlockingLoading(this.getUIContext(), s('server_status_removing'))
     try {
       await this.store().clearKavita()
       this.baseUrl = ''
@@ -129,6 +133,7 @@ export struct KavitaServerPage {
       void error
       this.setStatus('server_status_remove_failed')
     } finally {
+      closeLoading()
       this.removing = false
     }
   }
@@ -160,14 +165,14 @@ export struct KavitaServerPage {
   private FormCard() {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       Column({ space: ThemeConstants.SPACE_LG }) {
-        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://kavita.example.com', value: this.baseUrl, isEnabled: !this.formBusy(), change: (value: string) => {
+        KomaFormTextField({ label: s('common_server_url'), placeholder: 'https://kavita.example.com', value: this.baseUrl, change: (value: string) => {
           if (!this.formBusy() && value !== this.baseUrl) {
             this.baseUrl = value
             this.draftEdited()
           }
         } })
 
-        KomaFormTextField({ label: s('kavita_label_api_key'), placeholder: s('kavita_placeholder_api_key'), value: this.apiKey, isEnabled: !this.formBusy(), isPassword: true, change: (value: string) => {
+        KomaFormTextField({ label: s('kavita_label_api_key'), placeholder: s('kavita_placeholder_api_key'), value: this.apiKey, isPassword: true, change: (value: string) => {
           if (!this.formBusy() && value !== this.apiKey) {
             this.apiKey = value
             this.draftEdited()
@@ -231,11 +236,22 @@ export struct KavitaServerPage {
         bottomPadding: ThemeConstants.SPACE_XL,
         includeKeyboardPadding: true,
       }) {
-        ListItem() {
-          this.FormCard()
-        }
-        ListItem() {
-          this.FormActions()
+        if (this.loading) {
+          ListItem() {
+            Row() {
+              LoadingProgress().width(28).height(28)
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.Center)
+            .padding({ top: ThemeConstants.SPACE_XL })
+          }
+        } else {
+          ListItem() {
+            this.FormCard()
+          }
+          ListItem() {
+            this.FormActions()
+          }
         }
       }
     }
