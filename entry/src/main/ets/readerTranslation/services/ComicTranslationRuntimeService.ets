@@ -1,3 +1,5 @@
+import { COMIC_VISUAL_ROUTE_KOHARU } from '../settings/KoharuServerEndpoint'
+import { KOHARU_RENDER_PROFILE_ID, KoharuWholePageRenderBackend } from './KoharuWholePageRenderBackend'
 import { KomaTranslationSettings } from '../KomaTranslationSettings'
 import { appMembership } from '../../membership/MembershipService'
 import { DefaultMangaTranslatorUiSidecarTransport } from './MangaTranslatorUiSidecarBackend'
@@ -53,6 +55,7 @@ import {
   ComicRegionRenderBackend,
   ComicTextTranslator,
   ComicVisualPageSource,
+  ComicWholePageRenderBackend,
 } from './ComicVisualTranslationBackend'
 import {
   ComicVisualTranslationOrchestrator,
@@ -146,6 +149,9 @@ export class ComicTranslationRuntimeService {
     )
     const visualSettings: ComicVisualProviderSettingsSnapshot =
       await ComicVisualProviderSettings.load(context, expectedRevision)
+    if (visualSettings.route === COMIC_VISUAL_ROUTE_KOHARU) {
+      return ComicTranslationRuntimeService.runKoharuWholePage(context, input, metadata, forceRefresh, expectedRevision)
+    }
     if (visualSettings.route === COMIC_VISUAL_ROUTE_TORII) {
       return ComicTranslationRuntimeService.runToriiWholePage(
         context,
@@ -312,6 +318,34 @@ export class ComicTranslationRuntimeService {
     return orchestrator.run(request, forceRefresh)
   }
 
+  private static async runKoharuWholePage(
+    context: common.UIAbilityContext,
+    input: ComicTranslationReaderPageInput,
+    metadata: ComicTranslationReaderFileMetadata,
+    forceRefresh: boolean,
+    expectedRevision: number,
+  ): Promise<ComicVisualTranslationRunResult> {
+    const settings = await KomaTranslationSettings.load(context)
+    KomaTranslationSettings.assertRevision(expectedRevision, settings.revision)
+    if (settings.route !== COMIC_VISUAL_ROUTE_KOHARU || !settings.configured()) {
+      throw new Error('Koharu server is not configured')
+    }
+    const backend = new KoharuWholePageRenderBackend(context, settings.koharuUrl, settings.koharuToken, settings.revision)
+    const request = new ComicWholePageTranslationRequest()
+    request.source = ComicTranslationRuntimeService.visualSource(input, metadata)
+    request.context.sourceLanguage = 'auto'
+    request.context.targetLanguage = input.targetLanguage
+    request.renderProfile.profileId = KOHARU_RENDER_PROFILE_ID
+    request.renderProfile.sourceTreatmentProfileId = KOHARU_RENDER_PROFILE_ID
+    request.renderProfile.layoutProfileId = KOHARU_RENDER_PROFILE_ID
+    request.renderProfile.targetMimeType = 'image/png'
+    request.renderProfile.revision = 1
+    ComicTranslationRuntimeService.requireAccess()
+    // Only in-memory orchestration is tied to this settings revision. The
+    // artifact identity already includes the server, credentials and target.
+    return ComicTranslationRuntimeService.wholePageOrchestrator(context, backend, settings.revision).run(request, forceRefresh)
+  }
+
   /** @throws 自托管服务配置、凭据或译图处理失败时向阅读翻译流程传播。 */
   private static async runSelfHostedPage(
     context: common.UIAbilityContext,
@@ -455,13 +489,15 @@ export class ComicTranslationRuntimeService {
   /** @throws 整页译图运行身份摘要计算失败时向阅读翻译流程传播。 */
   private static wholePageOrchestrator(
     context: common.UIAbilityContext,
-    backend: ToriiWholePageRenderBackend,
+    backend: ComicWholePageRenderBackend,
+    configurationRevision: number = -1,
   ): ComicWholePageTranslationOrchestrator {
     const runtimeKey: string = ComicTranslationRuntimeService.digest(JSON.stringify([
       backend.sourceProfileId(),
       `${backend.sourceRevision()}`,
       backend.modelId(),
       backend.promptVersion(),
+      `${configurationRevision}`,
     ]))
     const existing: ComicWholePageTranslationOrchestrator | undefined =
       ComicTranslationRuntimeService.wholePageOrchestrators.get(runtimeKey)

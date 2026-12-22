@@ -151,7 +151,7 @@ test('an in-flight source save or deletion retains its original identity after l
   for (const action of ['saveSource', 'deleteSource']) {
     const gate = deferred(), output = {}, cleared = []; let saved, closed = false
     new Function('exports', 'KomaTranslationSettings', 'ComicTranslationCodexUsageService', executable)(output,
-      { load: () => gate.promise, save: async (_context, next) => { saved = structuredClone(next) } },
+      { load: () => gate.promise, saveSources: async (_context, next) => { saved = structuredClone(next) } },
       { clearCachedSource: async (_context, id) => { cleared.push(id) } })
     const editor = new output.Editor()
     editor.active = true; editor.editorShown = true; editor.editorLifetime = 1; editor.busy = false
@@ -312,6 +312,7 @@ test('translation configuration serializes reads with atomic secure writes and r
     './services/CodexOAuthTokenCodec': tokenCodec,
   })
   const settings = moduleFrom('readerTranslation/KomaTranslationSettings.ets', {
+    './settings/KoharuServerEndpoint': moduleFrom('readerTranslation/settings/KoharuServerEndpoint.ets', {}),
     './KomaTranslationLlmSource': source, './model/LlmSourceProfile': profile,
     './services/CodexOAuthTokenCodec': tokenCodec, './services/LlmSourceProfileContract': contract,
     '@kit.AssetStoreKit': { asset: { Tag: tags, ReturnType: { ALL: 1 }, Accessibility: { DEVICE_FIRST_UNLOCKED: 1 }, ConflictResolution: { OVERWRITE: 1 },
@@ -420,6 +421,27 @@ test('translation configuration serializes reads with atomic secure writes and r
     'A retained consumer page must not resurrect a source removed in the manager')
   assert.equal((await Store.load({})).toriiApiKey, 'existing-torii')
 
+  const original = await Store.load({})
+  const alternate = original.copy()
+  alternate.otherConfigurations.push(alternate.configuration())
+  const koharu = new settings.KomaTranslationConfiguration()
+  Object.assign(koharu, { configurationId: 'test-koharu', configurationName: 'Koharu LAN',
+    route: 'koharu_whole_page', koharuUrl: 'http://192.0.2.7:8080', targetLanguage: 'en' })
+  alternate.applyConfiguration(koharu)
+  await Store.saveConfiguration({}, alternate, original.configurationIdentity())
+  await assert.rejects(Store.saveConfiguration({}, original, original.configurationIdentity()), /configurations_changed/)
+  const selected = await Store.load({})
+  assert.equal(selected.koharuUrl, koharu.koharuUrl)
+  assert.equal(selected.targetLanguage, 'en')
+  assert.equal(selected.toriiApiKey, '')
+  const beforeSwitch = selected.configurationIdentity()
+  assert.equal(selected.selectConfiguration('default'), true)
+  await Store.saveConfiguration({}, selected, beforeSwitch)
+  await Store.saveSources({}, original)
+  const switched = await Store.load({})
+  assert.equal(switched.configurationId, 'default')
+  assert.equal(switched.toriiApiKey, 'existing-torii')
+  assert.equal(switched.otherConfigurations[0].koharuUrl, koharu.koharuUrl)
 })
 
 test('model no-progress failure destroys transport and removes only its incomplete file', async () => {

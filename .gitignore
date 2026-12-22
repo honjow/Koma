@@ -23,3 +23,7 @@ tools/wasm-runtime-spike/rust-sdk/target/
 .hermes/workers/
 .codex-attachments/
 .v2c/
+
+# Offline guides bundled from docs/ by entry/hvigorfile.ts
+/entry/src/main/resources/rawfile/help/manga-translation-self-hosted.md
+/entry/src/main/resources/rawfile/help/manga-translation-koharu.md

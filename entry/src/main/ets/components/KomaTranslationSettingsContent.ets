@@ -1,3 +1,4 @@
+import { util } from '@kit.ArkTS'
 import { common, Want } from '@kit.AbilityKit'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
@@ -5,11 +6,15 @@ import { appMembership } from '../membership/MembershipService'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { FormTitleActionState } from '../state/FormTitleActionState'
 import { komaSheetOptions, komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
-import { KomaModalScaffold } from './KomaModalScaffold'
+import { KomaModalScaffold, komaModalSheetOptions } from './KomaModalScaffold'
+import { MarkdownContent } from './MarkdownContent'
+import { COMIC_VISUAL_ROUTE_KOHARU } from '../readerTranslation/settings/KoharuServerEndpoint'
+import { KoharuWholePageRenderBackend } from '../readerTranslation/services/KoharuWholePageRenderBackend'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
 import { KomaFormTextField } from './ui/KomaFormTextField'
-import { KomaTranslationSettings, KomaTranslationSettingsSnapshot, KomaTranslationSettingsState,
+import { KomaTranslationConfiguration, MAX_COMIC_TRANSLATION_CONFIGURATIONS, MAX_COMIC_TRANSLATION_CONFIGURATION_NAME,
+  KomaTranslationSettings, KomaTranslationSettingsSnapshot, KomaTranslationSettingsState,
   connectKomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
 import { ComicTranslationModelService } from '../readerTranslation/services/ComicTranslationModelService'
 import { ToriiFontCatalog, ToriiFontOption, ToriiTranslatorModel, ToriiTranslatorModelCatalog } from '../readerTranslation/settings/ComicVisualProviderSettings'
@@ -24,6 +29,10 @@ import { ToriiWholePageLiveEvaluationService, ToriiWholePageLiveEvaluationReport
 import { ComicTranslationLiveEvaluationService, ComicTranslationLiveEvaluationReport } from '../readerTranslation/services/ComicTranslationLiveEvaluationService'
 import { KomaTranslationEvaluationContent } from './KomaTranslationEvaluationContent'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+
+const KOMA_GUIDE_URL: string = 'https://github.com/honjow/Koma/blob/master/docs/'
+const MANGA_TRANSLATOR_GUIDE: string = 'manga-translation-self-hosted.md'
+const KOHARU_GUIDE: string = 'manga-translation-koharu.md'
 
 function t(key: string): string { return AppStrings.get(key) }
 
@@ -44,6 +53,11 @@ export struct KomaTranslationSettingsContent {
   @Local private creditsRefreshing: boolean = false
   @Local private connectionRunning: boolean = false
   @Local private connectionMessage: string = ''
+  @Local private koharuChecking: boolean = false
+  @Local private koharuConnectionMessage: string = ''
+  @Local private guideShown: boolean = false
+  @Local private guideFile: string = MANGA_TRANSLATOR_GUIDE
+  @Local private guideMarkdown: string = ''
   @Local private modelOptions: string[] = []
   @Local private fetchingModels: boolean = false
   @Local private evaluationRunning: boolean = false
@@ -53,6 +67,7 @@ export struct KomaTranslationSettingsContent {
   private active: boolean = false
   private lifetime: number = 0
   private handledSaveRequest: number = 0
+  private savedConfigurationIdentity: string = ''
   private connectedCodexSources: Set<string> = new Set<string>()
 
   aboutToAppear(): void {
@@ -112,6 +127,7 @@ export struct KomaTranslationSettingsContent {
         }
         source.codexTokens = ''
       })
+      this.savedConfigurationIdentity = value.configurationIdentity()
       this.draft = value
       this.modelInstalled = installed
       this.ready = true
@@ -142,12 +158,18 @@ export struct KomaTranslationSettingsContent {
 
   private edit(key: string, value: string): void {
     const next = this.draft.copy()
+    if (key === 'configuration-name') {
+      next.configurationName = value.replace(/[\r\n\t]/g, '').slice(0, MAX_COMIC_TRANSLATION_CONFIGURATION_NAME)
+    }
     if (key === 'api-url') next.apiBaseUrl = value.trim()
     if (key === 'api-key') next.apiKey = value.trim()
     if (key === 'model') next.apiModel = value.trim()
     if (key === 'sidecar-url') next.sidecarUrl = value.trim()
     if (key === 'username') next.sidecarUsername = value.trim()
     if (key === 'password') next.sidecarPassword = value
+    if (key === 'koharu-url') next.koharuUrl = value.trim()
+    if (key === 'koharu-token') next.koharuToken = value.trim()
+    if (key === 'koharu-url' || key === 'koharu-token' || key === 'route') this.koharuConnectionMessage = ''
     if (key === 'torii-key') { next.toriiApiKey = value.trim(); this.toriiCredits = null }
     if (key === 'route') next.route = value
     if (key === 'source-language') next.sourceLanguage = value
@@ -228,7 +250,7 @@ export struct KomaTranslationSettingsContent {
     this.evaluationRunning = true
     this.saving = true
     try {
-      await KomaTranslationSettings.saveConfiguration(this.context(), this.draft)
+      await this.persistDraft()
       if (this.draft.route === 'torii_whole_page') {
         const report = await ToriiWholePageLiveEvaluationService.run(this.context())
         if (!this.active || lifetime !== this.lifetime) return
@@ -293,12 +315,92 @@ export struct KomaTranslationSettingsContent {
     }
   }
 
+  private async persistDraft(): Promise<void> {
+    const value = this.draft.copy()
+    value.configurationName = value.configurationName.trim()
+    await KomaTranslationSettings.saveConfiguration(this.context(), value, this.savedConfigurationIdentity)
+    this.savedConfigurationIdentity = value.configurationIdentity()
+  }
+
+  private configurationTitle(configuration: KomaTranslationConfiguration): string {
+    return configuration.configurationName.trim() || t('comic_translation_configuration_default')
+  }
+
+  private configurations(): KomaTranslationConfiguration[] {
+    return [this.draft.configuration(), ...this.draft.otherConfigurations]
+  }
+
+  private changeDraftConfiguration(next: KomaTranslationSettingsSnapshot): void {
+    this.draft = next
+    this.modelOptions = []
+    this.connectionMessage = ''
+    this.koharuConnectionMessage = ''
+    this.toriiCredits = null
+    this.evaluationReport = null
+    this.toriiEvaluationReport = new ToriiWholePageLiveEvaluationReport()
+  }
+
+  private selectConfiguration(id: string): void {
+    if (!this.ready || this.saving) return
+    const next = this.draft.copy()
+    if (next.selectConfiguration(id)) this.changeDraftConfiguration(next)
+  }
+
+  private createConfiguration(): void {
+    if (!this.ready || this.saving ||
+      this.draft.otherConfigurations.length + 1 >= MAX_COMIC_TRANSLATION_CONFIGURATIONS) return
+    const next = this.draft.copy()
+    next.otherConfigurations.push(next.configuration())
+    const configuration = new KomaTranslationConfiguration()
+    configuration.configurationId = util.generateRandomUUID(true)
+    let number = next.otherConfigurations.length + 1
+    let title = AppStrings.format('comic_translation_configuration_number', String(number))
+    while (next.otherConfigurations.some((item: KomaTranslationConfiguration): boolean =>
+      this.configurationTitle(item) === title)) {
+      number++
+      title = AppStrings.format('comic_translation_configuration_number', String(number))
+    }
+    configuration.configurationName = title
+    configuration.targetLanguage = next.targetLanguage
+    next.applyConfiguration(configuration)
+    this.changeDraftConfiguration(next)
+  }
+
+  private confirmDeleteConfiguration(): void {
+    if (!this.ready || this.saving || this.draft.otherConfigurations.length === 0) return
+    const id = this.draft.configurationId
+    this.getUIContext().showAlertDialog(komaAlertOptions({
+      title: t('comic_translation_configuration_delete'),
+      message: AppStrings.format('comic_translation_configuration_delete_message', this.configurationTitle(this.draft)),
+      primaryButton: { value: t('common_cancel'), action: () => {} },
+      secondaryButton: { value: t('common_delete'), action: (): void => {
+        if (this.draft.configurationId !== id || this.draft.otherConfigurations.length === 0) return
+        const next = this.draft.copy()
+        next.applyConfiguration(next.otherConfigurations[0])
+        next.otherConfigurations.splice(0, 1)
+        this.changeDraftConfiguration(next)
+      } },
+    }))
+  }
+
+  @Builder
+  private ConfigurationMenu(select: (action: () => void) => void) {
+    Menu() {
+      ForEach(this.configurations(), (configuration: KomaTranslationConfiguration) => {
+        MenuItem({ content: this.configurationTitle(configuration) + ' · ' + this.routeLabel(configuration.route),
+          symbolEndIcon: this.draft.configurationId === configuration.configurationId ?
+            new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
+          .onClick(() => { select(() => { this.selectConfiguration(configuration.configurationId) }) })
+      }, (configuration: KomaTranslationConfiguration): string => configuration.configurationId)
+    }
+  }
+
   private async save(): Promise<void> {
     if (!this.ready || this.saving) return
     const lifetime = this.lifetime
     this.saving = true
     try {
-      await KomaTranslationSettings.saveConfiguration(this.context(), this.draft)
+      await this.persistDraft()
       if (this.active && this.lifetime === lifetime) this.onClose()
     } catch (_error) {
       if (this.active && this.lifetime === lifetime) this.toast('reader_translation_settings_save_failed')
@@ -311,7 +413,7 @@ export struct KomaTranslationSettingsContent {
     if (!this.ready || this.saving) return
     this.saving = true
     try {
-      await KomaTranslationSettings.saveConfiguration(this.context(), this.draft)
+      await this.persistDraft()
       if (this.active) this.onOpenSources()
     } catch (_error) { if (this.active) this.toast('reader_translation_settings_save_failed') }
     finally { if (this.active) this.saving = false }
@@ -386,17 +488,74 @@ export struct KomaTranslationSettingsContent {
     }
   }
 
-  private openSelfHostedGuide(): void {
-    const want: Want = {
-      action: 'ohos.want.action.viewData',
-      uri: 'https://github.com/honjow/Koma/blob/master/docs/manga-translation-self-hosted.md'
+  private openGuide(file: string): void {
+    this.guideFile = file
+    this.guideMarkdown = ''
+    try {
+      const bytes = this.context().resourceManager.getRawFileContentSync('help/' + file)
+      this.guideMarkdown = util.TextDecoder.create('utf-8').decodeToString(bytes)
+    } catch (_error) {
+      this.toast('comic_render_service_guide_failed')
     }
+    this.guideShown = true
+  }
+
+  private openGuideUrl(url: string): void {
+    const want: Want = { action: 'ohos.want.action.viewData', uri: url }
     this.context().startAbility(want).catch(() => { this.toast('comic_render_service_guide_failed') })
   }
 
-  private routeLabel(): string {
-    if (this.draft.route === 'self_hosted') return t('comic_visual_route_self_hosted')
-    if (this.draft.route === 'torii_whole_page') return t('comic_visual_route_torii')
+  @Builder
+  private GuideSheet() {
+    KomaModalScaffold({ title: t('comic_render_service_guide_title'),
+      onClose: (): void => { this.guideShown = false } }) {
+      ListItem() {
+        GroupedListSection({ inModal: true }) {
+          ConciseListRow({ title: t('comic_render_service_guide_online'),
+            leadingIcon: $r('sys.symbol.link'),
+            action: (): void => { this.openGuideUrl(KOMA_GUIDE_URL + this.guideFile) } })
+        }
+      }
+      if (this.guideMarkdown.length > 0) {
+        ListItem() {
+          MarkdownContent({ markdown: this.guideMarkdown, onLinkClick: (url: string): void => { this.openGuideUrl(url) } })
+            .width('100%')
+            .padding({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_MD })
+        }
+      }
+    }
+  }
+
+  private async checkKoharu(): Promise<void> {
+    if (this.koharuChecking || this.draft.koharuUrl.length === 0) return
+    const lifetime = this.lifetime
+    const address = this.draft.koharuUrl
+    const token = this.draft.koharuToken
+    this.koharuChecking = true
+    this.koharuConnectionMessage = t('comic_koharu_checking')
+    try {
+      await new KoharuWholePageRenderBackend(this.context(), address, token, -1).checkConnection()
+      if (this.koharuDraftCurrent(lifetime, address, token)) {
+        this.koharuConnectionMessage = t('comic_koharu_check_success')
+      }
+    } catch (error) {
+      if (this.koharuDraftCurrent(lifetime, address, token)) {
+        this.koharuConnectionMessage = AppStrings.format('comic_render_service_check_failed', (error as Error).message)
+      }
+    } finally {
+      if (this.active && this.lifetime === lifetime) this.koharuChecking = false
+    }
+  }
+
+  private koharuDraftCurrent(lifetime: number, address: string, token: string): boolean {
+    return this.active && this.lifetime === lifetime && this.draft.route === COMIC_VISUAL_ROUTE_KOHARU &&
+      this.draft.koharuUrl === address && this.draft.koharuToken === token
+  }
+
+  private routeLabel(route: string): string {
+    if (route === 'self_hosted') return t('comic_visual_route_self_hosted')
+    if (route === 'torii_whole_page') return t('comic_visual_route_torii')
+    if (route === COMIC_VISUAL_ROUTE_KOHARU) return t('comic_visual_route_koharu')
     return t('comic_visual_route_local')
   }
 
@@ -407,9 +566,8 @@ export struct KomaTranslationSettingsContent {
   @Builder
   private RouteMenu(select: (action: () => void) => void) {
     Menu() {
-      ForEach(['local', 'self_hosted', 'torii_whole_page'], (route: string) => {
-        MenuItem({ content: t(route === 'local' ? 'comic_visual_route_local' :
-          route === 'self_hosted' ? 'comic_visual_route_self_hosted' : 'comic_visual_route_torii'),
+      ForEach(['local', 'self_hosted', 'torii_whole_page', COMIC_VISUAL_ROUTE_KOHARU], (route: string) => {
+        MenuItem({ content: this.routeLabel(route),
           symbolEndIcon: this.draft.route === route ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
           .onClick(() => { select(() => { this.edit('route', route) }) })
       })
@@ -477,15 +635,40 @@ export struct KomaTranslationSettingsContent {
   @Builder
   private SettingsForm() {
       Column({ space: ThemeConstants.SPACE_LG }) {
+        GroupedListSection({ inModal: this.sheetPresentation, title: t('comic_translation_configurations') }) {
+          ConciseListRow({ title: t('comic_translation_configuration_use'),
+            subtitle: t('comic_translation_configuration_use_hint'),
+            trailingText: this.configurationTitle(this.draft),
+            trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
+            dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ConfigurationMenu(select) } })
+          ListDivider()
+          KomaFormTextField({ label: t('comic_translation_configuration_name'),
+            placeholder: t('comic_translation_configuration_default'), value: this.draft.configurationName,
+            isEnabled: this.ready && !this.saving,
+            change: (value: string) => { this.edit('configuration-name', value) } })
+            .padding(ThemeConstants.SPACE_MD)
+          ListDivider()
+          ConciseListRow({ title: t('comic_translation_configuration_add'), leadingIcon: $r('sys.symbol.plus'),
+            isEnabled: this.ready && !this.saving &&
+              this.draft.otherConfigurations.length + 1 < MAX_COMIC_TRANSLATION_CONFIGURATIONS,
+            showChevron: false, action: (): void => { this.createConfiguration() } })
+          if (this.draft.otherConfigurations.length > 0) {
+            ListDivider()
+            ConciseListRow({ title: t('comic_translation_configuration_delete'), showChevron: false,
+              isEnabled: this.ready && !this.saving, action: (): void => { this.confirmDeleteConfiguration() } })
+          }
+        }
         GroupedListSection({ inModal: this.sheetPresentation, title: t('comic_translation_group_language') }) {
           ConciseListRow({ title: t('comic_visual_route'), leadingIcon: $r('sys.symbol.point_bottomleft_forward_to_point_topright_scurvepath'),
-            trailingText: this.routeLabel(),
+            trailingText: this.routeLabel(this.draft.route),
             trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.RouteMenu(select) } })
-          ListDivider()
-          ConciseListRow({ title: t('reader_translation_source_language'), leadingIcon: $r('sys.symbol.translate'), trailingText: this.languageLabel(this.draft.sourceLanguage),
-            trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
-            dropdownMenuBuilder: (select: (action: () => void) => void) => { this.LanguageMenu(true, select) } })
+          if (this.draft.route !== COMIC_VISUAL_ROUTE_KOHARU) {
+            ListDivider()
+            ConciseListRow({ title: t('reader_translation_source_language'), leadingIcon: $r('sys.symbol.translate'), trailingText: this.languageLabel(this.draft.sourceLanguage),
+              trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
+              dropdownMenuBuilder: (select: (action: () => void) => void) => { this.LanguageMenu(true, select) } })
+          }
           ListDivider()
           ConciseListRow({ title: t('reader_translation_target_language'), leadingIcon: $r('sys.symbol.textformat'), trailingText: this.languageLabel(this.draft.targetLanguage),
             trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: this.ready && !this.saving,
@@ -502,7 +685,7 @@ export struct KomaTranslationSettingsContent {
               actionButtonAction: (): void => { this.manageModels() }, showChevron: false })
           }
         }
-        if (this.draft.route !== 'torii_whole_page') {
+        if (this.draft.route === 'local' || this.draft.route === 'self_hosted') {
           GroupedListSection({ inModal: this.sheetPresentation }) {
             ConciseListRow({ title: t('llm_binding_select_source'), leadingIcon: $r('sys.symbol.link'),
               trailingText: this.draft.textSource()?.profile.displayName ?? t('llm_binding_not_configured'),
@@ -553,10 +736,11 @@ export struct KomaTranslationSettingsContent {
           GroupedListSection({ inModal: this.sheetPresentation, title: t('comic_render_service_title') }) {
             ConciseListRow({ title: t('comic_render_service_guide'), subtitle: t('comic_render_service_guide_hint'),
               subtitleMaxLines: 5, leadingIcon: $r('sys.symbol.link'),
-              action: (): void => { this.openSelfHostedGuide() } })
+              action: (): void => { this.openGuide(MANGA_TRANSLATOR_GUIDE) } })
             ListDivider()
             Column({ space: ThemeConstants.SPACE_MD }) {
               KomaFormTextField({ label: t('comic_render_service_url'), value: this.draft.sidecarUrl,
+                placeholder: 'http://192.168.1.100:8000',
                 isEnabled: this.ready && !this.saving, change: (value: string) => { this.edit('sidecar-url', value) } })
               KomaFormTextField({ label: t('comic_render_service_username'), value: this.draft.sidecarUsername,
                 isEnabled: this.ready && !this.saving, change: (value: string) => { this.edit('username', value) } })
@@ -580,6 +764,26 @@ export struct KomaTranslationSettingsContent {
               showChevron: false, action: (): void => { void this.checkConnection() } })
           }
         }
+        if (this.draft.route === COMIC_VISUAL_ROUTE_KOHARU) {
+          GroupedListSection({ inModal: this.sheetPresentation, title: t('comic_visual_route_koharu') }) {
+            ConciseListRow({ title: t('comic_koharu_guide'), subtitle: t('comic_koharu_guide_hint'),
+              subtitleMaxLines: 5, leadingIcon: $r('sys.symbol.link'),
+              action: (): void => { this.openGuide(KOHARU_GUIDE) } })
+            ListDivider()
+            Column({ space: ThemeConstants.SPACE_MD }) {
+              KomaFormTextField({ label: t('comic_render_service_url'), value: this.draft.koharuUrl,
+                placeholder: 'http://192.168.1.100:8080',
+                isEnabled: this.ready && !this.saving, change: (value: string) => { this.edit('koharu-url', value) } })
+              KomaFormTextField({ label: t('comic_koharu_token'), value: this.draft.koharuToken, isPassword: true,
+                isEnabled: this.ready && !this.saving, change: (value: string) => { this.edit('koharu-token', value) } })
+            }.padding(ThemeConstants.SPACE_MD)
+            ListDivider()
+            ConciseListRow({ title: t('comic_render_service_check'),
+              subtitle: this.koharuConnectionMessage || t('comic_koharu_check_hint'), subtitleMaxLines: 3,
+              isEnabled: this.ready && !this.saving && !this.koharuChecking && this.draft.koharuUrl.length > 0,
+              showChevron: false, action: (): void => { void this.checkKoharu() } })
+          }
+        }
         if (this.draft.route === 'torii_whole_page') {
           GroupedListSection({ inModal: this.sheetPresentation, title: t('comic_visual_route_torii') }) {
             KomaFormTextField({ label: t('comic_torii_api_key'), value: this.draft.toriiApiKey, isPassword: true,
@@ -601,7 +805,7 @@ export struct KomaTranslationSettingsContent {
               showChevron: false, action: (): void => { void this.refreshCredits() } })
           }
         }
-        if (this.draft.route !== 'self_hosted') {
+        if (this.draft.route === 'local' || this.draft.route === 'torii_whole_page') {
           GroupedListSection({ inModal: this.sheetPresentation }) {
             ConciseListRow({ title: t('comic_translation_live_evaluation_title'), leadingIcon: $r('sys.symbol.checkmark_circle'), subtitle: this.evaluationSubtitle(), subtitleMaxLines: 3,
               trailingText: this.draft.route === 'torii_whole_page' ?
@@ -617,16 +821,20 @@ export struct KomaTranslationSettingsContent {
   }
 
   build() {
-    if (this.sheetPresentation) {
-      KomaModalScaffold({ title: t('comic_translation_settings_title'),
-        confirmLabel: t('common_save'), confirmEnabled: this.ready && !this.saving,
-        onConfirm: (): void => { void this.save() },
-        modalSurfaceColor: $r('sys.color.ohos_id_color_sub_background'), onClose: (): void => { this.onClose() } }) {
-        Column() { this.SettingsForm() }
-          .padding({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_LG })
+    Column() {
+      if (this.sheetPresentation) {
+        KomaModalScaffold({ title: t('comic_translation_settings_title'),
+          confirmLabel: t('common_save'), confirmEnabled: this.ready && !this.saving,
+          onConfirm: (): void => { void this.save() },
+          modalSurfaceColor: $r('sys.color.ohos_id_color_sub_background'), onClose: (): void => { this.onClose() } }) {
+          Column() { this.SettingsForm() }
+            .padding({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_LG })
+        }
+      } else {
+        this.SettingsForm()
       }
-    } else {
-      this.SettingsForm()
     }
+    .width('100%')
+    .bindSheet($$this.guideShown, this.GuideSheet(), komaModalSheetOptions({ height: SheetSize.LARGE, showClose: false }))
   }
 }

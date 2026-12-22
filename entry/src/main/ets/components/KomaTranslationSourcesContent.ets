@@ -286,7 +286,7 @@ export struct KomaTranslationSourcesContent {
       source.profile.sourceRevision = index < 0 ? 1 : next.llmSources[index].profile.sourceRevision + 1
       if (index < 0) next.llmSources.push(source)
       else next.llmSources[index] = source
-      await KomaTranslationSettings.save(this.context(), next)
+      await KomaTranslationSettings.saveSources(this.context(), next)
       await this.load()
       if (close && this.editorCurrent(id, lifetime)) this.closeEditor()
       return true
@@ -296,7 +296,7 @@ export struct KomaTranslationSourcesContent {
 
   private confirmDelete(): void {
     this.getUIContext().showAlertDialog(komaAlertOptions({
-      title: t('llm_source_delete'), message: this.settings.sourceProfileId === this.editing.profile.sourceProfileId ?
+      title: t('llm_source_delete'), message: this.settings.referencesSource(this.editing.profile.sourceProfileId) ?
         AppStrings.format('llm_source_delete_referenced', t('comic_translation_settings_title')) : t('llm_source_delete_confirm'),
       primaryButton: { value: t('common_cancel'), action: () => {} },
       secondaryButton: { value: t('common_delete'), action: () => { void this.deleteSource() } },
@@ -313,7 +313,7 @@ export struct KomaTranslationSourcesContent {
       next.llmSources = next.llmSources.filter((source: KomaTranslationLlmSource): boolean =>
         source.profile.sourceProfileId !== id)
       // As in NextE, keep the missing binding explicit. Never silently use the first remaining source.
-      await KomaTranslationSettings.save(this.context(), next)
+      await KomaTranslationSettings.saveSources(this.context(), next)
       await ComicTranslationCodexUsageService.clearCachedSource(this.context(), id)
       await this.load()
       if (this.editorCurrent(id, lifetime)) this.closeEditor()

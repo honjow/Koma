@@ -1,3 +1,4 @@
+import { COMIC_VISUAL_ROUTE_KOHARU } from './KoharuServerEndpoint'
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { common } from '@kit.AbilityKit'
 import { KomaTranslationSettings } from '../KomaTranslationSettings'
@@ -164,7 +165,7 @@ export class ComicVisualProviderSettingsSnapshot {
   assertValid(): void {
     if ((this.route !== COMIC_VISUAL_ROUTE_LOCAL &&
       this.route !== COMIC_VISUAL_ROUTE_SELF_HOSTED &&
-      this.route !== COMIC_VISUAL_ROUTE_TORII) ||
+      this.route !== COMIC_VISUAL_ROUTE_TORII && this.route !== COMIC_VISUAL_ROUTE_KOHARU) ||
       ToriiTranslatorModelCatalog.find(this.toriiModelId) === null ||
       (this.toriiFontId !== TORII_FONT_NOTO &&
         this.toriiFontId !== TORII_FONT_WILDWORDS &&

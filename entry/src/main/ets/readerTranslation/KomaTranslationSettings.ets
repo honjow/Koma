@@ -5,6 +5,7 @@ import { asset } from '@kit.AssetStoreKit'
 import { AppStorageV2 } from '@kit.ArkUI'
 import { buffer } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { COMIC_VISUAL_ROUTE_KOHARU, KoharuServerEndpoint } from './settings/KoharuServerEndpoint'
 import { KomaTranslationLlmSource } from './KomaTranslationLlmSource'
 import { supportsMangaTranslation, LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from './model/LlmSourceProfile'
 import { CodexOAuthTokenSet } from './model/CodexOAuth'
@@ -23,8 +24,14 @@ export function connectKomaTranslationSettings(): KomaTranslationSettingsState {
     () => new KomaTranslationSettingsState())!
 }
 
-export class KomaTranslationSettingsSnapshot {
-  revision: number = 0
+export const MAX_COMIC_TRANSLATION_CONFIGURATIONS: number = 16
+export const MAX_COMIC_TRANSLATION_CONFIGURATION_NAME: number = 60
+
+/** A named configuration owns the route and its parameters. The model source
+ * registry, model downloads, and runtime revision remain shared. */
+export class KomaTranslationConfiguration {
+  configurationId: string = 'default'
+  configurationName: string = ''
   route: string = 'local'
   sourceLanguage: string = 'auto'
   targetLanguage: string = 'zh-CN'
@@ -32,7 +39,6 @@ export class KomaTranslationSettingsSnapshot {
   apiModel: string = ''
   apiKey: string = ''
   reasoningEffort: string = ''
-  llmSources: KomaTranslationLlmSource[] = []
   sourceProfileId: string = ''
   multimodal: boolean = true
   sidecarUrl: string = ''
@@ -40,9 +46,50 @@ export class KomaTranslationSettingsSnapshot {
   sidecarPassword: string = ''
   detectionProfile: string = 'high_recall'
   inpaintingProfile: string = 'quality'
+  koharuUrl: string = ''
+  koharuToken: string = ''
   toriiApiKey: string = ''
   toriiModel: string = 'gemini-3.1-flash-lite'
   toriiFont: string = 'noto'
+
+  applyConfiguration(source: KomaTranslationConfiguration): void {
+    this.configurationId = source.configurationId
+    this.configurationName = source.configurationName
+    this.route = source.route
+    this.sourceLanguage = source.sourceLanguage
+    this.targetLanguage = source.targetLanguage
+    this.apiBaseUrl = source.apiBaseUrl
+    this.apiModel = source.apiModel
+    this.apiKey = source.apiKey
+    this.reasoningEffort = source.reasoningEffort
+    this.sourceProfileId = source.sourceProfileId
+    this.multimodal = source.multimodal
+    this.sidecarUrl = source.sidecarUrl
+    this.sidecarUsername = source.sidecarUsername
+    this.sidecarPassword = source.sidecarPassword
+    this.detectionProfile = source.detectionProfile
+    this.inpaintingProfile = source.inpaintingProfile
+    this.koharuUrl = source.koharuUrl
+    this.koharuToken = source.koharuToken
+    this.toriiApiKey = source.toriiApiKey
+    this.toriiModel = source.toriiModel
+    this.toriiFont = source.toriiFont
+  }
+
+  configuration(): KomaTranslationConfiguration {
+    const value = new KomaTranslationConfiguration()
+    value.applyConfiguration(this)
+    return value
+  }
+}
+
+/** Keep the active configuration in the original flat fields. Runtime callers
+ * and legacy backups still see the active values, while inactive configurations
+ * carry their own credentials in the same encrypted store. */
+export class KomaTranslationSettingsSnapshot extends KomaTranslationConfiguration {
+  revision: number = 0
+  llmSources: KomaTranslationLlmSource[] = []
+  otherConfigurations: KomaTranslationConfiguration[] = []
 
   textConfigured(): boolean {
     const source = this.textSource()
@@ -57,31 +104,38 @@ export class KomaTranslationSettingsSnapshot {
   }
 
   configured(): boolean {
+    if (this.route === COMIC_VISUAL_ROUTE_KOHARU) return this.koharuUrl.length > 0
     if (this.route === 'torii_whole_page') return this.toriiApiKey.length > 0
     return this.textConfigured() && (this.route === 'local' || this.sidecarUrl.length > 0)
   }
 
+  referencesSource(profileId: string): boolean {
+    return this.sourceProfileId === profileId ||
+      this.otherConfigurations.some((item: KomaTranslationConfiguration): boolean => item.sourceProfileId === profileId)
+  }
+
+  configurationIdentity(): string {
+    const bytes = buffer.from(JSON.stringify([this.configuration(), this.otherConfigurations]), 'utf8')
+    return sha256Hex(new Uint8Array(bytes.buffer))
+  }
+
+  selectConfiguration(id: string): boolean {
+    const index = this.otherConfigurations.findIndex((item: KomaTranslationConfiguration): boolean =>
+      item.configurationId === id)
+    if (index < 0) return false
+    const next = this.otherConfigurations[index]
+    this.otherConfigurations[index] = this.configuration()
+    this.applyConfiguration(next)
+    return true
+  }
+
   copy(): KomaTranslationSettingsSnapshot {
     const value = new KomaTranslationSettingsSnapshot()
+    value.applyConfiguration(this)
     value.revision = this.revision
-    value.route = this.route
-    value.sourceLanguage = this.sourceLanguage
-    value.targetLanguage = this.targetLanguage
-    value.apiBaseUrl = this.apiBaseUrl
-    value.apiModel = this.apiModel
-    value.apiKey = this.apiKey
-    value.reasoningEffort = this.reasoningEffort
     value.llmSources = this.llmSources.map((source: KomaTranslationLlmSource): KomaTranslationLlmSource => source.copy())
-    value.sourceProfileId = this.sourceProfileId
-    value.multimodal = this.multimodal
-    value.sidecarUrl = this.sidecarUrl
-    value.sidecarUsername = this.sidecarUsername
-    value.sidecarPassword = this.sidecarPassword
-    value.detectionProfile = this.detectionProfile
-    value.inpaintingProfile = this.inpaintingProfile
-    value.toriiApiKey = this.toriiApiKey
-    value.toriiModel = this.toriiModel
-    value.toriiFont = this.toriiFont
+    value.otherConfigurations = this.otherConfigurations.map((item: KomaTranslationConfiguration): KomaTranslationConfiguration =>
+      item.configuration())
     return value
   }
 }
@@ -90,7 +144,8 @@ const TRANSLATION_ASSET_ALIAS: string = 'koma.reader.translation.configuration.v
 // Match NextE's 16-source/token/API-key capacities; keep the existing 1024-byte
 // encrypted chunks and atomic manifest rather than truncating a valid source.
 const MAX_CONFIGURATION_CHARS: number = MAX_LLM_SOURCE_PROFILE_STORE_CHARS +
-  MAX_LLM_SOURCE_PROFILES * (CODEX_OAUTH_TOKEN_STORE_MAX_CHARS + 16 * 1024) + 64 * 1024
+  MAX_LLM_SOURCE_PROFILES * (CODEX_OAUTH_TOKEN_STORE_MAX_CHARS + 16 * 1024) +
+    MAX_COMIC_TRANSLATION_CONFIGURATIONS * 64 * 1024
 
 class KomaTranslationManifest {
   format: string = 'koma-reader-translation-chunks-v1'
@@ -236,16 +291,28 @@ export class KomaTranslationSettings {
 
   // A consumer form owns its binding and visual options, never the source registry.
   // A retained page can predate a source add/delete performed in the manager.
-  static saveConfiguration(_context: common.UIAbilityContext, next: KomaTranslationSettingsSnapshot): Promise<void> {
-    return KomaTranslationSettings.enqueueSave(next, true)
+  static saveConfiguration(_context: common.UIAbilityContext, next: KomaTranslationSettingsSnapshot,
+    expectedIdentity: string = ''): Promise<void> {
+    return KomaTranslationSettings.enqueueSave(next, true, false, expectedIdentity)
   }
 
-  private static enqueueSave(next: KomaTranslationSettingsSnapshot, preserveSources: boolean): Promise<void> {
-    const value = next.copy()
+  static saveSources(_context: common.UIAbilityContext, next: KomaTranslationSettingsSnapshot): Promise<void> {
+    return KomaTranslationSettings.enqueueSave(next, false, true)
+  }
+
+  private static enqueueSave(next: KomaTranslationSettingsSnapshot, preserveSources: boolean,
+    preserveConfigurations: boolean = false, expectedIdentity: string = ''): Promise<void> {
+    const draft = next.copy()
     const task = KomaTranslationSettings.writes.then(async (): Promise<void> => {
       const current = await KomaTranslationSettings.read()
+      if (expectedIdentity.length > 0 && current.configurationIdentity() !== expectedIdentity) {
+        throw new Error('comic_translation_configurations_changed')
+      }
+      const value = preserveConfigurations ? current : draft
       if (preserveSources) {
-        value.llmSources = current.llmSources.map((source: KomaTranslationLlmSource): KomaTranslationLlmSource => source.copy())
+        value.llmSources = current.llmSources
+      } else if (preserveConfigurations) {
+        value.llmSources = draft.llmSources
       }
       // Ordinary form saves cannot overwrite a refresh token rotated since the form loaded.
       for (const source of value.llmSources) {
@@ -339,14 +406,15 @@ export class KomaTranslationSettings {
     catch (_error) { throw new Error('reader_translation_configuration_invalid') }
     if (record === null || typeof record !== 'object' || Array.isArray(record)) throw new Error('reader_translation_configuration_invalid')
     const value = new KomaTranslationSettingsSnapshot()
-    value.route = KomaTranslationSettings.stringField(record, 'route', value.route)
-    value.sourceLanguage = KomaTranslationSettings.stringField(record, 'sourceLanguage', value.sourceLanguage)
-    value.targetLanguage = KomaTranslationSettings.stringField(record, 'targetLanguage', value.targetLanguage)
-    value.apiBaseUrl = KomaTranslationSettings.stringField(record, 'apiBaseUrl', '')
-    value.apiModel = KomaTranslationSettings.stringField(record, 'apiModel', '')
-    value.apiKey = KomaTranslationSettings.stringField(record, 'apiKey', '')
-    value.reasoningEffort = KomaTranslationSettings.stringField(record, 'reasoningEffort', '')
-    value.sourceProfileId = KomaTranslationSettings.stringField(record, 'sourceProfileId', '')
+    value.applyConfiguration(KomaTranslationSettings.decodeConfiguration(record))
+    const other = record['otherConfigurations']
+    if (other !== undefined) {
+      if (!Array.isArray(other) || other.length >= MAX_COMIC_TRANSLATION_CONFIGURATIONS) {
+        throw new Error('reader_translation_configuration_invalid')
+      }
+      value.otherConfigurations = (other as Object[]).map((item: Object): KomaTranslationConfiguration =>
+        KomaTranslationSettings.decodeConfiguration(item as Record<string, Object>))
+    }
     if (Array.isArray(record['llmSources'])) {
       value.llmSources = KomaTranslationLlmSource.decode(JSON.stringify(record['llmSources']))
     } else if (value.apiBaseUrl.length > 0) {
@@ -363,17 +431,37 @@ export class KomaTranslationSettings {
       value.llmSources = [source]
       value.sourceProfileId = source.profile.sourceProfileId
     }
+    value.revision = typeof record['revision'] === 'number' ? record['revision'] as number : 0
+    KomaTranslationSettings.validate(value)
+    return value
+  }
+
+  private static decodeConfiguration(record: Record<string, Object>): KomaTranslationConfiguration {
+    if (record === null || typeof record !== 'object' || Array.isArray(record)) {
+      throw new Error('reader_translation_configuration_invalid')
+    }
+    const value = new KomaTranslationConfiguration()
+    value.configurationId = KomaTranslationSettings.stringField(record, 'configurationId', value.configurationId)
+    value.configurationName = KomaTranslationSettings.stringField(record, 'configurationName', '')
+    value.route = KomaTranslationSettings.stringField(record, 'route', value.route)
+    value.sourceLanguage = KomaTranslationSettings.stringField(record, 'sourceLanguage', value.sourceLanguage)
+    value.targetLanguage = KomaTranslationSettings.stringField(record, 'targetLanguage', value.targetLanguage)
+    value.apiBaseUrl = KomaTranslationSettings.stringField(record, 'apiBaseUrl', '')
+    value.apiModel = KomaTranslationSettings.stringField(record, 'apiModel', '')
+    value.apiKey = KomaTranslationSettings.stringField(record, 'apiKey', '')
+    value.reasoningEffort = KomaTranslationSettings.stringField(record, 'reasoningEffort', '')
+    value.sourceProfileId = KomaTranslationSettings.stringField(record, 'sourceProfileId', '')
     value.multimodal = record['multimodal'] !== false
     value.sidecarUrl = KomaTranslationSettings.stringField(record, 'sidecarUrl', '')
     value.sidecarUsername = KomaTranslationSettings.stringField(record, 'sidecarUsername', '')
     value.sidecarPassword = KomaTranslationSettings.stringField(record, 'sidecarPassword', '')
     value.detectionProfile = KomaTranslationSettings.stringField(record, 'detectionProfile', value.detectionProfile)
     value.inpaintingProfile = KomaTranslationSettings.stringField(record, 'inpaintingProfile', value.inpaintingProfile)
+    value.koharuUrl = KomaTranslationSettings.stringField(record, 'koharuUrl', '')
+    value.koharuToken = KomaTranslationSettings.stringField(record, 'koharuToken', '')
     value.toriiApiKey = KomaTranslationSettings.stringField(record, 'toriiApiKey', '')
     value.toriiModel = KomaTranslationSettings.stringField(record, 'toriiModel', value.toriiModel)
     value.toriiFont = KomaTranslationSettings.stringField(record, 'toriiFont', value.toriiFont)
-    value.revision = typeof record['revision'] === 'number' ? record['revision'] as number : 0
-    KomaTranslationSettings.validate(value)
     return value
   }
 
@@ -383,14 +471,37 @@ export class KomaTranslationSettings {
 
   private static validate(value: KomaTranslationSettingsSnapshot): void {
     KomaTranslationLlmSource.decode(JSON.stringify(value.llmSources))
+    if (!Number.isSafeInteger(value.revision) || value.revision < 0 ||
+      value.otherConfigurations.length >= MAX_COMIC_TRANSLATION_CONFIGURATIONS) {
+      throw new Error('reader_translation_configuration_invalid')
+    }
+    KomaTranslationSettings.validateConfiguration(value)
+    const ids: Set<string> = new Set<string>([value.configurationId])
+    for (const item of value.otherConfigurations) {
+      if (ids.has(item.configurationId)) throw new Error('reader_translation_configuration_invalid')
+      ids.add(item.configurationId)
+      KomaTranslationSettings.validateConfiguration(item)
+    }
+  }
+
+  private static validateConfiguration(value: KomaTranslationConfiguration): void {
     const languages: string[] = ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'pt', 'ru']
-    if (!['local', 'self_hosted', 'torii_whole_page'].includes(value.route) ||
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(value.configurationId) ||
+      value.configurationName.length > MAX_COMIC_TRANSLATION_CONFIGURATION_NAME ||
+      /[\r\n\t]/.test(value.configurationName) ||
+      !['local', 'self_hosted', 'torii_whole_page', COMIC_VISUAL_ROUTE_KOHARU].includes(value.route) ||
       !languages.includes(value.sourceLanguage) || value.targetLanguage === 'auto' ||
-      !languages.includes(value.targetLanguage) || !Number.isSafeInteger(value.revision) || value.revision < 0 ||
+      !languages.includes(value.targetLanguage) ||
       !['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(value.reasoningEffort) ||
       !['high_recall', 'balanced'].includes(value.detectionProfile) ||
       !['quality', 'fast'].includes(value.inpaintingProfile) ||
       !['noto', 'wildwords', 'mashanzheng'].includes(value.toriiFont)) {
+      throw new Error('reader_translation_configuration_invalid')
+    }
+    try {
+      const koharuUrl = value.koharuUrl.length > 0 ? KoharuServerEndpoint.baseUrl(value.koharuUrl) : ''
+      KoharuServerEndpoint.validateToken(koharuUrl, value.koharuToken)
+    } catch (_error) {
       throw new Error('reader_translation_configuration_invalid')
     }
     if ([value.apiBaseUrl, value.sidecarUrl].some((url: string): boolean =>
