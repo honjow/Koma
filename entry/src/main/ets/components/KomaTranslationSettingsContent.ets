@@ -1,4 +1,4 @@
-import { common } from '@kit.AbilityKit'
+import { common, Want } from '@kit.AbilityKit'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { appMembership } from '../membership/MembershipService'
@@ -386,6 +386,14 @@ export struct KomaTranslationSettingsContent {
     }
   }
 
+  private openSelfHostedGuide(): void {
+    const want: Want = {
+      action: 'ohos.want.action.viewData',
+      uri: 'https://github.com/honjow/Koma/blob/master/docs/manga-translation-self-hosted.md'
+    }
+    this.context().startAbility(want).catch(() => { this.toast('comic_render_service_guide_failed') })
+  }
+
   private routeLabel(): string {
     if (this.draft.route === 'self_hosted') return t('comic_visual_route_self_hosted')
     if (this.draft.route === 'torii_whole_page') return t('comic_visual_route_torii')
@@ -543,6 +551,10 @@ export struct KomaTranslationSettingsContent {
         }
         if (this.draft.route === 'self_hosted') {
           GroupedListSection({ inModal: this.sheetPresentation, title: t('comic_render_service_title') }) {
+            ConciseListRow({ title: t('comic_render_service_guide'), subtitle: t('comic_render_service_guide_hint'),
+              subtitleMaxLines: 5, leadingIcon: $r('sys.symbol.link'),
+              action: (): void => { this.openSelfHostedGuide() } })
+            ListDivider()
             Column({ space: ThemeConstants.SPACE_MD }) {
               KomaFormTextField({ label: t('comic_render_service_url'), value: this.draft.sidecarUrl,
                 isEnabled: this.ready && !this.saving, change: (value: string) => { this.edit('sidecar-url', value) } })

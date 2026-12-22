@@ -37,7 +37,7 @@ Resume from the card at the top of your library or the small cover in the bottom
 
 **[Image enhancement](https://github.com/honjow/Koma/wiki/图像增强)** — Enlarge low-resolution pages on your device. Models differ in how they handle small text, hatching, and screentones. Enable the image enhancement indicator and tap **HD** to compare the enhanced page with the original. You can also enhance covers separately. [Compare full pages and close-ups](https://github.com/honjow/Koma/wiki/图像增强效果对比)
 
-**[Manga translation](https://github.com/honjow/Koma/wiki/漫画翻译)** — Configure a translation service to translate a single page or translate automatically as you turn pages. Translations appear inside speech bubbles, and you can switch back to the original. If you choose on-device processing and turn off image uploads, the artwork stays on your device while recognized text goes to the translation service.
+**[Manga translation](https://github.com/honjow/Koma/wiki/漫画翻译)** — Configure a translation service to translate a single page or translate automatically as you turn pages. Translations appear inside speech bubbles, and you can switch back to the original. If you choose on-device processing and turn off image uploads, the artwork stays on your device while recognized text goes to the translation service. For self-hosting, see the [Manga Translator UI setup guide](docs/manga-translation-self-hosted.md).
 
 ## Sync and backups
 

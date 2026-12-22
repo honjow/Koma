@@ -9094,6 +9094,9 @@
       "name": "comic_local_detector_removed",
       "value": "端末内漫画モデルを削除しました"
     },
+    {"name": "comic_render_service_guide", "value": "Manga Translator UI · 導入ガイド"},
+    {"name": "comic_render_service_guide_hint", "value": "v1.9.9 と Koma の互換パッチが必要です。端末からアクセスできる URL とサーバーのアカウントを入力してください。文章は Koma で選択したモデルが翻訳します。"},
+    {"name": "comic_render_service_guide_failed", "value": "導入ガイドを開けませんでした"},
     {
       "name": "comic_render_service_check",
       "value": "接続を確認"

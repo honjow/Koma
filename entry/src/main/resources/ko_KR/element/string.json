@@ -9094,6 +9094,9 @@
       "name": "comic_local_detector_removed",
       "value": "On-device 만화 모델 제거"
     },
+    {"name": "comic_render_service_guide", "value": "Manga Translator UI · 설치 안내"},
+    {"name": "comic_render_service_guide_hint", "value": "v1.9.9와 Koma 호환 패치가 필요합니다. 기기에서 접근할 수 있는 주소와 서버 계정을 입력하세요. 텍스트는 Koma에서 선택한 모델이 번역합니다."},
+    {"name": "comic_render_service_guide_failed", "value": "설치 안내를 열 수 없습니다"},
     {
       "name": "comic_render_service_check",
       "value": "연결 확인"
