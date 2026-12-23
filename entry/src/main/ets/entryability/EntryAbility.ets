@@ -476,6 +476,7 @@ export default class EntryAbility extends UIAbility {
       mangaDetailEntryPerformance.cancel()
       try {
         const context = win.getUIContext()
+        mangaDetailReadPlacement.updateWindowSize(size.width, size.height)
         LayoutSafeAreaBridge.publishWindowSize(context.px2vp(size.width), context.px2vp(size.height))
         // Folding switches the display, which changes the status-bar and
         // navigation avoid areas. Re-publish them here so the incognito strip
@@ -498,6 +499,7 @@ export default class EntryAbility extends UIAbility {
     try {
       const context = win.getUIContext()
       const rect = win.getWindowProperties().windowRect
+      mangaDetailReadPlacement.updateWindowSize(rect.width, rect.height)
       LayoutSafeAreaBridge.publishWindowSize(context.px2vp(rect.width), context.px2vp(rect.height))
     } catch (_error) {
       // Keep the last valid size; consumers retain their initial fallback.

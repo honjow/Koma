@@ -2987,7 +2987,7 @@ export struct SettingsPage {
   }
 
   private detailReadPositionOptions(): MangaDetailReadPosition[] {
-    const positions: MangaDetailReadPosition[] = [MangaDetailReadPosition.FOLLOW_OPERATION,
+    const positions: MangaDetailReadPosition[] = [MangaDetailReadPosition.HYBRID, MangaDetailReadPosition.FOLLOW_OPERATION,
       MangaDetailReadPosition.FIXED_LEFT, MangaDetailReadPosition.FIXED_RIGHT]
     if (this.detailReadGripAvailable) positions.unshift(MangaDetailReadPosition.SMART_GRIP)
     return positions

@@ -109,13 +109,17 @@ export function isDetailReadOpacity(value: Object): boolean {
 }
 
 export enum MangaDetailReadPosition {
+  HYBRID = 'hybrid',
   SMART_GRIP = 'smartGrip',
   FOLLOW_OPERATION = 'followOperation',
   FIXED_LEFT = 'fixedLeft',
   FIXED_RIGHT = 'fixedRight',
 }
 
+export const DEFAULT_DETAIL_READ_POSITION: MangaDetailReadPosition = MangaDetailReadPosition.HYBRID
+
 export function isMangaDetailReadPosition(value: Object): boolean {
-  return value === MangaDetailReadPosition.SMART_GRIP || value === MangaDetailReadPosition.FOLLOW_OPERATION ||
+  return value === MangaDetailReadPosition.HYBRID ||
+    value === MangaDetailReadPosition.SMART_GRIP || value === MangaDetailReadPosition.FOLLOW_OPERATION ||
     value === MangaDetailReadPosition.FIXED_LEFT || value === MangaDetailReadPosition.FIXED_RIGHT
 }

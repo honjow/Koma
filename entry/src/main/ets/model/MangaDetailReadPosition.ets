@@ -1,9 +1,10 @@
 import { motion } from '@kit.MultimodalAwarenessKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
-import { MangaDetailReadPosition, isMangaDetailReadPosition } from './AppearancePreferenceValues'
-export { MangaDetailReadPosition, isMangaDetailReadPosition } from './AppearancePreferenceValues'
+import { DEFAULT_DETAIL_READ_POSITION, MangaDetailReadPosition, isMangaDetailReadPosition } from './AppearancePreferenceValues'
+export { DEFAULT_DETAIL_READ_POSITION, MangaDetailReadPosition, isMangaDetailReadPosition } from './AppearancePreferenceValues'
 
 export const MANGA_DETAIL_READ_POSITION_LABELS: Record<MangaDetailReadPosition, string> = {
+  [MangaDetailReadPosition.HYBRID]: 'appearance_read_position_hybrid',
   [MangaDetailReadPosition.SMART_GRIP]: 'appearance_read_position_smart_grip',
   [MangaDetailReadPosition.FOLLOW_OPERATION]: 'appearance_read_position_follow_operation',
   [MangaDetailReadPosition.FIXED_LEFT]: 'appearance_read_position_fixed_left',
@@ -11,7 +12,7 @@ export const MANGA_DETAIL_READ_POSITION_LABELS: Record<MangaDetailReadPosition, 
 }
 
 export function normalizeMangaDetailReadPosition(value: Object): MangaDetailReadPosition {
-  return isMangaDetailReadPosition(value) ? value as MangaDetailReadPosition : MangaDetailReadPosition.SMART_GRIP
+  return isMangaDetailReadPosition(value) ? value as MangaDetailReadPosition : DEFAULT_DETAIL_READ_POSITION
 }
 
 export function effectiveMangaDetailReadPosition(
@@ -23,6 +24,9 @@ export function effectiveMangaDetailReadPosition(
 
 type HoldingHandListener = (status: motion.HoldingHandStatus) => void
 const GRIP_CONFIRM_MS = 450
+// ALN-AL80 reported LEFT_HAND_HELD 430 ms after rotation without a hand change.
+// Ignore only sensor input during settling. Deliberate drags remain authoritative.
+const ROTATION_GRIP_SETTLE_MS = 900
 let gripAvailable: boolean | undefined
 
 function subscribeMangaDetailReadGrip(listener: HoldingHandListener): boolean {
@@ -63,27 +67,47 @@ export function supportsMangaDetailReadGrip(): boolean {
 // own animation while the last grip/operation survives navigation in this app.
 @ObservedV2
 export class MangaDetailReadPlacement {
-  @Trace gripEdge?: number
-  private operationEdge?: number
+  @Trace automaticEdge?: number
   private mode?: MangaDetailReadPosition
   private foreground: boolean = false
   private gripSubscribed: boolean = false
   private gripTimer: number = -1
   private pendingGrip?: number
+  private landscape?: boolean
+  private ignoreGripUntil: number = 0
+
+  updateWindowSize(width: number, height: number): void {
+    if (width <= 0 || height <= 0 || width === height) return
+    const landscape = width > height
+    if (this.landscape !== undefined && landscape !== this.landscape) {
+      this.cancelPendingGrip()
+      this.ignoreGripUntil = Date.now() + ROTATION_GRIP_SETTLE_MS
+    }
+    this.landscape = landscape
+  }
 
   initialEdge(mode: MangaDetailReadPosition): number {
     if (mode === MangaDetailReadPosition.FIXED_LEFT) return 0
     if (mode === MangaDetailReadPosition.FIXED_RIGHT) return 1
-    if (mode === MangaDetailReadPosition.FOLLOW_OPERATION) return this.operationEdge ?? this.gripEdge ?? 1
-    return gripAvailable === false ? 1 : this.gripEdge ?? this.operationEdge ?? 1
+    // Only a confirmed signal changes the shared side. Remounts and rotation
+    // can read it, but must never replay an older hand or drag.
+    // Once visible, even the default right side requires a confirmed hand switch.
+    if (this.automaticEdge === undefined) this.automaticEdge = 1
+    return this.automaticEdge
   }
 
   rememberOperationEdge(edge: number): void {
-    this.operationEdge = edge
+    this.cancelPendingGrip()
+    this.automaticEdge = edge
+  }
+
+  private usesGrip(): boolean {
+    return this.mode === MangaDetailReadPosition.SMART_GRIP || this.mode === MangaDetailReadPosition.HYBRID
   }
 
   setMode(mode: MangaDetailReadPosition): void {
     if (this.mode === mode) return
+    this.cancelPendingGrip()
     this.mode = mode
     this.syncGrip()
   }
@@ -95,7 +119,7 @@ export class MangaDetailReadPlacement {
   }
 
   private syncGrip(): void {
-    if (this.foreground && this.mode === MangaDetailReadPosition.SMART_GRIP) {
+    if (this.foreground && this.usesGrip()) {
       if (this.gripSubscribed) return
       this.gripSubscribed = subscribeMangaDetailReadGrip(this.onGrip)
       if (this.gripSubscribed) {
@@ -112,21 +136,25 @@ export class MangaDetailReadPlacement {
 
   private readonly onGrip = (status: motion.HoldingHandStatus): void => {
     if (canIUse('SystemCapability.MultimodalAwareness.Motion')) {
-      if (!this.foreground || this.mode !== MangaDetailReadPosition.SMART_GRIP) return
-      if (status !== motion.HoldingHandStatus.LEFT_HAND_HELD && status !== motion.HoldingHandStatus.RIGHT_HAND_HELD) return
+      if (!this.foreground || !this.usesGrip()) return
+      if (Date.now() < this.ignoreGripUntil) return
+      if (status !== motion.HoldingHandStatus.LEFT_HAND_HELD && status !== motion.HoldingHandStatus.RIGHT_HAND_HELD) {
+        this.cancelPendingGrip()
+        return
+      }
       const next = status === motion.HoldingHandStatus.LEFT_HAND_HELD ? 0 : 1
-      if (this.gripEdge === undefined) {
-        this.gripEdge = next
+      if (this.automaticEdge === undefined) {
+        this.automaticEdge = next
         return
       }
       if (next === this.pendingGrip) return
       this.cancelPendingGrip()
-      if (next === this.gripEdge) return
+      if (next === this.automaticEdge) return
       this.pendingGrip = next
       this.gripTimer = setTimeout((): void => {
         this.gripTimer = -1
         this.pendingGrip = undefined
-        this.gripEdge = next
+        this.automaticEdge = next
       }, GRIP_CONFIRM_MS)
     }
   }

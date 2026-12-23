@@ -1,6 +1,6 @@
 import { AppStorageV2 } from '@kit.ArkUI'
 import { AnimationSpeed, MaterialLevel, ResumeMiniBarMode, DETAIL_READ_OPACITY_DEFAULT, MangaDetailEntryMode, MangaDetailTransitionMode,
-  MangaDetailReadStyle, MangaDetailReadPosition } from '../model/AppearancePreferenceValues'
+  MangaDetailReadStyle, DEFAULT_DETAIL_READ_POSITION, MangaDetailReadPosition } from '../model/AppearancePreferenceValues'
 import { BottomBarDisplayMode, DEFAULT_BOTTOM_BAR_DISPLAY_MODE } from '../model/BottomBarDisplayMode'
 
 export { MangaDetailEntryMode, MangaDetailTransitionMode } from '../model/AppearancePreferenceValues'
@@ -48,7 +48,7 @@ export class AppearanceState {
   @Trace detailEntryMode: MangaDetailEntryMode = MangaDetailEntryMode.AUTO
   @Trace detailReadStyle: MangaDetailReadStyle = MangaDetailReadStyle.TINTED
   @Trace detailReadOpacity: number = DETAIL_READ_OPACITY_DEFAULT
-  @Trace detailReadPosition: MangaDetailReadPosition = MangaDetailReadPosition.SMART_GRIP
+  @Trace detailReadPosition: MangaDetailReadPosition = DEFAULT_DETAIL_READ_POSITION
   // The theme shared by the app is published by the preferences store after a successful save.
   @Trace accentColor: string = 'emerald'
   @Trace accentColorFavorites: string[] = DEFAULT_APPEARANCE_COLOR_FAVORITES.slice()

@@ -17,7 +17,7 @@ import {
   MAX_APPEARANCE_COLOR_FAVORITES,
 } from '../state/AppearanceState'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
-import { MangaDetailReadPosition, mangaDetailReadPlacement, normalizeMangaDetailReadPosition } from './MangaDetailReadPosition'
+import { DEFAULT_DETAIL_READ_POSITION, MangaDetailReadPosition, mangaDetailReadPlacement, normalizeMangaDetailReadPosition } from './MangaDetailReadPosition'
 import { BottomBarDisplayMode, isBottomBarDisplayMode, resolveBottomBarDisplayMode } from './BottomBarDisplayMode'
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
@@ -99,7 +99,7 @@ export class AppearancePreferencesStore {
       const opacity = await store.get(DETAIL_READ_OPACITY_KEY, DETAIL_READ_OPACITY_DEFAULT)
       state.detailReadOpacity = isDetailReadOpacity(opacity) ? opacity as number : DETAIL_READ_OPACITY_DEFAULT
       state.detailReadPosition = normalizeMangaDetailReadPosition(
-        await store.get(DETAIL_READ_POSITION_KEY, MangaDetailReadPosition.SMART_GRIP))
+        await store.get(DETAIL_READ_POSITION_KEY, DEFAULT_DETAIL_READ_POSITION))
       mangaDetailReadPlacement.setMode(state.detailReadPosition)
       const bottomBarMode = await store.get(BOTTOM_BAR_DISPLAY_MODE_KEY, '')
       const legacyAutoHide = isBottomBarDisplayMode(bottomBarMode) ? '' : await store.get(AUTO_HIDE_BOTTOM_BAR_KEY, '')

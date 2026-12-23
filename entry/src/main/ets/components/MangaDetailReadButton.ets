@@ -2,7 +2,7 @@ import { komaGlass, komaBlurDisabled } from '../theme/KomaMaterial'
 import { AnimatorResult, ColorMetrics, RectShape, UIContext, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { DETAIL_READ_OPACITY_DEFAULT, MangaDetailReadStyle } from '../model/AppearancePreferenceValues'
-import { MangaDetailReadPlacement, MangaDetailReadPosition, mangaDetailReadPlacement } from '../model/MangaDetailReadPosition'
+import { MangaDetailReadPlacement, DEFAULT_DETAIL_READ_POSITION, MangaDetailReadPosition, mangaDetailReadPlacement } from '../model/MangaDetailReadPosition'
 import { connectAppearanceState } from '../state/AppearanceState'
 import { MangaDetailRouteChromeState } from '../state/MangaDetailRouteChromeState'
 import { ReadButtonBounds } from '../state/ReaderEntrySurface'
@@ -183,7 +183,7 @@ export class MangaDetailReadMotion {
     animator.play()
   }
 
-  followOperation(event: TouchEvent, width: number, ui: UIContext): void {
+  followOperation(event: TouchEvent, width: number): void {
     if (event.touches.length !== 1 || event.type === TouchType.Up || event.type === TouchType.Cancel) {
       this.operationStart = undefined
       return
@@ -205,10 +205,10 @@ export class MangaDetailReadMotion {
     const edge = fromCenter < 0 ? 0 : 1
     const now = Date.now()
     if (now - this.lastOperationEdgeChangeAt < FOLLOW_OPERATION_GAP_MS) return
+    if (mangaDetailReadPlacement.automaticEdge !== edge && Math.round(this.edge) !== edge) {
+      this.lastOperationEdgeChangeAt = now
+    }
     mangaDetailReadPlacement.rememberOperationEdge(edge)
-    if (Math.round(this.edge) === edge) return
-    this.lastOperationEdgeChangeAt = now
-    this.changeEdge(ui, edge)
   }
 
   snapEdge(edge: number): void {
@@ -267,7 +267,7 @@ export struct MangaDetailReadButton {
   @Param themeOpacity: number = DETAIL_READ_OPACITY_DEFAULT
   @Param readStyle: MangaDetailReadStyle = MangaDetailReadStyle.TINTED
   @Param motionState: MangaDetailReadMotion = new MangaDetailReadMotion()
-  @Param alignmentMode: MangaDetailReadPosition = MangaDetailReadPosition.SMART_GRIP
+  @Param alignmentMode: MangaDetailReadPosition = DEFAULT_DETAIL_READ_POSITION
   @Param label: string = ''
   @Param chapter: string = ''
   @Param page: string = ''
@@ -287,7 +287,7 @@ export struct MangaDetailReadButton {
     return this.supportsGlass && !komaBlurDisabled()
   }
   @Local private readPlacement: MangaDetailReadPlacement = mangaDetailReadPlacement
-  private observedGripEdge?: number
+  private observedAutomaticEdge?: number
 
   // The glass tab uses a padded inner slot. Publish the actual outer
   // capsule geometry, including the current grip edge and scroll morph.
@@ -303,22 +303,18 @@ export struct MangaDetailReadButton {
 
   @Monitor('alignmentMode')
   private applyReadPosition(): void {
-    this.observedGripEdge = this.readPlacement.gripEdge
     this.motionState.snapEdge(this.readPlacement.initialEdge(this.alignmentMode))
+    this.observedAutomaticEdge = this.readPlacement.automaticEdge
   }
 
-  @Monitor('readPlacement.gripEdge')
-  private onGripEdgeChanged(): void {
-    const next = this.readPlacement.gripEdge
-    if (this.alignmentMode !== MangaDetailReadPosition.SMART_GRIP || next === undefined || next === this.observedGripEdge) return
-    // An initial sensor value resolves placement. Only subsequent changes are
-    // hand switches, and those can animate after the detail is already open.
-    if (this.observedGripEdge === undefined) {
-      this.motionState.snapEdge(next)
-    } else {
-      this.motionState.changeEdge(this.getUIContext(), next)
-    }
-    this.observedGripEdge = next
+  @Monitor('readPlacement.automaticEdge')
+  private onAutomaticEdgeChanged(): void {
+    const next = this.readPlacement.automaticEdge
+    if (this.alignmentMode === MangaDetailReadPosition.FIXED_LEFT ||
+      this.alignmentMode === MangaDetailReadPosition.FIXED_RIGHT ||
+      next === undefined || next === this.observedAutomaticEdge) return
+    this.motionState.changeEdge(this.getUIContext(), next)
+    this.observedAutomaticEdge = next
   }
 
   aboutToDisappear(): void {

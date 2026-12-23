@@ -6123,9 +6123,10 @@ export struct MangaDetailPage {
       // Use the same backing fill as the card transition in Index.
       .backgroundColor(this.readerBackdropColor)
       .onTouch((event: TouchEvent): void => {
-        if (this.appearanceState.detailReadPosition === MangaDetailReadPosition.FOLLOW_OPERATION &&
+        if ((this.appearanceState.detailReadPosition === MangaDetailReadPosition.FOLLOW_OPERATION ||
+          this.appearanceState.detailReadPosition === MangaDetailReadPosition.HYBRID) &&
           this.showsFloatingReadAction()) {
-          this.readMotion.followOperation(event, this.detailContentWidth + ThemeConstants.SPACE_MD * 2, this.getUIContext())
+          this.readMotion.followOperation(event, this.detailContentWidth + ThemeConstants.SPACE_MD * 2)
         }
       })
       .onAreaChange((_old: Area, area: Area): void => {
