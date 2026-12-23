@@ -77,6 +77,7 @@ export struct SuwayomiUpdates {
   private epoch: number = 0
 
   aboutToAppear(): void {
+    this.viewport.scroller = this.chrome.scroller
     this.live = true
     this.categories = this.client.knownCategories ?? []
     this.routeVisibility.hasUpdateCategories = this.client.knownCategories === undefined || this.categories.length > 0

@@ -49,7 +49,14 @@ export struct SearchTitleField {
         value: this.fieldText,
         placeholder: this.placeholder,
         autoFocus: this.chrome.autoFocus || this.focusOnShow,
-        focusChange: (id: string, focused: boolean): void => { if (focused) this.chrome.searchFieldId = id },
+        focusChange: (id: string, focused: boolean): void => {
+          if (focused) {
+            this.chrome.searchFieldId = id
+            this.chrome.searchFocused = true
+          } else if (this.chrome.searchFieldId === id) {
+            this.chrome.searchFocused = false
+          }
+        },
         showSearchButton: true,
         searchButtonText: s('tab_search'),
         useSystemMaterial: true,

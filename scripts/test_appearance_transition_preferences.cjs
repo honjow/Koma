@@ -585,14 +585,46 @@ test('bottom bar distinguishes an absent legacy setting from either saved switch
   assert.equal(f.state.bottomBarDisplayMode, 'adaptive', 'an explicit new choice wins on restart')
 })
 
-test('only adaptive bottom bars change with window size, and rotating the same window preserves the choice', () => {
+test('adaptive bottom bar and independent top chrome share one window matrix including phone landscape', () => {
   const { shouldHideBottomBarOnScroll: hides } = fixture().load('model/BottomBarDisplayMode')
-  for (const [width, height, compact] of [[360, 450, true], [400, 820, false], [720, 920, false]]) {
-    assert.equal(hides('adaptive', width, height), compact)
-    assert.equal(hides('adaptive', height, width), compact)
-    assert.equal(hides('alwaysShow', width, height), false)
-    assert.equal(hides('hideOnScroll', width, height), true)
+  const { isCompactChromeWindow: compact, resolveDynamicHideTitleBarFlags: flags } = fixture().load('model/WindowChromePolicy')
+  const matrix = [
+    // [name, widthVp, heightVp, expectedCompact]
+    ['Pura X outer', 326, 326, true],
+    ['Pura X Max outer portrait', 459, 672, true],
+    ['Pura X Max outer landscape', 672, 459, true],
+    ['Pura X inner portrait', 440, 707, false],
+    ['Pura X inner landscape', 707, 440, true],
+    ['Pura X View portrait', 440, 744, false],
+    ['Pura X View landscape', 744, 440, true],
+    ['Pura X Max inner portrait', 664, 939, false],
+    ['Pura X Max inner landscape', 939, 664, false],
+    ['Mate 60 portrait', 374, 827, false],
+    ['Mate 60 landscape', 827, 374, true],
+    ['MatePad portrait', 711, 1137, false],
+    ['MatePad landscape', 1137, 711, false],
+    ['Short floating window', 459, 258, true],
+    ['Threshold 499 height', 900, 499, true],
+    ['Threshold 500 height', 900, 500, false],
+  ]
+  for (const [label, width, height, expected] of matrix) {
+    assert.equal(compact(width, height), expected, label)
+    assert.equal(hides('adaptive', width, height), expected, `${label} adaptive`)
+    assert.equal(hides('alwaysShow', width, height), false, `${label} alwaysShow`)
+    assert.equal(hides('hideOnScroll', width, height), true, `${label} hideOnScroll`)
+    assert.deepEqual(flags(width, height, false, false, false), {
+      hideTitleArea: expected,
+      hideBottomBuilder: expected,
+      hideStatusBar: false,
+    }, `${label} flags`)
+    assert.deepEqual(flags(width, height, true, false, true), {
+      hideTitleArea: true,
+      hideBottomBuilder: false,
+      hideStatusBar: false,
+    }, `${label} blocked keeps caller base flags`)
   }
+  assert.equal(compact(0, 0), false)
+  assert.equal(compact(NaN, 300), false)
 })
 
 test('resume actions preserve the old switch and publish a new mode only after it is saved', async () => {

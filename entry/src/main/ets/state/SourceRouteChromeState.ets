@@ -65,7 +65,7 @@ export class SourceBrowseRouteChromeState {
   @Trace query: string = ''
   @Trace queryChangeSeq: number = 0
   @Trace querySubmitSeq: number = 0
-  focusedSearchFieldId: string = ''
+  @Trace focusedSearchFieldId: string = ''
 
   constructor(sourceName: string = '', sourceId: string = '') {
     this.sourceName = sourceName
@@ -94,12 +94,14 @@ export class SourceBrowseRouteChromeState {
 
 @ObservedV2
 export class SourceSearchRouteChromeState {
+  readonly scroller: Scroller = new Scroller()
   readonly sourceName: string
   readonly sourceId: string
   readonly initialQuery: string
   readonly matchMode: SearchMatchMode
   @Trace visible: boolean = false
   @Trace formRouteActive: boolean = false
+  @Trace focusedSearchFieldId: string = ''
   @Trace filtersAvailable: boolean = false
   @Trace webSessionAvailable: boolean = false
   @Trace webLoginAvailable: boolean = false

@@ -6,6 +6,7 @@ export type DownloadsCommand = 'queue' | 'cancelAll' | 'retryAll' | 'clearFailed
 export class DownloadsChrome {
   private static nextMenuId: number = 0
   readonly menuAnchorId: string = `downloads-more-${DownloadsChrome.nextMenuId++}`
+  readonly scroller: ListScroller = new ListScroller()
   @Trace queueAction: string = ''
   @Trace hasTasks: boolean = false
   @Trace hasRetryable: boolean = false

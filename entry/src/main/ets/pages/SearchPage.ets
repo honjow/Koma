@@ -1642,6 +1642,7 @@ export struct SearchPage {
         }))
       SourceAuthenticationSheetHost({ request: this.authentication, active: this.routeActive && this.chrome.formRouteActive })
       SecondaryListScaffold({
+        scroller: this.chrome.scroller,
         listSpace: ThemeConstants.SPACE_MD,
         // Horizontal result rows own their end insets inside the scrollable
         // content. Inset other rows individually to keep the full viewport.

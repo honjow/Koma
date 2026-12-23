@@ -6,6 +6,7 @@ export type LibraryUpdatesAction = 'toggleAll' | 'download' | 'markRead'
 export class LibraryUpdatesChrome {
   private static nextId: number = 0
   readonly transitionSurfaceId: string = `library-updates-${LibraryUpdatesChrome.nextId++}`
+  readonly scroller: ListScroller = new ListScroller()
   covered: boolean = false
   @Trace unreadOnly: boolean = false
   @Trace selecting: boolean = false

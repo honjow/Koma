@@ -35,6 +35,7 @@ function s(key: string): string {
 @ObservedV2
 export class FootprintChrome {
   readonly anchor: string = 'footprints-actions'
+  readonly scroller: ListScroller = new ListScroller()
   @Trace visible: boolean = false
   @Trace commandVersion: number = 0
   paused: boolean = false
@@ -212,7 +213,9 @@ export struct FootprintsPage {
   @Local private foreground: AppForegroundState = connectAppForegroundState()
   @Local private language: LanguageState = connectLanguageState()
   @Local private layout: LibraryCoverLayoutState = connectLibraryCoverLayout()
-  private scroller: ListScroller = new ListScroller()
+  private get scroller(): ListScroller {
+    return this.chrome.scroller
+  }
   private motion: LibraryGridMotion = new LibraryGridMotion()
   private firstVisible: number = FIRST_ROW
   private lastVisible: number = FIRST_ROW

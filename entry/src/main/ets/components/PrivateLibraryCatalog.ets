@@ -51,15 +51,19 @@ export struct PrivateLibraryCatalog {
   @Event onMore: () => void = () => {}
   @Event onRetry: () => void = () => {}
   private readonly scope: string = 'private-grid-' + (++nextPrivateViewport).toString() + ':'
-  @Param scroller: Scroller = new Scroller()
+  @Param scroller?: Scroller = undefined
   private readonly motion: LibraryGridMotion = new LibraryGridMotion()
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
   @Local private gridAdjustment: LibraryCoverGridAdjustment = new LibraryCoverGridAdjustment()
 
+  private listScroller(): Scroller {
+    return this.scroller ?? this.display.scroller
+  }
+
   @Monitor('resetPosition')
   private rewind(): void {
-    if (this.resetPosition > 0) this.scroller.scrollEdge(Edge.Top)
+    if (this.resetPosition > 0) this.listScroller().scrollEdge(Edge.Top)
   }
 
   aboutToAppear(): void {
@@ -90,7 +94,7 @@ export struct PrivateLibraryCatalog {
 
   private relayout(x: number, y: number, apply: () => void, switchCards: boolean = false): void {
     this.motion.changeColumns(this.getUIContext(), {
-      scroller: this.scroller, x, y, motion: this.coverLayout.layoutMotion, switchCards,
+      scroller: this.listScroller(), x, y, motion: this.coverLayout.layoutMotion, switchCards,
       itemCount: 1 + this.headerCount + this.items.length,
       windowHeight: this.safeArea.windowSizeVp.height,
       gap: libraryCoverGridGap(this.coverLayout.gridSpacing),
@@ -146,7 +150,7 @@ export struct PrivateLibraryCatalog {
 
   build() {
     SourceMangaGrid({
-      scroller: this.scroller, layoutMotion: this.motion,
+      scroller: this.listScroller(), layoutMotion: this.motion,
       withPullRefresh: this.onRefresh !== undefined, onRefresh: this.onRefresh,
       pinnedOverlayHeight: this.pinnedOverlayHeight,
       singleColumn: this.display.layout === 'list', useSharedColumnWidth: true,
@@ -168,7 +172,7 @@ export struct PrivateLibraryCatalog {
             .padding({ bottom: this.display.layout === 'list' || row.item.kind === 'folder' ?
               ThemeConstants.SPACE_SM : ThemeConstants.SPACE_LG })
             .clip(false)
-            .attributeModifier(this.motion.item(this.scroller, row.index + 1 + this.headerCount))
+            .attributeModifier(this.motion.item(this.listScroller(), row.index + 1 + this.headerCount))
         })
         .key((item: PrivateLibraryItem): string => item.key)
         .virtualScroll()

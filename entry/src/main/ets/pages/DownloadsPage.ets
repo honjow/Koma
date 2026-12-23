@@ -206,7 +206,9 @@ export struct DownloadsPage {
   private openDownloadRequest: number = 0
   private queueRefreshTimer: number = -1
   private pendingDeletes: number = 0
-  private readonly scroller: ListScroller = new ListScroller()
+  private get scroller(): ListScroller {
+    return this.chrome.scroller
+  }
   private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
   private firstVisible: number = 0
   private projectedEntries: OfflineDownloadQueueEntry[] = []

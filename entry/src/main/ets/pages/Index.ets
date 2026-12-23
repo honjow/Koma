@@ -25,6 +25,7 @@ import { ImageRuleStore } from '../model/ImageRuleStore'
 import { AppearanceState, connectAppearanceState } from '../state/AppearanceState'
 import { ResumeMiniBarMode } from '../model/AppearancePreferenceValues'
 import { shouldHideBottomBarOnScroll } from '../model/BottomBarDisplayMode'
+import { isCompactChromeWindow, resolveDynamicHideTitleBarFlags } from '../model/WindowChromePolicy'
 import { connectImageRuleState, ImageRuleState } from '../state/ImageRuleState'
 import { SourceCatalogSectionsBuilder, SourceCatalogSectionsParams, SOURCE_MANAGER_SECTIONS_HEIGHT } from '../components/SourceCatalogSections'
 import { connectSourcePackageBatch, SourcePackageBatchState } from '../state/SourcePackageBatchState'
@@ -98,6 +99,7 @@ import { ReaderLabLaunchState, ReaderLabRequest, connectReaderLabLaunch, ReaderR
 import { ReaderCancellation, ReaderObservedPosition, ReaderUnitKey } from '@reader-kit/core'
 import {
   BlurStrategy,
+  DynamicHideParams,
   HdsNavDestination,
   HdsNavigation,
   HdsAnimationMode,
@@ -1279,6 +1281,28 @@ struct Index {
       // reports it. Request the visible state when leaving scroll-hide mode.
       this.bottomBarVisibleByScroll = true
       if (!this.tabBarHiddenForKeyboard) this.tabController.applyShowAnimation(HdsAnimationMode.SCROLL_ANIMATION)
+    }
+  }
+
+  private isCompactChrome(): boolean {
+    const size = this.layoutSafeArea.windowSizeVp
+    return isCompactChromeWindow(size.width, size.height)
+  }
+
+  private compactDynamicHideTitleBar(baseHideTitleArea: boolean = false,
+    baseHideBottomBuilder: boolean = false, blocked: boolean = false): DynamicHideParams {
+    const flags = resolveDynamicHideTitleBarFlags(
+      this.layoutSafeArea.windowSizeVp.width,
+      this.layoutSafeArea.windowSizeVp.height,
+      baseHideTitleArea,
+      baseHideBottomBuilder,
+      blocked,
+    )
+    return {
+      hideTitleArea: flags.hideTitleArea,
+      hideBottomBuilder: flags.hideBottomBuilder,
+      hideStatusBar: flags.hideStatusBar,
+      mode: HideMode.SCROLL_UP,
     }
   }
 
@@ -5884,12 +5908,7 @@ struct Index {
       this.sourceBrowseMenu.close()
     })
     .titleBar(this.sourceBrowseTitleBarOpts(param))
-    .dynamicHideTitleBar({
-      hideTitleArea: true,
-      hideBottomBuilder: false,
-      hideStatusBar: false,
-      mode: HideMode.SCROLL_UP,
-    })
+    .dynamicHideTitleBar(this.compactDynamicHideTitleBar(true, false, param.chrome.focusedSearchFieldId.length > 0))
     .bindToScrollable([param.chrome.scroller])
   }
 
@@ -5949,6 +5968,8 @@ struct Index {
     .onShown(() => { param.chrome.resume() })
     .onHidden((reason: VisibilityChangeReason) => { param.chrome.hide(reason === VisibilityChangeReason.CONTENT_COVER) })
     .titleBar(this.sourceSearchTitleBarOpts(param))
+    .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, param.chrome.focusedSearchFieldId.length > 0))
+    .bindToScrollable([param.chrome.scroller])
     .onDisAppear(() => {
       // A detail route only hides this destination. Dispose the cached title
       // field after the search route itself has genuinely left the stack.
@@ -6015,6 +6036,13 @@ struct Index {
     .onHidden((reason: VisibilityChangeReason) => { RouterHelper.ensureSearchRouteChrome(param).setRouteVisibility(false, reason === VisibilityChangeReason.CONTENT_COVER) })
     .titleBar(this.searchTitleBarOpts(param))
     .hideTitleBar(param.privateShelf === true && !this.privateShelfSearchAllowed())
+    .dynamicHideTitleBar(this.compactDynamicHideTitleBar(
+      false,
+      false,
+      RouterHelper.ensureSearchRouteChrome(param).searchFocused ||
+        (param.privateShelf === true && !this.privateShelfSearchAllowed()),
+    ))
+    .bindToScrollable([RouterHelper.ensureSearchRouteChrome(param).scroller])
     .onDisAppear(() => {
       this.disposeSearchFieldContent(RouterHelper.ensureSearchRouteChrome(param))
     })
@@ -6043,6 +6071,8 @@ struct Index {
     .titleBar(this.migrationSearchTitleBarOpts(param.chrome, param.fromMihon, true, (): void => {
       if (this.closeMigrationSearch(param)) param.onChooseSources()
     }))
+    .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, param.chrome.searchFocused))
+    .bindToScrollable([param.chrome.scroller])
     .onShown((): void => { param.chrome.setRouteVisibility(true) })
     .onHidden((reason: VisibilityChangeReason): void => { param.chrome.setRouteVisibility(false, reason === VisibilityChangeReason.CONTENT_COVER) })
     .onDisAppear((): void => { this.disposeSearchFieldContent(param.chrome) })
@@ -6354,6 +6384,8 @@ struct Index {
       }
       .titleBar(this.privateLibraryTitle((param as KomgaSeriesRouteParam)?.seriesTitle ||
         AppStrings.get('route_komga_title'), (param as KomgaSeriesRouteParam)?.display))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, false))
+      .bindToScrollable((param as PrivateLibraryRoute)?.display ? [(param as PrivateLibraryRoute).display!.scroller] : [])
       .onShown((): void => { (param as PrivateLibraryRoute)?.display?.show((work: FootprintWork): string => this.visitPrivateWork(work)) })
       .onHidden((): void => { (param as PrivateLibraryRoute)?.display?.hide() })
     } else if (name === RouteName.KAVITA_BROWSE) {
@@ -6373,6 +6405,8 @@ struct Index {
       }
       .titleBar(this.privateLibraryTitle((param as KavitaBrowseRouteParam)?.seriesTitle || (param as KavitaBrowseRouteParam)?.libraryName ||
         AppStrings.get('route_kavita_title'), (param as KavitaBrowseRouteParam)?.display))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, false))
+      .bindToScrollable((param as PrivateLibraryRoute)?.display ? [(param as PrivateLibraryRoute).display!.scroller] : [])
       .onShown((): void => { (param as PrivateLibraryRoute)?.display?.show((work: FootprintWork): string => this.visitPrivateWork(work)) })
       .onHidden((): void => { (param as PrivateLibraryRoute)?.display?.hide() })
     } else if (name === RouteName.SUWAYOMI_BROWSE && (param as SuwayomiRoute).screen === 'updates') {
@@ -6392,11 +6426,14 @@ struct Index {
       .titleBar(this.suwayomiTitle(param as SuwayomiRoute))
       .hideTitleBar((param as SuwayomiRoute).visibility?.shelf?.header.enabled === true &&
         !(param as SuwayomiRoute).visibility?.shelf?.titleBar.selectionMode)
-      .dynamicHideTitleBar({
-        hideTitleArea: (param as SuwayomiRoute).screen === 'extensions' &&
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(
+        (param as SuwayomiRoute).screen === 'extensions' &&
           (param as SuwayomiRoute).visibility?.catalog.hideManagerTitle === true,
-        hideBottomBuilder: false, hideStatusBar: false, mode: HideMode.SCROLL_UP,
-      })
+        false,
+        (param as SuwayomiRoute).visibility?.shelf?.titleBar.selectionMode === true ||
+          (param as SuwayomiRoute).visibility?.catalog.selecting === true ||
+          (param as SuwayomiRoute).visibility?.catalog.search.searchFocused === true,
+      ))
       .bindToScrollable(this.suwayomiScrollers(param as SuwayomiRoute))
       .onBackPressed((): boolean => {
         const route = (param as SuwayomiRoute).visibility
@@ -6437,6 +6474,8 @@ struct Index {
       }
       .titleBar(this.privateLibraryTitle((param as OpdsBrowseRouteParam)?.publicationTitle || (param as OpdsBrowseRouteParam)?.remoteHistory?.title || (param as OpdsBrowseRouteParam)?.feedTitle ||
         AppStrings.get('route_opds_title'), (param as OpdsBrowseRouteParam)?.display))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, false))
+      .bindToScrollable((param as PrivateLibraryRoute)?.display ? [(param as PrivateLibraryRoute).display!.scroller] : [])
       .onShown((): void => { (param as PrivateLibraryRoute)?.display?.show((work: FootprintWork): string => this.visitPrivateWork(work)) })
       .onHidden((): void => { (param as PrivateLibraryRoute)?.display?.hide() })
     } else if (name === RouteName.WEBDAV_BROWSE) {
@@ -6453,6 +6492,8 @@ struct Index {
       }
       .titleBar(this.privateLibraryTitle((param as WebDavBrowseRouteParam)?.pathSegments?.slice(-1)[0] ||
         AppStrings.get('route_webdav_title'), (param as WebDavBrowseRouteParam)?.display))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, false))
+      .bindToScrollable((param as PrivateLibraryRoute)?.display ? [(param as PrivateLibraryRoute).display!.scroller] : [])
       .onShown((): void => { (param as PrivateLibraryRoute)?.display?.show((work: FootprintWork): string => this.visitPrivateWork(work)) })
       .onHidden((): void => { (param as PrivateLibraryRoute)?.display?.hide() })
     } else if (name === RouteName.LIBRARY_UPDATES) {
@@ -6473,6 +6514,8 @@ struct Index {
       }
       .id((param as LibraryUpdatesChrome).transitionSurfaceId)
       .titleBar(this.libraryUpdatesTitleBarOptions(param as LibraryUpdatesChrome))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, (param as LibraryUpdatesChrome).selecting))
+      .bindToScrollable([(param as LibraryUpdatesChrome).scroller])
       .onBackPressed((): boolean => {
         const chrome = param as LibraryUpdatesChrome
         if (!chrome.selecting) return false
@@ -6497,6 +6540,8 @@ struct Index {
           } })
       }
       .titleBar(this.downloadsTitleBarOptions(param as DownloadsChrome))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, (param as DownloadsChrome).selecting))
+      .bindToScrollable([(param as DownloadsChrome).scroller])
       .onHidden((): void => { this.downloadsMenu.close() })
       .onBackPressed((): boolean => {
         const chrome = param as DownloadsChrome
@@ -6511,6 +6556,8 @@ struct Index {
           onOpen: (work: FootprintWork): void => { this.openFootprint(work) } })
       }
       .titleBar(this.footprintTitle(param as FootprintChrome))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, false))
+      .bindToScrollable([(param as FootprintChrome).scroller])
       .onShown((): void => { (param as FootprintChrome).visible = true })
       .onHidden((): void => {
         (param as FootprintChrome).visible = false
@@ -6666,12 +6713,13 @@ struct Index {
       .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.sourceManagerTitleBarOptions(param as SourcePackageManagerRouteParam | undefined, stack)))
-      .dynamicHideTitleBar({
-        hideTitleArea: this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).hideManagerTitle,
-        hideBottomBuilder: false,
-        hideStatusBar: false,
-        mode: HideMode.SCROLL_UP,
-      })
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(
+        this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).hideManagerTitle,
+        false,
+        inModal ||
+          this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).selecting ||
+          this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).search.searchFocused,
+      ))
       .bindToScrollable(this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined).managerScrollers)
       .onBackPressed((): boolean => {
         const chrome = this.sourceManagerChrome(param as SourcePackageManagerRouteParam | undefined)
@@ -6714,6 +6762,7 @@ struct Index {
       .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.settingsPaneTitleBarOpts(param as SettingsPaneRouteParam)))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, inModal))
       .bindToScrollable(this.settingsPaneTitleScrollers(param as SettingsPaneRouteParam))
     } else if (name === RouteName.BACKUP_MANAGEMENT) {
       HdsNavDestination() {
@@ -6725,6 +6774,7 @@ struct Index {
       .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.navDestTitleBarOpts(AppStrings.get('route_backup_management_title'))))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, inModal))
       .bindToScrollable([(param as BackupManagementRouteParam).scroller])
       .onBackPressed(() => BackupRestoreActivity.isRestoring())
     } else if (name === RouteName.DEVICE_SYNC) {
@@ -6739,6 +6789,7 @@ struct Index {
       .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.navDestTitleBarOpts(AppStrings.get('device_sync_title'))))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, inModal))
       .bindToScrollable([(param as DeviceSyncWebDavRouteParam).chrome.scroller])
     } else if (name === RouteName.DEVICE_SYNC_HUAWEI) {
       HdsNavDestination() {
@@ -6750,6 +6801,7 @@ struct Index {
       .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.navDestTitleBarOpts(AppStrings.get('device_sync_cloud_title'))))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, inModal))
       .bindToScrollable([(param as DeviceSyncWebDavRouteParam).chrome.scroller])
     } else if (name === RouteName.DEVICE_SYNC_WEBDAV) {
       HdsNavDestination() {
@@ -6761,6 +6813,7 @@ struct Index {
       .translate({ x: inModal ? this.settingsModalOffset(name, param) : '0%' })
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.deviceSyncWebDavTitleBarOpts()))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, inModal))
       .bindToScrollable([(param as DeviceSyncWebDavRouteParam).chrome.scroller])
       .onShown((): void => {
         (param as DeviceSyncWebDavRouteParam).chrome.shownSeq++
@@ -6778,6 +6831,7 @@ struct Index {
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.deviceSyncActionTitleBarOpts((param as DeviceSyncConnectionRouteParam).chrome,
         (param as DeviceSyncConnectionRouteParam).titleKey, 'common_save')))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, inModal))
       .bindToScrollable([(param as DeviceSyncConnectionRouteParam).chrome.scroller])
       .onBackPressed((): boolean => (param as DeviceSyncConnectionRouteParam).chrome.busy)
     } else if (name === RouteName.DEVICE_SYNC_REVIEW) {
@@ -6794,6 +6848,7 @@ struct Index {
       .titleMode(this.settingsDestinationTitleMode(inModal))
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.deviceSyncActionTitleBarOpts((param as DeviceSyncReviewRouteParam).chrome,
         this.deviceSyncReviewTitle((param as DeviceSyncReviewRouteParam).reason), 'device_sync_confirm_merge')))
+      .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, inModal))
       .bindToScrollable([(param as DeviceSyncReviewRouteParam).chrome.scroller])
       .onBackPressed((): boolean => (param as DeviceSyncReviewRouteParam).chrome.busy)
 
@@ -7386,6 +7441,7 @@ struct Index {
         title: name,
         topInset: this.layoutSafeArea.topAvoidHeight,
         selecting: chrome.titleBar.selectionMode,
+        collapseAllChrome: this.isCompactChrome(),
         showBackButton: true,
         destinationUpdates: chrome.titleBar.openUpdates !== undefined,
         onUpdates: (): void => { chrome.titleBar.openUpdates?.() },
@@ -7478,6 +7534,8 @@ struct Index {
     }
     .id(route.updates.transitionSurfaceId)
     .titleBar(this.libraryUpdatesTitleBarOptions(route.updates, route))
+    .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, route.updates.selecting))
+    .bindToScrollable([route.updates.scroller])
     .onBackPressed((): boolean => {
       if (!route.updates.selecting) return false
       if (!route.updates.busy || route.selectionProgress) route.updates.exitSelection(this.getUIContext())
@@ -7509,9 +7567,7 @@ struct Index {
       this.sourceBrowseMenu.close()
     })
     .titleBar(this.suwayomiTitle(param))
-    .dynamicHideTitleBar({
-      hideTitleArea: true, hideBottomBuilder: false, hideStatusBar: false, mode: HideMode.SCROLL_UP,
-    })
+    .dynamicHideTitleBar(this.compactDynamicHideTitleBar(true, false, route.browse.focusedSearchFieldId.length > 0))
     .bindToScrollable([route.browse.scroller])
   }
 
@@ -7714,6 +7770,7 @@ struct Index {
                   title: tabLabel(TabIndex.LIBRARY),
                   topInset: this.layoutSafeArea.topAvoidHeight,
                   selecting: this.libraryTitleBar.selectionMode,
+                  collapseAllChrome: this.isCompactChrome(),
                   updatesUnseen: this.libraryUpdatesUnseen,
                   onSearch: (): void => { RouterHelper.openSearch({}) },
                   onUpdates: (): void => { RouterHelper.pushLibraryUpdates() },
@@ -7914,12 +7971,12 @@ struct Index {
           : [this.rootTabScrollers[this.selectedTab]])
         .titleMode(HdsNavigationTitleMode.MINI)
         .hideBackButton(this.selectedTab !== TabIndex.LIBRARY || !this.libraryTitleBar.selectionMode)
-        .dynamicHideTitleBar({
-          hideTitleArea: this.selectedTab === TabIndex.BROWSE && this.browseCatalogChrome.searchExpanded,
-          hideBottomBuilder: false,
-          hideStatusBar: false,
-          mode: HideMode.SCROLL_UP,
-        })
+        .dynamicHideTitleBar(this.compactDynamicHideTitleBar(
+          this.selectedTab === TabIndex.BROWSE && this.browseCatalogChrome.searchExpanded,
+          false,
+          (this.selectedTab === TabIndex.LIBRARY && this.libraryTitleBar.selectionMode) ||
+            (this.selectedTab === TabIndex.BROWSE && this.browseCatalogChrome.search.searchFocused),
+        ))
         .navDestination(this.AppDestination)
         .customNavContentTransition((from: NavContentInfo, to: NavContentInfo,
           operation: NavigationOperation): NavigationAnimatedTransition | undefined =>

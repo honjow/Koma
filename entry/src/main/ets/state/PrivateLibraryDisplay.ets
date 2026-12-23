@@ -11,6 +11,7 @@ export interface PrivateLibraryRoute {
 // viewport. Only the user's last layout choice is shared by that server.
 @ObservedV2
 export class PrivateLibraryDisplay {
+  readonly scroller: Scroller = new Scroller()
   @Trace layout: SourceBrowseLayout = 'list'
   @Trace canSwitch: boolean = false
   changeLayout?: (layout: SourceBrowseLayout) => void

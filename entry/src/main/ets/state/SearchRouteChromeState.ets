@@ -9,7 +9,9 @@ let searchRouteSequence: number = 0
 @ObservedV2
 export class SearchRouteChromeState {
   readonly autoFocus: boolean
+  readonly scroller: Scroller = new Scroller()
   searchFieldId: string = ''
+  @Trace searchFocused: boolean = false
   readonly filterAnchorId: string
   readonly resultModeAnchorId: string
   @Trace resultsOnly: boolean = false

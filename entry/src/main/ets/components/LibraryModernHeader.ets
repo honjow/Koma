@@ -87,6 +87,8 @@ export class LibraryModernHeaderState {
   @Trace expandedActions: number = 1
   @Trace singleSearch: number = 0
   @Trace docked: boolean = false
+  @Trace collapseAllChrome: boolean = false
+  @Trace chromeHideOffset: number = 0
   @Trace edgeProgress: number = 0
   @Trace pullOffset: number = 0
   @Trace heroExitOffset: number = 0
@@ -100,6 +102,7 @@ export class LibraryModernHeaderState {
   private revealDrop: number = 0
   private dockOffset: number = LIBRARY_CHIP_ROW_HEIGHT
   private inlineTitle: boolean = true
+  private lastStatusInset: number = 0
 
   selectCategory(id: string): void {
     if (this.categoryId === id) return
@@ -107,35 +110,91 @@ export class LibraryModernHeaderState {
     this.onCategorySelected(id)
   }
 
+  setCollapseAllChrome(enabled: boolean): void {
+    if (this.collapseAllChrome === enabled) return
+    this.collapseAllChrome = enabled
+    if (!enabled && this.chromeHideOffset !== 0) {
+      this.chromeHideOffset = 0
+    }
+  }
+
+  maxChromeHide(statusInset: number = this.lastStatusInset): number {
+    return Math.max(LIBRARY_RAIL_HEIGHT, statusInset + LIBRARY_RAIL_HEIGHT)
+  }
+
   setHeader(hasCards: boolean, offset: number, statusInset: number,
     titleHeight: number = LIBRARY_CHIP_ROW_HEIGHT): void {
+    this.lastStatusInset = statusInset
     this.inlineTitle = titleHeight > 0
     this.dockOffset = titleHeight + (hasCards ? LIBRARY_RESUME_CAROUSEL_HEIGHT : 0)
     this.feedOffset = offset
     this.revealDrop = 0
+    if (offset < this.dockOffset) this.chromeHideOffset = 0
     this.update(statusInset)
   }
 
-  setBodyOffset(offset: number): void { this.bodyOffset = offset }
+  setBodyOffset(offset: number): void {
+    this.bodyOffset = offset
+    if (offset <= 0 && this.chromeHideOffset !== 0) this.chromeHideOffset = 0
+  }
 
   scroll(offset: number, body: number, drag: boolean, statusInset: number): void {
+    this.lastStatusInset = statusInset
     // A rebased fractional offset must give exactly zero. Rounding a sum
     // before subtracting can leave the visible actions just short of 1.
     const delta = (offset - this.feedOffset) + (body - this.bodyOffset)
     const wasDocked = this.feedOffset >= this.dockOffset
+    const wasChromeHidden = this.chromeHideOffset > 0
     this.feedOffset = offset
     this.bodyOffset = body
     // Only the first title-bar height of a reverse drag is used to reveal
-    // the tools. The carousel stays part of the existing list header.
+    // the tools. On compact windows, continued scrolling also slides the
+    // docked rail and floating controls completely out of the viewport.
     if (!this.inlineTitle || offset <= this.dockOffset - LIBRARY_CHIP_ROW_HEIGHT) {
       this.revealDrop = 0
-    } else if ((wasDocked || this.revealDrop > 0) && (delta > 0 || (delta < 0 && drag))) {
-      this.revealDrop = Math.max(0, Math.min(LIBRARY_CHIP_ROW_HEIGHT, this.revealDrop - delta))
+      this.chromeHideOffset = 0
+    } else if (this.collapseAllChrome && offset >= this.dockOffset && body > 0) {
+      const maxHide = this.maxChromeHide(statusInset)
+      if (delta > 0) {
+        let rest = delta
+        if (this.revealDrop > 0) {
+          const used = Math.min(this.revealDrop, rest)
+          this.revealDrop -= used
+          rest -= used
+        }
+        if (rest > 0) {
+          this.chromeHideOffset = Math.min(maxHide, this.chromeHideOffset + rest)
+        }
+      } else if (delta < 0 && (drag || body <= 6)) {
+        let rest = -delta
+        if (this.chromeHideOffset > 0) {
+          const used = Math.min(this.chromeHideOffset, rest)
+          this.chromeHideOffset -= used
+          rest -= used
+        }
+        if (rest > 0 && (wasDocked || wasChromeHidden || this.revealDrop > 0) && drag) {
+          this.revealDrop = Math.min(LIBRARY_CHIP_ROW_HEIGHT, this.revealDrop + rest)
+        }
+      }
+    } else {
+      this.chromeHideOffset = 0
+      if ((wasDocked || this.revealDrop > 0) && (delta > 0 || (delta < 0 && drag))) {
+        this.revealDrop = Math.max(0, Math.min(LIBRARY_CHIP_ROW_HEIGHT, this.revealDrop - delta))
+      }
     }
     this.update(statusInset)
   }
 
   settle(context: UIContext, statusInset: number, outer?: Scroller): void {
+    this.lastStatusInset = statusInset
+    const maxHide = this.maxChromeHide(statusInset)
+    if (this.collapseAllChrome && this.chromeHideOffset > 0 && this.chromeHideOffset < maxHide) {
+      const target = this.chromeHideOffset >= maxHide / 2 ? maxHide : 0
+      context.animateTo({ duration: REVEAL_SETTLE_MS, curve: Curve.EaseOut }, (): void => {
+        this.chromeHideOffset = target
+      })
+      return
+    }
     // On a short server category a pull can leave the outer Scroll between
     // the two rows. Snapping just revealDrop still leaves dockOffset minus
     // feedOffset in the handoff range, with neither set of actions tappable.
@@ -194,6 +253,7 @@ export struct LibraryModernHeader {
   @Param state: LibraryModernHeaderState = new LibraryModernHeaderState()
   @Param topInset: number = 0
   @Param selecting: boolean = false
+  @Param collapseAllChrome: boolean = false
   @Param showBackButton: boolean = false
   @Param destinationUpdates: boolean = false
   @Event onClose: () => void = () => {}
@@ -220,8 +280,23 @@ export struct LibraryModernHeader {
   aboutToAppear(): void {
     this.setActiveCategory(this.state.categoryId)
     this.chipRailDocked = this.state.docked
+    this.state.setCollapseAllChrome(this.collapseAllChrome)
     this.updateChipDirection()
     this.state.onCategorySelected = (id: string): void => { this.animateSelection(id) }
+  }
+
+  @Monitor('collapseAllChrome')
+  private syncCollapseAllChrome(): void {
+    this.state.setCollapseAllChrome(this.collapseAllChrome)
+  }
+
+  private effectiveChromeHideOffset(): number {
+    return this.selecting || !this.collapseAllChrome ? 0 : this.state.chromeHideOffset
+  }
+
+  private chromeFullyHidden(): boolean {
+    const hide = this.effectiveChromeHideOffset()
+    return hide > 0 && hide >= this.state.maxChromeHide(this.topInset)
   }
 
   aboutToDisappear(): void {
@@ -794,18 +869,19 @@ export struct LibraryModernHeader {
     .position({ right: 0, top: 0 })
     .responseRegion({ x: expanded ? 0 : ACTION_PAINT_WIDTH - SEARCH_WIDTH, y: this.topInset,
       width: expanded ? ACTION_PAINT_WIDTH : SEARCH_WIDTH, height: LIBRARY_CHIP_ROW_HEIGHT })
-    .hitTestBehavior(this.actionProgress(expanded) === 1 ? HitTestMode.Default : HitTestMode.BLOCK_DESCENDANTS)
+    .hitTestBehavior(this.actionProgress(expanded) === 1 && this.effectiveChromeHideOffset() === 0 ?
+      HitTestMode.Default : HitTestMode.BLOCK_DESCENDANTS)
     .onTouchIntercept((event: TouchEvent): HitTestMode => {
       const point = event.touches[0]
-      if (this.actionProgress(expanded) !== 1 ||
+      if (this.actionProgress(expanded) !== 1 || this.effectiveChromeHideOffset() > 0 ||
         (!expanded && point !== undefined && point.x < ACTION_PAINT_WIDTH - SEARCH_WIDTH)) {
         return HitTestMode.BLOCK_DESCENDANTS
       }
       return HitTestMode.Default
     })
-    .accessibilityLevel(this.actionProgress(expanded) === 1 ? 'auto' : 'no-hide-descendants')
-    .visibility(this.actionProgress(expanded) > 0 ? Visibility.Visible : Visibility.Hidden)
-    .translate({ x: (expanded ? 36 : 8) * (1 - this.actionProgress(expanded)) })
+    .accessibilityLevel(this.actionProgress(expanded) === 1 && this.effectiveChromeHideOffset() === 0 ? 'auto' : 'no-hide-descendants')
+    .visibility(this.actionProgress(expanded) > 0 && !this.chromeFullyHidden() ? Visibility.Visible : Visibility.Hidden)
+    .translate({ x: (expanded ? 36 : 8) * (1 - this.actionProgress(expanded)), y: -this.effectiveChromeHideOffset() })
     .scale({ x: 0.86 + 0.14 * this.actionProgress(expanded), y: 0.86 + 0.14 * this.actionProgress(expanded),
       centerX: '100%', centerY: this.topInset + LIBRARY_CHIP_ROW_HEIGHT / 2 })
     .opacity(this.actionProgress(expanded))
@@ -824,8 +900,12 @@ export struct LibraryModernHeader {
           .width('100%').height(this.topInset + LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
           .backgroundColor(Color.Transparent)
           .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
-          .hitTestBehavior(this.showBackButton ? HitTestMode.Transparent : HitTestMode.None)
-          .accessibilityLevel(this.showBackButton || this.state.titleOpacity > 0 ? 'auto' : 'no-hide-descendants')
+          .translate({ y: -this.effectiveChromeHideOffset() })
+          .visibility(this.chromeFullyHidden() ? Visibility.Hidden : Visibility.Visible)
+          .hitTestBehavior(this.showBackButton && this.effectiveChromeHideOffset() === 0 ?
+            HitTestMode.Transparent : HitTestMode.None)
+          .accessibilityLevel(!this.chromeFullyHidden() && (this.showBackButton || this.state.titleOpacity > 0) ?
+            'auto' : 'no-hide-descendants')
         this.TitleActions(true)
         this.TitleActions(false)
       }
@@ -845,7 +925,8 @@ export struct LibraryModernHeader {
       .width('100%')
       .height(LIBRARY_RAIL_HEIGHT + PAINT_ROOM)
       .clip(true)
-      .onTouchIntercept((event: TouchEvent): HitTestMode => this.railHitTest(event))
+      .onTouchIntercept((event: TouchEvent): HitTestMode =>
+        this.effectiveChromeHideOffset() > 0 ? HitTestMode.BLOCK_DESCENDANTS : this.railHitTest(event))
       .parallelGesture(
         PanGesture({ direction: PanDirection.Vertical })
           .onActionStart((): void => { this.railDrag = 0 })
@@ -856,8 +937,11 @@ export struct LibraryModernHeader {
           .onActionEnd((): void => { this.state.settle(this.getUIContext(), this.topInset) })
           .onActionCancel((): void => { this.state.settle(this.getUIContext(), this.topInset) })
       )
+      .visibility(this.chromeFullyHidden() ? Visibility.Hidden : Visibility.Visible)
+      .accessibilityLevel(this.chromeFullyHidden() ? 'no-hide-descendants' : 'auto')
       .translate({ y: this.topInset + this.state.pullOffset +
-        Math.max(this.selecting ? LIBRARY_CHIP_ROW_HEIGHT : 0, this.state.railDrop) })
+        Math.max(this.selecting ? LIBRARY_CHIP_ROW_HEIGHT : 0, this.state.railDrop) -
+        this.effectiveChromeHideOffset() })
     }
     .width('100%').height('100%')
     .hitTestBehavior(HitTestMode.Transparent)

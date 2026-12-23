@@ -282,6 +282,7 @@ async function verifyRoundTrip() {
   ports['./MigratedPreferenceRecords'] = evaluate(read('model/MigratedPreferenceRecords.ets'), ports)
   ports['./LibraryGridPreferences'] = evaluate(read('model/LibraryGridPreferences.ets'), ports)
   ports['./DownloadFormatPreferences'] = evaluate(read('model/DownloadFormatPreferences.ets'), ports)
+  ports['./WindowChromePolicy'] = evaluate(read('model/WindowChromePolicy.ets'), ports)
   ports['./BottomBarDisplayMode'] = evaluate(read('model/BottomBarDisplayMode.ets'), ports)
   ports['./AppearancePreferenceValues'] = ports['../model/AppearancePreferenceValues'] =
     evaluate(read('model/AppearancePreferenceValues.ets'), ports)

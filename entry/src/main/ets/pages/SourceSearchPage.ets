@@ -92,7 +92,6 @@ export struct SourceSearchPage {
   @Local private query: string = ''
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private coverLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
-  private gridScroller: Scroller = new Scroller()
   @Local private filtersShown: boolean = false
   @Local private presetRequestSeq: number = 0
   private openPresetsAfterFilters: boolean = false
@@ -675,7 +674,7 @@ export struct SourceSearchPage {
               sourceWebSessionSheetOptions(() => { this.finishWebChallengeDismiss() }))
         }
         SourceMangaGrid({
-          scroller: this.gridScroller,
+          scroller: this.chrome.scroller,
           useSharedColumnWidth: true,
           contentItemCount: this.gridProjection.rows.length,
           fullRowIndexes: this.gridProjection.fullRowIndexes,

@@ -98,7 +98,7 @@ export function confirmUpdateChapters(ui: UIContext, title: string, download: bo
 // position anchored to a chapter when the unread filter or badges change.
 @ObservedV2
 export class ChapterUpdateViewport {
-  readonly scroller: ListScroller = new ListScroller()
+  scroller: ListScroller = new ListScroller()
   readonly motion: LibraryGridMotion = new LibraryGridMotion()
   firstVisible: number = 0
   @Trace rows: ChapterDisplayRow[] = []
@@ -226,6 +226,7 @@ export struct LibraryUpdatesPage {
   private checkedKeys?: Set<string>
 
   aboutToAppear(): void {
+    this.viewport.scroller = this.chrome.scroller
     this.reload()
     this.resumePage()
     this.displayPage()
