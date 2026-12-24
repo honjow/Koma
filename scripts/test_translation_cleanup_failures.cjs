@@ -43,7 +43,6 @@ for (const owner of ['ToriiWholePageLiveEvaluationService', 'ComicTranslationLiv
 }
 
 for (const [file, owner, dimensionType, sizeConstant] of [
-  ['MangaTranslatorUiSidecarBackend', 'MangaTranslatorUiSidecarBackend', 'PngDimensions', 'MAX_RENDER_RESPONSE_BYTES'],
   ['ToriiWholePageRenderBackend', 'ToriiWholePageRenderBackend', 'ToriiPngDimensions', 'MAX_COMIC_RENDERED_PAGE_BYTES'],
 ]) {
   test(`${owner} releases the image source when pixel release fails`, async () => {
@@ -60,6 +59,28 @@ for (const [file, owner, dimensionType, sizeConstant] of [
     assert.deepEqual(released, ['pixels', 'source'])
   })
 }
+
+test('Manga Translator UI releases the image source when pixel release fails', async () => {
+  const released = []
+  const image = { createImageSource: () => ({
+    createPixelMap: async () => ({
+      release: async () => { released.push('pixels'); throw Error('pixel release failed') },
+    }),
+    release: async () => { released.push('source') },
+  }) }
+  const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10]
+  const png = Buffer.alloc(24)
+  png.set(pngSignature)
+  png.write('IHDR', 12)
+  png.writeUInt32BE(1, 16)
+  png.writeUInt32BE(1, 20)
+  const owner = 'MangaTranslatorUiWholePageBackend'
+  const cls = subject(owner, owner, 'validatePng', {
+    image, PNG_SIGNATURE: pngSignature, MAX_COMIC_RENDERED_PAGE_BYTES: 1000,
+  })
+  await assert.rejects(cls.validatePng(png.buffer, { imageWidth: 1, imageHeight: 1 }), /pixel release failed/)
+  assert.deepEqual(released, ['pixels', 'source'])
+})
 
 test('region image payload releases its source when the encoder release fails', async () => {
   const released = []

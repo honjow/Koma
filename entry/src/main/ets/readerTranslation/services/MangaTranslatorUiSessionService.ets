@@ -4,7 +4,7 @@ import { util } from '@kit.ArkTS'
 import { sha256Hex } from '../../Sha256'
 import { TranslationHttpIdentity } from '../constants/TranslationHttpIdentity'
 import { AxiosHttpClient, AxiosTextResponse } from '../network/AxiosHttpClient'
-import { MANGA_TRANSLATOR_UI_AUTH_LOGIN_PATH } from './MangaTranslatorUiSidecarProtocol'
+const MANGA_TRANSLATOR_UI_AUTH_LOGIN_PATH: string = '/auth/login'
 
 const AUTH_MAX_RESPONSE_CHARS: number = 64 * 1024
 const AUTH_MAX_TOKEN_CHARS: number = 8192
@@ -42,7 +42,7 @@ export class MangaTranslatorUiSessionRequest {
   }
 }
 
-export interface MangaTranslatorUiSidecarSessionTransport {
+export interface MangaTranslatorUiSessionTransport {
   requestText(
     url: string,
     method: string,
@@ -53,8 +53,8 @@ export interface MangaTranslatorUiSidecarSessionTransport {
   ): Promise<AxiosTextResponse>
 }
 
-export class DefaultMangaTranslatorUiSidecarSessionTransport implements
-  MangaTranslatorUiSidecarSessionTransport {
+export class DefaultMangaTranslatorUiSessionTransport implements
+  MangaTranslatorUiSessionTransport {
   private readonly configurationRevision: number
   constructor(configurationRevision: number = -1) { this.configurationRevision = configurationRevision }
 
@@ -79,71 +79,71 @@ export class DefaultMangaTranslatorUiSidecarSessionTransport implements
   }
 }
 
-export interface MangaTranslatorUiSidecarSessionProvider {
+export interface MangaTranslatorUiSessionProvider {
   acquire(request: MangaTranslatorUiSessionRequest): Promise<string>
   invalidate(request: MangaTranslatorUiSessionRequest, rejectedToken: string): void
 }
 
-export class DefaultMangaTranslatorUiSidecarSessionProvider implements
-  MangaTranslatorUiSidecarSessionProvider {
+export class DefaultMangaTranslatorUiSessionProvider implements
+  MangaTranslatorUiSessionProvider {
   private readonly configurationRevision: number
   constructor(configurationRevision: number = -1) { this.configurationRevision = configurationRevision }
 
   /** @throws 配置变更或会话获取失败时向译图流程传播。 */
   acquire(request: MangaTranslatorUiSessionRequest): Promise<string> {
     KomaTranslationSettings.assertRevision(this.configurationRevision)
-    return MangaTranslatorUiSidecarSessionService.acquire(request,
-      new DefaultMangaTranslatorUiSidecarSessionTransport(this.configurationRevision))
+    return MangaTranslatorUiSessionService.acquire(request,
+      new DefaultMangaTranslatorUiSessionTransport(this.configurationRevision))
   }
 
   /** @throws 会话身份计算失败时向译图流程传播。 */
   invalidate(request: MangaTranslatorUiSessionRequest, rejectedToken: string): void {
-    MangaTranslatorUiSidecarSessionService.invalidate(request, rejectedToken)
+    MangaTranslatorUiSessionService.invalidate(request, rejectedToken)
   }
 }
 
 /** Keeps rotating session tokens in memory and logs in again only after an authenticated 401. */
-export class MangaTranslatorUiSidecarSessionService {
+export class MangaTranslatorUiSessionService {
   private static sessions: Map<string, MangaTranslatorUiSessionCacheEntry> = new Map()
   private static inFlight: Map<string, Promise<string>> = new Map()
 
   /** @throws 会话身份计算或登录失败时向译图或连接检查传播。 */
   static async acquire(
     request: MangaTranslatorUiSessionRequest,
-    transport: MangaTranslatorUiSidecarSessionTransport =
-      new DefaultMangaTranslatorUiSidecarSessionTransport(),
+    transport: MangaTranslatorUiSessionTransport =
+      new DefaultMangaTranslatorUiSessionTransport(),
   ): Promise<string> {
-    MangaTranslatorUiSidecarSessionService.validateRequest(request)
+    MangaTranslatorUiSessionService.validateRequest(request)
     if (!request.hasAccount()) {
       return request.legacySessionToken
     }
-    const cacheKey: string = MangaTranslatorUiSidecarSessionService.cacheKey(request)
-    const credentialHash: string = MangaTranslatorUiSidecarSessionService.credentialHash(request)
+    const cacheKey: string = MangaTranslatorUiSessionService.cacheKey(request)
+    const credentialHash: string = MangaTranslatorUiSessionService.credentialHash(request)
     const cached: MangaTranslatorUiSessionCacheEntry | undefined =
-      MangaTranslatorUiSidecarSessionService.sessions.get(cacheKey)
+      MangaTranslatorUiSessionService.sessions.get(cacheKey)
     if (cached !== undefined && cached.credentialHash === credentialHash) {
       return cached.token
     }
     const flightKey: string = cacheKey + ':' + credentialHash
     const existing: Promise<string> | undefined =
-      MangaTranslatorUiSidecarSessionService.inFlight.get(flightKey)
+      MangaTranslatorUiSessionService.inFlight.get(flightKey)
     if (existing !== undefined) {
       return await existing
     }
-    const pending: Promise<string> = MangaTranslatorUiSidecarSessionService.login(
+    const pending: Promise<string> = MangaTranslatorUiSessionService.login(
       request,
       credentialHash,
       cacheKey,
       transport,
     )
-    MangaTranslatorUiSidecarSessionService.inFlight.set(flightKey, pending)
+    MangaTranslatorUiSessionService.inFlight.set(flightKey, pending)
     try {
       return await pending
     } finally {
       const current: Promise<string> | undefined =
-        MangaTranslatorUiSidecarSessionService.inFlight.get(flightKey)
+        MangaTranslatorUiSessionService.inFlight.get(flightKey)
       if (current === pending) {
-        MangaTranslatorUiSidecarSessionService.inFlight.delete(flightKey)
+        MangaTranslatorUiSessionService.inFlight.delete(flightKey)
       }
     }
   }
@@ -153,24 +153,24 @@ export class MangaTranslatorUiSidecarSessionService {
     if (!request.hasAccount()) {
       return
     }
-    const cacheKey: string = MangaTranslatorUiSidecarSessionService.cacheKey(request)
+    const cacheKey: string = MangaTranslatorUiSessionService.cacheKey(request)
     const cached: MangaTranslatorUiSessionCacheEntry | undefined =
-      MangaTranslatorUiSidecarSessionService.sessions.get(cacheKey)
+      MangaTranslatorUiSessionService.sessions.get(cacheKey)
     if (cached !== undefined && cached.token === rejectedToken) {
-      MangaTranslatorUiSidecarSessionService.sessions.delete(cacheKey)
+      MangaTranslatorUiSessionService.sessions.delete(cacheKey)
     }
   }
 
   static clearCachedSessions(): void {
-    MangaTranslatorUiSidecarSessionService.sessions.clear()
-    MangaTranslatorUiSidecarSessionService.inFlight.clear()
+    MangaTranslatorUiSessionService.sessions.clear()
+    MangaTranslatorUiSessionService.inFlight.clear()
   }
 
   private static async login(
     request: MangaTranslatorUiSessionRequest,
     credentialHash: string,
     cacheKey: string,
-    transport: MangaTranslatorUiSidecarSessionTransport,
+    transport: MangaTranslatorUiSessionTransport,
   ): Promise<string> {
     const login: MangaTranslatorUiLoginRequest = new MangaTranslatorUiLoginRequest()
     login.username = request.username
@@ -208,7 +208,7 @@ export class MangaTranslatorUiSidecarSessionService {
     const entry: MangaTranslatorUiSessionCacheEntry = new MangaTranslatorUiSessionCacheEntry()
     entry.credentialHash = credentialHash
     entry.token = envelope.token
-    MangaTranslatorUiSidecarSessionService.sessions.set(cacheKey, entry)
+    MangaTranslatorUiSessionService.sessions.set(cacheKey, entry)
     return entry.token
   }
 
@@ -239,12 +239,12 @@ export class MangaTranslatorUiSidecarSessionService {
 
   /** @throws 身份摘要失败时不复用或失效未知会话。 */
   private static cacheKey(request: MangaTranslatorUiSessionRequest): string {
-    return request.baseUrl + ':' + MangaTranslatorUiSidecarSessionService.digest(request.username)
+    return request.baseUrl + ':' + MangaTranslatorUiSessionService.digest(request.username)
   }
 
   /** @throws 凭据摘要失败时不复用未知会话。 */
   private static credentialHash(request: MangaTranslatorUiSessionRequest): string {
-    return MangaTranslatorUiSidecarSessionService.digest(request.username + '\n' + request.password)
+    return MangaTranslatorUiSessionService.digest(request.username + '\n' + request.password)
   }
 
   /** @throws 摘要计算失败时向会话流程传播，不复用未知身份的会话。 */

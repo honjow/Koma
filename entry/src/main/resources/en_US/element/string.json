@@ -2394,7 +2394,7 @@
     },
     {
       "name": "comic_render_service_title",
-      "value": "Self-hosted"
+      "value": "Manga Translator UI"
     },
     {
       "name": "comic_render_service_url",
@@ -2418,7 +2418,7 @@
     },
     {
       "name": "comic_translation_multimodal_assist_notice",
-      "value": "On sends the full page and text-region crops to the selected model. Off sends only OCR text and context"
+      "value": "When on, sends the original page and text crops. When off, sends only recognized text and context."
     },
     {
       "name": "comic_translation_settings_title",
@@ -2426,19 +2426,19 @@
     },
     {
       "name": "comic_visual_route",
-      "value": "Image processing"
+      "value": "Translation method"
     },
     {
       "name": "comic_visual_route_local",
-      "value": "On-device"
+      "value": "Local OCR and typesetting"
     },
     {
       "name": "comic_visual_route_self_hosted",
-      "value": "Self-hosted"
+      "value": "Manga Translator UI"
     },
     {
       "name": "comic_visual_route_torii",
-      "value": "Torii cloud image"
+      "value": "Torii cloud translation"
     },
     {
       "name": "llm_binding_model",
@@ -2466,11 +2466,11 @@
     },
     {
       "name": "reader_comic_translation_auto_confirm",
-      "value": "Auto-translate pages in this reading session. This may use credits and upload images. It turns off when you leave the reader"
+      "value": "Translate pages automatically until you leave the reader? This may upload images and use credits."
     },
     {
       "name": "reader_comic_translation_failed",
-      "value": "Translation failed · %s"
+      "value": "Translation failed. Try again."
     },
     {
       "name": "reader_comic_translation_image_unavailable",
@@ -2486,11 +2486,11 @@
     },
     {
       "name": "reader_comic_translation_provider_unavailable",
-      "value": "Configure a comic translation provider and model in Settings first"
+      "value": "Set up manga translation in Settings"
     },
     {
       "name": "reader_comic_translation_running",
-      "value": "Transcribing and translating the current page…"
+      "value": "Translating…"
     },
     {
       "name": "reader_comic_translation_show_original",
@@ -2636,32 +2636,26 @@
     {"name": "comic_translation_configurations_changed", "value": "Profiles changed in another settings view. Reopen settings to load them."},
     {"name": "comic_render_service_guide_title", "value": "Setup guide"},
     {"name": "comic_render_service_guide_online", "value": "Read online"},
-    {"name": "comic_visual_route_koharu", "value": "Koharu self-hosted full page"},
-    {"name": "comic_koharu_guide", "value": "Koharu HTTP server · Setup guide"},
-    {"name": "comic_koharu_guide_hint", "value": "The server receives the page and handles recognition, translation and rendering. Configure translation engines on the server."},
+    {"name": "comic_visual_route_koharu", "value": "Koharu"},
+    {"name": "comic_koharu_guide", "value": "Setup guide"},
+    {"name": "comic_koharu_guide_hint", "value": "Choose the model on the server"},
     {"name": "comic_koharu_token", "value": "Bearer token (optional, HTTPS)"},
-    {"name": "comic_koharu_check_hint", "value": "Check the translation API without uploading a manga page"},
-    {"name": "comic_koharu_checking", "value": "Checking the Koharu API…"},
-    {"name": "comic_koharu_check_success", "value": "Koharu translation API is available"},
-    {"name": "comic_render_service_guide", "value": "Manga Translator UI · Setup guide"},
-    {"name": "comic_render_service_guide_hint", "value": "Requires v1.9.9 with Koma’s compatibility patch. Enter the server URL and its account. Koma’s selected model translates the text."},
+    {"name": "comic_koharu_check_hint", "value": "Checks the translation API"},
+    {"name": "comic_koharu_checking", "value": "Checking connection…"},
+    {"name": "comic_koharu_check_success", "value": "Connected"},
+    {"name": "comic_render_service_guide", "value": "Setup guide"},
+    {"name": "comic_render_service_guide_hint", "value": "Set the model on the server"},
     {"name": "comic_render_service_guide_failed", "value": "Could not open the setup guide"},
     {"name": "comic_render_service_check", "value": "Check connection"},
-    {"name": "comic_render_service_check_hint", "value": "Verify capabilities and sign-in without uploading a manga page"},
-    {"name": "comic_render_service_check_running", "value": "Checking capabilities and sign-in..."},
-    {"name": "comic_render_service_check_success", "value": "Required export and import capabilities are available"},
-    {"name": "comic_render_service_check_failed", "value": "Connection failed: %s"},
-    {"name": "comic_render_service_detection_high_recall", "value": "High recall"},
-    {"name": "comic_render_service_detection_balanced", "value": "Balanced"},
-    {"name": "comic_render_service_inpainting_quality", "value": "LaMa quality"},
-    {"name": "comic_render_service_inpainting_fast", "value": "AOT fast"},
+    {"name": "comic_render_service_check_hint", "value": "Checks sign-in and the translation API"},
+    {"name": "comic_render_service_check_running", "value": "Checking connection…"},
+    {"name": "comic_render_service_check_success", "value": "Connected"},
+    {"name": "comic_render_service_check_failed", "value": "Could not connect. Check the server address and sign-in details."},
     {"name": "llm_reasoning_effort", "value": "Thinking depth"},
     {"name": "llm_reasoning_effort_hint", "value": "Send the selected level without querying model support"},
     {"name": "llm_reasoning_effort_model_default", "value": "Model default"},
     {"name": "comic_torii_credits_failed", "value": "Failed to refresh credits"},
     {"name": "comic_torii_available_credits", "value": "Available credits"},
-    {"name": "comic_render_service_detection", "value": "Detection sensitivity"},
-    {"name": "comic_render_service_inpainting", "value": "Inpainting"},
     {"name": "cache_cover_title", "value": "Cover cache"},
     {"name": "cache_source_index_icons_title", "value": "Source index icons"},
     {"name": "cache_content_title", "value": "Content cache"},
@@ -2691,16 +2685,16 @@
     {"name": "comic_torii_live_evaluation_failed_short", "value": "Failed"},
     {"name": "comic_torii_live_evaluation_original", "value": "Original"},
     {"name": "comic_torii_live_evaluation_page", "value": "Page %d"},
-    {"name": "comic_torii_live_evaluation_result_title", "value": "Torii test"},
+    {"name": "comic_torii_live_evaluation_result_title", "value": "Torii sample results"},
     {"name": "comic_torii_live_evaluation_summary", "value": "%s · %s · %s"},
-    {"name": "comic_torii_live_evaluation_translated", "value": "Translated"},
-    {"name": "comic_translation_live_evaluation_confirm", "value": "Evaluate 2 bundled original pages with the current provider? This may consume quota; no library pages are used"},
-    {"name": "comic_translation_live_evaluation_failed", "value": "%s · %s pages valid"},
-    {"name": "comic_translation_live_evaluation_hint", "value": "2 original sample pages · confirmation required"},
-    {"name": "comic_translation_live_evaluation_result", "value": "%s pages valid · text %s · %s · %s"},
-    {"name": "comic_translation_live_evaluation_running", "value": "Uploading the original samples and evaluating…"},
-    {"name": "comic_translation_live_evaluation_start", "value": "Start evaluation"},
-    {"name": "comic_translation_live_evaluation_title", "value": "Provider evaluation"},
+    {"name": "comic_torii_live_evaluation_translated", "value": "Translated page"},
+    {"name": "comic_translation_live_evaluation_confirm", "value": "Translate 2 built-in sample pages? This may use credits"},
+    {"name": "comic_translation_live_evaluation_failed", "value": "Sample translation stopped after %s pages"},
+    {"name": "comic_translation_live_evaluation_hint", "value": "Uses 2 built-in sample pages"},
+    {"name": "comic_translation_live_evaluation_result", "value": "Pages completed: %s · Text regions matched: %s · %s · %s"},
+    {"name": "comic_translation_live_evaluation_running", "value": "Translating sample pages…"},
+    {"name": "comic_translation_live_evaluation_start", "value": "Translate samples"},
+    {"name": "comic_translation_live_evaluation_title", "value": "Test translation"},
     {"name": "common_ok", "value": "OK"},
     {"name": "comic_torii_live_evaluation_pages", "value": "2 pages"},
     {"name": "comic_torii_live_evaluation_view", "value": "View"},
@@ -2708,7 +2702,7 @@
     {"name": "comic_translation_live_evaluation_passed", "value": "Passed"},
     {"name": "comic_translation_codex_code", "value": "Device code: %s"},
     {"name": "comic_translation_codex_connected", "value": "Signed in on this device"},
-    {"name": "comic_translation_codex_experimental_hint", "value": "This reproduces a third-party device-code flow and the private ChatGPT Codex backend, not the public Platform API. Endpoints, model access, and risk controls may change. OAuth credentials stay device-local and are excluded from backup and sync"},
+    {"name": "comic_translation_codex_experimental_hint", "value": "Codex sign-in is experimental and may stop working. Credentials stay on this device"},
     {"name": "comic_translation_codex_login", "value": "Sign in with ChatGPT"},
     {"name": "comic_translation_codex_login_failed", "value": "Codex sign-in failed: %s"},
     {"name": "comic_translation_codex_login_hint", "value": "Opens the Codex device-code page and waits for approval"},
@@ -2724,8 +2718,8 @@
     {"name": "llm_source_codex_code_copy_failed", "value": "Could not copy the device code"},
     {"name": "llm_source_codex_copy_code", "value": "Copy"},
     {"name": "llm_source_codex_logout_confirm", "value": "Remove this source's Codex login from this device?"},
-    {"name": "llm_source_delete_referenced", "value": "This source is selected by %s. Deleting it will leave that feature unconfigured"},
-    {"name": "llm_source_support_manga_hint", "value": "Manga translation requires Responses with image input"},
+    {"name": "llm_source_delete_referenced", "value": "%s uses this service. After deleting it, choose another service"},
+    {"name": "llm_source_support_manga_hint", "value": "Requires Responses. Image uploads also require image input support"},
     {"name": "llm_source_type", "value": "Source type"},
     {"name": "llm_source_type_codex", "value": "Codex OAuth (experimental)"},
     {"name": "llm_sources_hint", "value": "Manage reusable API and Codex OAuth connections"},

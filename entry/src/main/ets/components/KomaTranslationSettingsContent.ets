@@ -9,6 +9,7 @@ import { komaSheetOptions, komaToastOptions, komaAlertOptions, komaCustomDialogO
 import { KomaModalScaffold, komaModalSheetOptions } from './KomaModalScaffold'
 import { MarkdownContent } from './MarkdownContent'
 import { COMIC_VISUAL_ROUTE_KOHARU } from '../readerTranslation/settings/KoharuServerEndpoint'
+import { MangaTranslatorUiWholePageBackend } from '../readerTranslation/services/MangaTranslatorUiWholePageBackend'
 import { KoharuWholePageRenderBackend } from '../readerTranslation/services/KoharuWholePageRenderBackend'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
@@ -22,8 +23,6 @@ import { KomaTranslationConfiguration, MAX_COMIC_TRANSLATION_CONFIGURATIONS, MAX
 import { ComicTranslationModelService } from '../readerTranslation/services/ComicTranslationModelService'
 import { ToriiFontCatalog, ToriiFontOption, ToriiTranslatorModel, ToriiTranslatorModelCatalog } from '../readerTranslation/settings/ComicVisualProviderSettings'
 import { ToriiCreditsService, ToriiCreditsSnapshot } from '../readerTranslation/services/ToriiCreditsService'
-import { MangaTranslatorUiSidecarConfig } from '../readerTranslation/services/MangaTranslatorUiSidecarBackend'
-import { MangaTranslatorUiSidecarConnectionService } from '../readerTranslation/services/MangaTranslatorUiSidecarConnectionService'
 import { KomaTranslationLlmSource } from '../readerTranslation/KomaTranslationLlmSource'
 import { supportsMangaTranslation, LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from '../readerTranslation/model/LlmSourceProfile'
 import { CodexOAuthTokenCodec } from '../readerTranslation/services/CodexOAuthTokenCodec'
@@ -217,10 +216,8 @@ export struct KomaTranslationSettingsContent {
     if (key === 'torii-model') next.toriiModel = value
     if (key === 'torii-font') next.toriiFont = value
     if (key === 'reasoning') next.reasoningEffort = value
-    if (key === 'detection') next.detectionProfile = value
-    if (key === 'inpainting') next.inpaintingProfile = value
     if (key === 'target-language') next.toriiFont = ToriiFontCatalog.effectiveFontId(next.toriiFont, value)
-    if (key === 'sidecar-url' || key === 'username' || key === 'password' || key === 'detection' || key === 'inpainting') this.connectionMessage = ''
+    if (key === 'sidecar-url' || key === 'username' || key === 'password') this.connectionMessage = ''
     this.draft = next
     if (key === 'route') void this.loadModelStatus(this.lifetime)
     this.evaluationReport = null
@@ -301,7 +298,7 @@ export struct KomaTranslationSettingsContent {
         this.toriiEvaluationReport = report
         if (report.passed()) this.evaluationShown = true
         else this.getUIContext().showAlertDialog(komaAlertOptions({ title: t('comic_torii_live_evaluation_failed_short'),
-          message: report.errorDetail || report.errorCode,
+          message: t('reader_comic_translation_failed'),
           primaryButton: { value: t('common_ok'), action: () => {} } }))
         void this.refreshCredits()
       } else {
@@ -324,7 +321,7 @@ export struct KomaTranslationSettingsContent {
     if (this.evaluationReport === null) return t('comic_translation_live_evaluation_hint')
     const report = this.evaluationReport
     const count = `${report.completedPages()}/2`
-    return report.errorCode.length > 0 ? AppStrings.format('comic_translation_live_evaluation_failed', report.errorCode, count) :
+    return report.errorCode.length > 0 ? AppStrings.format('comic_translation_live_evaluation_failed', count) :
       AppStrings.format('comic_translation_live_evaluation_result', count, `${report.matchedBlocks()}/${report.expectedBlocks()}`,
         `${(report.totalImageBytes / 1024).toFixed(0)} KB`, `${(report.elapsedMs() / 1000).toFixed(1)} s`)
   }
@@ -338,25 +335,29 @@ export struct KomaTranslationSettingsContent {
     if (this.connectionRunning || this.draft.sidecarUrl.length === 0) return
     const lifetime = this.lifetime
     const draft = this.draft.copy()
-    const config = new MangaTranslatorUiSidecarConfig()
-    config.baseUrl = draft.sidecarUrl
-    config.username = draft.sidecarUsername
-    config.password = draft.sidecarPassword
-    config.applyProfile('auto', draft.detectionProfile, draft.inpaintingProfile)
     this.connectionRunning = true
     this.connectionMessage = t('comic_render_service_check_running')
     try {
-      await MangaTranslatorUiSidecarConnectionService.check(config)
-      if (this.active && lifetime === this.lifetime && draft.sidecarUrl === this.draft.sidecarUrl &&
-        draft.sidecarUsername === this.draft.sidecarUsername && draft.sidecarPassword === this.draft.sidecarPassword) {
+      await new MangaTranslatorUiWholePageBackend(
+        this.context(), draft.sidecarUrl, draft.sidecarUsername, draft.sidecarPassword, -1,
+      ).checkConnection()
+      if (this.mangaTranslatorUiDraftCurrent(lifetime, draft)) {
         this.connectionMessage = t('comic_render_service_check_success')
       }
     } catch (error) {
-      if (this.active && lifetime === this.lifetime) this.connectionMessage =
-        AppStrings.format('comic_render_service_check_failed', (error as Error).message)
+      DiagnosticLogger.warn('comic-translation', 'manga_translator_ui_connection_failed', DiagnosticLogger.errorSummary(error as Error))
+      if (this.mangaTranslatorUiDraftCurrent(lifetime, draft)) {
+        this.connectionMessage = t('comic_render_service_check_failed')
+      }
     } finally {
       if (this.active && lifetime === this.lifetime) this.connectionRunning = false
     }
+  }
+
+  private mangaTranslatorUiDraftCurrent(lifetime: number, draft: KomaTranslationSettingsSnapshot): boolean {
+    return this.active && lifetime === this.lifetime && this.draft.route === 'self_hosted' &&
+      this.draft.sidecarUrl === draft.sidecarUrl && this.draft.sidecarUsername === draft.sidecarUsername &&
+      this.draft.sidecarPassword === draft.sidecarPassword
   }
 
   private async persistDraft(): Promise<void> {
@@ -630,8 +631,9 @@ export struct KomaTranslationSettingsContent {
         this.koharuConnectionMessage = t('comic_koharu_check_success')
       }
     } catch (error) {
+      DiagnosticLogger.warn('comic-translation', 'koharu_connection_failed', DiagnosticLogger.errorSummary(error as Error))
       if (this.koharuDraftCurrent(lifetime, address, token)) {
-        this.koharuConnectionMessage = AppStrings.format('comic_render_service_check_failed', (error as Error).message)
+        this.koharuConnectionMessage = t('comic_render_service_check_failed')
       }
     } finally {
       if (this.active && this.lifetime === lifetime) this.koharuChecking = false
@@ -701,18 +703,6 @@ export struct KomaTranslationSettingsContent {
   }
 
   @Builder
-  private ProfileMenu(field: string, select: (action: () => void) => void) {
-    Menu() {
-      ForEach(field === 'detection' ? ['high_recall', 'balanced'] : ['quality', 'fast'], (value: string) => {
-        MenuItem({ content: t('comic_render_service_' + (field === 'detection' ? 'detection_' : 'inpainting_') + value),
-          symbolEndIcon: (field === 'detection' ? this.draft.detectionProfile : this.draft.inpaintingProfile) === value
-            ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
-          .onClick(() => { select(() => { this.edit(field, value) }) })
-      })
-    }
-  }
-
-  @Builder
   private ReasoningMenu(select: (action: () => void) => void) {
     Menu() {
       ForEach(['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], (effort: string) => {
@@ -756,7 +746,7 @@ export struct KomaTranslationSettingsContent {
         trailingText: this.routeLabel(this.draft.route),
         trailingDropdown: true, dropdownMenuEnabled: true,
         dropdownMenuBuilder: (select: (action: () => void) => void) => { this.RouteMenu(select) } })
-      if (this.draft.route !== COMIC_VISUAL_ROUTE_KOHARU) {
+      if (this.draft.route !== COMIC_VISUAL_ROUTE_KOHARU && this.draft.route !== 'self_hosted') {
         ListDivider()
         ConciseListRow({ title: t('reader_translation_source_language'), leadingIcon: $r('sys.symbol.translate'), trailingText: this.languageLabel(this.draft.sourceLanguage),
           trailingDropdown: true, dropdownMenuEnabled: true,
@@ -827,7 +817,7 @@ export struct KomaTranslationSettingsContent {
   private DetectorSettings() {
     GroupedListSection({ inModal: this.inModal }) {
       ConciseListRow({ title: t('comic_local_detector_model'), leadingIcon: $r('sys.symbol.viewfinder_square'),
-        subtitle: t('comic_local_detector_notice'),
+        subtitle: t('comic_local_detector_notice'), subtitleMaxLines: 3,
         trailingText: this.modelDownloading ? t('comic_local_detector_downloading') :
           this.modelInstalled ? t('settings_reader_super_resolution_system_ready') : '',
         actionButtonText: t(this.modelInstalled ? 'comic_local_detector_remove' : 'comic_local_detector_install'),
@@ -837,10 +827,10 @@ export struct KomaTranslationSettingsContent {
   }
 
   @Builder
-  private SidecarSettings() {
+  private MtuSettings() {
     GroupedListSection({ inModal: this.inModal, title: t('comic_render_service_title') }) {
       ConciseListRow({ title: t('comic_render_service_guide'), subtitle: t('comic_render_service_guide_hint'),
-        subtitleMaxLines: 5, leadingIcon: $r('sys.symbol.link'),
+        leadingIcon: $r('sys.symbol.link'),
         action: (): void => { void this.openGuide(MANGA_TRANSLATOR_GUIDE) } })
       ListDivider()
       Column({ space: ThemeConstants.SPACE_MD }) {
@@ -853,19 +843,10 @@ export struct KomaTranslationSettingsContent {
           change: (value: string) => { this.edit('password', value) } })
       }.padding(ThemeConstants.SPACE_MD)
       ListDivider()
-      ConciseListRow({ title: t('comic_render_service_detection'),
-        trailingText: t('comic_render_service_detection_' + this.draft.detectionProfile),
-        trailingDropdown: true, dropdownMenuEnabled: true,
-        dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ProfileMenu('detection', select) } })
-      ListDivider()
-      ConciseListRow({ title: t('comic_render_service_inpainting'),
-        trailingText: t('comic_render_service_inpainting_' + this.draft.inpaintingProfile),
-        trailingDropdown: true, dropdownMenuEnabled: true,
-        dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ProfileMenu('inpainting', select) } })
-      ListDivider()
       ConciseListRow({ title: t('comic_render_service_check'),
         subtitle: this.connectionMessage || t('comic_render_service_check_hint'), subtitleMaxLines: 3,
-        isEnabled: !this.connectionRunning && this.draft.sidecarUrl.length > 0,
+        isEnabled: !this.connectionRunning && this.draft.sidecarUrl.length > 0 &&
+          this.draft.sidecarUsername.length > 0 && this.draft.sidecarPassword.length > 0,
         showChevron: false, action: (): void => { void this.checkConnection() } })
     }
   }
@@ -874,7 +855,7 @@ export struct KomaTranslationSettingsContent {
   private KoharuSettings() {
     GroupedListSection({ inModal: this.inModal, title: t('comic_visual_route_koharu') }) {
       ConciseListRow({ title: t('comic_koharu_guide'), subtitle: t('comic_koharu_guide_hint'),
-        subtitleMaxLines: 5, leadingIcon: $r('sys.symbol.link'),
+        leadingIcon: $r('sys.symbol.link'),
         action: (): void => { void this.openGuide(KOHARU_GUIDE) } })
       ListDivider()
       Column({ space: ThemeConstants.SPACE_MD }) {
@@ -935,13 +916,13 @@ export struct KomaTranslationSettingsContent {
       } else {
         this.Configurations()
         this.RouteAndLanguages()
-        if (this.draft.route === 'local' || this.draft.route === 'self_hosted') {
+        if (this.draft.route === 'local') {
           this.ModelBinding()
         }
         if (this.draft.route === 'local') {
           this.DetectorSettings()
         } else if (this.draft.route === 'self_hosted') {
-          this.SidecarSettings()
+          this.MtuSettings()
         } else if (this.draft.route === COMIC_VISUAL_ROUTE_KOHARU) {
           this.KoharuSettings()
         } else if (this.draft.route === 'torii_whole_page') {

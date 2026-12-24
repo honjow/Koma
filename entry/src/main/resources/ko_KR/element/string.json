@@ -8723,7 +8723,7 @@
     },
     {
       "name": "comic_render_service_title",
-      "value": "자체 호스팅"
+      "value": "Manga Translator UI"
     },
     {
       "name": "comic_render_service_url",
@@ -8747,7 +8747,7 @@
     },
     {
       "name": "comic_translation_multimodal_assist_notice",
-      "value": "On은 전체 페이지와 텍스트 영역 캡처를 선택한 모델에 전송합니다. Off는 OCR 텍스트와 상황만 전송합니다"
+      "value": "켜면 원본 이미지와 글자 영역을 보냅니다. 끄면 인식한 글자와 문맥만 보냅니다."
     },
     {
       "name": "comic_translation_settings_title",
@@ -8755,19 +8755,19 @@
     },
     {
       "name": "comic_visual_route",
-      "value": "이미지 처리"
+      "value": "번역 방식"
     },
     {
       "name": "comic_visual_route_local",
-      "value": "데브옵스 내부"
+      "value": "기기에서 문자 인식 및 식자"
     },
     {
       "name": "comic_visual_route_self_hosted",
-      "value": "자체 호스팅"
+      "value": "Manga Translator UI"
     },
     {
       "name": "comic_visual_route_torii",
-      "value": "Torii 클라우드 이미지"
+      "value": "Torii 클라우드 번역"
     },
     {
       "name": "llm_binding_model",
@@ -8795,11 +8795,11 @@
     },
     {
       "name": "reader_comic_translation_auto_confirm",
-      "value": "이번 읽기 세션에서 자동 번역 페이지. 이는 사용자가 읽기 리더를 나가면 비활성화됩니다. 사용자에게 사용료와 이미지 업로드가 사용될 수 있습니다"
+      "value": "리더를 닫을 때까지 페이지를 자동 번역할까요? 이미지가 업로드되고 크레딧이 소모될 수 있습니다."
     },
     {
       "name": "reader_comic_translation_failed",
-      "value": "번역 실패 · %s"
+      "value": "번역에 실패했습니다. 다시 시도해 주세요."
     },
     {
       "name": "reader_comic_translation_image_unavailable",
@@ -8815,11 +8815,11 @@
     },
     {
       "name": "reader_comic_translation_provider_unavailable",
-      "value": "설정에서 캐릭터 번역 제공자와 모델을 설정하세요"
+      "value": "설정에서 만화 번역을 설정하세요"
     },
     {
       "name": "reader_comic_translation_running",
-      "value": "현재 페이지 번역 중…"
+      "value": "번역 중…"
     },
     {
       "name": "reader_comic_translation_show_original",
@@ -9110,15 +9110,15 @@
     {"name": "comic_translation_configurations_changed", "value": "다른 설정 화면에서 변경되었습니다. 설정을 다시 여세요"},
     {"name": "comic_render_service_guide_title", "value": "설치 안내"},
     {"name": "comic_render_service_guide_online", "value": "온라인 안내 보기"},
-    {"name": "comic_visual_route_koharu", "value": "Koharu 자체 호스팅 이미지 번역"},
-    {"name": "comic_koharu_guide", "value": "Koharu HTTP 서버 · 설치 안내"},
-    {"name": "comic_koharu_guide_hint", "value": "원본 이미지를 Koharu에 보내 인식, 번역, 렌더링을 처리합니다. 번역 엔진은 서버에서 설정합니다."},
+    {"name": "comic_visual_route_koharu", "value": "Koharu"},
+    {"name": "comic_koharu_guide", "value": "설치 안내"},
+    {"name": "comic_koharu_guide_hint", "value": "모델은 서버에서 설정"},
     {"name": "comic_koharu_token", "value": "Bearer 토큰 (선택, HTTPS 필요)"},
-    {"name": "comic_koharu_check_hint", "value": "만화 이미지를 업로드하지 않고 번역 API 확인"},
-    {"name": "comic_koharu_checking", "value": "Koharu API 확인 중…"},
-    {"name": "comic_koharu_check_success", "value": "Koharu 번역 API를 사용할 수 있습니다"},
-    {"name": "comic_render_service_guide", "value": "Manga Translator UI · 설치 안내"},
-    {"name": "comic_render_service_guide_hint", "value": "v1.9.9와 Koma 호환 패치가 필요합니다. 기기에서 접근할 수 있는 주소와 서버 계정을 입력하세요. 텍스트는 Koma에서 선택한 모델이 번역합니다."},
+    {"name": "comic_koharu_check_hint", "value": "번역 API 확인"},
+    {"name": "comic_koharu_checking", "value": "연결 확인 중…"},
+    {"name": "comic_koharu_check_success", "value": "연결됨"},
+    {"name": "comic_render_service_guide", "value": "설치 안내"},
+    {"name": "comic_render_service_guide_hint", "value": "모델은 서버에서 설정"},
     {"name": "comic_render_service_guide_failed", "value": "설치 안내를 열 수 없습니다"},
     {
       "name": "comic_render_service_check",
@@ -9126,36 +9126,24 @@
     },
     {
       "name": "comic_render_service_check_hint",
-      "value": "기능 확인 및 로그인을 수행하지만 만화 페이지 업로드 없이"
+      "value": "로그인과 번역 API 확인"
     },
     {
       "name": "comic_render_service_check_running",
-      "value": "기능 확인 및 로그인 중..."
+      "value": "연결 확인 중…"
     },
     {
       "name": "comic_render_service_check_success",
-      "value": "필요한 엑세스와 인증이 설정되었습니다"
+      "value": "연결됨"
     },
     {
       "name": "comic_render_service_check_failed",
-      "value": "연결 실패: %s"
+      "value": "연결하지 못했습니다. 서버 주소와 로그인 정보를 확인하세요."
     },
-    {
-      "name": "comic_render_service_detection_high_recall",
-      "value": "고정밀도"
-    },
-    {
-      "name": "comic_render_service_detection_balanced",
-      "value": "균형잡힌"
-    },
-    {
-      "name": "comic_render_service_inpainting_quality",
-      "value": "LaMa의 품질"
-    },
-    {
-      "name": "comic_render_service_inpainting_fast",
-      "value": "AOT의 빠름"
-    },
+
+
+
+
     {
       "name": "llm_reasoning_effort",
       "value": "논리력의 깊이"
@@ -9174,16 +9162,10 @@
     },
     {
       "name": "comic_torii_available_credits",
-      "value": "사용 가능한 권리"
+      "value": "남은 크레딧"
     },
-    {
-      "name": "comic_render_service_detection",
-      "value": "감지 민감도"
-    },
-    {
-      "name": "comic_render_service_inpainting",
-      "value": "복원"
-    },
+
+
     {
       "name": "cache_cover_title",
       "value": "커버 캐시"
@@ -9302,7 +9284,7 @@
     },
     {
       "name": "comic_torii_live_evaluation_result_title",
-      "value": "Torii 테스트"
+      "value": "Torii 샘플 번역 결과"
     },
     {
       "name": "comic_torii_live_evaluation_summary",
@@ -9310,35 +9292,35 @@
     },
     {
       "name": "comic_torii_live_evaluation_translated",
-      "value": "번역"
+      "value": "번역된 페이지"
     },
     {
       "name": "comic_translation_live_evaluation_confirm",
-      "value": "현재 제공자와 함께 2개의 원본 페이지를 평가합니다. 이는 리소스를 소모할 수 있으므로, 라이브러리 페이지는 사용되지 않습니다"
+      "value": "내장 샘플 2페이지를 번역할까요? 크레딧이 사용될 수 있습니다"
     },
     {
       "name": "comic_translation_live_evaluation_failed",
-      "value": "%s · %s 페이지 유효"
+      "value": "샘플 번역이 중단되었습니다. 완료 %s페이지"
     },
     {
       "name": "comic_translation_live_evaluation_hint",
-      "value": "2개의 원본 샘플 페이지 · 확인이 필요"
+      "value": "내장 샘플 2페이지 사용"
     },
     {
       "name": "comic_translation_live_evaluation_result",
-      "value": "%s 페이지 유효 · 텍스트 %s · %s · %s"
+      "value": "완료 %s페이지 · 일치한 텍스트 영역 %s · %s · %s"
     },
     {
       "name": "comic_translation_live_evaluation_running",
-      "value": "원본 샘플 업로드 및 평가 중…"
+      "value": "샘플 번역 중…"
     },
     {
       "name": "comic_translation_live_evaluation_start",
-      "value": "평가 시작"
+      "value": "샘플 번역 시작"
     },
     {
       "name": "comic_translation_live_evaluation_title",
-      "value": "제공자 평가"
+      "value": "샘플 번역"
     },
     {
       "name": "common_ok",
@@ -9370,7 +9352,7 @@
     },
     {
       "name": "comic_translation_codex_experimental_hint",
-      "value": "이 방식은 공개 Platform API가 아닌 타사 기기 코드 절차와 ChatGPT Codex의 비공개 백엔드를 재현합니다. 엔드포인트, 모델 접근 권한 및 위험 관리 정책은 변경될 수 있습니다. OAuth 인증 정보는 이 기기에만 저장되며 백업과 동기화에 포함되지 않습니다"
+      "value": "Codex 로그인은 실험 기능입니다. 인증 정보는 이 기기에만 저장됩니다"
     },
     {
       "name": "comic_translation_codex_login",
@@ -9434,11 +9416,11 @@
     },
     {
       "name": "llm_source_delete_referenced",
-      "value": "%s에서 이 AI 서비스를 사용 중입니다. 삭제하면 해당 기능이 미설정 상태가 되며 자동으로 다른 서비스로 전환되지 않습니다"
+      "value": "%s에서 이 서비스를 사용합니다. 삭제 후 서비스를 다시 선택하세요"
     },
     {
       "name": "llm_source_support_manga_hint",
-      "value": "만화 번역은 이미지 입력이 필요한 Responses에만 지원됩니다"
+      "value": "Responses 지원이 필요합니다. 이미지를 업로드하려면 이미지 입력도 지원해야 합니다"
     },
     {
       "name": "llm_source_type",

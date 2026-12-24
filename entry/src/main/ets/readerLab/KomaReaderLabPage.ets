@@ -1945,9 +1945,9 @@ export struct KomaReaderLabPage {
     const code = page === null || page === undefined ? '' : this.translationProvider?.lastFailureCode(page) ?? ''
     const key = code === 'provider_configuration' ? 'reader_comic_translation_provider_unavailable' :
       code === 'local_visual_unavailable' ? 'reader_comic_translation_local_visual_unavailable' :
-      code === 'no_translatable_text' ? 'reader_comic_translation_no_translatable_text' : ''
-    return new ReaderHostStatus(key.length > 0 ? AppStrings.get(key) :
-      AppStrings.get('reader_comic_translation_failed').replace('%s', code || 'unavailable'))
+      code === 'no_translatable_text' ? 'reader_comic_translation_no_translatable_text' :
+      code === 'image_unavailable' ? 'reader_comic_translation_image_unavailable' : 'reader_comic_translation_failed'
+    return new ReaderHostStatus(AppStrings.get(key))
   }
 
   @Computed

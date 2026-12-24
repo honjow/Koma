@@ -8723,7 +8723,7 @@
     },
     {
       "name": "comic_render_service_title",
-      "value": "セルフホスト"
+      "value": "Manga Translator UI"
     },
     {
       "name": "comic_render_service_url",
@@ -8747,7 +8747,7 @@
     },
     {
       "name": "comic_translation_multimodal_assist_notice",
-      "value": "オンでは、全ページとテキスト領域の切り出しを選択したモデルに送信します。オフでは、OCRテキストとコンテキストのみを送信します"
+      "value": "オンにすると元画像と文字部分の切り抜きを送信します。オフの場合は認識した文字と文脈だけを送信します。"
     },
     {
       "name": "comic_translation_settings_title",
@@ -8755,19 +8755,19 @@
     },
     {
       "name": "comic_visual_route",
-      "value": "画像処理方式"
+      "value": "翻訳方法"
     },
     {
       "name": "comic_visual_route_local",
-      "value": "端末内処理"
+      "value": "端末で文字認識と写植"
     },
     {
       "name": "comic_visual_route_self_hosted",
-      "value": "セルフホスト"
+      "value": "Manga Translator UI"
     },
     {
       "name": "comic_visual_route_torii",
-      "value": "Torii クラウド画像"
+      "value": "Torii クラウド翻訳"
     },
     {
       "name": "llm_binding_model",
@@ -8795,11 +8795,11 @@
     },
     {
       "name": "reader_comic_translation_auto_confirm",
-      "value": "この閲覧中のみページを自動翻訳します。クレジット消費や画像アップロードが発生する場合があります。Readerを閉じるとオフになります"
+      "value": "リーダーを閉じるまでページを自動翻訳しますか？画像が送信され、クレジットを消費することがあります。"
     },
     {
       "name": "reader_comic_translation_failed",
-      "value": "翻訳に失敗しました · %s"
+      "value": "翻訳できませんでした。もう一度お試しください"
     },
     {
       "name": "reader_comic_translation_image_unavailable",
@@ -8815,11 +8815,11 @@
     },
     {
       "name": "reader_comic_translation_provider_unavailable",
-      "value": "先に設定で漫画翻訳プロバイダーとモデルを構成してください"
+      "value": "設定で漫画翻訳をセットアップしてください"
     },
     {
       "name": "reader_comic_translation_running",
-      "value": "現在のページを文字起こしして翻訳中…"
+      "value": "翻訳中…"
     },
     {
       "name": "reader_comic_translation_show_original",
@@ -9110,15 +9110,15 @@
     {"name": "comic_translation_configurations_changed", "value": "別の設定画面で変更されました。設定を開き直してください"},
     {"name": "comic_render_service_guide_title", "value": "導入ガイド"},
     {"name": "comic_render_service_guide_online", "value": "オンライン版を開く"},
-    {"name": "comic_visual_route_koharu", "value": "Koharu セルフホスト画像翻訳"},
-    {"name": "comic_koharu_guide", "value": "Koharu HTTP サーバー · 導入ガイド"},
-    {"name": "comic_koharu_guide_hint", "value": "画像を Koharu に送信し、文字認識、翻訳、描画を行います。翻訳エンジンはサーバー側で設定します。"},
+    {"name": "comic_visual_route_koharu", "value": "Koharu"},
+    {"name": "comic_koharu_guide", "value": "導入ガイド"},
+    {"name": "comic_koharu_guide_hint", "value": "モデルはサーバー側で設定"},
     {"name": "comic_koharu_token", "value": "Bearer トークン（任意、HTTPS 必須）"},
-    {"name": "comic_koharu_check_hint", "value": "漫画画像を送信せずに翻訳 API を確認"},
-    {"name": "comic_koharu_checking", "value": "Koharu API を確認中…"},
-    {"name": "comic_koharu_check_success", "value": "Koharu 翻訳 API が利用できます"},
-    {"name": "comic_render_service_guide", "value": "Manga Translator UI · 導入ガイド"},
-    {"name": "comic_render_service_guide_hint", "value": "v1.9.9 と Koma の互換パッチが必要です。端末からアクセスできる URL とサーバーのアカウントを入力してください。文章は Koma で選択したモデルが翻訳します。"},
+    {"name": "comic_koharu_check_hint", "value": "翻訳 API を確認"},
+    {"name": "comic_koharu_checking", "value": "接続を確認中…"},
+    {"name": "comic_koharu_check_success", "value": "接続しました"},
+    {"name": "comic_render_service_guide", "value": "導入ガイド"},
+    {"name": "comic_render_service_guide_hint", "value": "モデルはサーバー側で設定"},
     {"name": "comic_render_service_guide_failed", "value": "導入ガイドを開けませんでした"},
     {
       "name": "comic_render_service_check",
@@ -9126,36 +9126,24 @@
     },
     {
       "name": "comic_render_service_check_hint",
-      "value": "漫画画像を送信せずに機能とログインを確認"
+      "value": "ログインと翻訳 API を確認"
     },
     {
       "name": "comic_render_service_check_running",
-      "value": "サービス機能とログインを確認中…"
+      "value": "接続を確認中…"
     },
     {
       "name": "comic_render_service_check_success",
-      "value": "必要なエクスポート・インポート機能を利用できます"
+      "value": "接続しました"
     },
     {
       "name": "comic_render_service_check_failed",
-      "value": "接続失敗: %s"
+      "value": "接続できません。サーバーのアドレスとログイン情報を確認してください"
     },
-    {
-      "name": "comic_render_service_detection_high_recall",
-      "value": "高再現率"
-    },
-    {
-      "name": "comic_render_service_detection_balanced",
-      "value": "バランス"
-    },
-    {
-      "name": "comic_render_service_inpainting_quality",
-      "value": "LaMa 高品質"
-    },
-    {
-      "name": "comic_render_service_inpainting_fast",
-      "value": "AOT 高速"
-    },
+
+
+
+
     {
       "name": "llm_reasoning_effort",
       "value": "思考の深さ"
@@ -9174,16 +9162,10 @@
     },
     {
       "name": "comic_torii_available_credits",
-      "value": "利用可能な Credits"
+      "value": "残りクレジット"
     },
-    {
-      "name": "comic_render_service_detection",
-      "value": "検出感度"
-    },
-    {
-      "name": "comic_render_service_inpainting",
-      "value": "修復方式"
-    },
+
+
     {
       "name": "cache_cover_title",
       "value": "カーソルキャッシュ"
@@ -9302,7 +9284,7 @@
     },
     {
       "name": "comic_torii_live_evaluation_result_title",
-      "value": "Torii 実測"
+      "value": "Torii のサンプル翻訳結果"
     },
     {
       "name": "comic_torii_live_evaluation_summary",
@@ -9310,35 +9292,35 @@
     },
     {
       "name": "comic_torii_live_evaluation_translated",
-      "value": "翻訳画像"
+      "value": "翻訳済みページ"
     },
     {
       "name": "comic_translation_live_evaluation_confirm",
-      "value": "現在の提供者に2ページのオリジナルページを評価しますか？これにはクォーターコストがかかりますが、ライブラリページは使用されません"
+      "value": "内蔵サンプル 2 ページを翻訳しますか？クレジットを消費する場合があります"
     },
     {
       "name": "comic_translation_live_evaluation_failed",
-      "value": "%s · %s ページ有効"
+      "value": "サンプル翻訳を中断しました（完了 %s ページ）"
     },
     {
       "name": "comic_translation_live_evaluation_hint",
-      "value": "オリジナルサンプル 2 ページ · 実行前に確認"
+      "value": "内蔵サンプル 2 ページで試す"
     },
     {
       "name": "comic_translation_live_evaluation_result",
-      "value": "%s ページ有効 · テキスト %s · %s · %s"
+      "value": "完了 %s ページ · 一致したテキスト領域 %s · %s · %s"
     },
     {
       "name": "comic_translation_live_evaluation_running",
-      "value": "オリジナルサンプルを送信して評価中…"
+      "value": "サンプルを翻訳中…"
     },
     {
       "name": "comic_translation_live_evaluation_start",
-      "value": "評価を開始"
+      "value": "サンプルを翻訳"
     },
     {
       "name": "comic_translation_live_evaluation_title",
-      "value": "プロバイダー評価"
+      "value": "サンプル翻訳"
     },
     {
       "name": "common_ok",
@@ -9370,7 +9352,7 @@
     },
     {
       "name": "comic_translation_codex_experimental_hint",
-      "value": "これは第三者クライアントのデバイスコード方式と非公開 ChatGPT Codex バックエンドを再現するもので、公開 Platform API ではありません。エンドポイント、モデル権限、リスク制御は変更される可能性があります。OAuth 認証情報は端末内だけに保存され、バックアップや同期から除外されます"
+      "value": "Codex ログインは試験機能です。認証情報は端末内にのみ保存されます"
     },
     {
       "name": "comic_translation_codex_login",
@@ -9434,11 +9416,11 @@
     },
     {
       "name": "llm_source_delete_referenced",
-      "value": "%s がこの AI サービスを使用しています。削除すると該当機能は未設定となり、別のサービスには自動的に切り替わりません"
+      "value": "%s はこのサービスを使用しています。削除後はサービスを選び直してください"
     },
     {
       "name": "llm_source_support_manga_hint",
-      "value": "漫画翻訳には画像入力対応の Responses API が必要です"
+      "value": "Responses に対応し、画像を送る場合は画像入力にも対応する必要があります"
     },
     {
       "name": "llm_source_type",

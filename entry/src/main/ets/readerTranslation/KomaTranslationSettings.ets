@@ -44,8 +44,6 @@ export class KomaTranslationConfiguration {
   sidecarUrl: string = ''
   sidecarUsername: string = ''
   sidecarPassword: string = ''
-  detectionProfile: string = 'high_recall'
-  inpaintingProfile: string = 'quality'
   koharuUrl: string = ''
   koharuToken: string = ''
   toriiApiKey: string = ''
@@ -67,8 +65,6 @@ export class KomaTranslationConfiguration {
     this.sidecarUrl = source.sidecarUrl
     this.sidecarUsername = source.sidecarUsername
     this.sidecarPassword = source.sidecarPassword
-    this.detectionProfile = source.detectionProfile
-    this.inpaintingProfile = source.inpaintingProfile
     this.koharuUrl = source.koharuUrl
     this.koharuToken = source.koharuToken
     this.toriiApiKey = source.toriiApiKey
@@ -106,7 +102,11 @@ export class KomaTranslationSettingsSnapshot extends KomaTranslationConfiguratio
   configured(): boolean {
     if (this.route === COMIC_VISUAL_ROUTE_KOHARU) return this.koharuUrl.length > 0
     if (this.route === 'torii_whole_page') return this.toriiApiKey.length > 0
-    return this.textConfigured() && (this.route === 'local' || this.sidecarUrl.length > 0)
+    // Reuse the original MTU connection fields when loading saved profiles.
+    if (this.route === 'self_hosted') {
+      return this.sidecarUrl.length > 0 && this.sidecarUsername.length > 0 && this.sidecarPassword.length > 0
+    }
+    return this.textConfigured()
   }
 
   referencesSource(profileId: string): boolean {
@@ -455,8 +455,6 @@ export class KomaTranslationSettings {
     value.sidecarUrl = KomaTranslationSettings.stringField(record, 'sidecarUrl', '')
     value.sidecarUsername = KomaTranslationSettings.stringField(record, 'sidecarUsername', '')
     value.sidecarPassword = KomaTranslationSettings.stringField(record, 'sidecarPassword', '')
-    value.detectionProfile = KomaTranslationSettings.stringField(record, 'detectionProfile', value.detectionProfile)
-    value.inpaintingProfile = KomaTranslationSettings.stringField(record, 'inpaintingProfile', value.inpaintingProfile)
     value.koharuUrl = KomaTranslationSettings.stringField(record, 'koharuUrl', '')
     value.koharuToken = KomaTranslationSettings.stringField(record, 'koharuToken', '')
     value.toriiApiKey = KomaTranslationSettings.stringField(record, 'toriiApiKey', '')
@@ -493,8 +491,6 @@ export class KomaTranslationSettings {
       !languages.includes(value.sourceLanguage) || value.targetLanguage === 'auto' ||
       !languages.includes(value.targetLanguage) ||
       !['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(value.reasoningEffort) ||
-      !['high_recall', 'balanced'].includes(value.detectionProfile) ||
-      !['quality', 'fast'].includes(value.inpaintingProfile) ||
       !['noto', 'wildwords', 'mashanzheng'].includes(value.toriiFont)) {
       throw new Error('reader_translation_configuration_invalid')
     }

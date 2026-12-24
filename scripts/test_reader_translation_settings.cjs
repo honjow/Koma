@@ -500,7 +500,7 @@ test('model download removes its temporary file and reports a close failure', as
   }
 })
 
-test('changed configuration prevents text, Torii, sidecar and login transports from starting requests', async () => {
+test('changed configuration prevents text, Torii and MTU login transports from starting requests', async () => {
   let revision = 8, requests = 0
   const guard = { KomaTranslationSettings: { assertRevision(expected) {
     if (expected !== revision) throw new Error('reader_translation_configuration_changed')
@@ -512,8 +512,7 @@ test('changed configuration prevents text, Torii, sidecar and login transports f
   const cases = [
     ['ComicResponsesPageAnalyzer', 'DefaultComicResponsesHttpTransport', 'requestText'],
     ['ToriiWholePageRenderBackend', 'DefaultToriiWholePageTransport', 'post'],
-    ['MangaTranslatorUiSidecarBackend', 'DefaultMangaTranslatorUiSidecarTransport', 'post'],
-    ['MangaTranslatorUiSidecarSessionService', 'DefaultMangaTranslatorUiSidecarSessionTransport', 'requestText'],
+    ['MangaTranslatorUiSessionService', 'DefaultMangaTranslatorUiSessionTransport', 'requestText'],
   ]
   let accepted
   for (const [file, exported, method] of cases) {
@@ -587,16 +586,16 @@ test('custom translation services accept user-configured HTTP and HTTPS endpoint
   Object.assign(config, { baseUrl: 'http://192.168.1.20:8080/v1', accessToken: 'test', model: 'model' })
   assert.equal(await new responses.ComicResponsesProviderCore(transport).requestJson('test', '', config), '{}')
   assert.equal(requests[1], 'http://192.168.1.20:8080/v1/responses')
-  const sidecar = load('MangaTranslatorUiSidecarBackend', {
+  const mtu = load('MangaTranslatorUiWholePageBackend', {
     '@kit.ArkTS': { util: { TextEncoder: class { encodeInto(value) { return new TextEncoder().encode(value) } } } },
-    './MangaTranslatorUiSidecarProtocol': { MANGA_TRANSLATOR_UI_VISUAL_ONLY_CONFIG_JSON: '{}',
-      MangaTranslatorUiSidecarProfileCatalog: { supportsConfigJson: () => true } },
-  })
-  const sidecarConfig = new sidecar.MangaTranslatorUiSidecarConfig()
+    '../../Sha256': { sha256Hex: () => 'fixture' },
+    './MangaTranslatorUiSessionService': {
+      MangaTranslatorUiSessionRequest: class {},
+      DefaultMangaTranslatorUiSessionProvider: class {},
+    },
+  }).MangaTranslatorUiWholePageBackend
   for (const url of ['http://translator.local:5000', 'https://translator.example']) {
-    sidecarConfig.baseUrl = url
-    assert.equal(sidecarConfig.validatedBaseUrl(), url)
+    assert.equal(new mtu({}, url, 'qa', 'test-secret', 0).session.baseUrl, url)
   }
-  sidecarConfig.baseUrl = 'ftp://translator.example'
-  assert.throws(() => sidecarConfig.validatedBaseUrl(), /invalid/)
+  assert.throws(() => new mtu({}, 'ftp://translator.example', '', '', 0), /invalid/)
 })

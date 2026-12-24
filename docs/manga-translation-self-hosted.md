@@ -1,50 +1,19 @@
-# 漫画翻译自部署
+# 在 Koma 使用 Manga Translator UI
 
-Koma 的「制图方式 → 自部署」连接独立运行的 [Manga Translator UI](https://github.com/hgmzhn/manga-translator-ui)。Koma 使用基于 v1.9.9（提交 `696dc63bd0b4803f96cc3d4f844322cef4910f8e`）并安装本仓兼容补丁的服务。上游原版即使能打开网页，也缺少 Koma 所需的文字回填接口。
+使用 [Manga Translator UI 官方版](https://github.com/hgmzhn/manga-translator-ui/releases/latest) 的 Web 服务。Manga Translator UI 负责识别、翻译和排版，Koma 显示译图。
 
-服务负责检测、识别、擦字和排版。文字由 Koma 中选择的模型来源翻译，模型密钥不会交给制图服务。选择自部署后，漫画图片会发送到填写的服务地址。请仅连接自己信任的服务。
+1. 按 [上游 Web 部署说明](https://github.com/hgmzhn/manga-translator-ui/blob/main/doc/CLI_USAGE.md) 启动服务，在管理后台设置默认翻译器、模型和密钥，先用网页试译一页。
+2. 在 Koma 的漫画翻译设置中，选择「翻译方式 → Manga Translator UI」。填写手机能访问的服务地址和 Web 账号。
+3. 检查连接，选择目标语言并保存。打开漫画后，可从阅读器菜单翻译当前页。
 
-Koharu 使用独立的整页服务。选择这条路线时，请查看 [Koharu 部署指南](manga-translation-koharu.md)。
+连接检查只验证登录和接口。试译时原图会发送给填写的服务，后续发给谁取决于服务端配置。如需从互联网访问，请使用 HTTPS。若服务端启用了超分，请同时开启「还原超分」以保持译图尺寸。
 
-## 部署
-
-需要 Git、Docker 和能下载上游依赖及模型的网络。在 Koma 源码根目录运行：
-
-```bash
-bash scripts/build_manga_translator_ui_sidecar.sh
-docker volume create koma-manga-translator-models
-docker volume create koma-manga-translator-data
-docker run -d --name koma-manga-translator \
-  --restart unless-stopped \
-  -p 8000:8000 \
-  -v koma-manga-translator-models:/app/models \
-  -v koma-manga-translator-data:/app/manga_translator/server/data \
-  koma/manga-translator-ui:v1.9.9-koma1
-bash scripts/prepare_manga_translator_ui_sidecar.sh koma-manga-translator
-```
-
-构建脚本检出固定上游提交并应用兼容补丁。准备脚本下载并检查所需模型，首次运行可能较慢。两个数据卷分别保留模型和账号数据，重建容器时应继续挂载。上游项目及补丁遵循 GPL-3.0，模型另有各自的许可。
-
-打开 `http://服务器地址:8000/static/login.html`，按网页提示完成首次账号设置。局域网内可使用 HTTP。通过互联网访问时请在服务前配置 HTTPS 和访问控制，避免直接暴露未保护的服务。
-
-## 在 Koma 中连接
-
-1. 打开漫画翻译设置，在「制图方式」中选择「自部署」。
-2. 服务地址填写手机可访问的服务根地址，例如 `http://192.168.1.100:8000`。手机上的 `localhost` 指手机自身。
-3. 填写服务端账号的用户名和密码，选择检测灵敏度与修复方式。
-4. 点击「检查连接」，确认导出、回填接口和登录可用。检查过程不上传漫画图片。
-5. 选择可用的翻译模型来源和模型，保存设置后在阅读器使用漫画翻译。
-
-连接失败时，先检查手机到服务器的网络、端口、账号和模型准备情况。若服务能打开网页但缺少回填能力，请确认使用本仓构建的兼容镜像。检查连接通过只说明接口和登录可用，实际翻译仍取决于模型来源及服务运行情况。
+旧配置会保留已保存的地址和账号。以前使用兼容镜像的用户，需要切换到官方 Web 服务，并在服务端选好翻译模型。
 
 ## English
 
-Koma connects to a separate [Manga Translator UI](https://github.com/hgmzhn/manga-translator-ui) server based on v1.9.9 with the compatibility patch in this repository. The upstream release alone lacks the text import route Koma requires.
+Start the [official Manga Translator UI Web server](https://github.com/hgmzhn/manga-translator-ui/blob/main/doc/en/CLI_USAGE.md). Set its default translator and model in the server settings, then try a page in the Web interface.
 
-Run the commands above from the Koma repository root with Git and Docker installed. The build and preparation scripts apply the patch and download the required models. Keep both volumes when recreating the container. Open `http://server:8000/static/login.html` to set up the server account.
+In Koma, choose **Manga Translator UI** in Manga translation settings. Enter the server URL and Web account, check the connection, select a target language, and save. The server translates and renders the page.
 
-In Koma, select Manga translation, then the self-hosted processing route. Enter a server URL reachable from the phone, such as `http://192.168.1.100:8000`, and the server username and password. Use HTTPS for internet access. Check the connection, select a translation model source, and save.
-
-The server receives the manga image for detection, OCR, inpainting and rendering. Koma sends recognized text to the selected translation provider and returns translated text for rendering. The model provider credentials stay in Koma.
-
-The compatibility patch and deployment scripts are adapted from the NextE sidecar integration. The upstream project and patch use GPL-3.0. Model weights have their own licenses.
+Koma retains the URL and account from existing configurations. If you used the compatibility image, switch to the official Web server and set up its translator there. Use HTTPS for internet access. If you enable upscaling on the server, turn on **Revert upscaling** to preserve the page size.
