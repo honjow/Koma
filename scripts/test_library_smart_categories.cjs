@@ -180,11 +180,11 @@ test('smart category save failure keeps its draft even if the error toast fails'
  assert.equal(page.editorShown,true);assert.equal(page.draftName,'Draft');assert.equal(changes,0)
  assert.deepEqual(prompts,['library_category_save_failed'])
 })
-function shelfSubject(names, globals = {}) {
- const file = path.join(root, 'pages/LibraryPage.ets')
- const source = fs.readFileSync(file, 'utf8').replace(/\bstruct LibraryPage\b/, 'class LibraryPage')
+function shelfSubject(names, globals = {}, page = 'LibraryPage') {
+ const file = path.join(root, 'pages', page + '.ets')
+ const source = fs.readFileSync(file, 'utf8').replace('struct ' + page, 'class ' + page)
  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
- const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'LibraryPage')
+ const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === page)
  const members = names.map(name => owner.members.find(node => node.name?.text === name)).filter(Boolean)
   .map(method => method.getText(tree))
  const code = ts.transpileModule(`class Shelf { ${members.join('\n')} }; Shelf`, {
@@ -543,14 +543,18 @@ test('folder import and rescan leave unrelated deferred catalogs and committed r
  assert.deepEqual(clone(storage.read()), beforeMissing)
 })
 
-test('a privacy session spends its grace in the background and expires immediately on screen lock', async () => {
- let time = 0
+async function privacyFixture(t, now) {
+ t.after(() => {
+  delete ports['@kit.BasicServicesKit']
+  delete ports['@kit.ArkUI']
+  modules.delete('state/LibraryPrivacyState')
+ })
  let screenLock
  let stageEvent
  const stageEvents = { ACTIVE: 2, PAUSED: 6, HIDDEN: 4, RESUMED: 5 }
  ports['@kit.ArkUI'] = { window: { WindowStageEventType: stageEvents } }
  ports['@kit.BasicServicesKit'] = {
-  systemDateTime: { TimeType: { STARTUP: 0 }, getUptime: () => time },
+  systemDateTime: { TimeType: { STARTUP: 0 }, getUptime: now },
   commonEventManager: { Support: {}, createSubscriber: async () => ({}),
    async subscribeToEvent(_subscriber, onLock) { screenLock = onLock }, unsubscribe() {} },
  }
@@ -559,6 +563,100 @@ test('a privacy session spends its grace in the background and expires immediate
  const windowProtection = []
  await privacy.attach({ async setWindowPrivacyMode(enabled) { windowProtection.push(enabled) } },
   { on(_event, callback) { stageEvent = callback }, off() {} })
+ return { privacy, screenLock, stageEvent, stageEvents, windowProtection, LibraryPrivacyAuthResult }
+}
+test('only the detail that just made the work private may resume or pick another chapter', async t => {
+ let time = 0, verified = 0
+ const { privacy, screenLock, windowProtection, LibraryPrivacyAuthResult } = await privacyFixture(t, () => time)
+ const { libraryPrivacyAuthMessage } = load('state/LibraryPrivacyState')
+ privacy.verify = async () => { verified++; return LibraryPrivacyAuthResult.SUCCESS }
+ const Detail = shelfSubject(['confirmFavoriteCategories', 'editingCurrentFavorite', 'handleAddToLibrary',
+  'handleStartReading', 'handleOpenChapter', 'openDetailChapter', 'currentComicId', 'sourceComicId'], {
+  ...load('model/SourceLibraryComic'), ComicSourceKind: models.ComicSourceKind,
+  privateLibraryCategoryIds, showLibraryComic, libraryPrivacyAuthMessage,
+  connectLibraryPrivacyState: () => privacy, s: key => key,
+ }, 'MangaDetailPage')
+ const RouteName = { MANGA_DETAIL: 'detail', READER: 'reader' }
+ const Host = shelfSubject(['canOpenLibraryComic', 'detailAt', 'activePrivateDetail', 'showPrivateRouteLock',
+  'releaseDetailReading', 'isReaderRouteVisible', 'isReaderDetailRouteVisible', 'privateContinuationSession'],
+  { RouteName, ...load('model/LibraryPrivacyVisibility') }, 'Index')
+ for (const existing of [false, true]) {
+  const priorChecks = verified
+  const library = new InMemoryLibraryStore(), reader = new InMemoryReaderSessionStore()
+  const category = library.createCustomCategory('Private').id
+  library.setCustomCategoryPrivacy(category, true)
+  const id = 'source:book', chrome = { visible: true }, paths = ['detail']
+  const neighbor = book('neighbor')
+  neighbor.categoryIds = [category]
+  library.addComic(neighbor)
+  if (existing) library.addComic(book(id))
+  reader.saveProgress({ comicId: id, chapterId: 'A', pageIndex: 7, pageCount: 20, updatedAt: 100 })
+  const host = Object.assign(new Host(), {
+   libraryStore: library, libraryPrivacy: privacy, privateCategoryIds: new Set([category]),
+   readerSessionConfig: { comicId: id }, appPathStack: {
+    size: () => paths.length, getAllPathName: () => paths, getParamByIndex: () => ({ chrome }),
+   },
+  })
+  const opened = []
+  const detail = Object.assign(new Detail(), {
+   libraryStore: library, readerSessionStore: reader, chrome, activeLibraryComicId: existing ? id : '',
+   manga: { sourceId: 'source', id: 'book', title: 'Sample' }, chapters: [{ id: 'A', title: 'One' }, { id: 'B', title: 'Two' }],
+   editingFavoriteId: existing ? id : '', favoriteCategoryPickerShown: true, isInLibrary: existing,
+   canAddCurrentMangaToLibrary: () => true, bookmarkFeedback: change => change(), onLibraryChanged() {}, showToast() {},
+   primaryReadChapterId: () => reader.getProgress(id)?.chapterId, progressChapterId: () => reader.getProgress(id)?.chapterId,
+   onEditCategories: (key, add, remove) => persistence.editComicCategoriesAndPersistLibraryStore(library, undefined, [key], add, remove),
+   onOpenReader(key, chapter, intent) {
+    if (host.canOpenLibraryComic(key, chrome)) opened.push([chapter, intent])
+   },
+  })
+  await detail.confirmFavoriteCategories([category], [])
+  assert.equal(host.canOpenLibraryComic(id), false)
+  assert.equal(host.canOpenLibraryComic(id, { visible: true }), false)
+  assert.equal(host.canOpenLibraryComic(neighbor.id, chrome), false)
+  assert.equal(privacy.visibleCategoryId, '')
+  assert.equal(privacy.privateContinuation(id), false)
+  await detail.handleStartReading()
+  await detail.handleOpenChapter('B')
+  assert.deepEqual(opened, [['A', 'resume'], ['B', 'resume']])
+  assert.equal(reader.getProgress(id).pageIndex, 7)
+  chrome.visible = false
+  paths.push('reader')
+  assert.equal(host.showPrivateRouteLock(), false)
+  assert.equal(windowProtection.at(-1), true)
+  assert.equal(verified, priorChecks)
+  if (existing) screenLock()
+  else {
+   privacy.onBackground()
+   time += 30000
+   privacy.onForeground()
+  }
+  assert.equal(host.showPrivateRouteLock(), true)
+  paths.pop()
+  chrome.visible = true
+  assert.equal(host.showPrivateRouteLock(), true)
+  assert.equal(host.canOpenLibraryComic(id, chrome), false)
+  assert.equal(await privacy.unlockDetail({}, chrome, () => true), LibraryPrivacyAuthResult.SUCCESS)
+  assert.equal(host.canOpenLibraryComic(id, chrome), true)
+  assert.equal(host.canOpenLibraryComic(neighbor.id, chrome), false)
+  host.releaseDetailReading(chrome)
+  await privacy.windowTask
+  assert.equal(host.showPrivateRouteLock(), false)
+  assert.equal(host.canOpenLibraryComic(id, chrome), false)
+  // A fresh page with a stale picker must not unlock a book that was
+  // already private by the time the user confirmed.
+  detail.chrome = { visible: true }
+  detail.favoriteCategoryPickerShown = true
+  detail.editingFavoriteId = id
+  await detail.confirmFavoriteCategories([category], [])
+  assert.equal(privacy.detailWork(detail.chrome), undefined)
+ }
+ assert.equal(verified, 2)
+ assert.equal(windowProtection.at(-1), false)
+})
+test('a privacy session spends its grace in the background and expires immediately on screen lock', async t => {
+ let time = 0
+ const { privacy, screenLock, stageEvent, stageEvents, windowProtection, LibraryPrivacyAuthResult } =
+  await privacyFixture(t, () => time)
  privacy.verify = async () => LibraryPrivacyAuthResult.SUCCESS
  assert.equal(await privacy.openCategory({}, 'first', () => true), LibraryPrivacyAuthResult.SUCCESS)
  assert.deepEqual(windowProtection, [true])
@@ -618,9 +716,6 @@ test('a privacy session spends its grace in the background and expires immediate
  assert.equal(privacy.selectIndependentShelfCategory('first'), false)
  assert.equal(await privacy.openCategory({}, 'first', () => true), LibraryPrivacyAuthResult.SUCCESS)
  assert.equal(privacy.selectIndependentShelfCategory('second'), false)
-
- delete ports['@kit.BasicServicesKit']
- delete ports['@kit.ArkUI']
 })
 test('positive source/category values are OR, methods are AND and exclusions do not rewrite manual membership',()=>{
  const a=book('a'),b=book('b'),c=book('c');a.categoryIds=['favorite'];b.categoryIds=['read_later']

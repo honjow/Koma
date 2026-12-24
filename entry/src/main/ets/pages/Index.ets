@@ -596,6 +596,7 @@ struct Index {
   @Local private appForegroundState: AppForegroundState = connectAppForegroundState()
   @Local private membership: MembershipService = appMembership
   @Local private libraryPrivacy: LibraryPrivacyState = connectLibraryPrivacyState()
+  @Local private readerPrivateDetail?: MangaDetailRouteChromeState
   private handledForegroundReauthRevision: number = 0
   @Local private incognito: IncognitoState = connectIncognitoState()
   @Local private libraryUpdateState: LibraryUpdateState = connectLibraryUpdateState()
@@ -1162,7 +1163,7 @@ struct Index {
     'appForegroundState.active', 'incognito.enabled', 'incognito.sourceIds',
     'libraryPrivacy.unlocked', 'libraryPrivacy.presenting',
     'continuationState.enabled', 'continuationRuntime.continuedAway', 'membership.activePro', 'libraryRevision',
-    'libraryPrivacy.continuationPrivacyRevision')
+    'libraryPrivacy.workPrivacyRevision')
   private syncReaderContinuationState(): void {
     const config = this.readerSessionConfig
     const observed = this.continuationObservedPage
@@ -1452,11 +1453,16 @@ struct Index {
     }
   }
 
-  private canOpenLibraryComic(comicId: ComicId): boolean {
+  private canOpenLibraryComic(comicId: ComicId, detail?: MangaDetailRouteChromeState): boolean {
     const comic = this.libraryStore.getComicSummary(comicId)
     if (comicId === this.privateShelfOpenedComicId && this.libraryPrivacy.independentShelfVisible &&
       isPrivateLibraryComic(comic, this.privateCategoryIds)) return true
-    return showLibraryComic(comic, this.privateCategoryIds, this.libraryPrivacy.visibleCategoryId)
+    if (showLibraryComic(comic, this.privateCategoryIds, this.libraryPrivacy.visibleCategoryId)) return true
+    // Only reads requested by the visible detail can use its single-book grant.
+    // The shelf, history, next book and other entry points retain their own scope.
+    if (!detail?.visible || this.detailAt(this.appPathStack.size() - 1) !== detail) return false
+    const owner = this.activePrivateDetail()
+    return owner !== undefined && this.libraryPrivacy.detailWork(owner) === comicId && this.libraryPrivacy.visibleDetail(owner)
   }
 
   private readerChapterIdForComic(comic: Comic): string | undefined {
@@ -2825,8 +2831,9 @@ struct Index {
     entry?: ReaderEntrySurface | 'catalog',
     remoteEntry?: RemoteReadHistoryEntry,
     scope?: ReaderShelfScope,
+    detail?: MangaDetailRouteChromeState,
   ): Promise<void> {
-    if (!this.canOpenLibraryComic(comicId)) return
+    if (!this.canOpenLibraryComic(comicId, detail)) return
     const openEpoch = ++this.readerOpenEpoch
     if (comicId.startsWith('mihon:')) {
       if (!await this.openMihonImportedWork(comicId)) this.showToast(AppStrings.get('mihon_import_resume_failed'))
@@ -2835,7 +2842,8 @@ struct Index {
     const originPaths = this.appPathStack.getAllPathName().join('|')
     const originTab = this.selectedTab
     const isCurrent = (): boolean => openEpoch === this.readerOpenEpoch &&
-      originPaths === this.appPathStack.getAllPathName().join('|') && originTab === this.selectedTab
+      originPaths === this.appPathStack.getAllPathName().join('|') && originTab === this.selectedTab &&
+      this.canOpenLibraryComic(comicId, detail)
     this.continuationTargetPage = continuationPageIndex !== undefined && chapterId !== undefined
       ? { comicId, chapterId, pageIndex: continuationPageIndex } : undefined
     if (comicSnapshot !== undefined) this.activeReaderComicSnapshot = comicSnapshot
@@ -2864,7 +2872,7 @@ struct Index {
       // A locally retained download already has its own usable catalogue.
       const generation = ++this.sourceReaderOpenRequest
       const current = (): boolean => generation === this.sourceReaderOpenRequest && isCurrent() &&
-        this.appForegroundState.active && this.canOpenLibraryComic(comicId)
+        this.appForegroundState.active
       const timer = this.startHistoryResumeLoading(current)
       try {
         const retained = await this.readOfflineReaderChapter(comicId, targetChapterId)
@@ -2898,7 +2906,7 @@ struct Index {
           mangaId: comic.remoteResourceId, mangaUrl: comic.sourcePath, sourceName: comic.sourceMetadata?.sourceName,
           title: comic.title, chapterId: syncChapter, chapterIds: [syncChapter],
           chapterTitles: [comic.chapters.find((item: Chapter): boolean => item.id === syncChapter)?.title ?? ''] }
-        const syncCurrent = (): boolean => isCurrent() && this.appForegroundState.active && this.canOpenLibraryComic(comicId)
+        const syncCurrent = (): boolean => isCurrent() && this.appForegroundState.active
         const conflict = await appDeviceSync.waitForReadingSync(syncRequest, syncCurrent)
         if (!syncCurrent()) return
         if (conflict !== undefined) {
@@ -2921,7 +2929,7 @@ struct Index {
         if (!isCurrent()) return
         if (validation?.status !== OfflineDownloadedChapterStatus.DOWNLOADED &&
           validation?.status !== OfflineDownloadedChapterStatus.PARTIAL) {
-          await this.openSourceReader(request, intent, offline, continuationPageIndex, entry, 'snapshot', scope)
+          await this.openSourceReader(request, intent, offline, continuationPageIndex, entry, 'snapshot', scope, detail)
           return
         }
       }
@@ -2965,7 +2973,7 @@ struct Index {
       if (prepare !== undefined) {
         const sourceGeneration = this.sourceReaderOpenRequest
         await prepare
-        if (!isCurrent() || sourceGeneration !== this.sourceReaderOpenRequest || !this.canOpenLibraryComic(comicId)) return
+        if (!isCurrent() || sourceGeneration !== this.sourceReaderOpenRequest) return
       }
     }
     this.readerShelfScope = scope
@@ -3046,8 +3054,9 @@ struct Index {
     entry?: ReaderEntrySurface | 'catalog',
     catalog: SourceReaderCatalogMode = 'snapshot',
     scope?: ReaderShelfScope,
+    detail?: MangaDetailRouteChromeState,
   ): Promise<void> {
-    if (!this.canOpenLibraryComic(request.comicId)) return
+    if (!this.canOpenLibraryComic(request.comicId, detail)) return
     const nextRequest = cloneSourceReaderSessionRequest(request, catalog)
     if (nextRequest.sourceId.trim().length === 0 ||
       nextRequest.mangaId.trim().length === 0 ||
@@ -3076,7 +3085,7 @@ struct Index {
         await prepare
         if (generation !== this.sourceReaderOpenRequest || epoch !== this.readerOpenEpoch ||
           origin !== this.appPathStack.getAllPathName().join('|') || originTab !== this.selectedTab ||
-          !this.canOpenLibraryComic(nextRequest.comicId) || this.incognito.isSourceEnabled(nextRequest.sourceId) ||
+          !this.canOpenLibraryComic(nextRequest.comicId, detail) || this.incognito.isSourceEnabled(nextRequest.sourceId) ||
           this.privateContinuationSession(nextRequest.comicId)) return
       }
     }
@@ -3087,7 +3096,7 @@ struct Index {
       const validation = await downloaded
       if (generation !== this.sourceReaderOpenRequest || epoch !== this.readerOpenEpoch ||
         origin !== this.appPathStack.getAllPathName().join('|') || originTab !== this.selectedTab ||
-        !this.canOpenLibraryComic(nextRequest.comicId)) return
+        !this.canOpenLibraryComic(nextRequest.comicId, detail)) return
       if (validation?.status !== OfflineDownloadedChapterStatus.DOWNLOADED) {
         const name = nextRequest.sourceName || nextRequest.sourceId
         RouterHelper.promptMissingSourceRecovery(this.getUIContext(), nextRequest.sourceId, name, true)
@@ -3625,6 +3634,7 @@ struct Index {
     this.continuationTargetPage = undefined
     this.continuationObservedPage = undefined
     this.libraryPrivacy.releaseContinuationPrivacy(this.readerSessionConfig.comicId)
+    this.releaseReaderPrivateDetail()
     appReaderContinuation.setContinuedAway(false)
     this.syncReaderContinuationState()
     if (this.cleanupProgressCommitted) {
@@ -5544,6 +5554,7 @@ struct Index {
     if (this.readerSessionPersistenceReady) this.readerSessionStore.flush()
     this.closeContinuationAwayDialog()
     this.libraryPrivacy.releaseContinuationPrivacy(this.readerSessionConfig.comicId)
+    this.releaseReaderPrivateDetail()
     appReaderContinuation.publishActiveReading(undefined)
     this.automaticDownloads?.dispose()
     this.automaticDownloads = undefined
@@ -6210,16 +6221,16 @@ struct Index {
             onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
               const chrome = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam)
               void this.openReader(mangaId, chapterId, intent, chrome.suwayomi?.comic, undefined, undefined,
-                fromButton ? chrome : 'catalog', undefined, (param as MangaDetailRouteParam).shelfScope)
+                fromButton ? chrome : 'catalog', undefined, (param as MangaDetailRouteParam).shelfScope, chrome)
             },
             onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
+              const chrome = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam)
               const importedId = (param as MangaDetailRouteParam).mihonImportId
               const imported = importedId === undefined ? undefined : this.libraryStore.getMihonImportWork(importedId)
               if (imported !== undefined && !imported.targetComicId) {
                 void this.openMihonImportedWork(imported.id, true, false, undefined, (param as MangaDetailRouteParam).shelfScope)
               } else void this.openSourceReader(request, intent, undefined, undefined,
-                fromButton ? RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam) : 'catalog', 'published',
-                (param as MangaDetailRouteParam).shelfScope)
+                fromButton ? chrome : 'catalog', 'published', (param as MangaDetailRouteParam).shelfScope, chrome)
             },
             onMihonCatalogReady: async (snapshot: SourceMangaDetailSnapshot, fingerprint: string,
               isCurrent: () => boolean): Promise<boolean> => {
@@ -6302,6 +6313,9 @@ struct Index {
       .onHidden((reason: VisibilityChangeReason) => {
         RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam).setRouteVisibility(false, reason === VisibilityChangeReason.CONTENT_COVER)
         this.detailMenu.close()
+      })
+      .onWillDisappear((): void => {
+        this.releaseDetailReading(RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam))
       })
     } else if (name === RouteName.MANGA_MIGRATION) {
       HdsNavDestination() {
@@ -7090,10 +7104,46 @@ struct Index {
     return true
   }
 
+  private detailAt(index: number): MangaDetailRouteChromeState | undefined {
+    if (index < 0 || this.appPathStack.getAllPathName()[index] !== RouteName.MANGA_DETAIL) return undefined
+    return (this.appPathStack.getParamByIndex(index) as MangaDetailRouteParam | undefined)?.chrome
+  }
+
+  private activePrivateDetail(): MangaDetailRouteChromeState | undefined {
+    if (!this.libraryPrivacy.hasProtectedWork) return undefined
+    const top = this.appPathStack.size() - 1
+    const detail = this.detailAt(top)
+    if (detail && this.libraryPrivacy.detailWork(detail)) return detail
+    const reader = detail ? top - 1 : top
+    if (reader < 0 || this.appPathStack.getAllPathName()[reader] !== RouteName.READER) return undefined
+    const owner = this.readerPrivateDetail ?? this.detailAt(reader - 1)
+    return owner && this.libraryPrivacy.detailWork(owner) === this.readerSessionConfig.comicId ? owner : undefined
+  }
+
+  private releaseDetailReading(detail: MangaDetailRouteChromeState): void {
+    const work = this.libraryPrivacy.detailWork(detail)
+    if (!work) return
+    // A detail opened from Reader pops when it picks a chapter. Keep that
+    // Reader protected until it closes, without authorizing a new route.
+    if (this.readerOpen && !this.readerClosing && this.isReaderRouteVisible() &&
+      this.readerSessionConfig.comicId === work) {
+      this.releaseReaderPrivateDetail()
+      this.readerPrivateDetail = detail
+    } else this.libraryPrivacy.releaseWorkPrivacy(detail)
+  }
+
+  private releaseReaderPrivateDetail(): void {
+    if (!this.readerPrivateDetail) return
+    this.libraryPrivacy.releaseWorkPrivacy(this.readerPrivateDetail)
+    this.readerPrivateDetail = undefined
+  }
+
   private showPrivateRouteLock(): boolean {
     if ((this.isReaderRouteVisible() || this.isReaderDetailRouteVisible()) &&
       this.privateContinuationSession(this.readerSessionConfig.comicId) &&
       !this.libraryPrivacy.visibleContinuation(this.readerSessionConfig.comicId)) return true
+    const owner = this.activePrivateDetail()
+    if (owner) return !this.libraryPrivacy.visibleDetail(owner)
     const scope = this.libraryPrivacy.categoryId
     if (scope.length === 0 || this.libraryPrivacy.visibleCategoryId === scope || this.rootNavigation.visible) return false
     const paths = this.appPathStack.getAllPathName()
@@ -7137,6 +7187,13 @@ struct Index {
     if (result !== LibraryPrivacyAuthResult.SUCCESS && message.length > 0) this.showToast(message)
   }
 
+  private async unlockPrivateDetail(owner: MangaDetailRouteChromeState): Promise<void> {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const result = await this.libraryPrivacy.unlockDetail(context, owner, (): boolean => this.activePrivateDetail() === owner)
+    const message = libraryPrivacyAuthMessage(result)
+    if (message && this.activePrivateDetail() === owner) this.showToast(message)
+  }
+
   @Builder
   private PrivateRouteLock(search?: SearchRouteParam) {
     Column() {
@@ -7162,13 +7219,15 @@ struct Index {
               return
             }
             const workId = this.readerSessionConfig.comicId
-            if (this.privateContinuationSession(workId)) {
+            if (this.privateContinuationSession(workId) && !this.libraryPrivacy.visibleContinuation(workId)) {
               const context = this.getUIContext().getHostContext() as common.UIAbilityContext
               void this.libraryPrivacy.activateContinuationPrivacy(context, workId,
                 (): boolean => this.readerSessionConfig.comicId === workId && this.showPrivateRouteLock())
               return
             }
-            void this.unlockPrivateCategory((): boolean => this.showPrivateRouteLock())
+            const detail = this.activePrivateDetail()
+            if (detail) void this.unlockPrivateDetail(detail)
+            else void this.unlockPrivateCategory((): boolean => this.showPrivateRouteLock())
           },
         })
       }

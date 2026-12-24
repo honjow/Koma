@@ -3246,20 +3246,32 @@ export struct MangaDetailPage {
 
   private async confirmFavoriteCategories(added: string[], removed: string[]): Promise<void> {
     if (!this.favoriteCategoryPickerShown || this.favoriteChangePending) return
-    const comicId = this.editingFavoriteId
-    if (!comicId) {
-      if (this.handleAddToLibrary(true, added)) this.favoriteCategoryPickerShown = false
-      return
-    }
+    const editing = this.editingFavoriteId.length > 0
+    const comicId = this.editingFavoriteId || this.currentComicId()
     const library = this.libraryStore
-    if (!library || !this.editingCurrentFavorite(comicId)) return
+    if (!library || !this.chrome.visible || (editing && !this.editingCurrentFavorite(comicId))) return
     this.favoriteChangePending = true
     try {
       const privateIds = privateLibraryCategoryIds(library.listCustomCategories())
-      if (removed.some((id: string): boolean => privateIds.has(id)) && !await this.verifyFavoriteChange(comicId)) return
-      // Edit memberships in place. Even an empty selection must keep the
-      // original record, read permission, progress and local archive alive.
-      this.onEditCategories(comicId, added, removed)
+      if (editing && removed.some((id: string): boolean => privateIds.has(id)) &&
+        !await this.verifyFavoriteChange(comicId)) return
+      // A sync can change membership while the picker is open. Only an
+      // explicit change on this page from public to private retains access.
+      const wasPublic = showLibraryComic(library.getComicSummary(comicId), privateIds)
+      if (editing) {
+        // An empty selection must keep the original record, progress and local file.
+        this.onEditCategories(comicId, added, removed)
+      } else if (!this.handleAddToLibrary(true, added)) return
+      const saved = library.getComicSummary(comicId)
+      const privacy = connectLibraryPrivacyState()
+      if (showLibraryComic(saved, privateIds)) {
+        privacy.releaseWorkPrivacy(this.chrome)
+      } else if (wasPublic && this.currentComicId() === comicId &&
+        added.some((id: string): boolean => privateIds.has(id) && saved?.categoryIds?.includes(id) === true)) {
+        const result = await privacy.preserveDetailReading(this.chrome, comicId)
+        const message = libraryPrivacyAuthMessage(result)
+        if (message && this.chrome.visible) this.showToast(message)
+      }
       this.favoriteCategoryPickerShown = false
     } catch (_error) {
       this.showToast(s('library_category_save_failed'))
@@ -3422,6 +3434,7 @@ export struct MangaDetailPage {
         return
       }
       if (this.manga !== manga || this.currentComicId() !== comicId) return
+      connectLibraryPrivacyState().releaseWorkPrivacy(this.chrome)
       this.favoriteCategoryPickerShown = false
       this.activeLibraryComicId = ''
       this.bookmarkFeedback((): void => { this.isInLibrary = false })
