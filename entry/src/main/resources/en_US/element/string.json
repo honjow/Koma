@@ -308,6 +308,8 @@
     { "name": "suwayomi_delete_category", "value": "The category will be deleted from the server. Titles remain in the library." },
     { "name": "suwayomi_clear", "value": "Clear queue" },
     { "name": "suwayomi_clear_confirm", "value": "Cancel all tasks in the server download queue?" },
+    { "name": "suwayomi_cancel_group_confirm", "value": "Cancel the %s downloads of this series in the server queue?" },
+    { "name": "suwayomi_queue_range", "value": "queue %s–%s" },
     { "name": "suwayomi_no_tasks", "value": "Server queue is empty" },
     { "name": "suwayomi_downloads_hint", "value": "Choose Remote in the work details to add chapters." },
     { "name": "suwayomi_status", "value": "Update progress" },

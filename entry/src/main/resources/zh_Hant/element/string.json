@@ -306,6 +306,8 @@
     { "name": "suwayomi_delete_category", "value": "將從伺服器刪除此分類，作品仍保留在書庫中。" },
     { "name": "suwayomi_clear", "value": "清空佇列" },
     { "name": "suwayomi_clear_confirm", "value": "取消伺服器佇列中的所有下載工作？" },
+    { "name": "suwayomi_cancel_group_confirm", "value": "取消該作品在伺服器佇列中的 %s 個下載工作？" },
+    { "name": "suwayomi_queue_range", "value": "佇列 %s–%s" },
     { "name": "suwayomi_no_tasks", "value": "伺服器佇列為空" },
     { "name": "suwayomi_downloads_hint", "value": "在作品詳情中選擇「遠端下載」新增章節" },
     { "name": "suwayomi_status", "value": "更新進度" },

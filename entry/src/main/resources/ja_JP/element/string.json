@@ -967,6 +967,14 @@
       "value": "サーバーのダウンロードキューをすべてキャンセルしますか？"
     },
     {
+      "name": "suwayomi_cancel_group_confirm",
+      "value": "サーバーのキューからこの作品の %s 件のダウンロードをキャンセルしますか？"
+    },
+    {
+      "name": "suwayomi_queue_range",
+      "value": "キュー %s–%s"
+    },
+    {
       "name": "suwayomi_no_tasks",
       "value": "サーバーのキューは空です"
     },

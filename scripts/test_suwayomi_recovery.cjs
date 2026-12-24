@@ -586,6 +586,65 @@ test('a stale chapter badge, missing chapter and a lost reply cannot cause a dup
   assert.deepEqual(writes.slice(before), [1])
 })
 
+test('a group write covers only its own work and never replays a lost reply', async () => {
+  const chapters = [2, 3, 9].map(id => ({ id, mangaId: id === 9 ? 12 : 10, name: 'C' + id, pageCount: 4,
+    lastPageRead: 0, lastReadAt: '0', sourceOrder: id, isDownloaded: false, isRead: false, isBookmarked: false }))
+  const order = [2, 9, 3, 5]
+  const states = new Map([[2, 'ERROR'], [3, 'ERROR'], [5, 'QUEUED'], [9, 'QUEUED']])
+  let lost = false
+  const writes = []
+  const queue = () => ({ state: 'STARTED', queue: order.map((id, position) => ({ position, progress: 0, tries: 1,
+    state: states.get(id), chapter: { id, name: 'C' + id },
+    manga: { id: id === 9 ? 12 : 10, title: id === 9 ? 'other' : 'sample' } })) })
+  const client = new globals.SuwayomiClient({ server: { id: 'suwayomi-test', baseUrl: 'http://127.0.0.1', authKind: 'none' } },
+    { async request({ body }) {
+      const { query, variables } = JSON.parse(body)
+      const reply = result => ({ status: 200, body: JSON.stringify({ data: { result } }) })
+      if (query.includes('result:chapters(')) return reply({ nodes: chapters.filter(c => variables.ids.includes(c.id)) })
+      if (query.includes('result:downloadStatus')) return reply(queue())
+      writes.push(variables.input)
+      if (lost) throw Error('lost response')
+      if (query.includes('result:enqueueChapterDownloads')) {
+        // The retried tasks finish before the next read, so only the download
+        // receipt can confirm them.
+        for (const id of variables.input.ids) {
+          order.splice(order.indexOf(id), 1)
+          chapters.find(c => c.id === id).isDownloaded = true
+        }
+      } else if (query.includes('result:dequeueChapterDownloads')) {
+        for (const id of variables.input.ids) order.splice(order.indexOf(id), 1)
+      }
+      return reply({ downloadStatus: queue() })
+    } })
+  // One work's chapters leave the queue; the other tasks stay in their order.
+  assert.deepEqual((await client.changeQueueGroup('cancel', 10, [2, 3], () => true)).queue.map(c => c.chapter.id), [9, 5])
+  assert.deepEqual(writes, [{ ids: [2, 3] }])
+  assert.deepEqual(order, [9, 5])
+  // Another work's task, a chapter that already left the queue and a queued
+  // task are all rejected before any write goes out.
+  const before = writes.length
+  await assert.rejects(client.changeQueueGroup('cancel', 10, [9], () => true), { kind: 'response' })
+  await assert.rejects(client.changeQueueGroup('cancel', 10, [42], () => true), { message: 'queue_incomplete' })
+  await assert.rejects(client.changeQueueGroup('retry', 10, [5], () => true), { message: 'queue_incomplete' })
+  assert.equal(writes.length, before)
+  // Retry reuses the batch enqueue. A retried task that vanished from the queue
+  // needs isDownloaded, and the group keeps the order it already held.
+  order.push(4)
+  states.set(4, 'ERROR')
+  chapters.push({ id: 4, mangaId: 10, name: 'C4', pageCount: 4, lastPageRead: 0, lastReadAt: '0',
+    sourceOrder: 4, isDownloaded: false, isRead: false, isBookmarked: false })
+  assert.deepEqual((await client.changeQueueGroup('retry', 10, [4], () => true)).queue.map(c => c.chapter.id), [9, 5])
+  assert.deepEqual(order, [9, 5])
+  assert.deepEqual(writes.slice(before), [{ ids: [4] }])
+  assert.equal(chapters.find(c => c.id === 4).isDownloaded, true)
+  // A write whose reply was lost is reported once, never replayed.
+  lost = true
+  const attempts = writes.length
+  await assert.rejects(client.changeQueueGroup('cancel', 10, [5], () => true), { message: 'queue_incomplete' })
+  assert.equal(writes.length, attempts + 1)
+  assert.deepEqual(order, [9, 5])
+})
+
 test('a just-accepted library update may report idle before it starts, but stop and skipped jobs are terminal', async () => {
   const calls = []
   const idle = {isRunning:false, totalJobs:0, finishedJobs:0, skippedMangasCount:0}

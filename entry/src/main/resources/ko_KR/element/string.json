@@ -967,6 +967,14 @@
       "value": "서버 대기열의 모든 다운로드를 취소할까요?"
     },
     {
+      "name": "suwayomi_cancel_group_confirm",
+      "value": "서버 대기열에서 이 시리즈의 %s개 다운로드를 취소할까요?"
+    },
+    {
+      "name": "suwayomi_queue_range",
+      "value": "대기열 %s–%s"
+    },
+    {
       "name": "suwayomi_no_tasks",
       "value": "서버 대기열이 비어 있습니다"
     },

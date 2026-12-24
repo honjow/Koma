@@ -1644,6 +1644,66 @@ export class SuwayomiClient {
     return after
   }
 
+  // A group write covers a subset of the live queue. Positions never move:
+  // Suwayomi reorders one chapter at a time and has no cross-work transaction,
+  // so a group keeps whatever order its tasks already hold.
+  async changeQueueGroup(action: 'retry' | 'cancel', manga: number, ids: number[],
+    active: () => boolean): Promise<SuwayomiQueue> {
+    const wanted = Array.from(new Set(ids))
+    if (!positive(manga) || !wanted.length || wanted.some((id: number): boolean => !positive(id))) throw invalid()
+    const before = await this.queue()
+    if (!active() || !before.queue.length) return before
+    const tasks: SuwayomiDownload[] = []
+    for (const id of wanted) {
+      const task = before.queue.find((item: SuwayomiDownload): boolean => item.chapter.id === id)
+      // A task that already left the queue belongs to another client's write.
+      if (task === undefined) throw new SuwayomiQueueChangeError(true)
+      // Never write for a work other than the one the caller listed.
+      if (task.manga.id !== manga) throw invalid()
+      if (action === 'retry' && task.state !== 'ERROR') throw new SuwayomiQueueChangeError(true)
+      tasks.push(task)
+    }
+    let writeError: Error | undefined
+    try {
+      if (action === 'retry') await this.enqueue(wanted)
+      else await this.queue('clearDownloader', undefined, undefined, wanted)
+    } catch (error) {
+      // Never replay the write. The status may already reflect it.
+      if (PrivateLibraryRequestError.isAccessDenied(error as Error)) throw error as Error
+      writeError = error as Error
+    }
+    let after: SuwayomiQueue
+    try {
+      after = await this.queue()
+    } catch (error) {
+      throw new SuwayomiQueueChangeError(false, error as Error)
+    }
+    const remaining = after.queue.filter((item: SuwayomiDownload): boolean => wanted.includes(item.chapter.id))
+    if (action === 'cancel') {
+      if (remaining.length > 0) throw new SuwayomiQueueChangeError(true, writeError)
+      return after
+    }
+    if (remaining.some((item: SuwayomiDownload): boolean => item.state === 'ERROR')) {
+      throw new SuwayomiQueueChangeError(true, writeError)
+    }
+    // A retried task that left the queue needs the same download receipt as any
+    // other enqueue; vanishing from the queue alone is not proof.
+    const waiting = new Set<number>(remaining.map((item: SuwayomiDownload): number => item.chapter.id))
+    const gone = wanted.filter((id: number): boolean => !waiting.has(id))
+    if (gone.length > 0) {
+      let finished: SuwayomiChapter[]
+      try {
+        finished = await this.chapters(manga, gone)
+      } catch (error) {
+        throw new SuwayomiQueueChangeError(false, error as Error)
+      }
+      if (finished.length !== gone.length || finished.some((row: SuwayomiChapter): boolean => !row.isDownloaded)) {
+        throw new SuwayomiQueueChangeError(writeError === undefined, writeError)
+      }
+    }
+    return after
+  }
+
   /** @throws 只核对同一作品的目标章。明确拒绝保留原因，回执失联后不重发删除。 */
   async deleteDownload(manga: number, id: number, active: () => boolean): Promise<boolean> {
     const current = await this.chapterRows(manga, [id], false, undefined, true)
