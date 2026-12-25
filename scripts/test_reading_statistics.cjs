@@ -17,6 +17,9 @@ function compile(file, dependencies = {}) {
 const stats = compile('model/ReadingStatistics')
 const models = compile('model/ComicModels', { '../i18n/AppStrings': { AppStrings: {} } })
 const owner = compile('model/ReaderSessionStore', {
+  './ChapterOrderLocalStore': { chapterOrderLocalStore: {
+    resolveComic: () => assert.fail('Reading statistics must not depend on local reading order'),
+  } },
   './BackupRestoreActivity': compile('model/BackupRestoreActivity'),
   '../deviceSync/DeviceSyncSignals': compile('deviceSync/DeviceSyncSignals'),
   '../deviceSync/DeviceSyncMetrics': {},

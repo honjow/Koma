@@ -17,6 +17,11 @@ const xml = compile('../remote/WebDavClient', {
 })
 const imageSortUtils = compile('../import/ImageSortUtils')
 const localLibraryMetadata = compile('../model/LocalLibraryMetadataService', { '../import/ImageSortUtils': imageSortUtils })
+// Device sync must preserve chapter identities without applying a device-local reading order.
+const localOrderPort = { chapterOrderLocalStore: {
+  resolveComic: () => assert.fail('Sync must not read local shelf order overrides'),
+  resolve: () => assert.fail('Sync must not read local source order overrides'),
+} }
 
 test('sync staging bounds both file passes and keeps the previous file on short or corrupt I/O', async t => {
   const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'koma-stage-'))
@@ -923,6 +928,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   })
   const registry = { getInstalledSourcePackage: source => installed.get(source) }
   const sessions = compile('../model/ReaderSessionStore', {
+    './ChapterOrderLocalStore': localOrderPort,
     '@kit.CoreFileKit': nativeFs,
     '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace: noop, finishTrace: noop } },
     '@kit.ArkTS': { taskpool: { execute: async (worker, ...args) => {
@@ -2018,7 +2024,9 @@ test('keeping local restores the saved chapter while an obsolete choice leaves a
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText
   const failures = []
-  const sourceSession = compile('../model/SourceReaderSession', { './ReaderChapterSequence': {} })
+  const sourceSession = compile('../model/SourceReaderSession', {
+    './ReaderChapterSequence': {}, './ChapterOrderLocalStore': localOrderPort,
+  })
   const Resume = new Function('appDeviceSync', 'sourceReaderSessionRequestFromHistory',
     'mergeSourceReaderResumeRequest', 'DiagnosticLogger', 'AppStrings', ui + '\nreturn Resume')(
     { resolveReadingResumeConflict: (conflict, useRemote) =>

@@ -22,6 +22,9 @@ const strings = { AppStrings: { get: key => ({
 }[key] || key), format: (key, ...values) => `${key}:${values.join('/')}` } }
 const models = compile('model/ComicModels', { '../i18n/AppStrings': strings })
 const stores = compile('model/ReaderSessionStore', {
+  './ChapterOrderLocalStore': { chapterOrderLocalStore: {
+    resolveComic: () => assert.fail('Unread counts must not depend on local reading order'),
+  } },
   '../deviceSync/DeviceSyncSignals': compile('deviceSync/DeviceSyncSignals', {}),
   '../deviceSync/DeviceSyncMetrics': {},
   './BackupRestoreActivity': compile('model/BackupRestoreActivity', {}),
