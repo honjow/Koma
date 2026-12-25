@@ -1,3 +1,4 @@
+import { LoadingDialogV2 } from '@kit.ArkUI'
 import { util } from '@kit.ArkTS'
 import { common, Want } from '@kit.AbilityKit'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
@@ -26,7 +27,7 @@ import { ToriiCreditsService, ToriiCreditsSnapshot } from '../readerTranslation/
 import { KomaTranslationLlmSource } from '../readerTranslation/KomaTranslationLlmSource'
 import { supportsMangaTranslation, LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from '../readerTranslation/model/LlmSourceProfile'
 import { CodexOAuthTokenCodec } from '../readerTranslation/services/CodexOAuthTokenCodec'
-import { ComicTranslationModelCatalogService } from '../readerTranslation/services/ComicTranslationModelCatalogService'
+import { ModelSourcesTitleAction } from './KomaTranslationSourcesContent'
 import { ToriiWholePageLiveEvaluationService, ToriiWholePageLiveEvaluationReport } from '../readerTranslation/services/ToriiWholePageLiveEvaluationService'
 import { ComicTranslationLiveEvaluationService, ComicTranslationLiveEvaluationReport } from '../readerTranslation/services/ComicTranslationLiveEvaluationService'
 import { KomaTranslationEvaluationContent } from './KomaTranslationEvaluationContent'
@@ -44,6 +45,7 @@ export struct KomaTranslationSettingsContent {
   @Param inModal: boolean = false
   @Param titleAction: FormTitleActionState = new FormTitleActionState()
   @Event onClose: () => void = () => {}
+  @Event onModelPage: (page: ModelSourcesTitleAction) => void = () => {}
   @Event onOpenSources: () => void = () => {}
   @Local private draft: KomaTranslationSettingsSnapshot = new KomaTranslationSettingsSnapshot()
   @Local private translationState: KomaTranslationSettingsState = connectKomaTranslationSettings()
@@ -62,8 +64,6 @@ export struct KomaTranslationSettingsContent {
   @Local private guideShown: boolean = false
   @Local private guideFile: string = MANGA_TRANSLATOR_GUIDE
   @Local private guideMarkdown: string = ''
-  @Local private modelOptions: string[] = []
-  @Local private fetchingModels: boolean = false
   @Local private evaluationRunning: boolean = false
   @Local private evaluationReport: ComicTranslationLiveEvaluationReport | null = null
   @Local private toriiEvaluationReport: ToriiWholePageLiveEvaluationReport = new ToriiWholePageLiveEvaluationReport()
@@ -78,6 +78,11 @@ export struct KomaTranslationSettingsContent {
   private handledSaveRequest: number = 0
   private savedConfigurationIdentity: string = ''
   private connectedCodexSources: Set<string> = new Set<string>()
+
+  @Builder
+  private OperationLoading(message: ResourceStr) {
+    LoadingDialogV2({ content: message })
+  }
 
   aboutToAppear(): void {
     this.active = true
@@ -115,7 +120,6 @@ export struct KomaTranslationSettingsContent {
     try {
       const current = await KomaTranslationSettings.load(this.context())
       if (!this.active || lifetime !== this.lifetime || current.revision !== this.translationState.revision) return
-      const previousSource = this.draft.textSource()?.profile
       const next = this.draft.copy()
       this.connectedCodexSources.clear()
       current.llmSources.forEach((source: KomaTranslationLlmSource) => {
@@ -124,8 +128,6 @@ export struct KomaTranslationSettingsContent {
       })
       next.revision = current.revision
       next.llmSources = current.llmSources
-      const nextSource = next.textSource()?.profile
-      if (previousSource?.sourceRevision !== nextSource?.sourceRevision) this.modelOptions = []
       this.draft = next
     } catch (_error) { if (this.active && lifetime === this.lifetime) this.toast('reader_translation_settings_load_failed') }
   }
@@ -193,7 +195,8 @@ export struct KomaTranslationSettingsContent {
   private draftTextConfigured(): boolean {
     const source = this.draft.textSource()
     if (source?.profile.sourceType !== LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL) return this.draft.textConfigured()
-    return supportsMangaTranslation(source.profile, this.draft.multimodal) && this.draft.apiModel.length > 0 &&
+    return !source.profile.modelDisabled(this.draft.apiModel) &&
+      supportsMangaTranslation(source.profile, this.draft.multimodal, this.draft.apiModel) && this.draft.apiModel.length > 0 &&
       this.connectedCodexSources.has(source.profile.sourceProfileId)
   }
 
@@ -371,7 +374,7 @@ export struct KomaTranslationSettingsContent {
   // interaction lock so the rows and the scrolled title material stay intact.
   private async commitDraftWithFeedback(): Promise<void> {
     this.saving = true
-    const close = await openKomaBlockingLoading(this.getUIContext(), t('comic_translation_configuration_saving'))
+    const close = await openKomaBlockingLoading(this.getUIContext(), () => { this.OperationLoading(t('comic_translation_configuration_saving')) })
     try {
       await this.persistDraft()
     } finally {
@@ -390,7 +393,6 @@ export struct KomaTranslationSettingsContent {
 
   private changeDraftConfiguration(next: KomaTranslationSettingsSnapshot): void {
     this.draft = next
-    this.modelOptions = []
     this.connectionMessage = ''
     this.koharuConnectionMessage = ''
     this.toriiCredits = null
@@ -515,49 +517,59 @@ export struct KomaTranslationSettingsContent {
     next.sourceProfileId = id
     next.apiModel = ''
     this.draft = next
-    this.modelOptions = []
   }
 
-  private compatibleSources(): KomaTranslationLlmSource[] {
+  private selectableSources(): KomaTranslationLlmSource[] {
+    // Model/image eligibility is decided after a connection is selected. A
+    // text-only provider must remain discoverable even with image assist on.
     return this.draft.llmSources.filter((source: KomaTranslationLlmSource): boolean =>
-      supportsMangaTranslation(source.profile, this.draft.multimodal))
+      supportsMangaTranslation(source.profile, false))
   }
 
-  private async fetchModels(): Promise<void> {
-    if (!this.ready || this.fetchingModels || this.draft.sourceProfileId.length === 0) return
-    this.fetchingModels = true
-    const sourceId = this.draft.sourceProfileId
+  private bindingHint(): string {
+    const source = this.draft.textSource()
+    if (!source) return t('llm_pick_connection_first')
+    const p = source.profile
+    if (this.draft.apiModel && p.modelDisabled(this.draft.apiModel)) return t('llm_model_blocked')
+    if (!supportsMangaTranslation(p, false, this.draft.apiModel)) return t('llm_no_model_api')
+    if (this.draft.multimodal && !supportsMangaTranslation(p, true, this.draft.apiModel)) {
+      return t('llm_no_vision_models')
+    }
+    return ''
+  }
+
+  private openModelPicker(): void {
+    const source = this.draft.textSource()
+    if (!this.active || !this.ready || this.saving || !source) return
+    const profile = source.profile
+    const page = new ModelSourcesTitleAction()
+    page.page = 'models'
+    page.titleKey = 'llm_pick_model'
+    page.draft = () => source
+    page.requireImage = this.draft.multimodal
+    page.selectedModel = this.draft.apiModel
+    const owner = this.draft.configurationId
     const lifetime = this.lifetime
-    try {
-      const options = await ComicTranslationModelCatalogService.fetchSource(this.context(), sourceId)
-      if (this.active && lifetime === this.lifetime && sourceId === this.draft.sourceProfileId) {
-        this.modelOptions = options
-        if (options.length === 0) this.toast('comment_translation_models_empty')
-      }
-    } catch (_error) {
-      if (this.active && lifetime === this.lifetime) this.toast('reader_translation_model_catalog_failed')
-    } finally { if (this.active && lifetime === this.lifetime) this.fetchingModels = false }
+    page.chooseModel = (model: string): boolean => {
+      const current = this.draft.textSource()?.profile
+      if (!this.active || lifetime !== this.lifetime || this.saving || !current ||
+        this.draft.configurationId !== owner || current.sourceProfileId !== profile.sourceProfileId ||
+        current.sourceRevision !== profile.sourceRevision || current.modelDisabled(model) ||
+        !supportsMangaTranslation(current, this.draft.multimodal, model)) return false
+      this.edit('model', model)
+      return true
+    }
+    this.onModelPage(page)
   }
 
   @Builder
   private SourceMenu(select: (action: () => void) => void) {
     Menu() {
-      ForEach(this.compatibleSources(), (source: KomaTranslationLlmSource) => {
+      ForEach(this.selectableSources(), (source: KomaTranslationLlmSource) => {
         MenuItem({ content: source.profile.displayName, symbolEndIcon: this.draft.sourceProfileId === source.profile.sourceProfileId
           ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
           .onClick(() => { select(() => { this.selectSource(source.profile.sourceProfileId) }) })
       }, (source: KomaTranslationLlmSource): string => source.profile.sourceProfileId)
-    }
-  }
-
-  @Builder
-  private ModelMenu(select: (action: () => void) => void) {
-    Menu() {
-      ForEach(this.modelOptions, (model: string) => {
-        MenuItem({ content: model, symbolEndIcon: this.draft.apiModel === model
-          ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
-          .onClick(() => { select(() => { this.edit('model', model) }) })
-      }, (model: string): string => model)
     }
   }
 
@@ -761,48 +773,42 @@ export struct KomaTranslationSettingsContent {
 
   @Builder
   private ModelBinding() {
-    GroupedListSection({ inModal: this.inModal, title: t('llm_sources_title') }) {
-      if (this.compatibleSources().length > 0) {
+    GroupedListSection({ inModal: this.inModal, title: t('llm_translation_model') }) {
+      if (this.selectableSources().length > 0) {
         ConciseListRow({ title: t('llm_binding_select_source'), leadingIcon: $r('sys.symbol.link'),
           trailingText: this.draft.textSource()?.profile.displayName ?? t('llm_binding_not_configured'),
           trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.SourceMenu(select) } })
-        ListDivider()
+      } else {
+        ConciseListRow({ title: t('llm_binding_select_source'), leadingIcon: $r('sys.symbol.link'),
+          subtitle: t(this.draft.llmSources.length ? 'llm_no_model_api' : 'llm_sources_empty'),
+          action: () => { this.openSources() } })
       }
-      ConciseListRow({ title: t('llm_binding_manage_sources'), leadingIcon: $r('sys.symbol.gearshape'),
-        subtitle: this.draft.llmSources.length === 0 ? t('llm_sources_empty') : '',
-        action: (): void => { this.openSources() } })
+      ListDivider()
       if (this.draft.textSource() !== null) {
-        ListDivider()
-        if (this.modelOptions.length === 0) {
-          KomaFormTextField({ label: t('llm_binding_model'), value: this.draft.apiModel,
-            change: (value: string) => { this.edit('model', value) } })
-            .padding(ThemeConstants.SPACE_MD)
-        } else {
-          ConciseListRow({ title: t('llm_binding_model'), leadingIcon: $r('sys.symbol.archivebox'),
-            trailingText: this.draft.apiModel, trailingDropdown: true, dropdownMenuEnabled: true,
-            dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ModelMenu(select) } })
-        }
-        if (this.draft.textSource()?.profile.capabilities.modelCatalog) {
-          ListDivider()
-          ConciseListRow({ title: t('llm_source_catalog'), leadingIcon: $r('sys.symbol.list_square'),
-            trailingText: this.fetchingModels ? t('comment_translation_fetch_models_loading') : '',
-            showChevron: false, action: (): void => { void this.fetchModels() } })
-        }
+        ConciseListRow({ title: t('llm_pick_model'), leadingIcon: $r('sys.symbol.archivebox'),
+          trailingText: this.draft.apiModel || t('llm_binding_not_configured'),
+          subtitle: this.bindingHint(), subtitleMaxLines: 2147483647,
+          action: () => { this.openModelPicker() } })
         ListDivider()
         ConciseListRow({ title: t('llm_reasoning_effort'), leadingIcon: $r('sys.symbol.slider_horizontal_2_square'),
-          subtitle: t('llm_reasoning_effort_hint'),
           trailingText: this.draft.reasoningEffort || t('llm_reasoning_effort_model_default'),
           trailingDropdown: true, dropdownMenuEnabled: true,
           dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ReasoningMenu(select) } })
+      } else {
+        ConciseListRow({ title: t('llm_pick_model'), leadingIcon: $r('sys.symbol.archivebox'),
+          trailingText: t('llm_pick_connection_first'), showChevron: false })
       }
+      ListDivider()
+      ConciseListRow({ title: t('llm_binding_manage_sources'), leadingIcon: $r('sys.symbol.gearshape'),
+        action: (): void => { this.openSources() } })
       ListDivider()
       ConciseListRow({ title: t('comic_translation_multimodal_assist'), leadingIcon: $r('sys.symbol.picture'),
         subtitle: t('comic_translation_multimodal_assist_notice'), hasSwitch: true, showChevron: false,
         subtitleMaxLines: 4,
         checked: this.draft.multimodal, switchAction: (value: boolean) => {
           const source = this.draft.textSource()
-          if (value && source !== null && !supportsMangaTranslation(source.profile, true)) {
+          if (value && source !== null && !supportsMangaTranslation(source.profile, true, this.draft.apiModel)) {
             this.toast('comic_translation_multimodal_source_unsupported')
             return
           }
@@ -928,7 +934,7 @@ export struct KomaTranslationSettingsContent {
         } else if (this.draft.route === 'torii_whole_page') {
           this.ToriiSettings()
         }
-        if ((this.draft.route === 'local' && this.draftTextConfigured()) ||
+        if ((this.draft.route === 'local' && this.draft.multimodal && this.draftTextConfigured()) ||
           (this.draft.route === 'torii_whole_page' && this.draft.toriiApiKey.length > 0)) {
           this.ProviderEvaluation()
         }

@@ -1,5 +1,27 @@
 {
   "string": [
+    {"name": "chapter_order_source_sort_hint", "value": "ソース順に戻すと、保存した提案が読書順に反映されます。"},
+    {"name": "chapter_order_review", "value": "チャプターを整理"},
+    {"name": "chapter_order_apply", "value": "適用"},
+    {"name": "chapter_order_findings", "value": "逆順 %s 件・同名 %s 組・版の混在 %s 組"},
+    {"name": "chapter_order_jump", "value": "%s → %s"},
+    {"name": "chapter_order_row", "value": "%s. %s"},
+    {"name": "chapter_order_model_id", "value": "モデル ID"},
+    {"name": "chapter_order_send_notice", "value": "提案を生成すると、チャプター名、一時 ID、元の位置、グループ、連続読みの可否が選択したサービスに送信されます。"},
+    {"name": "chapter_order_generating", "value": "生成中…"},
+    {"name": "chapter_order_generate", "value": "提案を生成"},
+    {"name": "chapter_order_models_unavailable", "value": "対応する接続がありません"},
+    {"name": "chapter_order_before", "value": "元の順序"},
+    {"name": "chapter_order_after", "value": "提案された順序"},
+    {"name": "chapter_order_saved", "value": "この作品の順序を端末に保存しました"},
+    {"name": "chapter_order_stale", "value": "一覧が更新されました。プレビューを開き直してください。"},
+    {"name": "chapter_order_rejected", "value": "この提案は安全に適用できません"},
+    {"name": "chapter_order_no_change", "value": "モデルは現在の順序を維持するよう提案しました"},
+    {"name": "chapter_order_request_failed", "value": "チャプター順序の提案を生成できませんでした"},
+    {"name": "chapter_order_save_failed", "value": "端末にチャプター順序を保存できませんでした"},
+    {"name": "chapter_order_restore", "value": "元の順序に戻す"},
+    {"name": "chapter_order_restore_confirm", "value": "この作品の保存済み順序を端末から削除しますか？"},
+    {"name": "chapter_order_restored", "value": "元の順序に戻しました"},
     { "name": "reader_manual_crop", "value": "手動トリミング" },
     { "name": "reader_manual_crop_work", "value": "この作品に保存" },
     { "name": "reader_manual_crop_previous", "value": "前のページ" },
@@ -8789,6 +8811,75 @@
       "name": "llm_source_base_url",
       "value": "ベース URL"
     },
+    {"name": "llm_manual_id", "value": "モデル ID を入力してください"},
+    {"name": "llm_disabled_test", "value": "この接続では無効です"},
+    {"name": "llm_quota_updated", "value": "更新日時 %s"},
+    {"name": "llm_quota_cached", "value": "前回取得した値 · %s"},
+    {"name": "llm_quota_refresh", "value": "更新"},
+    {"name": "llm_quota_refreshing", "value": "更新中"},
+    {"name": "llm_quota_action", "value": "残高と使用量"},
+    {"name": "llm_quota_reset", "value": "%s後にリセット"},
+    {"name": "llm_quota_due", "value": "リセット時刻を過ぎました。更新待ち"},
+    {"name": "llm_quota_soon", "value": "1 分以内にリセット"},
+    {"name": "llm_quota_days", "value": "%s 日"},
+    {"name": "llm_quota_hours", "value": "%s 時間"},
+    {"name": "llm_quota_minutes", "value": "%s 分"},
+    {"name": "llm_check_pending", "value": "未テスト"},
+    {"name": "llm_check_catalog", "value": "モデル一覧を取得しました"},
+    {"name": "llm_check_last", "value": "前回のテスト"},
+    {"name": "llm_quota_balance", "value": "利用可能残高"},
+    {"name": "llm_quota_cash", "value": "現金残高"},
+    {"name": "llm_quota_gift", "value": "ボーナス"},
+    {"name": "llm_quota_voucher", "value": "クーポン"},
+    {"name": "llm_quota_key", "value": "キー残高"},
+    {"name": "llm_quota_spent", "value": "キー使用額"},
+    {"name": "llm_quota_used", "value": "使用済み %s"},
+    {"name": "llm_quota_5h", "value": "5 時間"},
+    {"name": "llm_quota_week", "value": "今週"},
+    {"name": "llm_quota_month", "value": "今月"},
+    {"name": "llm_quota_mcp", "value": "MCP"},
+    {"name": "llm_quota_plan", "value": "プラン"},
+    {"name": "llm_quota_monthly", "value": "月間クレジット"},
+    {"name": "llm_quota_purchased", "value": "購入クレジット"},
+    {"name": "llm_quota_free", "value": "無料クレジット"},
+    {"name": "llm_quota_unavailable", "value": "残高や使用量を取得できません"},
+    {"name": "llm_check_action", "value": "接続テスト"},
+    {"name": "llm_check_trial", "value": "モデルをテスト"},
+    {"name": "llm_check_prompt", "value": "%s に「Reply only with OK.」を 1 回送信します。料金が発生する場合があります。漫画の内容は送信しません。"},
+    {"name": "llm_check_missing", "value": "API キーを入力してください"},
+    {"name": "llm_check_verified", "value": "API キーを確認しました"},
+    {"name": "llm_check_low", "value": "キーは有効です。残高不足です"},
+    {"name": "llm_check_public", "value": "モデル一覧を取得しました。キーは未確認です"},
+    {"name": "llm_check_manual", "value": "「利用可能なモデル」でテストしてください"},
+    {"name": "llm_check_model", "value": "モデル応答あり"},
+    {"name": "llm_check_account", "value": "ログイン状態を確認しました"},
+    {"name": "llm_check_login", "value": "ログイン状態を確認できませんでした"},
+    {"name": "llm_check_auth", "value": "認証失敗。キーとプロバイダーを確認してください"},
+    {"name": "llm_check_balance", "value": "利用枠が不足しています"},
+    {"name": "llm_check_denied", "value": "アクセス拒否。権限を確認してください"},
+    {"name": "llm_check_rate", "value": "利用制限中。時間を置くか利用枠を確認してください"},
+    {"name": "llm_check_route", "value": "接続先またはモデルが無効です。URL とモデル ID を確認してください"},
+    {"name": "llm_check_server", "value": "サービスを利用できません。後でお試しください"},
+    {"name": "llm_check_rejected", "value": "リクエスト拒否。API 設定を確認してください"},
+    {"name": "llm_check_unexpected", "value": "応答形式が不正です。キーは未確認です"},
+    {"name": "llm_check_empty", "value": "有効なテキスト応答がありません"},
+    {"name": "llm_check_invalid", "value": "URL、プロトコル、モデル ID を確認してください"},
+    {"name": "llm_check_network", "value": "接続失敗またはタイムアウト。ネットワークと URL を確認してください"},
+    {"name": "llm_provider_label", "value": "プロバイダー"},
+    {"name": "llm_provider_choose", "value": "プロバイダーを選択"},
+    {"name": "llm_provider_search", "value": "プロバイダーを検索"},
+    {"name": "llm_provider_direct", "value": "モデル提供元"},
+    {"name": "llm_provider_gateways", "value": "ゲートウェイ"},
+    {"name": "llm_provider_glm_cn", "value": "智譜 GLM"},
+    {"name": "llm_provider_zai", "value": "Z.ai"},
+    {"name": "llm_model_available", "value": "利用可能なモデル"},
+    {"name": "llm_model_blocked", "value": "モデルは無効です"},
+    {"name": "llm_model_disable_id", "value": "この ID を無効化"},
+    {"name": "llm_model_search", "value": "モデル ID を検索または入力"},
+    {
+      "name": "llm_source_custom",
+      "value": "カスタム"
+    },
     {
       "name": "llm_source_type_api",
       "value": "OpenAI 互換 API"
@@ -9208,7 +9299,7 @@
     },
     {
       "name": "comic_translation_multimodal_source_unsupported",
-      "value": "選択されたモデル提供者が画像入力をサポートしていません"
+      "value": "この接続は画像入力に対応していません"
     },
     {
       "name": "comment_translation_fetch_models_loading",
@@ -9224,35 +9315,35 @@
     },
     {
       "name": "llm_binding_source",
-      "value": "モデル提供者"
+      "value": "接続"
     },
     {
       "name": "llm_binding_select_source",
-      "value": "モデル提供者を選択"
+      "value": "接続を選択"
     },
     {
       "name": "llm_binding_manage_sources",
-      "value": "モデル提供者管理"
+      "value": "接続を管理"
     },
     {
       "name": "llm_source_add",
-      "value": "モデル提供者追加"
+      "value": "接続を追加"
     },
     {
       "name": "llm_source_delete",
-      "value": "モデル提供者削除"
+      "value": "接続を削除"
     },
     {
       "name": "llm_source_delete_confirm",
-      "value": "このモデル提供者を削除してもよろしいですか？"
+      "value": "この接続を削除しますか？"
     },
     {
       "name": "llm_source_detail_title",
-      "value": "モデル提供元"
+      "value": "接続を編集"
     },
     {
       "name": "llm_source_name",
-      "value": "名前"
+      "value": "接続名"
     },
     {
       "name": "reader_translation_model_catalog_failed",
@@ -9260,19 +9351,21 @@
     },
     {
       "name": "llm_source_support_manga",
-      "value": "漫画翻訳に使用"
+      "value": "画像入力に対応"
     },
     {
       "name": "llm_source_support_catalog",
       "value": "モデル一覧"
     },
+    {"name": "llm_supported_apis", "value": "対応 API"},
+    {"name": "llm_translation_model", "value": "翻訳モデル"},
     {
       "name": "llm_sources_title",
       "value": "モデル提供元"
     },
     {
       "name": "llm_sources_empty",
-      "value": "モデル提供元が設定されていません"
+      "value": "接続がありません"
     },
     {
       "name": "llm_source_catalog",
@@ -9420,16 +9513,19 @@
     },
     {
       "name": "llm_source_codex_logout_confirm",
-      "value": "このソースの Codex ログインを端末から削除しますか？"
+      "value": "この接続の Codex ログイン情報を端末から削除しますか？"
     },
     {
       "name": "llm_source_delete_referenced",
-      "value": "%s はこのサービスを使用しています。削除後はサービスを選び直してください"
+      "value": "%s はこの接続を使用しています。削除後に別の接続を選んでください。"
     },
-    {
-      "name": "llm_source_support_manga_hint",
-      "value": "Responses に対応し、画像を送る場合は画像入力にも対応する必要があります"
-    },
+    {"name": "llm_pick_model", "value": "モデルを選択"},
+    {"name": "llm_pick_connection_first", "value": "先に接続を選択"},
+    {"name": "llm_no_vision_models", "value": "画像対応モデルを選ぶか、画像補助をオフにしてください"},
+    {"name": "llm_no_model_api", "value": "対応する API がありません"},
+    {"name": "llm_check_again", "value": "再確認"},
+    {"name": "llm_check_key", "value": "API キーを確認"},
+    {"name": "llm_check_directory", "value": "モデル一覧を取得"},
     {
       "name": "llm_source_type",
       "value": "ソースの種類"
@@ -9440,7 +9536,7 @@
     },
     {
       "name": "llm_sources_hint",
-      "value": "再利用可能なAPIとCodex OAuth接続の管理"
+      "value": "API と Codex の接続を管理"
     },
     {
       "name": "about_tagline",

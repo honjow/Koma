@@ -12,6 +12,7 @@ import { MangaChapterItem } from '../model/MangaDetailModels'
  */
 export enum MangaDetailTitleAction {
   SELECT_CHAPTERS = 'select_chapters',
+  REVIEW_CHAPTER_ORDER = 'review_chapter_order',
   SELECT_ALL_CHAPTERS = 'select_all_chapters',
   DOWNLOAD_SELECTED_CHAPTERS = 'download_selected_chapters',
   MARK_SELECTED_CHAPTERS_READ = 'mark_selected_chapters_read',
@@ -64,6 +65,7 @@ export class MangaDetailRouteChromeState extends ReaderEntrySurface {
   @Trace chapterPresentation: ChapterListPresentation = new ChapterListPresentation()
   @Trace displayedChapters: MangaChapterItem[] = []
   @Trace chapterDownloadAvailable: boolean = false
+  @Trace chapterOrderReviewAvailable: boolean = false
   @Trace selectedChapterDownloadEnabled: boolean = false
   @Trace visible: boolean = false
   // 系统密码保险箱只遮盖当前路由。保留已打开的表单，仍由 visible 控制新验证。

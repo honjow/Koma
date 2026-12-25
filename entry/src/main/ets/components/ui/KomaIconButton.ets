@@ -6,6 +6,8 @@ export type KomaIconButtonKind = 'primary' | 'secondary' | 'danger' | 'ghost'
 export struct KomaIconButton {
   @Param accessibilityLabel: string = ''
   @Param icon: Resource = $r('sys.symbol.gearshape')
+  // A local check may replace its glyph, never its hit area or siblings.
+  @Param loading: boolean = false
   @Param replaceIcon: boolean = false
   @Param kind: KomaIconButtonKind = 'ghost'
   @Param isEnabled: boolean = true
@@ -41,7 +43,9 @@ export struct KomaIconButton {
 
   build() {
     Button({ type: ButtonType.Circle, stateEffect: true }) {
-      if (this.replaceIcon) {
+      if (this.loading) {
+        LoadingProgress().width(this.iconSize).height(this.iconSize).color(this.buttonForegroundColor())
+      } else if (this.replaceIcon) {
         // Only the glyph participates in the owner's feedback transaction.
         // Preserve the native button, its hit area and accessibility focus.
         Stack() {

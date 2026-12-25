@@ -11,6 +11,8 @@ function evaluate(model, requireMock, json = JSON) {
  const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText
  const exports = {}
  new Function('exports', 'require', 'JSON', js)(exports, name =>
+   name === '../i18n/AppDateTime' ? evaluate('../i18n/AppDateTime', key => key === '@kit.LocalizationKit' ?
+    { i18n: { System: { is24HourClock: () => true } } } : { AppStrings: { effectiveLocale: () => 'zh-Hans' } }) :
    name === '../Sha256' ? evaluate('../Sha256', requireMock, json) : requireMock(name), json)
  return exports
 }

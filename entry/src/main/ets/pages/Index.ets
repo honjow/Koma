@@ -130,7 +130,7 @@ import { ReadingSessionRecorder, ReadingSessionRecord } from '../model/ReadingSt
 import { TrackerPreferencesStore } from '../model/TrackerModels'
 import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry, webDavHistoryDirectory } from '../model/RemoteReaderSession'
 import { SearchPage } from './SearchPage'
-import { CatalogSearchTitleFieldContentBuilder, SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
+import { CatalogSearchTitleFieldContentBuilder, ModelSearchTitleFieldContentBuilder, SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
 import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { appMembership, MembershipService } from '../membership/MembershipService'
@@ -360,6 +360,7 @@ import { normalizeSourceHomepage } from '../sourceRuntime/SourcePackageMetadata'
 import { selectedSourceHomepage } from '../sourceRuntime/SourceHomepageSelection'
 import { configureSourceFilterPreferencesStore } from '../sourceRuntime/SourceFilterPreferencesStore'
 import { AppStrings } from '../i18n/AppStrings'
+import { chapterOrderLocalStore } from '../model/ChapterOrderLocalStore'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { connectIncognitoState, IncognitoState } from '../state/IncognitoState'
@@ -1473,8 +1474,10 @@ struct Index {
     if (progress !== undefined && comic.chapters.some((chapter: Chapter): boolean => chapter.id === progress.chapterId)) {
       return progress.chapterId
     }
-    return firstReaderChapter(chapterReadingChaptersFor(comic.id, comic.chapters), sourceChapterOrderFor(comic.sourceRuntimeId),
-      this.readerSessionStore.chapterReadLookup(comic.id), chapterReadingSortFor(comic.id))?.id
+    const sourceOrder = sourceChapterOrderFor(comic.sourceRuntimeId)
+    return firstReaderChapter(chapterReadingChaptersFor(comic.id, comic.chapters), sourceOrder,
+      this.readerSessionStore.chapterReadLookup(comic.id), chapterReadingSortFor(comic.id),
+      chapterOrderLocalStore.resolveComic(comic, sourceOrder))?.id
   }
 
   private openLibraryContinueReading(comicId: ComicId, privateShelf: boolean = false,
@@ -1961,8 +1964,10 @@ struct Index {
       (comic.sourceRuntimeId !== undefined && comic.sourceRuntimeId.trim().length > 0))) {
       return progress.chapterId
     }
-    const firstChapter = firstReaderChapter(chapterReadingChaptersFor(comic.id, comic.chapters), sourceChapterOrderFor(comic.sourceRuntimeId),
-      this.readerSessionStore.chapterReadLookup(comic.id), chapterReadingSortFor(comic.id))
+    const sourceOrder = sourceChapterOrderFor(comic.sourceRuntimeId)
+    const firstChapter = firstReaderChapter(chapterReadingChaptersFor(comic.id, comic.chapters), sourceOrder,
+      this.readerSessionStore.chapterReadLookup(comic.id), chapterReadingSortFor(comic.id),
+      chapterOrderLocalStore.resolveComic(comic, sourceOrder))
     return firstChapter?.id
   }
 
@@ -2632,8 +2637,12 @@ struct Index {
       sourceMangaDetailSnapshotCache.rememberVerifiedReaderCatalog(lookup.entry, source.mangaId, source.mangaUrl,
         settingsRevision, catalog.chapters, catalog.excludedChapterIds)
       const readingChapters = chapterReadingChaptersFor(target.work, catalog.chapters, target.unit)
-      const navigation = readerChapterNavigation(readingChapters, target.unit,
-        sourceChapterOrderFor(source.sourceId), chapterReadingSortFor(target.work))
+      const sourceOrder = sourceChapterOrderFor(source.sourceId)
+      const chapterOrder = chapterOrderLocalStore.resolve({
+        sourceId: source.sourceId, workId: target.work, chapters: catalog.chapters, sourceOrder: sourceOrder, scope: 'complete',
+      })
+      const navigation = readerChapterNavigation(readingChapters, target.unit, sourceOrder,
+        chapterReadingSortFor(target.work), chapterOrder)
       return {
         continuation: navigation.continuationChapterIds,
         chapterIds: navigation.chapterIds,
@@ -2648,8 +2657,10 @@ struct Index {
     if (continuation === undefined) return undefined
     const comic = this.readerComicForOpen(target.work)
     if (comic === undefined) return { continuation }
-    const updated = createReaderSessionConfigFromComic(comic, target.unit)
-    return { continuation, chapterIds: updated.chapterIds, chapterTitles: updated.chapterTitles }
+    const order = chapterOrderLocalStore.resolveComic(comic, sourceChapterOrderFor(sourceId))
+    const updated = createReaderSessionConfigFromComic(comic, target.unit, undefined, true, order)
+    return { continuation: order === undefined ? continuation : (updated.continuationChapterIds ?? continuation),
+      chapterIds: updated.chapterIds, chapterTitles: updated.chapterTitles }
   }
 
   private createReaderLabCatalogHost(production: boolean = false): KomaReaderCatalogHost {
@@ -5576,6 +5587,7 @@ struct Index {
     })
     RouterHelper.consumePendingLaunchRoute()
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    chapterOrderLocalStore.configure(context.filesDir)
     if (!this.readerSessionPersistenceReady) {
       this.reloadReaderSessionStore('app_appear')
     }
@@ -6778,6 +6790,12 @@ struct Index {
       .titleBar(this.settingsDestinationTitleOptions(inModal, this.settingsPaneTitleBarOpts(param as SettingsPaneRouteParam)))
       .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, inModal))
       .bindToScrollable(this.settingsPaneTitleScrollers(param as SettingsPaneRouteParam))
+      .onDisAppear((): void => {
+        const route = param as SettingsPaneRouteParam
+        if (route.pane === 'llm-sources' && route.modelSourcesTitleAction.page === 'models') {
+          this.disposeSearchFieldContent(route.modelSourcesTitleAction.search)
+        }
+      })
     } else if (name === RouteName.BACKUP_MANAGEMENT) {
       HdsNavDestination() {
         KomaModalContent({ useInset: inModal }) {
@@ -6904,6 +6922,11 @@ struct Index {
       searchTarget: param.searchTarget ?? '',
       formTitleAction: param.formTitleAction,
       modelSourcesTitleAction: param.modelSourcesTitleAction,
+      onModelPage: (page: ModelSourcesTitleAction): void => {
+        const child: SettingsPaneRouteParam = { pane: 'llm-sources', scroller: new Scroller(),
+          formTitleAction: new FormTitleActionState(), modelSourcesTitleAction: page }
+        stack.pushPath({ name: RouteName.SETTINGS_PANE, param: child })
+      },
       onClosePane: () => {
         if (inModal && stack.size() === 1) this.settingsModal.requestClose()
         else stack.pop()
@@ -8342,7 +8365,7 @@ struct Index {
     }
   }
 
-  private searchFieldContent(chrome: SearchRouteChromeState, catalog: boolean = false): ComponentContent<SearchRouteChromeState> {
+  private searchFieldContent(chrome: SearchRouteChromeState, catalog: boolean = false, model: boolean = false): ComponentContent<SearchRouteChromeState> {
     const existing = this.searchFieldContents.get(chrome)
     if (existing !== undefined && !existing.isDisposed()) {
       return existing
@@ -8352,6 +8375,7 @@ struct Index {
     }
     const content = new ComponentContent<SearchRouteChromeState>(
       this.getUIContext(),
+      model ? wrapBuilder<[SearchRouteChromeState]>(ModelSearchTitleFieldContentBuilder) :
       catalog ? wrapBuilder<[SearchRouteChromeState]>(CatalogSearchTitleFieldContentBuilder) :
         wrapBuilder<[SearchRouteChromeState]>(SearchTitleFieldContentBuilder),
       chrome,
@@ -8652,7 +8676,13 @@ struct Index {
   }
 
   private settingsPaneTitleBarOpts(param: SettingsPaneRouteParam): Record<string, Object> {
-    const options = this.navDestTitleBarOpts(settingsPaneTitle(this.settingsPaneFromParam(param)))
+    const options = this.navDestTitleBarOpts(param.pane === 'llm-sources' ?
+      AppStrings.get(param.modelSourcesTitleAction.titleKey) : settingsPaneTitle(this.settingsPaneFromParam(param)))
+    if (param.pane === 'llm-sources' && param.modelSourcesTitleAction.page === 'models') {
+      const content = options['content'] as Record<string, Object>
+      content['bottomBuilder'] = { 'builderComponent': this.searchFieldContent(param.modelSourcesTitleAction.search, false, true),
+        'height': SEARCH_TITLE_BOTTOM_HEIGHT, 'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
+    }
     const actions = this.settingsPaneTitleActions(param)
     if (actions.length > 0) {
       const content = options['content'] as Record<string, Object>
@@ -8669,6 +8699,13 @@ struct Index {
 
   private settingsPaneTitleActions(param: SettingsPaneRouteParam): HdsNavigationMenuItemOptions[] {
     if (param.pane === 'llm-sources') {
+      const page = param.modelSourcesTitleAction
+      if (page.page === 'models') return []
+      if (page.page === 'connection') {
+        return [{ content: { 'label': AppStrings.get('common_save'), 'icon': $r('sys.symbol.checkmark'),
+          'componentId': 'model-source-save', 'isEnabled': page.enabled,
+          'action': (): void => { page.requestId++ } } }]
+      }
       return [{ content: { 'label': AppStrings.get('llm_source_add'),
         'icon': $r('sys.symbol.plus'), 'componentId': MODEL_SOURCE_ADD_BUTTON_ID,
         'isEnabled': param.modelSourcesTitleAction.enabled,
@@ -8867,6 +8904,7 @@ struct Index {
     }
     const chapters: KomaMenuAction[] = []
     if (chrome.hasDisplayedChapters) {
+      if (chrome.chapterOrderReviewAvailable) add(chapters, 'chapter_order_review', MangaDetailTitleAction.REVIEW_CHAPTER_ORDER)
       add(chapters, 'chapter_list_menu_enter_selection', MangaDetailTitleAction.SELECT_CHAPTERS)
       if (chrome.chapterDownloadAvailable) {
         const downloads: KomaMenuAction[] = []

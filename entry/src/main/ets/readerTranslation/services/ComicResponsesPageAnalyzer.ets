@@ -1,12 +1,15 @@
+import { LlmModelRoutes } from '../model/LlmModelRoutes'
 import { CodexOAuthTokenSet } from '../model/CodexOAuth'
 import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from '../model/LlmSourceProfile'
 import { ExperimentalCodexOAuthService } from './ExperimentalCodexOAuthService'
 import { KomaTranslationSettings } from '../KomaTranslationSettings'
 import { common } from '@kit.AbilityKit'
+import { util } from '@kit.ArkTS'
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { TranslationHttpIdentity } from '../constants/TranslationHttpIdentity'
 import { DiagnosticLogger } from '../../diagnostics/DiagnosticLogger'
 import { AxiosHttpClient, AxiosTextResponse } from '../network/AxiosHttpClient'
+import { applyOpenAiSessionHeader, resolveOpenAiEndpoint } from '../network/OpenAiEndpoint'
 import { ComicPageAnalysisParser } from './ComicPageAnalysisParser'
 import {
   ComicPageAnalysisRequest,
@@ -47,6 +50,11 @@ export class ComicResponsesLabeledImage {
   label: string = ''
   imageDataUrl: string = ''
 }
+
+interface ChatImageUrl { url: string; detail: string }
+interface ChatPart { type: string; text?: string; image_url?: ChatImageUrl }
+interface ChatMessage { role: string; content: string | ChatPart[] }
+interface ChatRequest { model: string; messages: ChatMessage[]; stream: boolean; max_tokens: number; reasoning_effort?: string }
 
 class PublicResponsesRequestBody {
   model: string = ''
@@ -92,6 +100,7 @@ export class ComicResponsesRequestBuilder {
     codexCompatibility: boolean,
     additionalImages: ComicResponsesLabeledImage[] = [],
     reasoningEffort: string = '',
+    chat: boolean = false,
   ): string {
     const message: ResponsesInputMessage = new ResponsesInputMessage()
     const promptItem: ResponsesInputText = {
@@ -125,6 +134,22 @@ export class ComicResponsesRequestBuilder {
         image_url: additional.imageDataUrl,
         detail: 'high',
       })
+    }
+    // Keep prompt, crops and their labels in exactly the same order. Only
+    // encode the wire format selected for this model. Never replay on failure.
+    if (chat && !codexCompatibility) {
+      const parts: ChatPart[] = []
+      for (const item of message.content) {
+        if (item.type === 'input_text') parts.push({ type: 'text', text: (item as ResponsesInputText).text })
+        else {
+          const image = item as ResponsesInputImage
+          parts.push({ type: 'image_url', image_url: { url: image.image_url, detail: image.detail } })
+        }
+      }
+      const chatMessage: ChatMessage = { role: 'user', content: imageDataUrl ? parts : prompt }
+      const chatBody: ChatRequest = { model: model, messages: [chatMessage], stream: false, max_tokens: 8192 }
+      if (reasoningEffort) chatBody.reasoning_effort = reasoningEffort
+      return JSON.stringify(chatBody)
     }
     if (codexCompatibility) {
       if (reasoningEffort.length === 0) {
@@ -254,6 +279,7 @@ export class ComicProviderStageError extends Error {
 }
 
 export class ComicResponsesCallConfig {
+  chat: boolean = false
   providerId: string = ''
   baseUrl: string = ''
   model: string = ''
@@ -328,13 +354,17 @@ export class ComicResponsesProviderCore {
       config.codexCompatibility,
       additionalImages,
       config.reasoningEffort,
+      config.chat,
     )
     let response: AxiosTextResponse
     try {
+      const endpoint = resolveOpenAiEndpoint(config.baseUrl, config.chat ? '/chat/completions' : '/responses')
+      const headers = ComicResponsesProviderCore.headers(config)
+      applyOpenAiSessionHeader(endpoint, headers, () => util.generateRandomUUID(true))
       response = await this.transport.requestText(
-        ComicResponsesProviderCore.responsesUrl(config.baseUrl),
+        endpoint,
         'POST',
-        ComicResponsesProviderCore.headers(config),
+        headers,
         requestBody,
         COMIC_RESPONSES_CONNECT_TIMEOUT_MS,
         COMIC_RESPONSES_READ_TIMEOUT_MS,
@@ -352,6 +382,7 @@ export class ComicResponsesProviderCore {
       throw new ComicProviderHttpError(response.statusCode, response.body)
     }
     try {
+      if (config.chat) return ComicResponsesProtocol.extractChatJson(response.body)
       return ComicResponsesProtocol.extractAssistantJson(
         response.body,
         config.eventStream,
@@ -398,23 +429,6 @@ export class ComicResponsesProviderCore {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer ' + config.accessToken,
     }
-  }
-
-  private static responsesUrl(baseUrl: string): string {
-    const normalized: string = baseUrl.trim().replace(/\/+$/, '')
-    if (normalized.length === 0) {
-      throw new Error('Comic provider base URL is missing')
-    }
-    if (!/^https?:\/\//i.test(normalized)) {
-      throw new Error('Comic provider base URL must use HTTP or HTTPS')
-    }
-    if (normalized.endsWith('/responses')) {
-      return normalized
-    }
-    if (normalized.endsWith('/v1') || normalized.endsWith('/codex')) {
-      return normalized + '/responses'
-    }
-    return normalized + '/v1/responses'
   }
 
   static stageError(stageCode: string, error: Error): ComicProviderStageError {
@@ -511,8 +525,10 @@ export class OpenAiApiComicPageAnalyzer implements ComicPageAnalyzer {
     transport: ComicResponsesHttpTransport = new DefaultComicResponsesHttpTransport(),
     providerId: string = 'openai-responses-api',
     reasoningEffort: string = '',
+    chat: boolean = false,
   ) {
     this.config = new ComicResponsesCallConfig()
+    this.config.chat = chat
     this.config.providerId = providerId
     this.config.baseUrl = baseUrl
     this.config.accessToken = apiKey
@@ -631,6 +647,9 @@ export class ComicPageAnalyzerFactory {
     const settings = await KomaTranslationSettings.load(context)
     if (!settings.textConfigured()) throw new Error('LLM source is not configured')
     const source = settings.textSource()!
+    if (!settings.multimodal || !LlmModelRoutes.acceptsImage(source.profile, settings.apiModel)) {
+      throw new Error('Comic page evaluation requires image input')
+    }
     if (source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL) {
       return new ExperimentalCodexComicPageAnalyzer(context, settings.apiModel,
         new DefaultComicResponsesHttpTransport(settings.revision), source.profile.sourceProfileId,
@@ -638,6 +657,7 @@ export class ComicPageAnalyzerFactory {
     }
     return new OpenAiApiComicPageAnalyzer(source.profile.baseUrl, source.apiKey, settings.apiModel,
       new DefaultComicResponsesHttpTransport(settings.revision),
-      'llm-source:' + source.profile.sourceProfileId, settings.reasoningEffort)
+      'llm-source:' + source.profile.sourceProfileId, settings.reasoningEffort,
+      LlmModelRoutes.api(source.profile, settings.apiModel) === 'chat')
   }
 }

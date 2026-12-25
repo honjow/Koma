@@ -32,6 +32,10 @@ const MAX_PREVIOUS_SOURCE_JSON_CHARS: number = 6000
 const MAX_PREVIOUS_TRANSLATION_JSON_CHARS: number = 6000
 const MAX_PREVIOUS_SUMMARY_JSON_CHARS: number = 2500
 
+interface ChatText { content?: string; refusal?: string }
+interface ChatChoice { finish_reason?: string; message?: ChatText }
+interface ChatEnvelope { choices?: ChatChoice[]; error?: Object }
+
 export class ComicResponsesProtocol {
   static buildPrompt(request: ComicPageAnalysisRequest): string {
     const lines: string[] = []
@@ -107,6 +111,15 @@ export class ComicResponsesProtocol {
       ComicPreviousPageContextPolicy.normalize(context.previousPages, currentPageIndex),
     )
     return lines
+  }
+
+  static extractChatJson(body: string): string {
+    if (!body.length || body.length > MAX_COMIC_RESPONSES_BODY_CHARS) throw new Error('Invalid Chat response size')
+    const data = JSON.parse(body) as ChatEnvelope
+    const reply = data?.choices?.[0]
+    if (data?.error || !reply || reply.message?.refusal || typeof reply.message?.content !== 'string' ||
+      (reply.finish_reason && reply.finish_reason !== 'stop')) throw new Error('Incomplete Chat response')
+    return ComicResponsesProtocol.normalizeJsonText(reply.message.content)
   }
 
   static extractAssistantJson(body: string, eventStream: boolean): string {

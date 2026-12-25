@@ -262,6 +262,8 @@ async function verifyDownloadResume() {
     ...models, readerChapterDisplayTitle: chapter => chapter.title,
     needsSourceCatalogChronology: () => false, chapterReadingMetadataPendingFor: () => false,
     chapterReadingSortFor: () => assert.fail('Download should not read the reader chapter sort'),
+    sourceChapterOrderFor: () => assert.fail('Download should not look up the source order'),
+    chapterOrderLocalStore: { resolveComic: () => assert.fail('Download should not load a saved chapter order') },
   })
   let paused = false
   let pageConcurrency = 1

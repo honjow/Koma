@@ -1,6 +1,7 @@
+import { chapterOrderLocalStore } from './ChapterOrderLocalStore'
 import { ComicId, ReaderSeriesFormat } from './ComicModels'
 import {
-  ReaderChapterDescriptor, ReaderChapterPolicy, chapterMetadataPending, cloneReaderChapterDescriptor,
+  ReaderChapterDescriptor, ReaderChapterOrder, ReaderChapterPolicy, chapterMetadataPending, cloneReaderChapterDescriptor,
   filterChapterMetadata, needsSourceCatalogChronology, readerChapterNavigation,
 } from './ReaderChapterSequence'
 import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
@@ -122,6 +123,7 @@ interface SourceReaderCatalog {
 interface PreparedSourceCatalog {
   policy: ReaderChapterPolicy
   order?: SourceChapterOrder
+  confirmedOrder?: ReaderChapterOrder
   catalog: SourceReaderCatalog
 }
 
@@ -131,10 +133,16 @@ interface PreparedSourceCatalog {
 const entryCatalogs = new WeakMap<SourceReaderSessionRequest, PreparedSourceCatalog>()
 
 export function publishedSourceReaderCatalog(request: SourceReaderSessionRequest,
-  order: SourceChapterOrder | undefined, policy: ReaderChapterPolicy, awaitingPages: boolean): SourceReaderCatalog {
+  order: SourceChapterOrder | undefined, policy: ReaderChapterPolicy, awaitingPages: boolean,
+  confirmedOrder?: ReaderChapterOrder): SourceReaderCatalog {
+  const complete = request.chaptersResolved === true && request.chapters !== undefined
+  const candidate = complete && request.chapters !== undefined && policy.sort === undefined
+    ? (confirmedOrder ?? chapterOrderLocalStore.resolve({ sourceId: request.sourceId, workId: request.comicId,
+      chapters: request.chapters, scope: 'complete', sourceOrder: order })) : undefined
+  const active = candidate?.sourceId === request.sourceId && candidate?.workId === request.comicId ? candidate : undefined
   const previous = entryCatalogs.get(request)
   if (previous !== undefined) entryCatalogs.delete(request)
-  if (previous !== undefined && previous.order === order &&
+  if (previous !== undefined && previous.order === order && previous.confirmedOrder === active &&
     previous.policy.languageFilter === policy.languageFilter && previous.policy.groupFilter === policy.groupFilter &&
     previous.policy.sort?.basis === policy.sort?.basis && previous.policy.sort?.locale === policy.sort?.locale &&
     (policy.sort?.basis !== 'name' || policy.sort.locale !== undefined)) {
@@ -156,8 +164,7 @@ export function publishedSourceReaderCatalog(request: SourceReaderSessionRequest
   })
   const current = metadata.get(request.chapterId)
   const navigation = readerChapterNavigation(filterChapterMetadata(chapters, policy, request.chapterId),
-    request.chaptersResolved === true && request.chapters !== undefined ? request.chapterId : undefined,
-    order, policy.sort)
+    complete ? request.chapterId : undefined, order, policy.sort, active)
   const catalog: SourceReaderCatalog = {
     chapterIds: navigation.chapterIds,
     chapterTitles: navigation.picker.map((chapter: ReaderChapterDescriptor): string => chapter.title),
@@ -165,7 +172,7 @@ export function publishedSourceReaderCatalog(request: SourceReaderSessionRequest
     continuationChapterIds: navigation.continuationChapterIds,
     pending: needsSourceCatalogChronology(current) || chapterMetadataPending(current, policy),
   }
-  if (awaitingPages) entryCatalogs.set(request, { policy, order, catalog })
+  if (awaitingPages) entryCatalogs.set(request, { policy, order, confirmedOrder: active, catalog })
   return catalog
 }
 

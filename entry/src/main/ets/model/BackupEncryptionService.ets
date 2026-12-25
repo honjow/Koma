@@ -1,3 +1,4 @@
+import { appDateTime } from '../i18n/AppDateTime'
 import { buffer, util } from '@kit.ArkTS'
 import { cryptoFramework } from '@kit.CryptoArchitectureKit'
 import { secureRandomBytes } from '../SecureRandom'
@@ -195,7 +196,7 @@ export function encryptedBackupPublicPreview(envelope: BackupEncryptedEnvelopeV1
     envelopeVersion: envelope.envelopeVersion,
     contentSchemaVersion: envelope.contentSchemaVersion,
     exportedAt: envelope.createdAt,
-    exportedAtText: envelope.createdAt > 0 ? new Date(envelope.createdAt).toLocaleString() : AppStrings.get('backup_preview_not_provided'),
+    exportedAtText: envelope.createdAt > 0 ? appDateTime(envelope.createdAt, true) : AppStrings.get('backup_preview_not_provided'),
     algorithm: envelope.algorithm,
     kdfId: envelope.kdf.id,
   }

@@ -1,3 +1,4 @@
+import { LlmModelRoutes } from './LlmModelRoutes'
 // Ported unchanged from NextE: source identity, capabilities and consumer binding contract.
 import { util } from '@kit.ArkTS'
 
@@ -52,6 +53,14 @@ export class LlmSourceProfile {
   displayName: string = ''
   sourceType: string = LLM_SOURCE_TYPE_OPENAI_COMPATIBLE
   baseUrl: string = ''
+  providerPresetId: string = ''
+  // Local to this connection. Never rewrite a consumer's selection or blacklist
+  // the same model on another connection, even if their endpoints match.
+  disabledModelIds: string[] = []
+
+  modelDisabled(id: string): boolean {
+    return this.disabledModelIds.includes(id.trim())
+  }
   sourceRevision: number = 0
   capabilities: LlmSourceCapabilities = new LlmSourceCapabilities()
   accountIdentityHash: string = ''
@@ -65,11 +74,14 @@ export class LlmSourceProfile {
     value.displayName = this.displayName
     value.sourceType = this.sourceType
     value.baseUrl = this.baseUrl
+    value.providerPresetId = this.providerPresetId
+    value.disabledModelIds = this.disabledModelIds.slice()
     value.sourceRevision = this.sourceRevision
     value.capabilities = this.capabilities.copy()
     value.accountIdentityHash = this.accountIdentityHash
     value.createdAt = this.createdAt
     value.updatedAt = this.updatedAt
+    LlmModelRoutes.copyBinding(this, value)
     return value
   }
 
@@ -79,6 +91,7 @@ export class LlmSourceProfile {
       this.baseUrl,
       this.accountIdentityHash,
       this.capabilities.requestIdentity(),
+      this.disabledModelIds,
     ])
   }
 }
@@ -139,13 +152,15 @@ export function supportsCommentTranslation(profile: LlmSourceProfile): boolean {
 export function supportsMangaTranslation(
   profile: LlmSourceProfile,
   requireImageInput: boolean = true,
+  model: string = '',
 ): boolean {
   if (profile.sourceType !== LLM_SOURCE_TYPE_OPENAI_COMPATIBLE &&
     profile.sourceType !== LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL) {
     return false
   }
-  return profile.capabilities.responses &&
-    (!requireImageInput || profile.capabilities.imageInput)
+  const supported = profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL ?
+    profile.capabilities.responses : LlmModelRoutes.api(profile, model).length > 0
+  return supported && (!requireImageInput || LlmModelRoutes.acceptsImage(profile, model))
 }
 
 export function generateLlmSourceProfileId(): string {

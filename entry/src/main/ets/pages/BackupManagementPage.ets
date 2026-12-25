@@ -1,3 +1,4 @@
+import { appDateTime } from '../i18n/AppDateTime'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { BACKUP_GROUPS, STANDARD_PARTS, backupParts, contentForParts } from '../model/BackupSelection'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
@@ -915,9 +916,7 @@ export struct BackupManagementPage {
   }
 
   private backupDateAt(exportedAt: number): string {
-    return new Intl.DateTimeFormat(this.languageState.effectiveLocale, {
-      year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
-    }).format(new Date(exportedAt))
+    return appDateTime(exportedAt, true, this.languageState.effectiveLocale)
   }
 
   private backupRecordTitle(record: BackupLocalFileRecord): string {

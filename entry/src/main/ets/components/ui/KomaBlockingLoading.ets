@@ -1,6 +1,6 @@
 import { ComponentContent, LoadingDialogV2, promptAction, UIContext } from '@kit.ArkUI'
 import { DiagnosticLogger } from '../../diagnostics/DiagnosticLogger'
-import { applyKomaLoadingDialogSurface } from '../../theme/KomaPopupOptions'
+import { applyKomaLoadingDialogSurface, komaLoadingDialogOptions } from '../../theme/KomaPopupOptions'
 
 interface LoadingContentParams {
   message: ResourceStr
@@ -13,10 +13,26 @@ function LoadingContent(params: LoadingContentParams) {
 
 /** Explicit operations that must keep a draft stable use one modal prompt.
  * Read-only navigation and background work must not use this interaction lock. */
-export async function openKomaBlockingLoading(context: UIContext, message: ResourceStr): Promise<() => void> {
+export async function openKomaBlockingLoading(context: UIContext, message: ResourceStr | (() => void)): Promise<() => void> {
   let content: ComponentContent<LoadingContentParams> | undefined
   try {
     const prompt = context.getPromptAction()
+    // Page-owned LoadingDialogV2 builders use the same native host as Index.
+    // Only explicit writes need to block interaction.
+    if (typeof message === 'function') {
+      const id = await prompt.openCustomDialog(komaLoadingDialogOptions({
+        builder: message, alignment: DialogAlignment.Center, autoCancel: false,
+        onWillDismiss: (_action: DismissDialogAction): void => {},
+      }))
+      let dismissed = false
+      return (): void => {
+        if (dismissed) return
+        dismissed = true
+        try { prompt.closeCustomDialog(id) } catch (_) {
+          DiagnosticLogger.warn('ui', 'loading_dialog_close_failed', 'reason=unavailable')
+        }
+      }
+    }
     // The helper has no ArkUI component instance to own a custom builder.
     // Attach the dialog content to the caller's UI context explicitly.
     const dialog = new ComponentContent<LoadingContentParams>(context,

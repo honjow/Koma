@@ -1,3 +1,4 @@
+import { appDateTime } from '../i18n/AppDateTime'
 import { backupParts, SELECTIVE_SCHEMA, contentForParts, checkedParts, STANDARD_PARTS, BackupLocalChoices, BackupPersonalItem, filterBackupMetadata,
   mergePersonal, mergeReading, includesAllReading, needsReadingSnapshot, needsShelfSnapshot, needsSuwayomiIdentities,
   SuwayomiBackupIds } from './BackupSelection'
@@ -662,7 +663,7 @@ function formatBackupExportedAt(exportedAt: number | undefined): string {
   if (exportedAt === undefined || !Number.isFinite(exportedAt) || exportedAt <= 0) {
     return AppStrings.get('backup_preview_not_provided')
   }
-  return new Date(exportedAt).toLocaleString()
+  return appDateTime(exportedAt, true)
 }
 
 function emptyEncryptedCountsPreview(publicPreview: BackupEncryptedPublicPreview): BackupImportPreview {

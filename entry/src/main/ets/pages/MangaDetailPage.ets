@@ -102,6 +102,9 @@ import {
   ChapterListSection,
 } from '../components/ChapterListSection'
 import { AppStrings } from '../i18n/AppStrings'
+import { ChapterOrderReviewSheet } from '../components/ChapterOrderReviewSheet'
+import { chapterOrderLocalStore } from '../model/ChapterOrderLocalStore'
+import type { ReaderChapterOrderCatalog } from '../model/ChapterOrderTidy'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
@@ -466,6 +469,9 @@ export struct MangaDetailPage {
   // A route list row is preview data. It is not a resolved detail payload.
   @Local private sourceDetailDataResolved: boolean = false
   @Local private sourceChaptersResolved: boolean = false
+  @Local private chapterOrderReviewShown: boolean = false
+  @Local private chapterOrderReviewCatalog: ReaderChapterOrderCatalog | undefined = undefined
+  @Local private chapterOrderRevision: number = 0
   @Local private downloadBusy: boolean = false
   @Local private trackerSyncBusy: boolean = false
   @Local private trackerMappingBusy: boolean = false
@@ -1177,6 +1183,8 @@ export struct MangaDetailPage {
     this.unsubscribeTrackingMappings?.()
     this.unsubscribeTrackingMappings = undefined
     this.notesEditorShown = false
+    this.chapterOrderReviewShown = false
+    this.chapterOrderReviewCatalog = undefined
     this.coverEnhancementShown = false
     this.favoriteCategoryPickerShown = false
     // A hidden detail route must not let an old source response repaint a later route instance.
@@ -1198,7 +1206,8 @@ export struct MangaDetailPage {
     this.runTitleAction(this.chrome.requestedAction)
   }
 
-  @Monitor('manga', 'isInLibrary', 'sourceDetailContentState', 'localRefreshBusy', 'personalizationBusy', 'linkShareBusy', 'chapterArchiveBusy')
+  @Monitor('manga', 'isInLibrary', 'sourceDetailContentState', 'localRefreshBusy', 'personalizationBusy',
+    'linkShareBusy', 'chapterArchiveBusy', 'sourceChaptersResolved', 'chapters')
   private syncTitleActionsFromDetailState(): void {
     this.syncTitleActions()
   }
@@ -1230,6 +1239,7 @@ export struct MangaDetailPage {
     this.chrome.customCoverAvailable = comic?.customCoverUri !== undefined
     this.chrome.coverEnhancementAvailable = this.chrome.coverActionsAvailable &&
       (comic?.enhancedCoverUri !== undefined || (this.baseCoverForEnhancement(comic).length > 0))
+    this.chrome.chapterOrderReviewAvailable = actionsAvailable && this.canReviewChapterOrder()
     this.chrome.chapterDownloadAvailable = actionsAvailable &&
       (comic === undefined || !chapterPagesAreLocalOffline(comic.sourceKind))
     this.chrome.personalizationBusy = this.personalizationBusy
@@ -1382,7 +1392,33 @@ export struct MangaDetailPage {
     }
   }
 
+  // The comparison and Reader resolve from the same complete source catalog.
+  // Detail list controls continue to use the original source display order.
+  private canReviewChapterOrder(): boolean {
+    return this.chrome.suwayomi === undefined && this.sourceChaptersResolved &&
+      this.sourceDetailContentState === SourceDetailContentState.READY &&
+      (this.manga?.sourceId?.length ?? 0) > 0 && this.chapters.length > 1
+  }
+
+  private currentChapterOrderCatalog(): ReaderChapterOrderCatalog | undefined {
+    const sourceId = this.manga?.sourceId
+    if (sourceId === undefined || !this.canReviewChapterOrder()) return undefined
+    return {
+      sourceId: sourceId, workId: this.currentComicId(), scope: 'complete',
+      sourceOrder: sourceChapterOrderFor(sourceId), chapters: UIUtils.getTarget(this.chapters),
+    }
+  }
+
   private runTitleAction(action: MangaDetailTitleAction): void {
+    if (action === MangaDetailTitleAction.REVIEW_CHAPTER_ORDER) {
+      const catalog = this.currentChapterOrderCatalog()
+      if (catalog === undefined) return
+      catalog.chapters = catalog.chapters.map((chapter: ReaderChapterDescriptor): ReaderChapterDescriptor =>
+        cloneReaderChapterDescriptor(chapter))
+      this.chapterOrderReviewCatalog = catalog
+      this.chapterOrderReviewShown = true
+      return
+    }
     if (this.chrome.suwayomi && this.serverAction(action, this.chrome.suwayomi)) return
     if (action === MangaDetailTitleAction.SELECT_CHAPTERS && this.chrome.hasDisplayedChapters) {
       this.chapterPresentation.setSelectionMode(true, this.getUIContext())
@@ -3011,6 +3047,7 @@ export struct MangaDetailPage {
   private get firstUnreadChapterValue(): string | undefined {
     void this.readerSessionStore
     void this.readerProgressRevision
+    void this.chapterOrderRevision
     // Follow a newly selected basis before its asynchronous preference flush.
     void this.chapterPresentation.sortBasis
     const comicId = this.currentComicId()
@@ -3021,8 +3058,10 @@ export struct MangaDetailPage {
     for (const chapter of chapters) {
       if (chapter.isRead) read.add(chapter.id)
     }
+    const catalog = this.currentChapterOrderCatalog()
+    const order = catalog === undefined ? undefined : chapterOrderLocalStore.resolve(catalog)
     return firstReaderChapter(chapters, sourceChapterOrderFor(this.manga?.sourceId),
-      (id: string): boolean => read.has(id), chapterReadingSortFor(comicId))?.id
+      (id: string): boolean => read.has(id), chapterReadingSortFor(comicId), order)?.id
   }
 
   private firstUnreadChapterId(): string | undefined {
@@ -3061,8 +3100,11 @@ export struct MangaDetailPage {
     if (chapterId !== undefined) return chapterId
     // Read flags can outlive the work's resume point. A fully read catalog
     // still supports starting again in the same reading order.
+    void this.chapterOrderRevision
+    const catalog = this.currentChapterOrderCatalog()
+    const order = catalog === undefined ? undefined : chapterOrderLocalStore.resolve(catalog)
     return firstReaderChapter(UIUtils.getTarget(this.readingChaptersValue),
-      sourceChapterOrderFor(this.manga?.sourceId), undefined, chapterReadingSortFor(this.currentComicId()))?.id
+      sourceChapterOrderFor(this.manga?.sourceId), undefined, chapterReadingSortFor(this.currentComicId()), order)?.id
   }
 
   private primaryReadChapterId(): string | undefined {
@@ -5117,6 +5159,17 @@ export struct MangaDetailPage {
   }
 
   @Builder
+  private ChapterOrderReview() {
+    ChapterOrderReviewSheet({
+      catalog: this.chapterOrderReviewCatalog,
+      sourceSortSelected: chapterReadingSortFor(this.currentComicId()) === undefined,
+      currentCatalog: (): ReaderChapterOrderCatalog | undefined => this.currentChapterOrderCatalog(),
+      onClose: (): void => { this.chapterOrderReviewShown = false },
+      onSaved: (): void => { this.chapterOrderRevision++ },
+    })
+  }
+
+  @Builder
   private NotesEditor() {
     KomaModalScaffold({ title: s('manga_notes'), contentHorizontalPadding: ThemeConstants.SPACE_LG,
       confirmLabel: s('common_save'), onClose: (): void => { this.notesEditorShown = false }, onConfirm: (): void => {
@@ -6081,6 +6134,11 @@ export struct MangaDetailPage {
           }))
         Column() {}.width(0).height(0)
           .bindSheet($$this.favoriteCategoryPickerShown, this.FavoriteCategoryPicker, libraryCategoryPickerSheetOptions())
+        Column() {}.width(0).height(0)
+          .bindSheet($$this.chapterOrderReviewShown, this.ChapterOrderReview, komaModalSheetOptions({
+            detents: [SheetSize.LARGE], showClose: false, enableFloatingDragBar: true,
+            onDisappear: (): void => { if (!this.chapterOrderReviewShown) this.chapterOrderReviewCatalog = undefined },
+          }))
         Column() {}.width(0).height(0)
           .bindSheet($$this.notesEditorShown, this.NotesEditor, komaSheetOptions({
             detents: [SheetSize.LARGE], showClose: false, enableFloatingDragBar: true,

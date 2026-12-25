@@ -24,6 +24,30 @@ export interface ReaderChapterPolicy extends ChapterMetadataFilter {
   sort?: ChapterSortPolicy
 }
 
+/** A locally confirmed order, resolved against the complete catalog before use. */
+export interface ReaderChapterOrder {
+  readonly sourceId: string
+  readonly workId: string
+  rank(chapterId: string): number | undefined
+}
+
+function projectReaderChapterOrder<T>(entries: T[], order: ReaderChapterOrder,
+  chapterId: (entry: T) => string): T[] {
+  const positions: number[] = []
+  const selected: T[] = []
+  entries.forEach((entry: T, index: number): void => {
+    if (order.rank(chapterId(entry)) === undefined) return
+    positions.push(index)
+    selected.push(entry)
+  })
+  if (positions.length < 2) return entries
+  selected.sort((left: T, right: T): number =>
+    (order.rank(chapterId(left)) as number) - (order.rank(chapterId(right)) as number))
+  const projected = entries.slice()
+  positions.forEach((position: number, index: number): void => { projected[position] = selected[index] })
+  return projected
+}
+
 export function chapterMetadataPending(chapter?: ReaderChapterDescriptor, filter?: ChapterMetadataFilter): boolean {
   if (chapter === undefined) return false
   return ((filter?.groupFilter?.trim().length ?? 0) > 0 && !chapter.scanlator?.trim()) ||
@@ -170,6 +194,7 @@ export function firstReaderChapter(
   sourceOrder?: SourceChapterOrder,
   isRead?: (chapterId: string) => boolean,
   sort?: ChapterSortPolicy,
+  order?: ReaderChapterOrder,
 ): ReaderChapterDescriptor | undefined {
   if (sort !== undefined) {
     // If the selected metadata is missing or tied, keep the existing start.
@@ -180,6 +205,25 @@ export function firstReaderChapter(
       if (first === undefined || compareChapterSort(chapter, first, sort) < 0) first = chapter
     }
     return first
+  }
+  if (order !== undefined) {
+    const manual = new Set<string>()
+    chapters.forEach((chapter: ReaderChapterDescriptor): void => {
+      if (chapter.continuationEligible === false) manual.add(chapter.id)
+    })
+    const skip = (id: string): boolean => manual.has(id) || isRead?.(id) === true
+    const first = firstReaderChapter(chapters, sourceOrder, skip)
+    if (first === undefined || order.rank(first.id) === undefined) return first
+    let best = first
+    let rank = order.rank(first.id) as number
+    for (const chapter of chapters) {
+      const candidate = order.rank(chapter.id)
+      if (chapter.continuationEligible === true && candidate !== undefined && candidate < rank && !skip(chapter.id)) {
+        best = chapter
+        rank = candidate
+      }
+    }
+    return best
   }
   const generated = firstCatalogChapter(chapters)
   if (generated !== undefined) {
@@ -387,14 +431,23 @@ function singleChapterStream<T extends ReaderChapterDescriptor>(chapters: T[], s
 
 /** Undefined target means the full catalog has not been verified yet. */
 export function readerChapterNavigation<T extends ReaderChapterDescriptor>(chapters: T[],
-  currentId: string | undefined, sourceOrder?: SourceChapterOrder, sort?: ChapterSortPolicy): ReaderChapterNavigation<T> {
+  currentId: string | undefined, sourceOrder?: SourceChapterOrder, sort?: ChapterSortPolicy,
+  order?: ReaderChapterOrder): ReaderChapterNavigation<T> {
   const shared = currentId === undefined ? undefined : singleChapterStream(chapters, sort)
-  const picker = shared ?? readerChapterPickerChapters(chapters, sourceOrder, sort)
-  const chapterIds = picker.map((chapter: T): string => chapter.id)
+  const naturalPicker = shared ?? readerChapterPickerChapters(chapters, sourceOrder, sort)
+  const chapterId = (chapter: T): string => chapter.id
   let automatic: string[] | undefined
   if (currentId !== undefined) {
     if (shared === undefined) automatic = continuationChapterIds(chapters, currentId, true, sort)
-    else if (chapterIds.includes(currentId)) automatic = chapterIds.slice()
+    else if (shared.some((chapter: T): boolean => chapter.id === currentId)) automatic = shared.map(chapterId)
+  }
+  // Keep the user's existing explicit sort. Only project IDs already selected
+  // by each contract, so filtering, manual choices and continuation stay distinct.
+  const active = sort === undefined ? order : undefined
+  const picker = active === undefined ? naturalPicker : projectReaderChapterOrder(naturalPicker, active, chapterId)
+  const chapterIds = picker.map(chapterId)
+  if (active !== undefined && automatic !== undefined) {
+    automatic = projectReaderChapterOrder(automatic, active, (id: string): string => id)
   }
   return { picker, chapterIds, continuationChapterIds: automatic }
 }

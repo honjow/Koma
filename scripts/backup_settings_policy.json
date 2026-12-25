@@ -175,6 +175,19 @@
       "commitStoredState: change.key",
       "commitStoredState: value.key"
     ],
+    "readerTranslation/model/LlmModelRoutes.ets": [
+      "restore: preset",
+      "observe: preset"
+    ],
+    "readerTranslation/services/LlmQuotaCache.ets": [
+      "read: id",
+      "write: id"
+    ],
+    "readerTranslation/services/LlmCheckHistory.ets": [
+      "read: source.profile.sourceProfileId",
+      "clear: id",
+      "save: id"
+    ],
     "readerTranslation/services/ComicTranslationCodexUsageService.ets": [
       "cachedSource: sourceProfileId",
       "saveCachedSource: sourceProfileId",

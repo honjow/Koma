@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const os = require('node:os')
 const vm = require('node:vm')
 
 const ts = require(process.env.KOMA_TYPESCRIPT ||
@@ -364,12 +365,15 @@ test('a newer opening layout retires its earlier callback and closed/replaced ca
 
 const sharedCore = require('../third_party/reader-kit/tests/load-core.cjs')('ReaderSession')
 const sharedProcessing = require('../third_party/reader-kit/tests/load-core.cjs')('ReaderProcessingCoordinator')
+const noChapterOrder = { resolve: () => undefined, resolveComic: () => undefined }
+
 function loadHostModel(name, dependencies = {}) {
   const source = fs.readFileSync(path.join(root, '../model', `${name}.ets`), 'utf8')
   const exports = {}
   vm.runInNewContext(ts.transpileModule(source.replace(/^@Sendable$/gm, ''), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText, { exports, require: id => dependencies[id] ?? {} })
+  }).outputText, { exports, require: id => dependencies[id] ??
+    (id === './ChapterOrderLocalStore' ? { chapterOrderLocalStore: noChapterOrder } : {}) })
   return exports
 }
 test('book continuation follows natural titles, stays in scope and never wraps', () => {
@@ -573,6 +577,124 @@ test('online adjacent chapters and lookahead consume the same sequence instead o
   adapter.configs.set(adapter.unitId(current.key), { ...chapterConfig('B'), sourceRuntimeId: 'source',
     continuationChapterIds: undefined })
   assert.equal(adapter.adjacent(current, 'next'), null, 'unknown chronology must not reverse the reading relation')
+  adapter.close()
+})
+
+test('saved chapter order reaches shelf and source readers after restart and can be restored', async (t) => {
+  const sequence = chapterSequence()
+  const tidy = loadHostModel('ChapterOrderTidy', { './ReaderChapterSequence': sequence })
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-chapter-order-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  let rejectWrite = false
+  const openStore = () => {
+    const { chapterOrderLocalStore } = loadHostModel('ChapterOrderLocalStore', {
+      './ChapterOrderTidy': tidy,
+      '@kit.CoreFileKit': { fileIo: {
+        accessSync: file => fs.existsSync(file),
+        statSync: fs.statSync,
+        readTextSync: file => fs.readFileSync(file, 'utf8'),
+      } },
+      './AppFileTextPersistence': { writeAppTextFile(file, text) {
+        if (rejectWrite) throw Error('write failed')
+        fs.writeFileSync(file + '.tmp', text, { flag: 'wx' })
+        fs.renameSync(file + '.tmp', file)
+      } },
+    })
+    chapterOrderLocalStore.configure(directory)
+    return chapterOrderLocalStore
+  }
+  const initialStore = openStore()
+  const replay = process.env.KOMA_CHAPTER_ORDER_REPLAY
+  const chapterId = suffix => replay ? `/manhua/guichuyingxiong/${suffix}.html` : suffix
+  const from = chapterId('323783')
+  const next = chapterId('333269')
+  const anchor = chapterId('372025')
+  const block = ['333265', '333266', '333267', '333268'].map(chapterId)
+  const chapters = replay ? JSON.parse(fs.readFileSync(replay, 'utf8')).data.items : [
+    [from, '第91话'], [block[0], '第16话'], [block[1], '第48话'], [block[2], '第55话'], [block[3], '12卷增页'],
+    [next, '第92话'], [anchor, '第121话'],
+  ].map(([id, title], index) => ({
+    id, title, readingGroup: 'source-catalog', readingOrder: index, continuationEligible: true,
+  })).reverse()
+  const catalog = { sourceId: 'source', workId: 'work', sourceOrder: 'newest_first', scope: 'complete', chapters }
+  const original = JSON.stringify(chapters)
+  const proposal = {
+    protocolVersion: tidy.CHAPTER_ORDER_PROTOCOL_VERSION,
+    snapshotId: tidy.createChapterOrderSnapshot(chapters, catalog).snapshotId,
+    operations: [{ op: 'moveBlock', ids: block, after: anchor }],
+  }
+  rejectWrite = true
+  assert.throws(() => initialStore.apply(catalog, proposal), /write failed/)
+  assert.equal(initialStore.resolve(catalog), undefined, 'failed save never reaches the reader')
+  rejectWrite = false
+  assert.equal(initialStore.apply(catalog, proposal), true)
+  const reopened = openStore()
+  const session = loadHostModel('SourceReaderSession', {
+    './ReaderChapterSequence': sequence, './ChapterOrderLocalStore': { chapterOrderLocalStore: reopened },
+  })
+  const { createReaderSessionConfigFromComic } = loadHostModel('ReaderSessionStore', {
+    './ReaderChapterSequence': sequence,
+    './ChapterOrderLocalStore': { chapterOrderLocalStore: reopened },
+    './ChapterListPreferencesStore': {
+      chapterReadingChaptersFor: (_, rows) => rows, chapterReadingMetadataPendingFor: () => false,
+      chapterReadingSortFor: () => undefined,
+    },
+    './ComicModels': loadHostModel('ComicModels'),
+    '../sourceRuntime/SourceRuntimeRegistry': { sourceChapterOrderFor: () => 'newest_first' },
+    '../i18n/AppStrings': { AppStrings: { get: () => 'Chapter %s' } },
+  })
+  const comic = { id: 'work', title: 'Work', chapters, sourceRuntimeId: 'source',
+    sourceMetadata: { sharedChapterIds: chapters.map(chapter => chapter.id) } }
+  const config = createReaderSessionConfigFromComic(comic, from)
+  const request = { comicId: 'work', sourceId: 'source', mangaId: 'work', title: 'Work', chapters,
+    chapterId: from, chapterIds: chapters.map(item => item.id), chapterTitles: chapters.map(item => item.title),
+    chaptersResolved: true }
+  const policy = { languageFilter: '', groupFilter: '' }
+  const source = session.publishedSourceReaderCatalog(request, catalog.sourceOrder, policy, true)
+  assert.deepEqual(Array.from(source.chapterIds), Array.from(config.chapterIds))
+  assert.deepEqual(Array.from(source.continuationChapterIds), Array.from(config.continuationChapterIds))
+  assert.equal(source.chapterTitles[source.chapterIds.indexOf(next)], chapters.find(item => item.id === next).title)
+  assert.equal(source.chapterIds.length, chapters.length)
+  block.forEach(id => assert.ok(source.chapterIds.includes(id)))
+
+  const resume = createReaderSessionConfigFromComic(comic, block[0])
+  assert.equal(resume.chapterId, block[0], 'preserve an existing progress target even if it moved')
+  const changed = { ...catalog, chapters: chapters.map(row => row.id !== from ? row : { ...row, title: 'Updated' }) }
+  assert.equal(reopened.resolve(changed), undefined, 'a refresh with different metadata retires saved ranks')
+  const otherWork = session.publishedSourceReaderCatalog({ ...request, comicId: 'other-work' },
+    catalog.sourceOrder, policy, false)
+  const otherSource = createReaderSessionConfigFromComic({ ...comic, sourceRuntimeId: 'other-source' }, from)
+  const pending = session.publishedSourceReaderCatalog({ ...request, chapters: undefined,
+    chapterIds: [from], chapterTitles: undefined, chaptersResolved: false }, catalog.sourceOrder, policy, false)
+  assert.deepEqual(Array.from(pending.chapterIds), [from])
+  assert.equal(pending.continuationChapterIds, undefined)
+
+  rejectWrite = true
+  assert.throws(() => reopened.restore('source', 'work'), /write failed/)
+  assert.ok(reopened.resolve(catalog), 'failed restore keeps saved ranks')
+  rejectWrite = false
+  reopened.restore('source', 'work')
+  assert.equal(openStore().saved('source', 'work'), undefined)
+  const plain = session.publishedSourceReaderCatalog(request, catalog.sourceOrder, policy, false)
+  assert.equal(plain.continuationChapterIds[plain.continuationChapterIds.indexOf(from) + 1], block[0],
+    'removing confirmation invalidates the cached projected catalog')
+  assert.deepEqual(Array.from(otherWork.chapterIds), Array.from(plain.chapterIds))
+  assert.deepEqual(Array.from(otherSource.chapterIds), Array.from(plain.chapterIds))
+
+  const prepared = []
+  const adapter = preparationFixture(async target => {
+    prepared.push(target.unit)
+    return { ...chapterConfig(target.unit), sourceRuntimeId: 'source', ...source }
+  })
+  const current = new sharedCore.ReaderUnit(unitKey(from), 'current', 1)
+  adapter.configs.set(adapter.unitId(current.key), { ...chapterConfig(from), ...source, sourceRuntimeId: 'source' })
+  assert.equal(adapter.adjacent(current, 'next').unit, next)
+  const following = unitKey(next)
+  adapter.configs.set(adapter.unitId(following), { ...chapterConfig(next), ...source, sourceRuntimeId: 'source' })
+  assert.equal(adapter.adjacent({ key: following }, 'previous').unit, from)
+  await adapter.preloadNextUnit(current, 1, new sharedCore.ReaderCancellation())
+  assert.deepEqual(prepared, [next])
+  assert.equal(JSON.stringify(chapters), original)
   adapter.close()
 })
 
@@ -1015,7 +1137,7 @@ test('server shelf random uses the resolved catalogue, discards late results and
 test('ordinary first-read owners keep explicit chapter and resume before earliest-unread policy',()=>{
  const {firstReaderChapter}=chapterSequence()
  const {ComicSourceKind}=loadHostModel('ComicModels')
- const globals={firstReaderChapter,ComicSourceKind,sourceChapterOrderFor:()=> 'newest_first',
+ const globals={firstReaderChapter,ComicSourceKind,chapterOrderLocalStore:noChapterOrder,sourceChapterOrderFor:()=> 'newest_first',
   Computed:()=>{},chapterReadingSortFor:()=>undefined,chapterReadingChaptersFor:(_id,rows)=>rows,
   filterChapterMetadata:chapterSequence().filterChapterMetadata,
   ChapterBatchDownloadMode:{NOT_DOWNLOADED:'not_downloaded',FAILED_ONLY:'failed_only'}}
@@ -1043,7 +1165,7 @@ test('ordinary first-read owners keep explicit chapter and resume before earlies
  // Detail consumes the decorated flags. Update them with the same read facts.
  for (const row of comic.chapters) Object.defineProperty(row,'isRead',{get:()=>read.has(row.id),enumerable:true})
  const detail=new Detail();Object.assign(detail,{chrome:{},readerSessionStore:store,manga:{sourceId:'declared'},chapters:comic.chapters,
-  chapterPresentation:{},currentComicId:()=>comic.id,progressChapterId:()=>undefined})
+  chapterPresentation:{},currentChapterOrderCatalog:()=>undefined,currentComicId:()=>comic.id,progressChapterId:()=>undefined})
  assert.equal(detail.primaryReadChapterId(),'down');read.clear();assert.equal(detail.primaryReadChapterId(),'up')
  assert.deepEqual([...detail.downloadUnreadChapterIds(5)],['up','down'])
  detail.chapters=[comic.chapters[0],{...comic.chapters[1],isDownloaded:true}]
@@ -1077,7 +1199,7 @@ test('detail chapter selection rereads completed chapters while continue keeps a
   const open = (route, chapterId, intent) => opened.push([route, chapterId,
     store.openPageIndex({ comicId: 'work', chapterId, totalPages: 10 }, intent)])
   Object.assign(detail, {
-    chrome: {}, currentComicId: () => 'work', chapters: catalogs, manga: { sourceId: 'declared' }, chapterPresentation: {},
+    chrome: {}, currentComicId: () => 'work', currentChapterOrderCatalog: () => undefined, chapters: catalogs, manga: { sourceId: 'declared' }, chapterPresentation: {},
     readerSessionStore: store, isInLibrary: true,
     sourceReaderSessionRequest: chapterId => ({ chapterId }),
     onOpenReader: (_comicId, chapterId, intent) => open('library', chapterId, intent),
@@ -1346,7 +1468,7 @@ test('saved edition filters constrain source and shelf reading without changing 
       'primaryReadChapterValue'], { ...globals, Computed: () => {}, UIUtils: { getTarget: value => value } })
   const detail = new Detail()
   Object.assign(detail, { chapters: rows, manga: { sourceId: 'source' }, chapterPresentation: { groupFilter: '连载' },
-    currentComicId: () => 'work', currentReadingProgress: () => ({ chapterId: 'v2' }),
+    currentComicId: () => 'work', currentChapterOrderCatalog: () => undefined, currentReadingProgress: () => ({ chapterId: 'v2' }),
     readerSessionStore: { isChapterRead: () => false } })
   assert.equal(detail.primaryReadChapterValue, 's1', 'detail continue cannot reopen a hidden edition')
 

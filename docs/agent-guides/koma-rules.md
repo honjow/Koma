@@ -6,6 +6,7 @@
 | --- | --- |
 | 书架、续读、更新、历史与足迹 | [书架与记录](library-and-history.md) |
 | 导航、设置、连续动效、作品详情 | [界面与导航](ui-and-navigation.md) · [详情标题栏](manga-detail-title-actions.md) |
+| AI 能力接口、每源与单本章序规则 | [长期规划 #201](../plans/active/ai-capabilities.md) |
 | 共享阅读器、增强与翻译 | [阅读器接入](reader-rewrite-standards.md) · [图片处理接口](../image-processing-plugin-abi.md) |
 | 书源、搜索、私库与网页 | [书源与搜索](sources-and-search.md) · [宿主职责](../WASM_SOURCE_RUNTIME_DIRECTION.md) · [书源 ABI](../source-runtime-abi.md) |
 | 本地作品、迁移与下载 | [导入与下载](imports-and-downloads.md) |

@@ -1,3 +1,4 @@
+import { LlmModelRoutes } from './model/LlmModelRoutes'
 import { secureRandomBytes } from '../SecureRandom'
 import { sha256Hex } from '../Sha256'
 import { common } from '@kit.AbilityKit'
@@ -89,7 +90,8 @@ export class KomaTranslationSettingsSnapshot extends KomaTranslationConfiguratio
 
   textConfigured(): boolean {
     const source = this.textSource()
-    return source !== null && supportsMangaTranslation(source.profile, this.multimodal) &&
+    return source !== null && !source.profile.modelDisabled(this.apiModel) &&
+      supportsMangaTranslation(source.profile, this.multimodal, this.apiModel) &&
       (source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL
         ? CodexOAuthTokenCodec.parse(source.codexTokens) !== null : source.apiKey.length > 0) && this.apiModel.length > 0
   }
@@ -182,7 +184,20 @@ export class KomaTranslationSettings {
     return values
   }
 
+  /** @throws 身份摘要失败时中断当前目录操作，不能沿用其他凭据的能力。 */
+  static bindModelCatalog(source: KomaTranslationLlmSource): void {
+    const profile = source.profile
+    if (profile.providerPresetId || !profile.baseUrl || !profile.capabilities.modelCatalog) {
+      LlmModelRoutes.bind(profile, '')
+      return
+    }
+    const identity = KomaTranslationSettings.digest(KomaTranslationSettings.bytes(JSON.stringify(
+      [profile.sourceProfileId, profile.baseUrl, source.apiKey])))
+    LlmModelRoutes.bind(profile, identity)
+  }
+
   static load(_context: common.Context): Promise<KomaTranslationSettingsSnapshot> {
+    LlmModelRoutes.restore(_context)
     const task = KomaTranslationSettings.writes.then((): Promise<KomaTranslationSettingsSnapshot> =>
       KomaTranslationSettings.read())
     KomaTranslationSettings.writes = task.then((): void => {}, (): void => {})
@@ -362,6 +377,27 @@ export class KomaTranslationSettings {
     return task
   }
 
+  private static selectedModels(value: KomaTranslationSettingsSnapshot, id: string): string[] {
+    const configs: KomaTranslationConfiguration[] = [value, ...value.otherConfigurations]
+    return configs.filter((item: KomaTranslationConfiguration): boolean =>
+      item.sourceProfileId === id && !!item.apiModel).map((item: KomaTranslationConfiguration): string => item.apiModel)
+  }
+
+  // Discovery is not a save. Bind only explicit selections at the same atomic
+  // commit as the source and model, using the current URL and credential.
+  /** @throws 无法确定目录身份时保留上次完整配置。 */
+  private static encode(value: KomaTranslationSettingsSnapshot): string {
+    const wire = value.copy()
+    for (const source of wire.llmSources) {
+      KomaTranslationSettings.bindModelCatalog(source)
+      const models = KomaTranslationSettings.selectedModels(value, source.profile.sourceProfileId)
+      const hints = LlmModelRoutes.selected(source.profile, models)
+      if (hints.length) source.selectedRoutes = hints
+    }
+    // The existing size guard rejects the entire write before staging any chunks.
+    return JSON.stringify(wire)
+  }
+
   /** @throws 配置校验、随机标识、摘要或安全存储写入失败时向调用方传播。 */
   private static async commit(value: KomaTranslationSettingsSnapshot, advanceRevision: boolean): Promise<void> {
     KomaTranslationSettings.validate(value)
@@ -372,7 +408,7 @@ export class KomaTranslationSettings {
     value.revision = advanceRevision
       ? Math.max(Date.now(), KomaTranslationSettings.runtimeRevision() + 1, previousRevision + 1)
       : previousRevision
-    const raw = JSON.stringify(value)
+    const raw = KomaTranslationSettings.encode(value)
     if (raw.length > MAX_CONFIGURATION_CHARS) throw new Error('reader_translation_configuration_invalid')
     const bytes = KomaTranslationSettings.bytes(raw)
     const manifest = new KomaTranslationManifest()
@@ -399,6 +435,7 @@ export class KomaTranslationSettings {
     if (previous !== null) await KomaTranslationSettings.removeChunks(previous.id, previous.chunks)
   }
 
+  /** @throws 不能解析安全存储或绑定来源时拒绝发布该配置。 */
   private static decode(raw: string): KomaTranslationSettingsSnapshot {
     if (raw.length === 0 || raw.length > MAX_CONFIGURATION_CHARS) throw new Error('reader_translation_configuration_invalid')
     let record: Record<string, Object>
@@ -433,6 +470,12 @@ export class KomaTranslationSettings {
     }
     value.revision = typeof record['revision'] === 'number' ? record['revision'] as number : 0
     KomaTranslationSettings.validate(value)
+    const sources = record['llmSources'] as KomaTranslationLlmSource[] | undefined
+    value.llmSources.forEach((source: KomaTranslationLlmSource, index: number): void => {
+      KomaTranslationSettings.bindModelCatalog(source)
+      const models = KomaTranslationSettings.selectedModels(value, source.profile.sourceProfileId)
+      LlmModelRoutes.restoreSelected(source.profile, models, sources?.[index]?.selectedRoutes)
+    })
     return value
   }
 

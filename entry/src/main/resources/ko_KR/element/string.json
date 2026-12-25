@@ -1,5 +1,27 @@
 {
   "string": [
+    {"name": "chapter_order_source_sort_hint", "value": "소스 순서를 선택하면 저장된 제안이 읽기 순서에 반영됩니다."},
+    {"name": "chapter_order_review", "value": "챕터 정리"},
+    {"name": "chapter_order_apply", "value": "적용"},
+    {"name": "chapter_order_findings", "value": "역순 %s건 · 같은 제목 %s그룹 · 판본 혼합 %s그룹"},
+    {"name": "chapter_order_jump", "value": "%s → %s"},
+    {"name": "chapter_order_row", "value": "%s. %s"},
+    {"name": "chapter_order_model_id", "value": "모델 ID"},
+    {"name": "chapter_order_send_notice", "value": "제안을 생성하면 선택한 서비스로 챕터 제목, 임시 ID, 원래 위치, 그룹 및 이어 읽기 허용 여부를 보냅니다."},
+    {"name": "chapter_order_generating", "value": "생성 중…"},
+    {"name": "chapter_order_generate", "value": "제안 생성"},
+    {"name": "chapter_order_models_unavailable", "value": "호환되는 연결이 없습니다"},
+    {"name": "chapter_order_before", "value": "원래 순서"},
+    {"name": "chapter_order_after", "value": "제안된 순서"},
+    {"name": "chapter_order_saved", "value": "이 작품의 순서를 기기에 저장했습니다"},
+    {"name": "chapter_order_stale", "value": "목록이 변경되었습니다. 미리보기를 다시 여세요."},
+    {"name": "chapter_order_rejected", "value": "이 제안은 안전하게 적용할 수 없습니다"},
+    {"name": "chapter_order_no_change", "value": "모델이 현재 순서를 유지하도록 제안했습니다"},
+    {"name": "chapter_order_request_failed", "value": "챕터 순서 제안을 생성하지 못했습니다"},
+    {"name": "chapter_order_save_failed", "value": "기기에 챕터 순서를 저장하지 못했습니다"},
+    {"name": "chapter_order_restore", "value": "원래 순서 복원"},
+    {"name": "chapter_order_restore_confirm", "value": "이 작품의 저장된 순서를 기기에서 삭제할까요?"},
+    {"name": "chapter_order_restored", "value": "원래 순서를 복원했습니다"},
     { "name": "reader_manual_crop", "value": "수동 자르기" },
     { "name": "reader_manual_crop_work", "value": "현재 작품에 저장" },
     { "name": "reader_manual_crop_previous", "value": "이전 쪽" },
@@ -8789,6 +8811,75 @@
       "name": "llm_source_base_url",
       "value": "기본 URL"
     },
+    {"name": "llm_manual_id", "value": "모델 ID를 입력하세요"},
+    {"name": "llm_disabled_test", "value": "이 연결에서 비활성화된 모델입니다"},
+    {"name": "llm_quota_updated", "value": "업데이트 %s"},
+    {"name": "llm_quota_cached", "value": "마지막으로 확인한 값 · %s"},
+    {"name": "llm_quota_refresh", "value": "새로고침"},
+    {"name": "llm_quota_refreshing", "value": "새로고침 중"},
+    {"name": "llm_quota_action", "value": "잔액 및 사용량"},
+    {"name": "llm_quota_reset", "value": "%s 후 초기화"},
+    {"name": "llm_quota_due", "value": "초기화 시간 경과. 업데이트 대기 중"},
+    {"name": "llm_quota_soon", "value": "1분 이내에 초기화"},
+    {"name": "llm_quota_days", "value": "%s일"},
+    {"name": "llm_quota_hours", "value": "%s시간"},
+    {"name": "llm_quota_minutes", "value": "%s분"},
+    {"name": "llm_check_pending", "value": "테스트 전"},
+    {"name": "llm_check_catalog", "value": "모델 목록을 불러왔습니다"},
+    {"name": "llm_check_last", "value": "최근 테스트"},
+    {"name": "llm_quota_balance", "value": "사용 가능 잔액"},
+    {"name": "llm_quota_cash", "value": "현금 잔액"},
+    {"name": "llm_quota_gift", "value": "보너스"},
+    {"name": "llm_quota_voucher", "value": "쿠폰"},
+    {"name": "llm_quota_key", "value": "키 잔액"},
+    {"name": "llm_quota_spent", "value": "키 사용액"},
+    {"name": "llm_quota_used", "value": "사용량 %s"},
+    {"name": "llm_quota_5h", "value": "5시간"},
+    {"name": "llm_quota_week", "value": "이번 주"},
+    {"name": "llm_quota_month", "value": "이번 달"},
+    {"name": "llm_quota_mcp", "value": "MCP"},
+    {"name": "llm_quota_plan", "value": "요금제"},
+    {"name": "llm_quota_monthly", "value": "월간 크레딧"},
+    {"name": "llm_quota_purchased", "value": "구매 크레딧"},
+    {"name": "llm_quota_free", "value": "무료 크레딧"},
+    {"name": "llm_quota_unavailable", "value": "잔액 또는 사용량 정보를 가져올 수 없습니다"},
+    {"name": "llm_check_action", "value": "연결 테스트"},
+    {"name": "llm_check_trial", "value": "모델 테스트"},
+    {"name": "llm_check_prompt", "value": "%s에 “Reply only with OK.”를 한 번 보냅니다. 요금이 발생할 수 있습니다. 만화 내용은 보내지 않습니다."},
+    {"name": "llm_check_missing", "value": "API 키를 입력하세요"},
+    {"name": "llm_check_verified", "value": "API 키 확인 완료"},
+    {"name": "llm_check_low", "value": "유효한 키입니다. 잔액이 부족합니다"},
+    {"name": "llm_check_public", "value": "모델 목록을 불러왔지만 키는 확인할 수 없습니다"},
+    {"name": "llm_check_manual", "value": "사용 가능한 모델에서 테스트하세요"},
+    {"name": "llm_check_model", "value": "모델 응답 확인"},
+    {"name": "llm_check_account", "value": "로그인 상태가 확인되었습니다"},
+    {"name": "llm_check_login", "value": "로그인 상태를 확인할 수 없습니다"},
+    {"name": "llm_check_auth", "value": "인증 실패. 키와 공급자를 확인하세요"},
+    {"name": "llm_check_balance", "value": "크레딧이 부족합니다"},
+    {"name": "llm_check_denied", "value": "접근 거부. 권한을 확인하세요"},
+    {"name": "llm_check_rate", "value": "요청 제한. 나중에 재시도하거나 한도를 확인하세요"},
+    {"name": "llm_check_route", "value": "엔드포인트 또는 모델을 사용할 수 없습니다. 주소와 모델 ID를 확인하세요"},
+    {"name": "llm_check_server", "value": "서비스 오류. 나중에 다시 시도하세요"},
+    {"name": "llm_check_rejected", "value": "요청 거부. API 설정을 확인하세요"},
+    {"name": "llm_check_unexpected", "value": "응답 형식 오류. 키를 확인할 수 없습니다"},
+    {"name": "llm_check_empty", "value": "유효한 텍스트 응답이 없습니다"},
+    {"name": "llm_check_invalid", "value": "주소, 프로토콜 및 모델 ID를 확인하세요"},
+    {"name": "llm_check_network", "value": "연결 실패 또는 시간 초과. 네트워크와 주소를 확인하세요"},
+    {"name": "llm_provider_label", "value": "공급자"},
+    {"name": "llm_provider_choose", "value": "공급자 선택"},
+    {"name": "llm_provider_search", "value": "공급자 검색"},
+    {"name": "llm_provider_direct", "value": "모델 제공업체"},
+    {"name": "llm_provider_gateways", "value": "게이트웨이"},
+    {"name": "llm_provider_glm_cn", "value": "Zhipu GLM"},
+    {"name": "llm_provider_zai", "value": "Z.ai"},
+    {"name": "llm_model_available", "value": "사용 가능한 모델"},
+    {"name": "llm_model_blocked", "value": "모델 비활성화됨"},
+    {"name": "llm_model_disable_id", "value": "이 ID 비활성화"},
+    {"name": "llm_model_search", "value": "모델 ID 검색 또는 입력"},
+    {
+      "name": "llm_source_custom",
+      "value": "사용자 지정"
+    },
     {
       "name": "llm_source_type_api",
       "value": "API를 통한 오픈AI 유사"
@@ -9208,7 +9299,7 @@
     },
     {
       "name": "comic_translation_multimodal_source_unsupported",
-      "value": "선택된 모델 제공자가 이미지 입력을 지원하지 않습니다"
+      "value": "이 연결은 이미지 입력을 지원하지 않습니다"
     },
     {
       "name": "comment_translation_fetch_models_loading",
@@ -9224,35 +9315,35 @@
     },
     {
       "name": "llm_binding_source",
-      "value": "모델 제공자"
+      "value": "연결"
     },
     {
       "name": "llm_binding_select_source",
-      "value": "모델 제공자 선택"
+      "value": "연결 선택"
     },
     {
       "name": "llm_binding_manage_sources",
-      "value": "모델 제공자 관리"
+      "value": "연결 관리"
     },
     {
       "name": "llm_source_add",
-      "value": "모델 제공자 추가"
+      "value": "연결 추가"
     },
     {
       "name": "llm_source_delete",
-      "value": "모델 제공자 삭제"
+      "value": "연결 삭제"
     },
     {
       "name": "llm_source_delete_confirm",
-      "value": "이 AI 서비스를 삭제하시겠습니까?"
+      "value": "이 연결을 삭제하시겠습니까?"
     },
     {
       "name": "llm_source_detail_title",
-      "value": "모델 제공자"
+      "value": "연결 편집"
     },
     {
       "name": "llm_source_name",
-      "value": "이름"
+      "value": "연결 이름"
     },
     {
       "name": "reader_translation_model_catalog_failed",
@@ -9260,19 +9351,21 @@
     },
     {
       "name": "llm_source_support_manga",
-      "value": "만화 번역 사용 가능"
+      "value": "이미지 입력 지원"
     },
     {
       "name": "llm_source_support_catalog",
       "value": "모델 캐atalog"
     },
+    {"name": "llm_supported_apis", "value": "지원 API"},
+    {"name": "llm_translation_model", "value": "번역 모델"},
     {
       "name": "llm_sources_title",
       "value": "모델 제공자"
     },
     {
       "name": "llm_sources_empty",
-      "value": "모델 제공자가 설정되지 않았습니다"
+      "value": "추가된 연결이 없습니다"
     },
     {
       "name": "llm_source_catalog",
@@ -9420,16 +9513,19 @@
     },
     {
       "name": "llm_source_codex_logout_confirm",
-      "value": "이 소스의 Codex 로그인을 이 기기에서 제거하시겠습니까?"
+      "value": "이 기기에서 이 연결의 Codex 로그인 정보를 삭제하시겠습니까?"
     },
     {
       "name": "llm_source_delete_referenced",
-      "value": "%s에서 이 서비스를 사용합니다. 삭제 후 서비스를 다시 선택하세요"
+      "value": "%s에서 이 연결을 사용하고 있습니다. 삭제 후 다른 연결을 선택하세요."
     },
-    {
-      "name": "llm_source_support_manga_hint",
-      "value": "Responses 지원이 필요합니다. 이미지를 업로드하려면 이미지 입력도 지원해야 합니다"
-    },
+    {"name": "llm_pick_model", "value": "모델 선택"},
+    {"name": "llm_pick_connection_first", "value": "먼저 연결을 선택하세요"},
+    {"name": "llm_no_vision_models", "value": "이미지 지원 모델을 선택하거나 이미지 보조를 끄세요"},
+    {"name": "llm_no_model_api", "value": "호환되는 API 없음"},
+    {"name": "llm_check_again", "value": "다시 확인"},
+    {"name": "llm_check_key", "value": "API 키 확인"},
+    {"name": "llm_check_directory", "value": "모델 목록 불러오기"},
     {
       "name": "llm_source_type",
       "value": "소스 유형"
@@ -9440,7 +9536,7 @@
     },
     {
       "name": "llm_sources_hint",
-      "value": "재사용 가능한 API 및 Codex OAuth 연결 관리"
+      "value": "API 및 Codex 연결 관리"
     },
     {
       "name": "about_tagline",

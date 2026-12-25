@@ -97,3 +97,13 @@ export function CatalogSearchTitleFieldContentBuilder(chrome: SearchRouteChromeS
 export function TrackerSearchTitleFieldContentBuilder(chrome: SearchRouteChromeState) {
   SearchTitleField({ chrome: chrome, placeholder: s('manga_detail_tracker_search') })
 }
+
+@Builder
+export function ModelSearchTitleFieldContentBuilder(chrome: SearchRouteChromeState) {
+  SearchTitleField({ chrome, placeholder: s('llm_model_search') })
+}
+
+@Builder
+export function ProviderSearchTitleFieldContentBuilder(chrome: SearchRouteChromeState) {
+  SearchTitleField({ chrome, placeholder: s('llm_provider_search') })
+}

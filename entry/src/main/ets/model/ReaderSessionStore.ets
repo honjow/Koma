@@ -1,3 +1,4 @@
+import { chapterOrderLocalStore } from './ChapterOrderLocalStore'
 import type { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import type { relationalStore } from '@kit.ArkData'
 import { allowDeviceSyncReaderProgress, deviceSyncReadingAcknowledged, deviceSyncReadingActionAcknowledged,
@@ -14,7 +15,8 @@ import { writeAppTextFile } from './AppFileTextPersistence'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { common } from '@kit.AbilityKit'
 import { taskpool } from '@kit.ArkTS'
-import { firstReaderChapter, needsSourceCatalogChronology, readerChapterNavigation, ReaderChapterOpenIntent } from './ReaderChapterSequence'
+import { firstReaderChapter, needsSourceCatalogChronology, readerChapterNavigation, ReaderChapterOpenIntent,
+  ReaderChapterOrder } from './ReaderChapterSequence'
 import { chapterReadingChaptersFor, chapterReadingMetadataPendingFor, chapterReadingSortFor } from './ChapterListPreferencesStore'
 import {
   Chapter,
@@ -3545,19 +3547,25 @@ export function createReaderSessionConfigFromComic(
   chapterId?: ChapterId,
   preparedPages?: Page[],
   includeChapterNavigation: boolean = true,
+  confirmedOrder?: ReaderChapterOrder,
 ): ReaderSessionConfig {
-  const sort = includeChapterNavigation || !chapterId ? chapterReadingSortFor(comic.id) : undefined
+  const needsChapterOrder = includeChapterNavigation || !chapterId
+  const sort = needsChapterOrder ? chapterReadingSortFor(comic.id) : undefined
   const readingChapters = includeChapterNavigation
     ? chapterReadingChaptersFor(comic.id, comic.chapters, chapterId) : comic.chapters
+  const sourceOrder = needsChapterOrder ? sourceChapterOrderFor(comic.sourceRuntimeId) : undefined
+  const candidate = includeChapterNavigation && sort === undefined
+    ? (confirmedOrder ?? chapterOrderLocalStore.resolveComic(comic, sourceOrder)) : undefined
+  const order = candidate?.sourceId === comic.sourceRuntimeId && candidate?.workId === comic.id ? candidate : undefined
   const targetChapterId = chapterId !== undefined && chapterId.length > 0
     ? chapterId
-    : (firstReaderChapter(readingChapters, sourceChapterOrderFor(comic.sourceRuntimeId), undefined, sort)?.id ?? '')
+    : (firstReaderChapter(readingChapters, sourceOrder, undefined, sort, order)?.id ?? '')
   const chapter = comic.chapters.find((item) => item.id === targetChapterId)
   const pages = preparedPages ?? chapter?.pages ?? []
   // Downloads resolve images for one chapter and do not open the reader's
   // chapter picker or cross-chapter navigation.
   const navigation = includeChapterNavigation ? readerChapterNavigation(readingChapters, targetChapterId,
-    sourceChapterOrderFor(comic.sourceRuntimeId), sort) : undefined
+    sourceOrder, sort, order) : undefined
   return {
     comicId: comic.id,
     chapterId: targetChapterId,

@@ -9,6 +9,7 @@ import {
   LlmConsumerBinding,
   LlmSourceProfile,
 } from '../model/LlmSourceProfile'
+import { findLlmProviderPreset } from '../model/LlmProviderPresets'
 
 export const MAX_LLM_SOURCE_PROFILES: number = 16
 export const MAX_LLM_SOURCE_PROFILE_STORE_CHARS: number = 256 * 1024
@@ -31,13 +32,23 @@ export class LlmSourceProfileContract {
       !LlmSourceProfileContract.hasRequestCapability(profile)) {
       throw new Error('LLM source profile is invalid')
     }
+    if (!Array.isArray(profile.disabledModelIds) ||
+      profile.disabledModelIds.some((id: string): boolean => typeof id !== 'string' ||
+        !LlmSourceProfileContract.identifier(id, MAX_LLM_MODEL_ID_CHARS)) ||
+      new Set<string>(profile.disabledModelIds).size !== profile.disabledModelIds.length) {
+      throw new Error('Invalid disabled model IDs')
+    }
     if (profile.sourceType === LLM_SOURCE_TYPE_OPENAI_COMPATIBLE) {
       if (!LlmSourceProfileContract.httpUrl(profile.baseUrl)) {
         throw new Error('LLM API source URL is invalid')
       }
+      if (profile.providerPresetId !== '' &&
+        findLlmProviderPreset(profile.providerPresetId)?.baseUrl !== profile.baseUrl) {
+        throw new Error('LLM preset source URL is invalid')
+      }
       return
     }
-    if (profile.baseUrl.length > 0) {
+    if (profile.baseUrl.length > 0 || profile.providerPresetId !== '') {
       throw new Error('LLM Codex source must not persist an override URL')
     }
   }

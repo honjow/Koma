@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-25T03:53:43+08:00",
+  "updatedAt": "2026-12-25T03:59:27+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -13006,24 +13006,35 @@
       "number": 201,
       "title": "大模型辅助每源每漫画规则与排序",
       "priority": "P3（后续增强）",
-      "kind": "parked",
-      "progressPhase": "needs_work",
-      "status": "用户明确暂不实施",
-      "stage": "后续增强暂缓",
-      "owner": "Root：后续按用户决定推进",
+      "kind": "active",
+      "progressPhase": "verification",
+      "status": "首期已接入，模型供应商和翻译待补实测",
+      "stage": "模型供应商和漫画翻译接入复验中，未全量验收",
+      "owner": "Root：入口与验收；DSH：模型请求",
       "dependencies": [],
       "relatedItems": [],
-      "result": "用户提出后期增强，当前明确暂不马上实施。",
-      "remaining": "后续再讨论服务下独立大模型配置、用户侧规则及协议。",
+      "result": "Orca #22 接入详情「更多」和本机对照预览。真实《鬼畜英雄》目录确认后重开仍为 91→92，双向跨章和预载一致，撤销为 91→16。构建和 113 项本地行为回归通过，单章下载保持原路径。197 用包子漫画《劍尊歸來》198 章复核菜单与预览，关闭后保留原倒序。 模型供应商、漫画翻译选连接与选模型已在 197 竖屏验证，匿名获取列表和凭据验证分别提示，列表失败后仍可重试。 连接检查覆盖十个预设、自定义和 Codex。十家匿名实网响应均未判为验证通过，197 复验预设空 Key 及自定义匿名拒绝与公开列表。",
+      "remaining": "待获准测试账号复验带 Key 的凭据、额度、Codex 会话及实际模型请求，查明硅基流动旧余额接口的替代方案。章序等用户主动触发后核对应用、重启和撤销。尚缺自定义模型跨进程和跨机恢复、双栏等全入口、转场及原主线对照。",
       "remainingActions": [],
       "boundaries": [
-        "服务下独立大模型配置；用户维护每源每漫画规则；后续再讨论提示词、发送数据、结构化应答协议和其他利用。当前不实施或架构改造。"
+        "作品详情打开本地预览。仅用户主动请求时发送认可字段，确认后按本机单本作品保存。源目录、已有进度、显式排序、备份和设备同步行为保持。"
       ],
       "reportedAt": null,
       "reportedAtSource": "本轮用户直接提出并明确暂缓，精确消息时刻未知。",
       "reopenedAt": null,
       "closedAt": null,
-      "evidence": []
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        ".hvigor/outputs/chapter-order-integration-20261224",
+        ".hvigor/outputs/model-service-policy2-20261224",
+        ".hvigor/outputs/model-complete-20261225-24",
+        ".hvigor/outputs/model-complete-20261225-24-f",
+        ".hvigor/outputs/model-complete-20261225-24-i2",
+        ".hvigor/outputs/model-complete-20261225-24-l",
+        ".hvigor/outputs/model-complete-20261225-24/auth",
+        ".hvigor/outputs/model-complete-20261225-24-auth3"
+      ],
+      "updatedAt": "2026-12-25T03:59:27+08:00"
     },
     {
       "id": "SOURCE_INSTALL_PIPELINE_SERIAL",
@@ -15817,6 +15828,29 @@
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
     {
+      "id": "ai-provider-credentials-20261225-24",
+      "at": "2026-12-25T03:59:27+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "模型供应商凭据验证和公开列表分开判定（Orca 24）",
+      "detail": "7 家使用受保护的账户接口，Gemini 使用原生接口，OpenAI、SiliconFlow 与支持模型列表的自定义连接对照匿名请求。Codex 必须取得实时账号用量。旧的连接成功标记不沿用。实网仅匿名 GET，8 家 401、Gemini 403、Z.ai 200 正文 1001，均未通过。旧版误判、历史失效、并发、GLM 错误回退和超量有反例。新包构建成功，127 项通过。197 竖屏从服务设置进入，逐个点击十种空 Key 预设并核对布局，空 Key 不发请求由行为测试确认。自定义匿名拒绝、公开列表的两次记录分别可回看，取消后未保存。未动真实凭据，未触发生成及章序整理。硅基旧余额 URL 仍在独立额度链路中，不能用于验证凭据。真账号和全布局未验。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        ".hvigor/outputs/model-complete-20261225-24/buildAuth3.log",
+        ".hvigor/outputs/model-complete-20261225-24-auth/metrics.txt",
+        ".hvigor/outputs/model-complete-20261225-24-auth3/metrics.txt",
+        ".hvigor/outputs/model-complete-20261225-24-auth3",
+        ".hvigor/outputs/model-complete-20261225-24/auth/anonymous.txt",
+        ".hvigor/outputs/model-complete-20261225-24/auth/routes3.txt",
+        ".hvigor/outputs/model-complete-20261225-24/auth/baseline.log",
+        ".hvigor/outputs/model-complete-20261225-24/auth/edge-before.log",
+        ".hvigor/outputs/model-complete-20261225-24/auth/fullD.log",
+        ".hvigor/outputs/model-complete-20261225-24/auth/policy3.log",
+        ".hvigor/outputs/model-complete-20261225-24/auth/i18n3.log",
+        ".hvigor/outputs/model-complete-20261225-24/auth/chrome3.log"
+      ]
+    },
+    {
       "id": "detail-private-reading-20261225",
       "at": "2026-12-25T03:53:43+08:00",
       "itemId": "LIBRARY_PRIVATE_CATEGORIES",
@@ -15828,6 +15862,176 @@
         ".hvigor/outputs/detail-privacy-1225/afterdb-replay.json",
         ".hvigor/outputs/detail-privacy-1225/regular2-identity.json",
         ".hvigor/outputs/detail-privacy-1225/node26-all.log"
+      ]
+    },
+    {
+      "id": "ai-provider-checks-20261225-24",
+      "at": "2026-12-25T03:35:40+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "供应商检查、额度和翻译选模复核（Orca 24）",
+      "detail": "设置的服务入口统一管理模型供应商，漫画翻译保留独立选连接、选模型、管理连接和图片辅助。检查凭据与试用模型分开，检查时仅右侧图标变化，公开列表显示「已获取模型列表」，不能据此认定 Key 或模型可用。额度按连接缓存、刷新，已用占比与相对重置时间分窗显示，真实余额待验。197 竖屏 I2 实测 10 个预设、保留别名、取消、空 Key 鉴权失败与换地址后恢复。10 个检查地址匿名 GET，7 个 401，Gemini 404 未确认带 Key 行为，Command Code 与 OpenCode Go 允许匿名取列表。曾发现 OpenRouter 批处理项误入候选、手填同一地址忽略图片声明及自定义连接冷读丢失 Chat 限制。回放 650 个真实模型，排除 94 个仅批处理条目，已选自定义模型的协议与图片限制随本机加密配置保存，换 Key 失效，备份不带目录提示。197 L 1d398886 核对公开列表、下拉及重进、禁用与翻译草稿，已选 nova-lite-v1 禁用后保留并提示，返回后未提交翻译草稿。检查前中后五处偏移 0 px，七个控件保持可交互。K2 真实鉴权失败后启用最后一个禁用模型出现空白，L 恢复原来的失败提示和重试操作，L2 沿用同一安装时间，点重试后仍能重试。设备截图未捕到请求中间态，未从设备日志确认发包。本地提取实际重试回调和读取逻辑，用 curl 执行匿名请求，首次和重试各一次 GET /v1/models 均返回 401，重复触发合并。临时连接删除，屏幕超时已恢复。构建、原子存储及故障回放、备份检查、语言资源和关联阅读逻辑通过，未使用真实 Key 或请求模型。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        ".hvigor/outputs/model-complete-20261225-24/build18.log",
+        ".hvigor/outputs/model-complete-20261225-24/testL.log",
+        ".hvigor/outputs/model-complete-20261225-24/policyL.log",
+        ".hvigor/outputs/model-complete-20261225-24/replayL.txt",
+        ".hvigor/outputs/model-complete-20261225-24/no-credentials.txt",
+        ".hvigor/outputs/model-complete-20261225-24-l/model-metrics.txt",
+        ".hvigor/outputs/model-complete-20261225-24/cold-before.log",
+        ".hvigor/outputs/model-complete-20261225-24/readerL.log",
+        ".hvigor/outputs/model-complete-20261225-24-f",
+        ".hvigor/outputs/model-complete-20261225-24-i2",
+        ".hvigor/outputs/model-complete-20261225-24-k2",
+        ".hvigor/outputs/model-complete-20261225-24-l/form-metrics.txt",
+        ".hvigor/outputs/model-complete-20261225-24-l",
+        ".hvigor/outputs/model-complete-20261225-24-l2",
+        ".hvigor/outputs/model-complete-20261225-24/retry-action.cjs",
+        ".hvigor/outputs/model-complete-20261225-24/retryL.txt"
+      ]
+    },
+    {
+      "id": "ai-provider-routing-20261225",
+      "at": "2026-12-25T00:21:35+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "模型供应商、连接编辑和可用模型的路由与输入复核",
+      "detail": "197 竖屏签名候选 1ec0efd1。保留原生菜单搜索栏初版点击闪退反例。修正后从设置→服务→大模型服务用加号直达编辑，10 个预设、自定义和 Codex 入口逐项切换。临时连接改名保存重开，换到智谱国内及 Z.ai 国际保留名称并清空旧 Key，返回不保存后原连接不变。用公开目录复核模型页独立路由、取消计费测试、禁用与恢复、系统返回保留草稿。未登录或发起生成，未用真实密钥验证。后续 197 竖屏 3aba44d0 切换为单层供应商半模态。保留 Z.ai 和 Kimi 裁切与透明边距导致文字不齐的两版反例。改用共用行图标位置后 12 项文字均从 x=221 起，实测逐项切换与取消。智谱 GLM 与 Z.ai 去掉地区后缀。空 Key 提示前、中、关闭后测试连接与可用模型行均为 y=1229–1385、1387–1543，文字最多偏移 1 px。Command Code 空 Key 草稿公开目录、模型测试取消、禁用阻断和重进恢复已验。输入未通过：名称、自定义 URL 和面板搜索失焦，重启后进设置首页搜索同样复现，系统报告输入面板关闭，原因未定。未修改输入法。新包未验证键入保存、联网测试连接结果、真实凭据或生成。未验宽屏、横屏、全部次级入口和动效基线。 续查 3aba44d0。名称框于 00:46:08.491 获焦，.531 收到输入面板关闭通知后失焦，.534 才关闭输入会话。空 Key 框触发系统安全键盘，系统终止原输入法进程 13349，回到普通框后豆包输入法进程为 21700，Koma 进程 15310 未变。重新从加号进入，直接输入名称、搜索供应商、输入自定义地址、访问公开目录、保存重开临时连接与设置首页搜索均通过。测试连接前、提示中和关闭后两行坐标一致，临时连接已清理。旧输入法会话为何关闭面板仍未确定。 文案复核 197 竖屏。35b311cf 已验临时连接添加、编辑和删除确认。639b2704 已验服务页「模型供应商」、添加连接、连接名称直接输入、供应商切换保留名称、自定义支持的接口及漫画翻译的翻译模型与管理连接。未使用真实密钥或发起生成，未验证宽屏和横屏。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        ".hvigor/outputs/model-route-20261225-focus",
+        ".hvigor/outputs/model-route-20261225-mark",
+        ".hvigor/outputs/model-route-20261225-inset",
+        ".hvigor/outputs/model-route-20261225-sheet",
+        ".hvigor/outputs/model-route-20261225-final",
+        ".hvigor/outputs/model-route-20261225",
+        ".hvigor/outputs/model-route-20261225-labels",
+        ".hvigor/outputs/model-route-20261225-terms"
+      ]
+    },
+    {
+      "id": "ai-provider-inline-20261224",
+      "at": "2026-12-24T23:27:56+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "新增和编辑连接均可在表单内命名、切换供应商",
+      "detail": "197 上签名候选 81128db3。首版箭头遮住供应商值且列表挤走表单，改后实测加号直达表单，DeepSeek 以个人阅读保存，重开后切智谱国内保留名称、清空密钥。禁用 glm-4.5 后改名为个人阅读专用，再次打开仍禁用。切自定义后取消仍为智谱。滚动进入 Codex 登录表单。仅用本地测试文本，未使用真实密钥，未登录或调用生成接口。仅删除本轮临时连接，核对列表并恢复超时。未验其他屏幕和全部入口。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        ".hvigor/outputs/model-service-inline-20261224",
+        "scripts/test_reader_translation_settings.cjs"
+      ]
+    },
+    {
+      "id": "ai-connection-model-access-20261224",
+      "at": "2026-12-24T23:09:46+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "独立供应商配置和单条连接的模型禁用",
+      "detail": "197 签名候选 5e0b3e28。搜智谱可看到国内和国际。用 Command Code 公开目录实测自定义连接禁用 M2.5 后重开保留，漫画翻译候选从 M2.7 开始。再禁用已选的 M2.7，原值保留并提示，恢复后提示消失。临时连接已删除。未使用真实 Key 或发起生成请求，未测跨重启。本次取消官方根地址的自动补版本例外，旧手填地址也按原文使用。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        ".hvigor/outputs/model-service-policy2-20261224",
+        "scripts/test_reader_translation_settings.cjs",
+        "scripts/test_chapter_order_model_service.cjs"
+      ]
+    },
+    {
+      "id": "ai-unified-openai-endpoint-20261224",
+      "at": "2026-12-24T22:19:44+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "统一章序、漫画翻译和模型列表的地址解析",
+      "detail": "用户要求停用通用的自动补 /v1。方舟 /api/v3 旧路径误加 /v1 的请求测试先失败，三入口改用同一解析后通过。完整端点和查询参数原样使用，模型列表保留从完整生成端点取得同路径目录的能力。新建 OpenAI 使用显式官方默认地址，原表单保存的官方根地址保持原有效请求。ArkTS 构建及 127 项本地回归通过，URL 通过替代传输实测。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        "scripts/test_reader_translation_settings.cjs",
+        "scripts/test_chapter_order_model_service.cjs"
+      ]
+    },
+    {
+      "id": "ai-catalog-configured-endpoint-20261224",
+      "at": "2026-12-24T21:57:06+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "修正章序请求对显式服务路径的处理",
+      "detail": "智谱标准地址被旧代码拼成 /api/paas/v4/v1/chat/completions，已先用请求测试复现，再改为保留配置路径、只追加协议操作名。验证智谱、Gemini、DeepSeek 和火山方舟示例地址、完整端点及查询参数，并保留旧版 OpenAI 官方默认配置的有效路由。ArkTS 构建通过，路由回归使用替代传输。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        "scripts/test_chapter_order_model_service.cjs"
+      ]
+    },
+    {
+      "id": "ai-catalog-product-entry-20261224",
+      "at": "2026-12-24T20:21:47+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "核对首期章节整理入口和请求边界",
+      "detail": "用户确认详情入口、本机单本保存与章节字段，模型由用户主动触发。197 签名候选 20152c4f6c7a7d0fbb 复核《劍尊歸來》目录、菜单、预览与关闭。真实《鬼畜英雄》目录重读本机方案后 91→92，撤销为 91→16。禁止重定向和过期模型配置。197 无兼容模型，真人触发、真机应用后重启和撤销留待实测。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        "scripts/test_shared_reader_chapter_picker.cjs",
+        "scripts/test_chapter_order_model_service.cjs",
+        ".hvigor/outputs/chapter-order-integration-20261224"
+      ]
+    },
+    {
+      "id": "ai-catalog-reader-projection-20261224",
+      "at": "2026-12-24T19:56:38+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "验证有效确认对阅读序列与预加载的影响",
+      "detail": "真实鬼畜英雄 91→92 用同一份结果实现选章、前后章和预加载，四个移动项保留，取消后回到 91→16。保护换源换书、目录过期、单章历史和手动限定项。仅本地回放。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        "scripts/test_shared_reader_chapter_picker.cjs"
+      ]
+    },
+    {
+      "id": "ai-catalog-local-review-20261224",
+      "at": "2026-12-24T19:42:15+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "独立复核目录整理的本地逻辑",
+      "detail": "四部真实目录和 83 项本地行为测试通过。拒绝跨版本、跨组槽位和歧义顺序，编号番外保持独立；本轮仅产生本地预览。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        "scripts/test_chapter_order_tidy.cjs",
+        ".hvigor/outputs/ai-chapter-order-review-20261224/replay.md"
+      ]
+    },
+    {
+      "id": "ai-catalog-local-implementation-20261224",
+      "at": "2026-12-24T17:50:47+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "checkpoint",
+      "title": "启动目录整理本地逻辑",
+      "detail": "Orca #19 负责检测、校验与预览数据。应用入口、网络模型和持久化暂未排期。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md"
+      ]
+    },
+    {
+      "id": "ai-capabilities-offline-feasibility-20261224",
+      "at": "2026-12-24T17:47:07+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "复核真实目录离线原型和应用接入边界",
+      "detail": "四部作品原序回放一致。具名预览和拒绝案例详见专项规划。仅验证离线逻辑与主仓调用链。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md"
+      ]
+    },
+    {
+      "id": "ai-capabilities-plan-20261224",
+      "at": "2026-12-24T17:24:58+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "checkpoint",
+      "title": "记录 AI 能力接口长期方向",
+      "detail": "保留原暂缓决定，补充真实反例、首期验证及扩展边界。仅规划文档。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md"
       ]
     },
     {

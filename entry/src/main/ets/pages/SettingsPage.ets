@@ -568,8 +568,12 @@ function createSettingsSections(): SettingsSection[] {
     },
     {
       key: 'translation', titleKey: 'comic_translation_settings_title',
-      rows: [{ key: 'translation', titleKey: 'comic_translation_settings_title', detailKey: 'settings_pane_translation_detail',
-        leadingIcon: $r('sys.symbol.translate') }],
+      rows: [
+        { key: 'translation', titleKey: 'comic_translation_settings_title', detailKey: 'settings_pane_translation_detail',
+          leadingIcon: $r('sys.symbol.translate') },
+        { key: 'llm-sources', titleKey: 'llm_sources_title', detailKey: '',
+          leadingIcon: $r('sys.symbol.cloud') },
+      ],
     },
     {
       key: 'about',
@@ -820,6 +824,7 @@ export struct SettingsPage {
   @Event onEnhancementModelsChanged: () => void = () => {}
   private imagePreferencesMutation: number = 0
   private searchPreferencesLoaded: boolean = false
+  @Event onModelPage: (page: ModelSourcesTitleAction) => void = () => {}
   @Event onClosePane: () => void = () => {}
   @Local private readerPreferences: ReaderPreferences = DEFAULT_READER_PREFERENCES
   @Local private readerPreferencesReady: boolean = false
@@ -1251,6 +1256,11 @@ export struct SettingsPage {
           key: 'translation',
           titleKey: 'comic_translation_settings_title',
           rows: this.rowsByKeys(['translation']),
+        },
+        {
+          key: 'llm-sources',
+          titleKey: '',
+          rows: this.rowsByKeys(['llm-sources']),
         },
       ]
     }
@@ -3261,8 +3271,9 @@ export struct SettingsPage {
       this.resetReaderPreferences()
     } else if (row.key === 'version' || row.key === 'app-release') {
       this.onOpenSettingsPane('about')
-    } else if (row.key === 'translation') {
-      this.onOpenSettingsPane('translation')
+    } else if (row.key === 'translation' || row.key === 'llm-sources') {
+      // Both settings entries use the same model registry and the existing access policy.
+      this.onOpenSettingsPane(row.key)
     } else if (row.key === 'enhancement-models') {
       this.onOpenSettingsPane('enhancement-models')
     } else if (row.key === 'image-plugins') {
@@ -3280,7 +3291,7 @@ export struct SettingsPage {
       key === 'library-update-interval' || key === 'library-update-wifi-only' || key === 'library-update-charging-only' ||
       key === 'download-auto-new' || key === 'download-auto-unread' || key === 'download-auto-range' ||
       key === 'continuation-enabled' || key === 'continuation-auto-install-source' || key === 'reader-smart-key' ||
-      key === 'translation')
+      key === 'translation' || key === 'llm-sources')
   }
 
   private settingRequiresPro(key: string): boolean {
@@ -3488,12 +3499,13 @@ export struct SettingsPage {
 
   private openSearchResult(result: SettingsSearchResult): void {
     this.getUIContext().getFocusController().clearFocus()
-    if (result.row.key === 'translation' && this.settingRequiresPro(result.row.key)) {
+    if ((result.row.key === 'translation' || result.row.key === 'llm-sources') &&
+      this.settingRequiresPro(result.row.key)) {
       this.showToast(s('membership_pro_required'))
       return
     }
     const navigationRows: string[] = ['komga', 'kavita', 'suwayomi', 'opds', 'webdav', 'sources',
-      'translation', 'enhancement-models', 'diagnostics',
+      'translation', 'llm-sources', 'enhancement-models', 'diagnostics',
       'image-plugins', 'grid-column-width', 'library-categories', 'app-icon']
     // When a full-screen pane covers search, don't flash the root menu and
     // build both lists on the same frame. Wide sheets keep the root visible.
@@ -3893,9 +3905,10 @@ export struct SettingsPage {
     } else if (this.pane === 'translation') {
       KomaTranslationSettingsContent({ inModal: this.inModal, onClose: () => { this.onClosePane() },
         titleAction: this.formTitleAction,
-        onOpenSources: () => { this.onOpenSettingsPane('llm-sources') } })
+        onModelPage: this.onModelPage, onOpenSources: () => { this.onOpenSettingsPane('llm-sources') } })
     } else if (this.pane === 'llm-sources') {
-      KomaTranslationSourcesContent({ inModal: this.inModal, titleAction: this.modelSourcesTitleAction })
+      KomaTranslationSourcesContent({ inModal: this.inModal, titleAction: this.modelSourcesTitleAction,
+        pushPage: this.onModelPage, popPage: this.onClosePane })
     } else if (this.pane === 'enhancement-models') {
       if (this.readerPreferencesReady) {
         ReaderSuperResolutionModelsContent({ preferences: this.readerPreferences, modelsChanged: () => { this.onEnhancementModelsChanged() },
@@ -4025,6 +4038,9 @@ export struct SettingsPage {
   build() {
     if (this.embeddedTracking) {
       this.PaneSettings()
+    } else if (this.pane === 'llm-sources' && this.modelSourcesTitleAction.page === 'models') {
+      KomaTranslationSourcesContent({ inModal: this.inModal, titleAction: this.modelSourcesTitleAction,
+        modelScroller: this.scroller, pushPage: this.onModelPage, popPage: this.onClosePane })
     } else if (this.pane !== 'reader' || this.searchTarget.length === 0 ||
       this.readerPreferencesReady || this.readerPreferencesLoadFailed) {
       // The image group can move the search destination. Attach the List

@@ -1,3 +1,4 @@
+import { findLlmProviderPreset } from '../model/LlmProviderPresets'
 // Ported unchanged from NextE: source identity, capabilities and consumer binding contract.
 import { LlmSourceCapabilities, LlmSourceProfile } from '../model/LlmSourceProfile'
 import {
@@ -20,6 +21,8 @@ class RawLlmSourceProfile {
   displayName: string = ''
   sourceType: string = ''
   baseUrl: string = ''
+  providerPresetId?: string
+  disabledModelIds?: string[]
   sourceRevision: number = 0
   capabilities: RawLlmSourceCapabilities | null = null
   accountIdentityHash: string = ''
@@ -75,8 +78,19 @@ export class LlmSourceProfileCodec {
     value.displayName = raw.displayName
     value.sourceType = raw.sourceType
     value.baseUrl = raw.baseUrl
+    value.providerPresetId = raw.providerPresetId ?? ''
+    value.disabledModelIds = raw.disabledModelIds === undefined ? [] : raw.disabledModelIds
     value.sourceRevision = raw.sourceRevision
     value.capabilities = LlmSourceProfileCodec.capabilities(raw.capabilities)
+    // Presets have no user switches. Rehydrate their current capabilities
+    // without ever adopting an old hand-entered URL as a managed connection.
+    const preset = findLlmProviderPreset(value.providerPresetId)
+    if (preset && preset.baseUrl === value.baseUrl) {
+      value.capabilities.modelCatalog = preset.modelCatalog
+      value.capabilities.responses = preset.responses
+      value.capabilities.imageInput = preset.imageInput
+      value.capabilities.chatCompletions = true
+    }
     value.accountIdentityHash = raw.accountIdentityHash
     value.createdAt = raw.createdAt
     value.updatedAt = raw.updatedAt

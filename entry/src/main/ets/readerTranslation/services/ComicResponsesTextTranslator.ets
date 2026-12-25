@@ -1,3 +1,4 @@
+import { LlmModelRoutes } from '../model/LlmModelRoutes'
 import { CodexOAuthTokenSet } from '../model/CodexOAuth'
 import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from '../model/LlmSourceProfile'
 import { ExperimentalCodexOAuthService } from './ExperimentalCodexOAuthService'
@@ -163,8 +164,10 @@ export class OpenAiApiComicTextTranslator implements ComicTextTranslator {
     sourceRevision: number = 1,
     inputMode: string = COMIC_TEXT_TRANSLATION_INPUT_MULTIMODAL,
     reasoningEffort: string = '',
+    chat: boolean = false,
   ) {
     this.config = new ComicResponsesCallConfig()
+    this.config.chat = chat
     this.config.providerId = sourceProfileId
     this.config.baseUrl = baseUrl
     this.config.accessToken = apiKey
@@ -292,11 +295,16 @@ export class ComicTextTranslatorFactory {
     KomaTranslationSettings.assertRevision(expectedRevision, settings.revision)
     if (!settings.textConfigured()) throw new Error('LLM source is not configured')
     const source = settings.textSource()!
+    if (inputMode === COMIC_TEXT_TRANSLATION_INPUT_MULTIMODAL &&
+      (!settings.multimodal || !LlmModelRoutes.acceptsImage(source.profile, settings.apiModel))) {
+      throw new Error('Image input unavailable for selected model')
+    }
     if (source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL) {
       return new ExperimentalCodexComicTextTranslator(context, settings.apiModel, transport,
         source.profile.sourceProfileId, settings.revision, inputMode, settings.reasoningEffort)
     }
     return new OpenAiApiComicTextTranslator(source.profile.baseUrl, source.apiKey, settings.apiModel,
-      transport, 'llm-source:' + source.profile.sourceProfileId, settings.revision, inputMode, settings.reasoningEffort)
+      transport, 'llm-source:' + source.profile.sourceProfileId, settings.revision, inputMode, settings.reasoningEffort,
+      LlmModelRoutes.api(source.profile, settings.apiModel) === 'chat')
   }
 }

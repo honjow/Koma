@@ -1,3 +1,4 @@
+import type { RouteHint } from './model/LlmModelRoutes'
 import { LlmSourceProfile } from './model/LlmSourceProfile'
 import { LlmSourceProfileCodec } from './services/LlmSourceProfileCodec'
 import { CodexOAuthTokenCodec } from './services/CodexOAuthTokenCodec'
@@ -7,6 +8,8 @@ export class KomaTranslationLlmSource {
   profile: LlmSourceProfile = new LlmSourceProfile()
   apiKey: string = ''
   codexTokens: string = ''
+  // Local encrypted wire format only. Never copied into the editor or backups.
+  selectedRoutes?: RouteHint[]
 
   copy(): KomaTranslationLlmSource {
     const value = new KomaTranslationLlmSource()

@@ -18,6 +18,7 @@ export struct KomaFormTextField {
   @Param validationError: string | undefined = undefined
   @Event change: (value: string) => void = (_value: string) => {}
   @Event submit?: () => void
+  @Event onInputBlur?: () => void
   @Event onInputFocus?: () => void
 
   build() {
@@ -44,6 +45,7 @@ export struct KomaFormTextField {
         .enableAutoFill(this.automaticInputFill)
         .showError(this.validationError)
         .onFocus(() => { this.onInputFocus?.() })
+        .onBlur(() => { this.onInputBlur?.() })
         .onChange((next: string) => {
           this.change(next)
         })

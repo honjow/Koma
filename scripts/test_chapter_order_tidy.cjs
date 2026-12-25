@@ -1,0 +1,280 @@
+// Executes the real ArkTS chapter-order review module through the same
+// TypeScript-to-CommonJS loader style as test_chapter_display_order.cjs.
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
+const base = path.join(__dirname, '../entry/src/main/ets')
+
+function loadModel(relativePath, deps) {
+  const source = fs.readFileSync(path.join(base, relativePath), 'utf8')
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const exported = {}
+  new Function('exports', 'require', js)(exported, id => {
+    if (Object.prototype.hasOwnProperty.call(deps, id)) return deps[id]
+    throw new Error(`Unexpected runtime dependency ${id} in ${relativePath}`)
+  })
+  return exported
+}
+
+const sortOrder = loadModel('model/ChapterSortOrder.ets', {})
+const reading = loadModel('model/ReaderChapterSequence.ets', { './ChapterSortOrder': sortOrder })
+const tidy = loadModel('model/ChapterOrderTidy.ets', { './ReaderChapterSequence': reading })
+
+function chapter(id, title, readingGroup, readingOrder, extra = {}) {
+  return { id, title, readingGroup, readingOrder, continuationEligible: true, ...extra }
+}
+
+function proposal(snapshot, operations, extra = {}) {
+  return {
+    protocolVersion: tidy.CHAPTER_ORDER_PROTOCOL_VERSION,
+    snapshotId: snapshot.snapshotId,
+    generation: snapshot.generation,
+    operations,
+    ...extra,
+  }
+}
+
+function assertRejected(snapshot, candidate, expectedCode) {
+  const before = JSON.stringify(snapshot)
+  const preview = tidy.previewChapterOrderProposal(snapshot, candidate)
+  assert.equal(preview.accepted, false)
+  assert.ok(preview.errors.some(error => error.code === expectedCode),
+    `expected ${expectedCode}, got ${preview.errors.map(error => error.code).join(',')}`)
+  assert.deepEqual(preview.suggestedIds, snapshot.originalIds)
+  assert.deepEqual(preview.moves, [])
+  assert.deepEqual(preview.affected, [])
+  assert.equal(preview.changed, false)
+  assert.equal(JSON.stringify(snapshot), before)
+  return preview
+}
+
+test('local detection reports in-group numerical and edition evidence without reordering or deduplicating', () => {
+  assert.equal(tidy.classifyChapterTitle('第16话番外').family, 'extra')
+  const rows = Object.freeze([
+    chapter('a1', '第1话', 'main', 0),
+    chapter('a3', '第3话', 'main', 1),
+    chapter('a2', '第2话', 'main', 2),
+    chapter('preview', '第2话 试看版', 'main', 3),
+    chapter('dup', '第2话', 'main', 4),
+    chapter('other', '第9话', 'other', 0),
+    chapter('b1', '第10话', 'main', 5),
+  ])
+  const snapshot = tidy.createChapterOrderSnapshot(rows)
+  assert.deepEqual(snapshot.originalIds, ['a1', 'a3', 'a2', 'preview', 'dup', 'other', 'b1'])
+  const analysis = tidy.detectChapterOrderIssues(snapshot)
+  const backward = analysis.findings.filter(item => item.kind === 'backwardJump')
+  assert.equal(backward.length, 1)
+  assert.equal(backward[0].fromId, 'a3')
+  assert.equal(backward[0].toId, 'a2')
+  const sameTitle = analysis.findings.find(item => item.kind === 'sameTitleMultipleIds' && item.title === '第2话')
+  assert.deepEqual(sameTitle.ids, ['a2', 'dup'])
+  assert.ok(analysis.findings.some(item => item.kind === 'mixedEdition' &&
+    item.fromId === 'a2' && item.toId === 'preview'))
+  assert.equal(analysis.sameNumberDifferentEditionCount, 1)
+  assert.equal(analysis.zeroChangeRecommended, false)
+  assert.deepEqual(rows.map(item => item.id), ['a1', 'a3', 'a2', 'preview', 'dup', 'other', 'b1'])
+
+  const duplicateRows = Object.freeze([
+    chapter('twoA', '134话', 'main', 0),
+    chapter('twoB', '134话', 'main', 1),
+  ])
+  const duplicates = tidy.createChapterOrderSnapshot(duplicateRows)
+  const duplicatesAnalysis = tidy.detectChapterOrderIssues(duplicates)
+  assert.equal(duplicatesAnalysis.backwardJumpCount, 0)
+  assert.equal(duplicatesAnalysis.sameTitleMultipleIdsCount, 1)
+  assert.equal(duplicatesAnalysis.zeroChangeRecommended, true)
+  assert.deepEqual(duplicates.originalIds, ['twoA', 'twoB'])
+})
+
+test('accepted local move previews exact IDs, keeps fields and separates picker from continuation neighbours', () => {
+  const rows = Object.freeze([
+    Object.freeze(chapter('m1', '第1话', 'main', 0, { chapterNumber: 1 })),
+    Object.freeze(chapter('m2', '第2话', 'main', 1, { chapterNumber: 2 })),
+    Object.freeze(chapter('o1', '第1话', 'other', 0, { chapterNumber: 1 })),
+  ])
+  const snapshot = tidy.createChapterOrderSnapshot(rows)
+  const preview = tidy.previewChapterOrderProposal(snapshot, proposal(snapshot, [
+    { op: 'moveBlock', ids: ['m1'], after: 'm2', reason: 'local preview' },
+  ]))
+  assert.equal(preview.accepted, true)
+  assert.deepEqual(preview.originalIds, ['m1', 'm2', 'o1'])
+  assert.deepEqual(preview.suggestedIds, ['m2', 'm1', 'o1'])
+  assert.equal(preview.changed, true)
+  assert.equal(preview.zeroChange, false)
+  assert.deepEqual(preview.moves.map(move => move.ids), [['m1']])
+  assert.deepEqual(preview.moves[0].moved[0], {
+    id: 'm1', title: '第1话', oldIndex: 0, newIndex: 1, readingGroup: 'main', readingOrder: 0,
+  })
+  const originalById = new Map(preview.originalItems.map(item => [item.id, item]))
+  for (const item of preview.suggestedItems) {
+    const original = originalById.get(item.id)
+    assert.equal(item.readingGroup, original.readingGroup)
+    assert.equal(item.readingOrder, original.readingOrder)
+    assert.equal(item.continuationEligible, original.continuationEligible)
+    assert.equal(item.title, original.title)
+  }
+  assert.deepEqual(preview.suggestedItems.map(item => item.id), ['m2', 'm1', 'o1'])
+  const moved = preview.affected.find(item => item.id === 'm1')
+  assert.deepEqual(moved.before, {
+    pickerPrev: undefined, pickerNext: 'm2', continuationPrev: undefined, continuationNext: 'm2',
+  })
+  assert.deepEqual(moved.after, {
+    pickerPrev: 'm2', pickerNext: 'o1', continuationPrev: 'm2', continuationNext: undefined,
+  })
+  assert.ok(preview.affected.some(item => item.id === 'm2'))
+  const otherGroup = preview.affected.find(item => item.id === 'o1')
+  assert.equal(otherGroup.before.pickerPrev, 'm2')
+  assert.equal(otherGroup.after.pickerPrev, 'm1')
+  assert.equal(otherGroup.before.continuationPrev, undefined)
+  assert.equal(otherGroup.after.continuationPrev, undefined)
+
+  const zero = tidy.previewChapterOrderProposal(snapshot, proposal(snapshot, []))
+  assert.equal(zero.accepted, true)
+  assert.equal(zero.zeroChange, true)
+  assert.equal(zero.changed, false)
+  assert.deepEqual(zero.suggestedIds, snapshot.originalIds)
+  assert.deepEqual(zero.moves, [])
+  assert.deepEqual(zero.affected, [])
+  const alreadyAdjacent = tidy.previewChapterOrderProposal(snapshot, proposal(snapshot, [
+    { op: 'moveBlock', ids: ['m2'], after: 'm1' },
+  ]))
+  assert.equal(alreadyAdjacent.zeroChange, true)
+  assert.deepEqual(alreadyAdjacent.moves, [])
+  assert.deepEqual(rows.map(item => item.id), ['m1', 'm2', 'o1'])
+})
+
+test('rejections are atomic and cover stale, identity, incomplete, structural and permission bounds', () => {
+  const rows = Object.freeze([
+    chapter('a1', '第1话', 'main', 0),
+    chapter('a2', '第2话', 'main', 1),
+    chapter('a3', '第3话', 'main', 2),
+    chapter('a4', '第4话', 'main', 3),
+    chapter('b1', '第1话', 'other', 0),
+  ])
+  const snapshot = tidy.createChapterOrderSnapshot(rows)
+  const valid = { op: 'moveBlock', ids: ['a3'], after: 'a1' }
+
+  assertRejected(snapshot, { ...proposal(snapshot, [valid]), snapshotId: 'stale' }, 'staleSnapshot')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['missing'], after: 'a1' }]), 'unknownId')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a1'], after: 'missing' }]), 'unknownId')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: [], after: 'a1' }]), 'incompleteOperation')
+  assertRejected(snapshot, proposal(snapshot, [null]), 'incompleteOperation')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a3'] }]), 'incompleteOperation')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'replaceOrder', ids: ['a1'] }]), 'unsupportedOperation')
+  assertRejected(snapshot, proposal(snapshot, [valid, valid]), 'multipleOperationsUnsupported')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a1', 'a2'], after: 'a1' }]), 'cycleDetected')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a1', 'a3'], after: 'a2' }]), 'nonContiguousBlock')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['b1'], after: 'a1' }]), 'crossGroupMove')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a1'], after: 'b1' }]), 'crossGroupMove')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a3', 'a3'], after: 'a1' }]), 'duplicateIdInBlock')
+  assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a3'], after: 'a1', titleRef: '第3话' }]),
+    'titleReferenceUnsupported')
+
+  const duplicateSnapshot = tidy.createChapterOrderSnapshot([
+    chapter('dup', '第1话', 'main', 0),
+    chapter('dup', '第2话', 'main', 1),
+  ])
+  assertRejected(duplicateSnapshot, proposal(duplicateSnapshot, [
+    { op: 'moveBlock', ids: ['dup'], after: 'dup' },
+  ]), 'snapshotDuplicateId')
+
+  const generated = tidy.createChapterOrderSnapshot(rows, { generation: 'resolve-2' })
+  assertRejected(generated, { ...proposal(generated, [valid]), generation: 'resolve-1' }, 'staleGeneration')
+  assertRejected(generated, { ...proposal(generated, [valid]), generation: undefined }, 'staleGeneration')
+
+  const partial = tidy.createChapterOrderSnapshot(rows, { scope: 'partial' })
+  assertRejected(partial, proposal(partial, [valid]), 'partialCatalogUnsupported')
+
+  const manualRows = Object.freeze([
+    chapter('m1', '第1话', 'main', 0),
+    chapter('m2', '第2话', 'main', 1, { continuationEligible: false }),
+    chapter('m3', '第3话', 'main', 2),
+  ])
+  const manualSnapshot = tidy.createChapterOrderSnapshot(manualRows)
+  assertRejected(manualSnapshot, proposal(manualSnapshot, [
+    { op: 'moveBlock', ids: ['m2'], after: 'm1' },
+  ]), 'manualOnlyImmutable')
+  assertRejected(manualSnapshot, proposal(manualSnapshot, [
+    { op: 'moveBlock', ids: ['m3'], after: 'm2' },
+  ]), 'manualOnlyImmutable')
+  assertRejected(manualSnapshot, proposal(manualSnapshot, [
+    { op: 'moveBlock', ids: ['m3'], after: 'm1' },
+  ]), 'manualOnlyContextChanged')
+
+  const editionRows = Object.freeze([
+    chapter('serial144', '第144话', 'main', 0),
+    chapter('tank144', '单行本144话', 'main', 1),
+    chapter('serial145', '第145话', 'main', 2),
+  ])
+  const editionSnapshot = tidy.createChapterOrderSnapshot(editionRows)
+  assertRejected(editionSnapshot, proposal(editionSnapshot, [
+    { op: 'moveBlock', ids: ['tank144'], after: 'serial144' },
+  ]), 'crossEditionAnchor')
+  assertRejected(editionSnapshot, proposal(editionSnapshot, [
+    { op: 'moveBlock', ids: ['tank144'], after: 'serial145' },
+  ]), 'crossEditionAnchor')
+})
+
+test('a local proposal preserves unrelated picker slots and leaves ambiguous source streams alone', () => {
+  const interleaved = tidy.createChapterOrderSnapshot([
+    chapter('a1', '第1话', 'main', 0),
+    chapter('b1', '第1话', 'other', 0),
+    chapter('a2', '第2话', 'main', 1),
+  ])
+  assertRejected(interleaved, proposal(interleaved, [
+    { op: 'moveBlock', ids: ['a1'], after: 'a2' },
+  ]), 'interleavedGroup')
+  const ambiguous = tidy.createChapterOrderSnapshot([
+    chapter('a1', '第1话', 'main', 0),
+    chapter('a3', '第3话', 'main', 1),
+    chapter('a2', '第2话', 'main', 1),
+  ])
+  assertRejected(ambiguous, proposal(ambiguous, [
+    { op: 'moveBlock', ids: ['a3'], after: 'a2' },
+  ]), 'ambiguousReadingSequence')
+})
+
+test('a confirmation only projects the unchanged complete work and restores the source on removal', () => {
+  const rows = [
+    chapter('one', '第1话', 'source-catalog', 0, { chapterNumber: 1 }),
+    chapter('three', '第3话', 'source-catalog', 1, { chapterNumber: 3 }),
+    chapter('two', '第2话', 'source-catalog', 2, { chapterNumber: 2 }),
+    chapter('last', '第4话', 'source-catalog', 3, { chapterNumber: 4 }),
+    chapter('manual', '第0话', 'other', 0, { continuationEligible: false }),
+  ].reverse()
+  const catalog = { sourceId: 'source', workId: 'work', scope: 'complete',
+    sourceOrder: 'newest_first', generation: 'resolved-1', chapters: rows }
+  const snapshot = tidy.createChapterOrderSnapshot(rows, catalog)
+  const draft = proposal(snapshot, [{ op: 'moveBlock', ids: ['three'], after: 'two' }])
+  const confirmed = tidy.ConfirmedChapterOrder.confirm(catalog, draft)
+  assert.ok(confirmed)
+  draft.operations[0].after = 'last'
+  const order = confirmed.resolve(catalog)
+  assert.ok(order)
+  assert.equal(confirmed.resolve({ ...catalog, workId: 'different' }), undefined)
+  assert.equal(confirmed.resolve({ ...catalog, sourceId: 'different' }), undefined)
+  assert.equal(confirmed.resolve({ ...catalog, scope: 'partial', chapters: [rows[1]] }), undefined)
+  assert.equal(confirmed.resolve({ ...catalog, generation: 'resolved-2' }), undefined)
+  assert.equal(confirmed.resolve({ ...catalog, chapters: rows.slice(1) }), undefined)
+  assert.equal(tidy.ConfirmedChapterOrder.confirm(catalog, proposal(snapshot, [])), undefined)
+
+  const before = JSON.stringify(rows)
+  const baseline = reading.readerChapterNavigation(rows, 'one', catalog.sourceOrder)
+  const projected = reading.readerChapterNavigation(rows, 'one', catalog.sourceOrder, undefined, order)
+  assert.deepEqual(projected.chapterIds, ['one', 'two', 'three', 'last', 'manual'])
+  assert.deepEqual(projected.continuationChapterIds, ['one', 'two', 'three', 'last'])
+  assert.deepEqual(reading.readerChapterNavigation(rows, 'manual', catalog.sourceOrder, undefined, order)
+    .continuationChapterIds, ['manual'])
+  assert.strictEqual(projected.picker[1], rows.find(row => row.id === 'two'))
+  assert.equal(reading.firstReaderChapter(rows, catalog.sourceOrder, id => id === 'one', undefined, order).id, 'two')
+  assert.equal(reading.firstReaderChapter(rows, catalog.sourceOrder, id => id === 'one').id, 'three')
+  const sort = { basis: 'name', locale: 'zh-CN' }
+  assert.deepEqual(reading.readerChapterNavigation(rows, 'one', catalog.sourceOrder, sort, order),
+    reading.readerChapterNavigation(rows, 'one', catalog.sourceOrder, sort))
+  assert.deepEqual(reading.readerChapterNavigation(rows, 'one', catalog.sourceOrder), baseline)
+  assert.equal(JSON.stringify(rows), before)
+})
