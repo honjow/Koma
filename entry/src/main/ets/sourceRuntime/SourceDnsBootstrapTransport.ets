@@ -16,8 +16,14 @@ export interface SourceDnsBootstrapResult extends SourceRcpHopResponse {
 }
 interface SourceDnsBootstrapPlan { packageIdentity: string; address: string; result: SourceDnsBootstrapResult }
 
+interface PendingDnsBootstrap {
+  promise: Promise<SourceDnsBootstrapResult>
+  callers: Set<() => boolean>
+}
+
 const DNS_BOOTSTRAP_LIMIT: number = 64 * 1024
 const dnsPlans = new WeakMap<SourceDnsBootstrap, SourceDnsBootstrapPlan>()
+const pendingDnsPlans = new WeakMap<SourceDnsBootstrap, Map<string, PendingDnsBootstrap>>()
 
 export function sourceDnsOverride(value: Object): SourceDnsOverride {
   if (value === null || Array.isArray(value) || typeof value !== 'object') throw new SourceDnsTransportFailure('invalid_request')
@@ -85,7 +91,63 @@ export async function initializeSourceDnsBootstrap(initUrl: string, scope: Sourc
   // Pending initialization is still bound to the caller's settings revision.
   const cached = dnsPlans.get(scope.policy)
   if (cached?.packageIdentity === scope.packageIdentity) return cached.result
-  let nextUrl = publicUrl(initUrl).toString()
+  const normalizedUrl = publicUrl(initUrl).toString()
+  const dedupKey = `${scope.packageIdentity}|${normalizedUrl}`
+  let policyPending = pendingDnsPlans.get(scope.policy)
+  if (policyPending === undefined) {
+    policyPending = new Map<string, PendingDnsBootstrap>()
+    pendingDnsPlans.set(scope.policy, policyPending)
+  }
+  let entry = policyPending.get(dedupKey)
+  if (entry === undefined) {
+    const callers = new Set<() => boolean>()
+    callers.add(scope.current)
+    const sharedCurrent = (): boolean => {
+      for (const caller of callers) {
+        if (caller()) return true
+      }
+      return false
+    }
+    const sharedScope: SourceDnsBootstrapScope = {
+      policy: scope.policy,
+      packageIdentity: scope.packageIdentity,
+      current: sharedCurrent,
+    }
+    const mapRef = policyPending
+    const promise = performSourceDnsBootstrap(normalizedUrl, sharedScope, timeoutMs)
+    const cleanup = (): void => {
+      if (mapRef.get(dedupKey)?.promise === promise) mapRef.delete(dedupKey)
+    }
+    promise.then(cleanup, cleanup)
+    entry = { promise, callers }
+    policyPending.set(dedupKey, entry)
+  } else {
+    entry.callers.add(scope.current)
+  }
+  let timer: number | undefined = undefined
+  const started = Date.now()
+  try {
+    const cancelled = new Promise<SourceDnsBootstrapResult>((_resolve, reject): void => {
+      timer = setInterval((): void => {
+        if (!scope.current()) {
+          reject(new SourceDnsTransportFailure('source_request_cancelled', true))
+        } else if (Date.now() - started >= timeoutMs) {
+          reject(new SourceDnsTransportFailure('timeout', true))
+        }
+      }, 50)
+    })
+    const result = await Promise.race([entry.promise, cancelled])
+    requireCurrent(scope, true)
+    return result
+  } finally {
+    if (timer !== undefined) clearInterval(timer)
+    entry.callers.delete(scope.current)
+  }
+}
+
+async function performSourceDnsBootstrap(normalizedUrl: string, scope: SourceDnsBootstrapScope,
+  timeoutMs: number): Promise<SourceDnsBootstrapResult> {
+  let nextUrl = normalizedUrl
   const started = Date.now()
   for (let redirects = 0; ; redirects += 1) {
     requireCurrent(scope, redirects > 0)

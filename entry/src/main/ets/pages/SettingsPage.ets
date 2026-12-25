@@ -16,7 +16,13 @@ import { komaSheetOptions, komaToastOptions, komaPromptDialogOptions, komaAlertO
 import { FormTitleActionState } from '../state/FormTitleActionState'
 import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import { LibraryAutomationSettingRow, LIBRARY_AUTOMATION_SETTING_KEYS } from '../components/LibraryAutomationSettingRow'
-import { LibraryAutomationPreferences, defaultLibraryAutomationPreferences } from '../model/LibraryAutomationPolicy'
+import {
+  LibraryAutomationPreferences,
+  LIBRARY_UPDATE_SOURCE_CONCURRENCY_MAX,
+  LIBRARY_UPDATE_SOURCE_CONCURRENCY_MIN,
+  defaultLibraryAutomationPreferences,
+  normalizeLibraryUpdateSourceConcurrency,
+} from '../model/LibraryAutomationPolicy'
 import { AppearanceState, connectAppearanceState, isCustomAppearanceAccentColor, MangaDetailEntryMode,
   MangaDetailTransitionMode } from '../state/AppearanceState'
 import { BOTTOM_BAR_DISPLAY_LABELS, BOTTOM_BAR_DISPLAY_OPTIONS, BottomBarDisplayMode } from '../model/BottomBarDisplayMode'
@@ -458,6 +464,10 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.doc_plaintext') },
         { key: 'library-update-skip', titleKey: 'automation_update_skip', detailKey: 'automation_update_skip',
           leadingIcon: $r('sys.symbol.arrow_right_to_line') },
+        { key: 'library-update-source-concurrency',
+          titleKey: 'settings_row_library_update_source_concurrency_title',
+          detailKey: 'settings_row_library_update_source_concurrency_detail',
+          leadingIcon: $r('sys.symbol.slider_horizontal_2_square') },
         { key: 'library-update-wifi-only', titleKey: 'automation_update_wifi', detailKey: 'automation_update_wifi',
           leadingIcon: $r('sys.symbol.wifi') },
         { key: 'library-update-charging-only', titleKey: 'automation_update_charging', detailKey: 'automation_update_charging',
@@ -1196,6 +1206,7 @@ export struct SettingsPage {
             'library-update-range',
             'library-update-work-info',
             'library-update-skip',
+            'library-update-source-concurrency',
           ]),
         },
         {
@@ -3336,6 +3347,16 @@ export struct SettingsPage {
         header: 'aligned-list', leadingIcon: row.leadingIcon, value: this.readerPreloadPages,
         min: READER_PRELOAD_MIN_PAGES, max: READER_PRELOAD_MAX_PAGES,
         onCommit: (value: number): void => { this.saveReaderPreloadPages(value) } })
+    } else if (row.key === 'library-update-source-concurrency') {
+      SettingSlider({ sliderId: row.key + '-slider', title: this.rowTitle(row), subtitle: this.rowBaseDetail(row),
+        leadingIcon: row.leadingIcon,
+        value: normalizeLibraryUpdateSourceConcurrency(this.automationPolicy.updatePerSourceConcurrency),
+        min: LIBRARY_UPDATE_SOURCE_CONCURRENCY_MIN, max: LIBRARY_UPDATE_SOURCE_CONCURRENCY_MAX,
+        onCommit: (value: number): void => {
+          this.saveAutomationPolicy((policy: LibraryAutomationPreferences): void => {
+            policy.updatePerSourceConcurrency = normalizeLibraryUpdateSourceConcurrency(value)
+          })
+        } })
     } else if (row.key === 'download-concurrency') {
       SettingSlider({ sliderId: row.key + '-slider', title: this.rowTitle(row), subtitle: this.rowBaseDetail(row),
         leadingIcon: row.leadingIcon, value: this.downloadSourceConcurrencyPending ?? this.downloadSourceConcurrencyLimit,

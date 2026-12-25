@@ -3537,6 +3537,10 @@
     { "name": "backup_scope_separator", "value": "、" },
     { "name": "backup_part_art", "value": "封面" },
     { "name": "backup_restore_covers_only", "value": "只還原本機已有作品的自訂封面，略過未配對的作品。書架和閱讀進度不變。" },
-    { "name": "backup_part_policy", "value": "將取代所選資料。未選書架時，封面與筆記僅套用至本機相同作品，其餘會略過。" }
+    { "name": "backup_part_policy", "value": "將取代所選資料。未選書架時，封面與筆記僅套用至本機相同作品，其餘會略過。" },
+    { "name": "settings_row_library_update_source_concurrency_title", "value": "單書源更新並行數" },
+    { "name": "settings_row_library_update_source_concurrency_detail", "value": "單個書源檢查更新時的最大並行數（1–10）" },
+    { "name": "source_update_concurrency_follow_global", "value": "跟隨全域（%s）" },
+    { "name": "source_update_concurrency_save_failed", "value": "儲存更新並行數失敗" }
   ]
 }

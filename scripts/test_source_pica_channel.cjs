@@ -4,6 +4,10 @@ const fs = require('node:fs')
 const path = require('node:path')
 const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const root = path.resolve(__dirname, '../entry/src/main/ets')
+const sessionCleanups = []
+test.afterEach(() => {
+  while (sessionCleanups.length > 0) sessionCleanups.pop()()
+})
 function load(file, imports, suffix = '') {
   const exports = {}
   const js = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8') + suffix, {
@@ -36,15 +40,15 @@ function fixture({ sdkApiVersion = 26, sourceId = 'com.picacomic.koma' } = {}) {
   const rcp = { Request, createSession(options) {
     const session = { options, closed: false }
     sessions.push(session)
-    let cancelled = false
-    return { cancel() { cancelled = true }, close() { session.closed = true }, async fetch(request) {
+    const cancelled = new Set()
+    return { cancel(request) { cancelled.add(request) }, close() { session.closed = true }, async fetch(request) {
       requests.push(request)
       const reply = replies.shift() ?? { status: 200, text: '{}' }
       if (reply.before) await reply.before()
-      if (cancelled) throw { code: 1007900042 }
+      if (cancelled.has(request)) throw { code: 1007900042 }
       const buffer = Buffer.from(reply.bytes ?? reply.text ?? '')
       if (request.destination) request.destination(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength))
-      if (cancelled) throw { code: 1007900042 }
+      if (cancelled.has(request)) throw { code: 1007900042 }
       return { statusCode: reply.status, headers: reply.headers ?? {} }
     } }
   } }
@@ -56,6 +60,7 @@ function fixture({ sdkApiVersion = 26, sourceId = 'com.picacomic.koma' } = {}) {
       const b = require('node:zlib').gunzipSync(Buffer.from(bytes)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
     } },
   })
+  sessionCleanups.push(() => rcpTransport.closePooledSourceRcpSessions())
   const website = load('sourceRuntime/SourceWebsitePolicy.ets', { '@kit.ArkTS': ark })
   const channel = load('sourceRuntime/SourceDnsBootstrapTransport.ets', {
     './SourceWebsitePolicy': website,
@@ -97,6 +102,7 @@ function fixture({ sdkApiVersion = 26, sourceId = 'com.picacomic.koma' } = {}) {
     return channel.initializeSourceDnsBootstrap('http://68.183.234.72/init', scope, 15000)
   }
   return { channel, website, features, ark, scope, identity, requests, replies, addresses, sessions, imports, run, initialize,
+    rcpTransport,
     ordinary: () => ordinary, setAlive: v => { alive = v }, setAllowed: v => { allowed = v },
     setResolver: fn => { resolveAddress = fn },
     setRevision: v => { revision = v }, setCredentials: v => { credentialAllowed = v },
@@ -283,6 +289,55 @@ test('cancellation while resolving a channel hostname releases the request and n
   assert.equal(f.requests.length, 1) // only the completed unsigned initialization
 })
 
+test('pooled RCP sessions reuse connections by profile and IP while freshHttp11 stays isolated', async () => {
+  const f = fixture()
+  try {
+    f.replies.push({ status: 200, text: 'a' }, { status: 200, text: 'b' }, { status: 200, text: 'c' }, { status: 200, text: 'd' })
+    await f.rcpTransport.requestSourceRcpHop('https://example.invalid/1', 'GET', {}, '', 5000, () => true)
+    await f.rcpTransport.requestSourceRcpHop('https://example.invalid/2', 'GET', {}, '', 5000, () => true)
+    assert.equal(f.sessions.length, 1)
+    assert.deepEqual(f.sessions[0].options, { connectionConfiguration: { maxConnectionsPerHost: 10, maxTotalConnections: 32 } })
+    assert.equal(f.sessions[0].closed, false)
+    await f.rcpTransport.requestSourceRcpHop('https://example.invalid/3', 'GET', {}, '', 5000, () => true, { ip: '192.0.2.1' })
+    assert.equal(f.sessions.length, 2)
+    await f.rcpTransport.requestSourceRcpHop('https://example.invalid/4', 'GET', {}, '', 5000, () => true, { freshHttp11: true })
+    assert.equal(f.sessions.length, 3)
+    assert.equal(f.sessions[2].options, undefined)
+    assert.equal(f.sessions[2].closed, true)
+  } finally {
+    f.rcpTransport.closePooledSourceRcpSessions()
+  }
+  assert.equal(f.sessions[0].closed, true)
+  assert.equal(f.sessions[1].closed, true)
+})
+
+test('concurrent DNS bootstrap initialization deduplicates network GET and isolates single caller cancellation', async () => {
+  const f = fixture()
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  f.replies.push({ status: 200, text: '{"status":"ok","addresses":["channel.example"]}', before: () => gate })
+  let aliveA = true
+  let aliveB = true
+  const scopeA = { ...f.scope, current: () => aliveA }
+  const scopeB = { ...f.scope, current: () => aliveB }
+  try {
+    const first = f.channel.initializeSourceDnsBootstrap('http://68.183.234.72/init', scopeA, 15000)
+    const second = f.channel.initializeSourceDnsBootstrap('http://68.183.234.72/init', scopeB, 15000)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(f.requests.length, 1)
+    aliveA = false
+    const cancelled = assert.rejects(first, err => err.fixedCode === 'source_request_cancelled')
+    release()
+    await cancelled
+    const ok = await second
+    assert.equal(ok.status, 200)
+    assert.equal(ok.dnsOverride.kind, 'dns_bootstrap_v1')
+    assert.equal(f.requests.length, 1)
+  } finally {
+    f.rcpTransport.closePooledSourceRcpSessions()
+  }
+})
+
 test('the actual image descriptor and Reader byte path consume the same DNS plan for same-domain images', async () => {
   const f = fixture(), initialized = await f.initialize('channel.example')
   const source = fs.readFileSync(path.join(root, 'model/ReaderPageSourceAdapter.ets'), 'utf8')
@@ -303,4 +358,5 @@ test('the actual image descriptor and Reader byte path consume the same DNS plan
   assert.deepEqual(Buffer.from(await exports.download(descriptor.url, descriptor.headers, 'com.picacomic.koma', descriptor.dnsOverride)), pixels)
   assert.equal(f.requests.at(-1).configuration.dns.dnsRules[0].host, 'storage1.picacomic.com')
   assert.equal(f.requests.at(-1).headers['User-Agent'], 'image-UA')
+  f.rcpTransport.closePooledSourceRcpSessions()
 })

@@ -42,7 +42,7 @@ export function hello(): string
 export function add(a: number, b: number): number
 export function runJsonCall(requestJson: string): string
 export function runJsonCallFromBytes(requestJson: string, wasmBytes: NativeBytes,
-  httpContextJson?: string, sourceId?: string, localCover?: boolean): string
+  httpContextJson?: string, sourceId?: string, localCover?: boolean, maxSameSource?: number): string
 export function payloadByteLimit(): number
 export function runImageProcessor(module: NativeBytes, pixels: NativeBytes, width: number, height: number,
   configuration: string, sourceOwned?: boolean): ImageProcessorResult

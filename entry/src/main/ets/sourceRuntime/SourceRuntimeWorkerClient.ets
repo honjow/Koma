@@ -17,16 +17,20 @@ interface PendingSourceWorkerOperation {
   httpContextJson: string
   browse: boolean
   priority: SourceWorkerPriority
+  maxPerSource: number
   isActive?: () => boolean
   resolve: (value: string) => void
   reject: (reason: Object) => void
 }
 
-// Five library sources plus a slot for an interactive source. Keep the native limit in sync.
-const SOURCE_OPERATION_CONCURRENCY: number = 6
-const activeSources: Set<string> = new Set<string>()
+// Reserve two foreground slots out of twelve total source workers. Keep the native limit in sync.
+const SOURCE_OPERATION_CONCURRENCY: number = 12
+const SOURCE_BACKGROUND_CONCURRENCY: number = 10
+const SOURCE_MAX_PER_SOURCE_CONCURRENCY: number = 10
+const activeSourceCounts: Map<string, number> = new Map<string, number>()
 const pendingOperations: PendingSourceWorkerOperation[] = []
 let activeOperations: number = 0
+let activeBackgroundOperations: number = 0
 let unidentifiedActive: boolean = false
 const LOCAL_COVER_CONCURRENCY: number = 2
 const pendingLocalCovers: (() => Promise<void>)[] = []
@@ -57,9 +61,30 @@ function startWaitingLocalCovers(): void {
   }
 }
 
+function normalizeWorkerMaxPerSource(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 1
+  return Math.min(SOURCE_MAX_PER_SOURCE_CONCURRENCY, Math.max(1, Math.round(value)))
+}
+
+function hasPendingForegroundForSource(sourceId: string): boolean {
+  return pendingOperations.some((operation: PendingSourceWorkerOperation): boolean =>
+    operation.sourceId === sourceId && operation.priority === SourceWorkerPriority.FOREGROUND)
+}
+
 function canAdmit(operation: PendingSourceWorkerOperation): boolean {
   if (unidentifiedActive) return false
-  return operation.sourceId.length === 0 ? activeOperations === 0 : !activeSources.has(operation.sourceId)
+  if (operation.sourceId.length === 0) return activeOperations === 0
+  if (operation.priority === SourceWorkerPriority.BACKGROUND &&
+    activeBackgroundOperations >= SOURCE_BACKGROUND_CONCURRENCY) {
+    return false
+  }
+  const activeForSource = activeSourceCounts.get(operation.sourceId) ?? 0
+  if (activeForSource >= operation.maxPerSource) return false
+  if (operation.priority === SourceWorkerPriority.BACKGROUND &&
+    hasPendingForegroundForSource(operation.sourceId)) {
+    return false
+  }
+  return true
 }
 
 function startWaitingSourceOperations(): void {
@@ -68,10 +93,10 @@ function startWaitingSourceOperations(): void {
     if (first < 0) return
     const sourceId = pendingOperations[first].sourceId
     // Preserve FIFO between different sources. Within one source, an interactive
-    // request may pass covers that have not started. Reader page images retain
-    // foreground priority; running work and native per-source isolation stay intact.
+    // request may pass background work that has not started. Reader page images
+    // retain foreground priority; native per-source caps stay enforced.
     const foreground = pendingOperations.findIndex((operation: PendingSourceWorkerOperation): boolean =>
-      operation.sourceId === sourceId && operation.priority === SourceWorkerPriority.FOREGROUND)
+      operation.sourceId === sourceId && operation.priority === SourceWorkerPriority.FOREGROUND && canAdmit(operation))
     const next = pendingOperations.splice(foreground < 0 ? first : foreground, 1)[0]
     try {
       if (next.isActive !== undefined && !next.isActive()) {
@@ -82,30 +107,38 @@ function startWaitingSourceOperations(): void {
       next.reject(error as Object)
       continue
     }
+    const isBackground = next.priority === SourceWorkerPriority.BACKGROUND
     activeOperations += 1
+    if (isBackground) activeBackgroundOperations += 1
     if (sourceId.length === 0) unidentifiedActive = true
-    else activeSources.add(sourceId)
+    else activeSourceCounts.set(sourceId, (activeSourceCounts.get(sourceId) ?? 0) + 1)
     Promise.resolve().then((): Promise<string> => {
       if (next.isActive !== undefined && !next.isActive()) return Promise.reject(new Error('search_cancelled'))
       return runSourceWorker(next.requestJson, next.wasmBytes, next.httpContextJson, next.browse,
-        next.browse || next.priority === SourceWorkerPriority.BACKGROUND)
+        next.browse || isBackground, next.maxPerSource)
     }).then(next.resolve, next.reject).finally((): void => {
       activeOperations -= 1
+      if (isBackground) activeBackgroundOperations -= 1
       if (sourceId.length === 0) unidentifiedActive = false
-      else activeSources.delete(sourceId)
+      else {
+        const remaining = (activeSourceCounts.get(sourceId) ?? 1) - 1
+        if (remaining <= 0) activeSourceCounts.delete(sourceId)
+        else activeSourceCounts.set(sourceId, remaining)
+      }
       startWaitingSourceOperations()
     })
   }
 }
 
 function enqueueSourceWorker(requestJson: string, wasmBytes: Uint8Array, httpContextJson: string,
-  browse: boolean, priority: SourceWorkerPriority, isActive?: () => boolean): Promise<string> {
+  browse: boolean, priority: SourceWorkerPriority, isActive?: () => boolean, maxPerSource: number = 1): Promise<string> {
   requestJson = sourceRequestWithEnvironment(requestJson)
   const scopeCurrent = SourcePrivateSessionHost.callAdmission(httpContextJson)
   const current = (): boolean => scopeCurrent() && (isActive === undefined || isActive())
   return new Promise<string>((resolve, reject) => {
     pendingOperations.push({ sourceId: sourceRuntimeExecutionSourceId(httpContextJson), requestJson, wasmBytes,
-      httpContextJson: contextWithBodySupport(httpContextJson), browse, priority, isActive: current, resolve, reject })
+      httpContextJson: contextWithBodySupport(httpContextJson), browse, priority,
+      maxPerSource: normalizeWorkerMaxPerSource(maxPerSource), isActive: current, resolve, reject })
     startWaitingSourceOperations()
   })
 }
@@ -114,7 +147,7 @@ function enqueueSourceWorker(requestJson: string, wasmBytes: Uint8Array, httpCon
 // A trapped/cancelled module cannot leave its private-session initializer owned.
 /** @throws 书源任务或结果交接失败时向请求调用方传播。 */
 async function runSourceWorker(requestJson: string, wasmBytes: Uint8Array,
-  httpContextJson: string, browse: boolean, copyOnAdmission: boolean): Promise<string> {
+  httpContextJson: string, browse: boolean, copyOnAdmission: boolean, maxPerSource: number = 1): Promise<string> {
   let publicInitializationAllowed = false
   if (sourceRuntimeExecutionHasDnsBootstrap(httpContextJson)) {
     try {
@@ -134,7 +167,9 @@ async function runSourceWorker(requestJson: string, wasmBytes: Uint8Array,
     if (copyOnAdmission) workerBytes.set(wasmBytes)
     const response = browse
       ? await taskpool.execute(runBrowseSourceOperationTask, requestJson, workerBytes, call.httpContextJson) as string
-      : await taskpool.execute(executeSourceRuntimeRequest, requestJson, workerBytes, call.httpContextJson) as string
+      : (maxPerSource > 1
+        ? await taskpool.execute(executeSourceRuntimeRequest, requestJson, workerBytes, call.httpContextJson, maxPerSource) as string
+        : await taskpool.execute(executeSourceRuntimeRequest, requestJson, workerBytes, call.httpContextJson) as string)
     if (!SourcePrivateSessionHost.webTokenResultIsCurrent(call.id)) {
       const parsed = JSON.parse(response) as Record<string, Object>
       // Preserve the 401 result that invalidated its own session. A late success must not reach the caller.
@@ -153,8 +188,8 @@ async function runSourceWorker(requestJson: string, wasmBytes: Uint8Array,
 
 export function executeSourceRequestInWorker(requestJson: string, wasmBytes: Uint8Array,
   httpContextJson: string, priority: SourceWorkerPriority = SourceWorkerPriority.FOREGROUND,
-  isActive?: () => boolean): Promise<string> {
-  return enqueueSourceWorker(requestJson, wasmBytes, httpContextJson, false, priority, isActive)
+  isActive?: () => boolean, maxPerSource: number = 1): Promise<string> {
+  return enqueueSourceWorker(requestJson, wasmBytes, httpContextJson, false, priority, isActive, maxPerSource)
 }
 
 // Only host cover callers can opt in. A restricted run never owns a private

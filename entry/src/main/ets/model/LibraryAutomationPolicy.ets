@@ -3,10 +3,16 @@ import { ReaderSessionStore } from './ReaderSessionStore'
 import { continuationChapterIds } from './ReaderChapterSequence'
 import { comicUpdateScheduleDue } from './ComicReleaseSchedule'
 
+export const LIBRARY_UPDATE_SOURCE_CONCURRENCY_MIN: number = 1
+export const LIBRARY_UPDATE_SOURCE_CONCURRENCY_MAX: number = 10
+export const LIBRARY_UPDATE_SOURCE_CONCURRENCY_DEFAULT: number = 3
+
 export interface LibraryAutomationPreferences {
   updateWifiOnly: boolean
   updateChargingOnly: boolean
   refreshWorkInfo: boolean
+  updatePerSourceConcurrency?: number
+  updateSourceConcurrencyOverrides?: Record<string, number>
   updateIncludedCategories: string[]
   updateExcludedCategories: string[]
   skipCompleted: boolean
@@ -26,6 +32,8 @@ export function defaultLibraryAutomationPreferences(): LibraryAutomationPreferen
   // New automatic actions are opt-in. Existing manual updates and downloads keep their scope.
   return {
     updateWifiOnly: false, updateChargingOnly: false, refreshWorkInfo: false,
+    updatePerSourceConcurrency: LIBRARY_UPDATE_SOURCE_CONCURRENCY_DEFAULT,
+    updateSourceConcurrencyOverrides: {},
     updateIncludedCategories: [], updateExcludedCategories: [],
     skipCompleted: false, skipNotStarted: false, skipHasUnread: false, skipOutsideReleasePeriod: false,
     manualOnlyComicIds: [],
@@ -33,6 +41,79 @@ export function defaultLibraryAutomationPreferences(): LibraryAutomationPreferen
     downloadIncludedCategories: [], downloadExcludedCategories: [],
     removeAfterRead: -1, cleanupExcludedCategories: [],
   }
+}
+
+export function normalizeLibraryUpdateSourceConcurrency(
+  value: number | undefined,
+  fallback: number = LIBRARY_UPDATE_SOURCE_CONCURRENCY_DEFAULT,
+): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.min(LIBRARY_UPDATE_SOURCE_CONCURRENCY_MAX, Math.max(LIBRARY_UPDATE_SOURCE_CONCURRENCY_MIN, Math.round(value)))
+  }
+  return fallback
+}
+
+export function normalizeLibraryUpdateSourceConcurrencyOverrides(
+  value: Record<string, number> | undefined,
+): Record<string, number> {
+  const result: Record<string, number> = {}
+  if (value === undefined || value === null || typeof value !== 'object' || Array.isArray(value)) return result
+  const keys = Object.keys(value)
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index]
+    const raw = value[key]
+    if (key.length > 0 && typeof raw === 'number' && Number.isFinite(raw)) {
+      result[key] = normalizeLibraryUpdateSourceConcurrency(raw)
+    }
+  }
+  return result
+}
+
+export function libraryUpdateSourceConcurrencyOverride(
+  policy: LibraryAutomationPreferences | undefined,
+  sourceId: string,
+): number | undefined {
+  if (sourceId.length === 0) return undefined
+  const overrides = policy?.updateSourceConcurrencyOverrides
+  if (overrides === undefined || overrides === null || typeof overrides !== 'object' || Array.isArray(overrides)) {
+    return undefined
+  }
+  const raw = overrides[sourceId]
+  return typeof raw === 'number' && Number.isFinite(raw) ? normalizeLibraryUpdateSourceConcurrency(raw) : undefined
+}
+
+export function resolveLibraryUpdateSourceConcurrency(
+  policy: LibraryAutomationPreferences | undefined,
+  sourceId: string,
+): number {
+  const override = libraryUpdateSourceConcurrencyOverride(policy, sourceId)
+  if (override !== undefined) return override
+  return normalizeLibraryUpdateSourceConcurrency(policy?.updatePerSourceConcurrency)
+}
+
+export function setLibraryUpdateSourceConcurrencyOverride(
+  policy: LibraryAutomationPreferences,
+  sourceId: string,
+  concurrency: number | undefined,
+): void {
+  if (sourceId.length === 0) return
+  const next: Record<string, number> = {}
+  const existing = policy.updateSourceConcurrencyOverrides
+  if (existing !== undefined && existing !== null && typeof existing === 'object' && !Array.isArray(existing)) {
+    const keys = Object.keys(existing)
+    for (let index = 0; index < keys.length; index += 1) {
+      const key = keys[index]
+      if (key === sourceId || key.length === 0) continue
+      const raw = existing[key]
+      if (typeof raw === 'number' && Number.isFinite(raw)) {
+        next[key] = normalizeLibraryUpdateSourceConcurrency(raw)
+      }
+    }
+  }
+  if (concurrency !== undefined && Number.isFinite(concurrency)) {
+    next[sourceId] = normalizeLibraryUpdateSourceConcurrency(concurrency)
+  }
+  policy.updateSourceConcurrencyOverrides = next
 }
 
 export function comicMatchesAutomationCategories(comic: Comic, included: string[], excluded: string[]): boolean {

@@ -121,8 +121,8 @@ napi_value RunJsonCall(napi_env env, napi_callback_info info)
 
 napi_value RunJsonCallFromBytes(napi_env env, napi_callback_info info)
 {
-    size_t argc = 5;
-    napi_value argv[5] = {};
+    size_t argc = 6;
+    napi_value argv[6] = {};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
 
     std::string requestJson;
@@ -140,8 +140,19 @@ napi_value RunJsonCallFromBytes(napi_env env, napi_callback_info info)
 
     bool localCover = false;
     if (argc > 4) napi_get_value_bool(env, argv[4], &localCover);
+    uint32_t maxSameSource = 1;
+    if (argc > 5) {
+        napi_valuetype type = napi_undefined;
+        if (napi_typeof(env, argv[5], &type) == napi_ok && type == napi_number) {
+            uint32_t parsed = 1;
+            if (napi_get_value_uint32(env, argv[5], &parsed) == napi_ok && parsed >= 1) {
+                maxSameSource = parsed;
+            }
+        }
+    }
     const std::string response = koma::RunWasmJsonCallFromBytes(requestJson, std::move(wasmBytes),
-        argc > 2 ? GetStringArg(env, argv[2]) : "", argc > 3 ? GetStringArg(env, argv[3]) : "", localCover);
+        argc > 2 ? GetStringArg(env, argv[2]) : "", argc > 3 ? GetStringArg(env, argv[3]) : "", localCover,
+        maxSameSource);
     return CreateUtf8(env, response);
 }
 

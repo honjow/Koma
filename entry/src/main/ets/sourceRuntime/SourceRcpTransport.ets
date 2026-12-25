@@ -23,6 +23,105 @@ export class SourceRcpTransportFailure extends Error {
   }
 }
 
+const SOURCE_RCP_POOL_MAX_SESSIONS: number = 8
+const SOURCE_RCP_POOL_IDLE_MS: number = 30000
+const SOURCE_RCP_POOL_SWEEP_MS: number = 10000
+
+interface PooledRcpSession {
+  key: string
+  session: rcp.Session
+  inFlight: number
+  lastUsedAt: number
+  closing: boolean
+}
+
+const pooledRcpSessions: PooledRcpSession[] = []
+let pooledRcpSweepTimer: number | undefined = undefined
+
+function closeRcpSessionSafely(session: rcp.Session): void {
+  try { session.close() } catch (_error) {}
+}
+
+function stopRcpSweepTimerIfEmpty(): void {
+  if (pooledRcpSessions.length === 0 && pooledRcpSweepTimer !== undefined) {
+    clearInterval(pooledRcpSweepTimer)
+    pooledRcpSweepTimer = undefined
+  }
+}
+
+function sweepIdleRcpSessions(): void {
+  const now = Date.now()
+  for (let index = pooledRcpSessions.length - 1; index >= 0; index -= 1) {
+    const entry = pooledRcpSessions[index]
+    if (entry.inFlight === 0 && (entry.closing || now - entry.lastUsedAt >= SOURCE_RCP_POOL_IDLE_MS)) {
+      pooledRcpSessions.splice(index, 1)
+      closeRcpSessionSafely(entry.session)
+    }
+  }
+  stopRcpSweepTimerIfEmpty()
+}
+
+function ensureRcpSweepTimer(): void {
+  if (pooledRcpSweepTimer !== undefined) return
+  pooledRcpSweepTimer = setInterval((): void => { sweepIdleRcpSessions() }, SOURCE_RCP_POOL_SWEEP_MS)
+}
+
+function acquirePooledRcpSession(key: string): PooledRcpSession | undefined {
+  const now = Date.now()
+  for (let index = 0; index < pooledRcpSessions.length; index += 1) {
+    const entry = pooledRcpSessions[index]
+    if (entry.key === key && !entry.closing) {
+      entry.inFlight += 1
+      entry.lastUsedAt = now
+      return entry
+    }
+  }
+  if (pooledRcpSessions.length >= SOURCE_RCP_POOL_MAX_SESSIONS) {
+    let evictIndex = -1
+    let oldestUsed = Number.MAX_SAFE_INTEGER
+    for (let index = 0; index < pooledRcpSessions.length; index += 1) {
+      const candidate = pooledRcpSessions[index]
+      if (candidate.inFlight === 0 && candidate.lastUsedAt < oldestUsed) {
+        oldestUsed = candidate.lastUsedAt
+        evictIndex = index
+      }
+    }
+    if (evictIndex < 0) return undefined
+    const evicted = pooledRcpSessions.splice(evictIndex, 1)[0]
+    closeRcpSessionSafely(evicted.session)
+  }
+  const session = rcp.createSession({
+    connectionConfiguration: { maxConnectionsPerHost: 10, maxTotalConnections: 32 },
+  })
+  const created: PooledRcpSession = { key, session, inFlight: 1, lastUsedAt: now, closing: false }
+  pooledRcpSessions.push(created)
+  ensureRcpSweepTimer()
+  return created
+}
+
+function releasePooledRcpSession(entry: PooledRcpSession): void {
+  entry.inFlight = Math.max(0, entry.inFlight - 1)
+  entry.lastUsedAt = Date.now()
+  if (entry.closing && entry.inFlight === 0) {
+    const index = pooledRcpSessions.indexOf(entry)
+    if (index >= 0) pooledRcpSessions.splice(index, 1)
+    closeRcpSessionSafely(entry.session)
+    stopRcpSweepTimerIfEmpty()
+  }
+}
+
+export function closePooledSourceRcpSessions(): void {
+  for (let index = pooledRcpSessions.length - 1; index >= 0; index -= 1) {
+    const entry = pooledRcpSessions[index]
+    entry.closing = true
+    if (entry.inFlight === 0) {
+      pooledRcpSessions.splice(index, 1)
+      closeRcpSessionSafely(entry.session)
+    }
+  }
+  stopRcpSweepTimerIfEmpty()
+}
+
 export function sourceRcpPublicUrl(value: string): url.URL {
   let parsed: url.URL
   try { parsed = new url.URL(value) } catch (_error) { throw new SourceRcpTransportFailure('invalid_request') }
@@ -66,7 +165,10 @@ export async function requestSourceRcpHop(fullUrl: string, method: string, heade
   const request = new rcp.Request(fullUrl, method, headers, body.length > 0 ? body : undefined)
   request.configuration = configuration
   if (options.freshHttp11 === true) request.cacheControl = { noCache: true, noStore: true }
-  const session = rcp.createSession()
+  const usePool = options.freshHttp11 !== true
+  const poolKey = `${options.preferHttp11 === true ? 'h11' : 'default'}|${ip ?? ''}`
+  const pooled = usePool ? acquirePooledRcpSession(poolKey) : undefined
+  const session = pooled !== undefined ? pooled.session : rcp.createSession()
   const chunks: Uint8Array[] = []
   let size = 0
   let failure = ''
@@ -118,7 +220,11 @@ export async function requestSourceRcpHop(fullUrl: string, method: string, heade
       throw framing
     }
     throw new SourceRcpTransportFailure(failure.length > 0 ? failure : code === 1007900028 ? 'timeout' : 'network_error', true)
-  } finally { clearInterval(timer); session.close() }
+  } finally {
+    clearInterval(timer)
+    if (pooled !== undefined) releasePooledRcpSession(pooled)
+    else session.close()
+  }
 }
 
 export function sourceRcpResponseText(bytes: ArrayBuffer): string {

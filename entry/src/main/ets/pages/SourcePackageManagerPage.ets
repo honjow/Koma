@@ -27,6 +27,17 @@ import { sourceHasAuthentication } from '../sourceRuntime/SourceAuthenticationSe
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { IncognitoPreferencesStore } from '../model/IncognitoPreferencesStore'
 import { connectIncognitoState, IncognitoState } from '../state/IncognitoState'
+import {
+  LibraryAutomationPreferences,
+  LIBRARY_UPDATE_SOURCE_CONCURRENCY_MAX,
+  LIBRARY_UPDATE_SOURCE_CONCURRENCY_MIN,
+  defaultLibraryAutomationPreferences,
+  libraryUpdateSourceConcurrencyOverride,
+  normalizeLibraryUpdateSourceConcurrency,
+  setLibraryUpdateSourceConcurrencyOverride,
+} from '../model/LibraryAutomationPolicy'
+import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
+import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { compareSourceNames } from '../sourceRuntime/SourceListOrder'
 import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { SourcePresentation, resolveSourcePresentationText } from '../sourceRuntime/SourcePresentation'
@@ -258,6 +269,7 @@ export struct SourcePackageManagerPage {
   @Local private settingDescriptors: SourceSettingDescriptor[] = []
   @Local private settingDraft: SourceSettingsRecord = {}
   @Local private incognito: IncognitoState = connectIncognitoState()
+  @Local private automationPolicy: LibraryAutomationPreferences = defaultLibraryAutomationPreferences()
   @Local private sourceIndexUrl: string = ''
   private sourceIndexUrlEdited: boolean = false
   @Local private sourceIndexRepositories: SourceIndexRepository[] = []
@@ -352,6 +364,7 @@ export struct SourcePackageManagerPage {
   aboutToAppear(): void {
     this.catalogStyle.reset(this.catalogFilters.listStyle)
     configureSourceSettingsStore(this.context())
+    this.refreshAutomationPolicy()
     void prepareSourceHealth(this.context())
     if (this.initialSettingsSourceId.length > 0) this.reload()
     else {
@@ -726,6 +739,7 @@ export struct SourcePackageManagerPage {
     if (!this.sourceSheet.canOpen) return
     // A details sheet needs only the selected source's saved settings.
     this.refreshSavedSettingsCounts(source.id)
+    this.refreshAutomationPolicy()
     this.pendingSourceSheetAction = 'none'
     this.pendingSourceSheetSourceId = ''
     this.sourceSheetRetainedSource = source
@@ -2947,6 +2961,62 @@ export struct SourcePackageManagerPage {
       })
   }
 
+  private refreshAutomationPolicy(): void {
+    void new LibraryAutomationPreferencesStore(this.context()).load()
+      .then((policy: LibraryAutomationPreferences): void => {
+        this.automationPolicy = policy
+      })
+      .catch((_error: Error): void => {})
+  }
+
+  private sourceUpdateConcurrencyChoices(): number[] {
+    const choices: number[] = []
+    for (let value = LIBRARY_UPDATE_SOURCE_CONCURRENCY_MIN; value <= LIBRARY_UPDATE_SOURCE_CONCURRENCY_MAX; value += 1) {
+      choices.push(value)
+    }
+    return choices
+  }
+
+  private sourceUpdateConcurrencyLabel(sourceId: string): string {
+    const override = libraryUpdateSourceConcurrencyOverride(this.automationPolicy, sourceId)
+    if (override !== undefined) return `${override}`
+    return tf('source_update_concurrency_follow_global',
+      normalizeLibraryUpdateSourceConcurrency(this.automationPolicy.updatePerSourceConcurrency))
+  }
+
+  private saveSourceUpdateConcurrency(sourceId: string, concurrency: number | undefined): void {
+    void new LibraryAutomationPreferencesStore(this.context()).update((policy: LibraryAutomationPreferences): void => {
+      setLibraryUpdateSourceConcurrencyOverride(policy, sourceId, concurrency)
+    }).then((policy: LibraryAutomationPreferences): void => {
+      this.automationPolicy = policy
+    }).catch((_error: Error): void => {
+      this.showToast(t('source_update_concurrency_save_failed'))
+    })
+  }
+
+  @Builder
+  private SourceUpdateConcurrencyMenu(sourceId: string, select: (action: () => void) => void) {
+    Menu() {
+      MenuItem({
+        content: tf('source_update_concurrency_follow_global',
+          normalizeLibraryUpdateSourceConcurrency(this.automationPolicy.updatePerSourceConcurrency)),
+        symbolEndIcon: libraryUpdateSourceConcurrencyOverride(this.automationPolicy, sourceId) === undefined
+          ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined,
+      }).onClick(() => {
+        select(() => { this.saveSourceUpdateConcurrency(sourceId, undefined) })
+      })
+      ForEach(this.sourceUpdateConcurrencyChoices(), (value: number) => {
+        MenuItem({
+          content: `${value}`,
+          symbolEndIcon: libraryUpdateSourceConcurrencyOverride(this.automationPolicy, sourceId) === value
+            ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined,
+        }).onClick(() => {
+          select(() => { this.saveSourceUpdateConcurrency(sourceId, value) })
+        })
+      }, (value: number): string => `${value}`)
+    }
+  }
+
   @Builder
   private SourceChangelogEntry(navigation: KomaModalNavigation, candidate: SourcePackageUpdateCandidate | undefined,
     showDivider: boolean) {
@@ -2994,6 +3064,17 @@ export struct SourcePackageManagerPage {
           checked: this.incognito.isSourceEnabled(params.source.id),
           switchAction: (enabled: boolean): void => {
             this.saveSourceIncognito(params.source.id, enabled)
+          },
+        })
+        ListDivider()
+        ConciseListRow({
+          title: t('settings_row_library_update_source_concurrency_title'),
+          leadingIcon: $r('sys.symbol.slider_horizontal_2_square'),
+          trailingText: this.sourceUpdateConcurrencyLabel(params.source.id),
+          trailingDropdown: true,
+          dropdownMenuEnabled: true,
+          dropdownMenuBuilder: (select: (action: () => void) => void) => {
+            this.SourceUpdateConcurrencyMenu(params.source.id, select)
           },
         })
         ListDivider()

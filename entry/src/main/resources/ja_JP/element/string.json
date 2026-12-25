@@ -11746,6 +11746,10 @@
     { "name": "backup_scope_separator", "value": "、" },
     { "name": "backup_part_art", "value": "表紙" },
     { "name": "backup_restore_covers_only", "value": "端末上の一致する作品のカスタム表紙だけを復元します。本棚と読書進捗は変わりません。" },
-    { "name": "backup_part_policy", "value": "選択したデータを置き換えます。本棚を選択しない場合、表紙とメモは端末上の一致する作品にのみ適用されます。" }
+    { "name": "backup_part_policy", "value": "選択したデータを置き換えます。本棚を選択しない場合、表紙とメモは端末上の一致する作品にのみ適用されます。" },
+    { "name": "settings_row_library_update_source_concurrency_title", "value": "ソース別更新同時実行数" },
+    { "name": "settings_row_library_update_source_concurrency_detail", "value": "1つのソースで同時に更新確認する上限（1–10）" },
+    { "name": "source_update_concurrency_follow_global", "value": "全体設定に従う（%s）" },
+    { "name": "source_update_concurrency_save_failed", "value": "更新同時実行数を保存できませんでした" }
   ]
 }

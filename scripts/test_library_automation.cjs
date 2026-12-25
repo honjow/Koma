@@ -120,6 +120,39 @@ async function main() {
   await preferences.update(p => { p.manualOnlyComicIds = [comic.id] })
   store.invalidateLibraryAutomationPolicyCache()
   assert.deepEqual((await preferences.load()).manualOnlyComicIds, [comic.id])
+
+  // Per-source update concurrency defaults, clamping, overrides and rollback.
+  assert.equal((await preferences.load()).updatePerSourceConcurrency, 3)
+  assert.deepEqual((await preferences.load()).updateSourceConcurrencyOverrides, {})
+  assert.equal(policy.normalizeLibraryUpdateSourceConcurrency(undefined), 3)
+  assert.equal(policy.normalizeLibraryUpdateSourceConcurrency(0), 1)
+  assert.equal(policy.normalizeLibraryUpdateSourceConcurrency(99), 10)
+  assert.equal(policy.normalizeLibraryUpdateSourceConcurrency(4.6), 5)
+  assert.equal(policy.normalizeLibraryUpdateSourceConcurrency(Number.NaN), 3)
+  await preferences.update(p => {
+    p.updatePerSourceConcurrency = 20
+    policy.setLibraryUpdateSourceConcurrencyOverride(p, 'source.a', 5)
+    policy.setLibraryUpdateSourceConcurrencyOverride(p, 'source.b', 0)
+  })
+  store.invalidateLibraryAutomationPolicyCache()
+  const loadedConcurrency = await preferences.load()
+  assert.equal(loadedConcurrency.updatePerSourceConcurrency, 10)
+  assert.equal(policy.resolveLibraryUpdateSourceConcurrency(loadedConcurrency, 'source.a'), 5)
+  assert.equal(policy.resolveLibraryUpdateSourceConcurrency(loadedConcurrency, 'source.b'), 1)
+  assert.equal(policy.resolveLibraryUpdateSourceConcurrency(loadedConcurrency, 'source.c'), 10)
+  assert.equal(policy.libraryUpdateSourceConcurrencyOverride(loadedConcurrency, 'source.c'), undefined)
+  await preferences.update(p => {
+    policy.setLibraryUpdateSourceConcurrencyOverride(p, 'source.a', undefined)
+  })
+  assert.equal(policy.libraryUpdateSourceConcurrencyOverride(await preferences.load(), 'source.a'), undefined)
+  assert.equal(policy.resolveLibraryUpdateSourceConcurrency(await preferences.load(), 'source.a'), 10)
+  fail = true
+  await assert.rejects(preferences.update(p => {
+    p.updatePerSourceConcurrency = 2
+    policy.setLibraryUpdateSourceConcurrencyOverride(p, 'source.a', 7)
+  }), /disk full/)
+  assert.equal((await preferences.load()).updatePerSourceConcurrency, 10)
+  assert.equal(policy.libraryUpdateSourceConcurrencyOverride(await preferences.load(), 'source.a'), undefined)
   if (process.argv.includes('--policy-only')) {
     console.log('PASS library update conditions, work exclusion and preference rollback')
     return

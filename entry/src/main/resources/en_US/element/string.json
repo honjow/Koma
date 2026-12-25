@@ -3535,6 +3535,10 @@
     { "name": "backup_scope_separator", "value": ", " },
     { "name": "backup_part_art", "value": "Covers" },
     { "name": "backup_restore_covers_only", "value": "Only custom covers for matching books on this device will be restored. Your library and reading progress will stay unchanged." },
-    { "name": "backup_part_policy", "value": "Selected data will be replaced. Without the library, covers and notes apply only to matching books on this device. Other books are skipped." }
+    { "name": "backup_part_policy", "value": "Selected data will be replaced. Without the library, covers and notes apply only to matching books on this device. Other books are skipped." },
+    { "name": "settings_row_library_update_source_concurrency_title", "value": "Per-source update concurrency" },
+    { "name": "settings_row_library_update_source_concurrency_detail", "value": "Maximum concurrent update checks per source (1–10)" },
+    { "name": "source_update_concurrency_follow_global", "value": "Follow global (%s)" },
+    { "name": "source_update_concurrency_save_failed", "value": "Failed to save update concurrency" }
   ]
 }

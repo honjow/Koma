@@ -4,7 +4,7 @@ import { SourceRuntimeCallResponse } from '../sourceRuntime/NativeSourceRuntime'
 import { sourceRequestWithHostFeatures } from '../sourceRuntime/SourceHostFeatures'
 import { SourceRuntimeRegistryEntry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { diagnoseSourceOperation } from '../sourceRuntime/SourceRuntimeRunner'
-import { executeSourceRequestInWorker } from '../sourceRuntime/SourceRuntimeWorkerClient'
+import { executeSourceRequestInWorker, SourceWorkerPriority } from '../sourceRuntime/SourceRuntimeWorkerClient'
 import { SourceSettingsRecord } from '../sourceRuntime/SourceSettingsStore'
 import { sourceHttpIdentityJson } from '../sourceRuntime/SourceWebSessionStore'
 import { configureSourceRequestPolicy } from '../sourceRuntime/SourceRequestPolicy'
@@ -36,16 +36,23 @@ export interface SourceMangaDetailResponse {
 
 export async function fetchSourceMangaDetail(entry: SourceRuntimeRegistryEntry, mangaId: string,
   mangaUrl: string | undefined, settings: SourceSettingsRecord, requestPurpose: string,
-  operationGuardId?: string): Promise<SourceMangaDetailResponse> {
+  operationGuardId?: string, background: boolean = false, maxPerSource?: number): Promise<SourceMangaDetailResponse> {
   configureSourceRequestPolicy(entry.requestLimits, settings)
   const payload: SourceMangaDetailRequest = { type: 'request', version: 1,
     requestId: `${requestPurpose}-detail-${entry.sourceId}-${Date.now()}`, sourceId: entry.sourceId, operation: 'get_manga',
     args: { mangaId, mangaUrl }, settings, hostHints: { network: true } }
   const request = sourceRequestWithHostFeatures(JSON.stringify(payload), operationGuardId !== undefined)
-  const bytes = new Uint8Array(entry.wasmBytes.byteLength)
-  bytes.set(entry.wasmBytes)
-  const responseJson = await diagnoseSourceOperation(request, () => executeSourceRequestInWorker(request, bytes,
-    sourceHttpIdentityJson(entry, operationGuardId, true, 'get_manga')))
+  const identity = sourceHttpIdentityJson(entry, operationGuardId, true, 'get_manga')
+  let responseJson: string
+  if (background) {
+    // Background queue copies immutable source bytes once at admission.
+    responseJson = await diagnoseSourceOperation(request, () => executeSourceRequestInWorker(request, entry.wasmBytes,
+      identity, SourceWorkerPriority.BACKGROUND, undefined, maxPerSource))
+  } else {
+    const bytes = new Uint8Array(entry.wasmBytes.byteLength)
+    bytes.set(entry.wasmBytes)
+    responseJson = await diagnoseSourceOperation(request, () => executeSourceRequestInWorker(request, bytes, identity))
+  }
   const response = JSON.parse(responseJson) as SourceRuntimeCallResponse
   if (!response.ok) throw new SourceRuntimeError(response, operationGuardId)
   const data = response.data as SourceMangaDetailData | undefined

@@ -196,13 +196,16 @@ async function environment(autoCheckEnabled = true) {
     './BackupRestoreActivity': { BackupRestoreActivity: activity },
     './RemoteServerStore': { RemoteServerStore: class {} },
     './LibraryUpdateService': { ...helpers, LibraryUpdateService: class {
-      constructor(store, registry, persistence, _remote, protectedChapterIds, includeComic, refreshWorkInfo) {
+      constructor(store, registry, persistence, _remote, protectedChapterIds, includeComic, refreshWorkInfo,
+        resolveSourceConcurrency, publicationCacheDir) {
         assert.equal(store, request.libraryStore)
         assert.equal(registry, request.sourceRegistry)
         assert.equal(persistence, request.libraryPersistenceService)
         assert.equal(protectedChapterIds(guardComic), protectedIds)
         if (controls.scopeProbe) (calls.scopeSkips ??= []).push(controls.scopeProbe.map(includeComic))
         ;(calls.workInfo ??= []).push(refreshWorkInfo)
+        ;(calls.sourceConcurrency ??= []).push(resolveSourceConcurrency)
+        ;(calls.publicationCacheDirs ??= []).push(publicationCacheDir)
       }
       async checkLibraryUpdates() {
         calls.service++
@@ -307,6 +310,15 @@ async function main() {
     ['library_update_skip_category', 'library_update_skip_manual_only'],
     [undefined, 'library_update_skip_manual_only'],
   ])
+  await filtered.automation.update(p => {
+    p.updatePerSourceConcurrency = 4
+    p.updateSourceConcurrencyOverrides = { 'source.override': 7 }
+  })
+  await filtered.run('manual')
+  const latestResolver = filtered.calls.sourceConcurrency.at(-1)
+  assert.equal(latestResolver('source.default'), 4)
+  assert.equal(latestResolver('source.override'), 7)
+  assert.equal(filtered.calls.publicationCacheDirs.at(-1), filtered.request.context.filesDir)
 
   const notDue = await environment(false)
   notDue.controls.readGate = deferred()

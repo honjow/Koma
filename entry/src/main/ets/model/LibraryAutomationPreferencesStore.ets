@@ -1,7 +1,12 @@
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
-import { LibraryAutomationPreferences, defaultLibraryAutomationPreferences } from './LibraryAutomationPolicy'
+import {
+  LibraryAutomationPreferences,
+  defaultLibraryAutomationPreferences,
+  normalizeLibraryUpdateSourceConcurrency,
+  normalizeLibraryUpdateSourceConcurrencyOverrides,
+} from './LibraryAutomationPolicy'
 
 export const LIBRARY_AUTOMATION_STORE_NAME: string = 'koma_library_automation_v1'
 export const LIBRARY_AUTOMATION_POLICY_KEY: string = 'automation.policy'
@@ -20,6 +25,8 @@ function normalize(value: LibraryAutomationPreferences): LibraryAutomationPrefer
     updateWifiOnly: value.updateWifiOnly === true,
     updateChargingOnly: value.updateChargingOnly === true,
     refreshWorkInfo: value.refreshWorkInfo === true,
+    updatePerSourceConcurrency: normalizeLibraryUpdateSourceConcurrency(value.updatePerSourceConcurrency),
+    updateSourceConcurrencyOverrides: normalizeLibraryUpdateSourceConcurrencyOverrides(value.updateSourceConcurrencyOverrides),
     updateIncludedCategories: categoryIds(value.updateIncludedCategories),
     updateExcludedCategories: categoryIds(value.updateExcludedCategories),
     skipCompleted: value.skipCompleted === true, skipNotStarted: value.skipNotStarted === true,

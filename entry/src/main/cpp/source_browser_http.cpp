@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <curl/curl.h>
 #include <memory>
@@ -25,6 +26,41 @@ static std::mutex mu;
 static std::unordered_map<std::string, CurlWork *> calls;
 static std::once_flag curlInit;
 static CURLcode globalResult = CURLE_FAILED_INIT;
+struct CurlSharePool {
+  CURLSH *share = nullptr;
+  std::array<std::mutex, CURL_LOCK_DATA_LAST> locks;
+};
+static void curlShareLock(CURL *, curl_lock_data data, curl_lock_access, void *userptr) {
+  auto *pool = static_cast<CurlSharePool *>(userptr);
+  const auto index = static_cast<size_t>(data);
+  if (pool && index < pool->locks.size()) pool->locks[index].lock();
+}
+static void curlShareUnlock(CURL *, curl_lock_data data, void *userptr) {
+  auto *pool = static_cast<CurlSharePool *>(userptr);
+  const auto index = static_cast<size_t>(data);
+  if (pool && index < pool->locks.size()) pool->locks[index].unlock();
+}
+static CURLSH *GetProfileShare(const std::string &profile) {
+  static std::mutex shareMu;
+  // Heap-allocate to avoid static destruction order issues with worker threads.
+  static auto *pools = new std::unordered_map<std::string, std::unique_ptr<CurlSharePool>>();
+  std::lock_guard<std::mutex> lock(shareMu);
+  auto it = pools->find(profile);
+  if (it != pools->end()) return it->second->share;
+  auto pool = std::make_unique<CurlSharePool>();
+  pool->share = curl_share_init();
+  if (!pool->share) return nullptr;
+  curl_share_setopt(pool->share, CURLSHOPT_LOCKFUNC, curlShareLock);
+  curl_share_setopt(pool->share, CURLSHOPT_UNLOCKFUNC, curlShareUnlock);
+  curl_share_setopt(pool->share, CURLSHOPT_USERDATA, pool.get());
+  // Reuse TCP/TLS/DNS per impersonation profile only. Never share cookies.
+  curl_share_setopt(pool->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
+  curl_share_setopt(pool->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
+  curl_share_setopt(pool->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
+  CURLSH *share = pool->share;
+  (*pools)[profile] = std::move(pool);
+  return share;
+}
 static bool str(napi_env e, napi_value v, std::string &o, size_t cap) {
   size_t n = 0;
   if (napi_get_value_string_utf8(e, v, nullptr, 0, &n) != napi_ok || n > cap)
@@ -80,6 +116,10 @@ static void execute(napi_env, void *data) {
     curl_easy_cleanup(c);
     return;
   }
+  if (CURLSH *share = GetProfileShare(w.profile)) {
+    curl_easy_setopt(c, CURLOPT_SHARE, share);
+  }
+  curl_easy_setopt(c, CURLOPT_MAXCONNECTS, 16L);
   w.eligible = true;
   curl_slist *list = nullptr;
   for (const auto &h : w.headers) {

@@ -49,9 +49,23 @@ import {
   mapKavitaChapterToChapter,
   mapKavitaPageToPage,
 } from '../remote/KavitaModels'
-import { OpdsBookDto, OpdsImageDto } from '../remote/OpdsModels'
+import {
+  LibraryPublicationStatusCache,
+  sharedLibraryPublicationStatusCache,
+} from './LibraryPublicationStatusCache'
+import { KavitaClient } from '../remote/KavitaClient'
+import { OpdsClient } from '../remote/OpdsParser'
+import { SuwayomiClient } from '../remote/SuwayomiClient'
+import { WebDavLibraryClient } from './WebDavLibraryClient'
+import {
+  RemoteServerStore,
+  KomgaServerRecord,
+  KavitaServerRecord,
+  WebDavServerRecord,
+  OpdsServerRecord,
+} from './RemoteServerStore'
+import { OpdsBookDto, OpdsImageDto, OpdsParseResult } from '../remote/OpdsModels'
 import { DavResource } from '../remote/WebDavModels'
-import { RemoteServerStore } from './RemoteServerStore'
 import {
   LocalLibraryRefreshComicResult,
   LocalLibraryRefreshService,
@@ -66,20 +80,22 @@ export { countLibraryUpdateNewChapters, LibraryUpdateComicResult, LibraryUpdateP
 
 // Leave capacity in the shared source worker pool for interactive requests.
 const LIBRARY_UPDATE_PROVIDER_CONCURRENCY: number = 5
+const LIBRARY_UPDATE_TOTAL_CONCURRENCY: number = 10
+const LIBRARY_UPDATE_SOURCE_CONCURRENCY_MAX: number = 10
 
-interface LibraryPublicationCheck {
-  mangaId: string
-  mangaUrl: string
-  settingsRevision: string
-  status: MangaStatus
-  checkedAt: number
+interface LibraryUpdateGroup {
+  key: string
+  indices: number[]
+  cursor: number
+  active: number
+  limit: number
 }
 
-const LIBRARY_PUBLICATION_REUSE_MS: number = 5 * 60 * 1000
-const LIBRARY_PUBLICATION_REUSE_LIMIT: number = 4096
-// A network-confirmed status can avoid a second detail request on a quick repeat.
-// Never cache the detail payload or its chapter context across checks.
-const recentPublicationChecks = new WeakMap<SourceRuntimeRegistryEntry, Map<string, LibraryPublicationCheck>>()
+function previousChapterCountForComic(comic: Comic): number {
+  return comic.sourceKind === ComicSourceKind.SUWAYOMI_REMOTE
+    ? comic.sourceMetadata?.sharedChapterIds?.length ?? comic.chapterCount
+    : (comic.chapters.length > 0 ? comic.chapters.length : comic.chapterCount)
+}
 
 function sourceMangaIdFromComic(comic: Comic): string | undefined {
   const sourceRuntimeId = comic.sourceRuntimeId
@@ -424,6 +440,23 @@ export class LibraryUpdateService {
   private protectedChapterIds?: (comic: Comic) => Set<string> | undefined
   private skipComic?: (comic: Comic) => string | undefined
   private refreshWorkInfo: boolean
+  private resolveSourceConcurrency?: (sourceRuntimeId: string) => number
+  private publicationStatusCache?: LibraryPublicationStatusCache
+  private batchRemoteCacheActive: boolean = false
+  private batchKomgaRecord?: Promise<KomgaServerRecord | undefined>
+  private batchKomgaClient?: KomgaClient
+  private batchKomgaClientRecord?: KomgaServerRecord
+  private batchKavitaRecord?: Promise<KavitaServerRecord | undefined>
+  private batchKavitaClient?: KavitaClient
+  private batchKavitaClientRecord?: KavitaServerRecord
+  private batchSuwayomiClients?: Map<string, Promise<SuwayomiClient>>
+  private batchWebDavRecord?: Promise<WebDavServerRecord | undefined>
+  private batchWebDavClient?: WebDavLibraryClient
+  private batchWebDavClientRecord?: WebDavServerRecord
+  private batchOpdsRecord?: Promise<OpdsServerRecord | undefined>
+  private batchOpdsClient?: OpdsClient
+  private batchOpdsClientRecord?: OpdsServerRecord
+  private batchOpdsCatalogs?: Map<string, Promise<OpdsParseResult>>
 
   constructor(
     libraryStore: LibraryStore,
@@ -433,6 +466,8 @@ export class LibraryUpdateService {
     protectedChapterIds?: (comic: Comic) => Set<string> | undefined,
     skipComic?: (comic: Comic) => string | undefined,
     refreshWorkInfo: boolean = false,
+    resolveSourceConcurrency?: (sourceRuntimeId: string) => number,
+    publicationCacheDir?: string,
   ) {
     this.libraryStore = libraryStore
     this.sourceRegistry = sourceRegistry
@@ -441,6 +476,163 @@ export class LibraryUpdateService {
     this.protectedChapterIds = protectedChapterIds
     this.skipComic = skipComic
     this.refreshWorkInfo = refreshWorkInfo
+    this.resolveSourceConcurrency = resolveSourceConcurrency
+    if (publicationCacheDir !== undefined && publicationCacheDir.length > 0) {
+      this.publicationStatusCache = sharedLibraryPublicationStatusCache(publicationCacheDir)
+    }
+  }
+
+  flushPublicationStatusCache(): void {
+    this.publicationStatusCache?.flush()
+  }
+
+  private publicationCache(): LibraryPublicationStatusCache {
+    if (this.publicationStatusCache === undefined) {
+      this.publicationStatusCache = new LibraryPublicationStatusCache()
+    }
+    return this.publicationStatusCache
+  }
+
+  private sourceConcurrencyFor(sourceRuntimeId: string): number {
+    if (this.resolveSourceConcurrency === undefined) return 1
+    const raw = this.resolveSourceConcurrency(sourceRuntimeId)
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1
+    return Math.min(LIBRARY_UPDATE_SOURCE_CONCURRENCY_MAX, Math.max(1, Math.round(raw)))
+  }
+
+  private resetBatchRemoteCache(active: boolean): void {
+    this.batchRemoteCacheActive = active
+    this.batchKomgaRecord = undefined
+    this.batchKomgaClient = undefined
+    this.batchKomgaClientRecord = undefined
+    this.batchKavitaRecord = undefined
+    this.batchKavitaClient = undefined
+    this.batchKavitaClientRecord = undefined
+    this.batchSuwayomiClients = undefined
+    this.batchWebDavRecord = undefined
+    this.batchWebDavClient = undefined
+    this.batchWebDavClientRecord = undefined
+    this.batchOpdsRecord = undefined
+    this.batchOpdsClient = undefined
+    this.batchOpdsClientRecord = undefined
+    this.batchOpdsCatalogs = undefined
+  }
+
+  private loadKomgaForBatch(store: RemoteServerStore): Promise<KomgaServerRecord | undefined> {
+    if (!this.batchRemoteCacheActive) return store.loadKomga()
+    if (this.batchKomgaRecord === undefined) {
+      const pending = store.loadKomga()
+      this.batchKomgaRecord = pending
+      pending.catch((): void => {
+        if (this.batchKomgaRecord === pending) this.batchKomgaRecord = undefined
+      })
+    }
+    return this.batchKomgaRecord
+  }
+
+  private komgaClientForBatch(store: RemoteServerStore, record: KomgaServerRecord): KomgaClient {
+    if (!this.batchRemoteCacheActive) return store.createKomgaClient(record)
+    if (this.batchKomgaClient === undefined || this.batchKomgaClientRecord !== record) {
+      this.batchKomgaClient = store.createKomgaClient(record)
+      this.batchKomgaClientRecord = record
+    }
+    return this.batchKomgaClient
+  }
+
+  private loadKavitaForBatch(store: RemoteServerStore): Promise<KavitaServerRecord | undefined> {
+    if (!this.batchRemoteCacheActive) return store.loadKavita()
+    if (this.batchKavitaRecord === undefined) {
+      const pending = store.loadKavita()
+      this.batchKavitaRecord = pending
+      pending.catch((): void => {
+        if (this.batchKavitaRecord === pending) this.batchKavitaRecord = undefined
+      })
+    }
+    return this.batchKavitaRecord
+  }
+
+  private kavitaClientForBatch(store: RemoteServerStore, record: KavitaServerRecord): KavitaClient {
+    if (!this.batchRemoteCacheActive) return store.createKavitaClient(record)
+    if (this.batchKavitaClient === undefined || this.batchKavitaClientRecord !== record) {
+      this.batchKavitaClient = store.createKavitaClient(record)
+      this.batchKavitaClientRecord = record
+    }
+    return this.batchKavitaClient
+  }
+
+  private suwayomiClientForBatch(store: RemoteServerStore, serverId: string): Promise<SuwayomiClient> {
+    if (!this.batchRemoteCacheActive) return store.suwayomiClient(serverId)
+    if (this.batchSuwayomiClients === undefined) {
+      this.batchSuwayomiClients = new Map<string, Promise<SuwayomiClient>>()
+    }
+    const existing = this.batchSuwayomiClients.get(serverId)
+    if (existing !== undefined) return existing
+    const clients = this.batchSuwayomiClients
+    const pending = store.suwayomiClient(serverId)
+    clients.set(serverId, pending)
+    pending.catch((): void => {
+      if (clients.get(serverId) === pending) clients.delete(serverId)
+    })
+    return pending
+  }
+
+  private loadWebDavForBatch(store: RemoteServerStore): Promise<WebDavServerRecord | undefined> {
+    if (!this.batchRemoteCacheActive) return store.loadWebDav()
+    if (this.batchWebDavRecord === undefined) {
+      const pending = store.loadWebDav()
+      this.batchWebDavRecord = pending
+      pending.catch((): void => {
+        if (this.batchWebDavRecord === pending) this.batchWebDavRecord = undefined
+      })
+    }
+    return this.batchWebDavRecord
+  }
+
+  private webDavClientForBatch(store: RemoteServerStore, record: WebDavServerRecord): WebDavLibraryClient {
+    if (!this.batchRemoteCacheActive) return store.createWebDavClient(record)
+    if (this.batchWebDavClient === undefined || this.batchWebDavClientRecord !== record) {
+      this.batchWebDavClient = store.createWebDavClient(record)
+      this.batchWebDavClientRecord = record
+    }
+    return this.batchWebDavClient
+  }
+
+  private loadOpdsForBatch(store: RemoteServerStore): Promise<OpdsServerRecord | undefined> {
+    if (!this.batchRemoteCacheActive) return store.loadOpds()
+    if (this.batchOpdsRecord === undefined) {
+      const pending = store.loadOpds()
+      this.batchOpdsRecord = pending
+      pending.catch((): void => {
+        if (this.batchOpdsRecord === pending) this.batchOpdsRecord = undefined
+      })
+    }
+    return this.batchOpdsRecord
+  }
+
+  private opdsClientForBatch(store: RemoteServerStore, record: OpdsServerRecord): OpdsClient {
+    if (!this.batchRemoteCacheActive) return store.createOpdsClient(record)
+    if (this.batchOpdsClient === undefined || this.batchOpdsClientRecord !== record) {
+      this.batchOpdsClient = store.createOpdsClient(record)
+      this.batchOpdsClientRecord = record
+    }
+    return this.batchOpdsClient
+  }
+
+  private opdsCatalogForBatch(serverId: string, client: OpdsClient, feedUrl: string): Promise<OpdsParseResult> {
+    if (!this.batchRemoteCacheActive) return client.fetchCatalog(feedUrl)
+    if (this.batchOpdsCatalogs === undefined) {
+      this.batchOpdsCatalogs = new Map<string, Promise<OpdsParseResult>>()
+    }
+    const key = `${serverId}|${feedUrl}`
+    const existing = this.batchOpdsCatalogs.get(key)
+    if (existing !== undefined) return existing
+    const catalogs = this.batchOpdsCatalogs
+    const pending = client.fetchCatalog(feedUrl)
+    catalogs.set(key, pending)
+    pending.catch((): void => {
+      if (catalogs.get(key) === pending) catalogs.delete(key)
+    })
+    return pending
   }
 
   async checkLibraryUpdates(workIds?: Set<string>): Promise<LibraryUpdateSummary> {
@@ -457,53 +649,106 @@ export class LibraryUpdateService {
     const modified = new Map<number, PreparedLibraryUpdate>()
     console.info(`[LibraryUpdate] step=start total=${comics.length}`)
 
-    // The runtime admits one operation per source. Group whole book checks
-    // so one busy source cannot occupy the batch's other slots. Remote
-    // libraries share one configured server per provider, including legacy IDs.
-    const byProvider = new Map<string, number[]>()
-    comics.forEach((comic: Comic, index: number): void => {
-      const provider = providerKindForComic(comic)
-      const key = provider === 'source_runtime' ? `source:${comic.sourceRuntimeId}` : provider
-      const group = byProvider.get(key)
-      if (group === undefined) byProvider.set(key, [index])
-      else group.push(index)
-    })
-    const groups = Array.from(byProvider.values()).sort((left: number[], right: number[]): number =>
-      right.length - left.length)
-    let nextGroup = 0
-    let interrupted = false
-    const worker = async (): Promise<void> => {
-      try {
-        while (!interrupted && nextGroup < groups.length) {
-          const group = groups[nextGroup++]
-          for (const index of group) {
-            if (interrupted || restoreRevision !== BackupRestoreActivity.revision() || BackupRestoreActivity.isRestoring()) return
-            const comic = comics[index]
-            const before = this.skipComic?.(comic) !== undefined ? comic : this.libraryStore.getComic(comic.id)
-            if (before === undefined || !sameComicIdentity(comic, before)) {
-              // A queued book may have left the shelf or moved to another source.
-              results[index] = this.skippedResult(comic, comic.chapterCount, 'library_update_no_new_chapters')
-              continue
-            }
-            results[index] = await this.checkComic(before, (after: Comic, base: Comic): void => {
-              modified.set(index, { before: base, after })
-            })
+    this.resetBatchRemoteCache(true)
+    try {
+      // Group works by provider so busy sources do not crowd out other providers,
+      // while allowing source-runtime groups to run up to their configured limit.
+      const byProvider = new Map<string, LibraryUpdateGroup>()
+      const useConfiguredConcurrency = this.resolveSourceConcurrency !== undefined
+      const maxTotal = useConfiguredConcurrency ? LIBRARY_UPDATE_TOTAL_CONCURRENCY : LIBRARY_UPDATE_PROVIDER_CONCURRENCY
+      comics.forEach((comic: Comic, index: number): void => {
+        const skipReason = this.skipComic?.(comic)
+        if (skipReason !== undefined) {
+          results[index] = this.skippedResult(comic, previousChapterCountForComic(comic), skipReason)
+          return
+        }
+        const provider = providerKindForComic(comic)
+        const key = provider === 'source_runtime' ? `source:${comic.sourceRuntimeId}` : provider
+        let group = byProvider.get(key)
+        if (group === undefined) {
+          const limit = useConfiguredConcurrency && provider === 'source_runtime'
+            ? this.sourceConcurrencyFor(comic.sourceRuntimeId ?? '')
+            : 1
+          group = { key, indices: [index], cursor: 0, active: 0, limit }
+          byProvider.set(key, group)
+        } else {
+          group.indices.push(index)
+        }
+      })
+      const groups = Array.from(byProvider.values()).sort((left: LibraryUpdateGroup, right: LibraryUpdateGroup): number =>
+        right.indices.length - left.indices.length)
+
+      let interrupted = false
+      let activeTotal = 0
+      const errors: Error[] = []
+      const inFlight = new Set<Promise<void>>()
+
+      const pickNextGroup = (): LibraryUpdateGroup | undefined => {
+        let best: LibraryUpdateGroup | undefined = undefined
+        for (let i = 0; i < groups.length; i += 1) {
+          const group = groups[i]
+          if (group.cursor >= group.indices.length || group.active >= group.limit) continue
+          if (best === undefined ||
+            group.active < best.active ||
+            (group.active === best.active &&
+              (group.indices.length - group.cursor) > (best.indices.length - best.cursor))) {
+            best = group
           }
         }
-      } catch (error) {
-        interrupted = true
-        throw error as Error
+        return best
       }
+
+      const launchAvailable = (): void => {
+        while (!interrupted && activeTotal < maxTotal) {
+          if (restoreRevision !== BackupRestoreActivity.revision() || BackupRestoreActivity.isRestoring()) return
+          const group = pickNextGroup()
+          if (group === undefined) return
+          const index = group.indices[group.cursor++]
+          const comic = comics[index]
+          const before = this.libraryStore.getComic(comic.id)
+          if (before === undefined || !sameComicIdentity(comic, before)) {
+            // A queued book may have left the shelf or moved to another source.
+            results[index] = this.skippedResult(comic, comic.chapterCount, 'library_update_no_new_chapters')
+            continue
+          }
+          group.active += 1
+          activeTotal += 1
+          let checkPromise: Promise<LibraryUpdateComicResult>
+          try {
+            checkPromise = this.checkComic(before, (after: Comic, base: Comic): void => {
+              modified.set(index, { before: base, after })
+            })
+          } catch (error) {
+            checkPromise = Promise.reject(error as Object)
+          }
+          const task = checkPromise.then((result: LibraryUpdateComicResult): void => {
+            results[index] = result
+          }, (error: Object): void => {
+            interrupted = true
+            if (errors.length === 0) {
+              errors.push(error instanceof Error ? error : new Error(String(error)))
+            }
+          }).finally((): void => {
+            group.active -= 1
+            activeTotal -= 1
+            inFlight.delete(task)
+          })
+          inFlight.add(task)
+        }
+      }
+
+      // Network workers only prepare proposals. An unexpected failure drains
+      // running requests and leaves the live shelf intact.
+      launchAvailable()
+      while (inFlight.size > 0) {
+        await Promise.race(Array.from(inFlight))
+        if (!interrupted) launchAvailable()
+      }
+      if (errors.length > 0) throw errors[0]
+    } finally {
+      this.resetBatchRemoteCache(false)
+      this.publicationStatusCache?.flush()
     }
-    const workers: Promise<void>[] = []
-    for (let index = 0; index < LIBRARY_UPDATE_PROVIDER_CONCURRENCY && index < groups.length; index += 1) {
-      workers.push(worker())
-    }
-    // Network workers only prepare proposals. An unexpected failure leaves
-    // the live shelf intact even if other requests have already answered.
-    const completed = await Promise.allSettled(workers)
-    const failure = completed.find(result => result.status === 'rejected')
-    if (failure?.status === 'rejected') throw failure.reason as Error
     await BackupRestoreActivity.runWrite(async (): Promise<void> => {
       if (restoreRevision !== BackupRestoreActivity.revision()) throw new Error('library_update_restore_interrupted')
       const applied: Comic[] = []
@@ -644,11 +889,10 @@ export class LibraryUpdateService {
       const isCurrent = (): boolean => this.sourceRegistry.lookup(sourceRuntimeId).entry === entry &&
         sourceRuntimeEntryEnabled(entry) && appSourceSettingsStore.revisionForSource(entry.sourceId) === settingsRevision
       // A source may already have the chapter catalog in its detail response.
-      const work = await this.fetchSourceRuntimeDetail(entry, mangaId, comic, settingsRevision)
+      let work = await this.fetchSourceRuntimeDetail(entry, mangaId, comic, settingsRevision)
       if (!isCurrent()) throw new Error('source_chapters_cancelled')
       const fetchedChapters = await this.fetchSourceRuntimeChapters(entry, mangaId, comic.sourcePath, isCurrent, work?.chapterContext)
       if (!isCurrent()) throw new Error('source_chapters_cancelled')
-      const detail = work?.detail
       // A network check can overlap a removal or a user edit. Merge into the
       // live shelf entry and never recreate a removed or migrated favorite.
       const liveComic = this.libraryStore.getComic(comic.id)
@@ -671,6 +915,11 @@ export class LibraryUpdateService {
       const firstCatalog = previousCatalog === undefined && currentComic.chapters.length === 0
       const addedChapterCount = new Set<string>(remoteIds.filter(
         (chapterId: string): boolean => !localIds.has(chapterId))).size
+      if (work === undefined && addedChapterCount > 0 && !firstCatalog && isCurrent()) {
+        work = await this.fetchSourceRuntimeDetail(entry, mangaId, comic, settingsRevision, true)
+        if (!isCurrent()) throw new Error('source_chapters_cancelled')
+      }
+      const detail = work?.detail
       if (addedChapterCount === 0 || firstCatalog) {
         const nextComic = copyComicShell(currentComic, 'clone_chapters')
         const now = Date.now()
@@ -728,31 +977,19 @@ export class LibraryUpdateService {
   }
 
   private async fetchSourceRuntimeDetail(entry: SourceRuntimeRegistryEntry, mangaId: string,
-    comic: Comic, settingsRevision: string): Promise<SourceMangaDetailResponse | undefined> {
-    const checks = recentPublicationChecks.get(entry)
-    const cached = checks?.get(comic.id)
-    const canReuseStatus = !this.refreshWorkInfo && entry.authentication === undefined
-    if (canReuseStatus && cached !== undefined && cached.mangaId === mangaId &&
-      cached.mangaUrl === comic.sourcePath && cached.settingsRevision === settingsRevision &&
-      cached.status === comic.sourceMetadata?.status) {
-      const age = Date.now() - cached.checkedAt
-      if (age >= 0 && age < LIBRARY_PUBLICATION_REUSE_MS) return undefined
+    comic: Comic, settingsRevision: string, forceFetch: boolean = false): Promise<SourceMangaDetailResponse | undefined> {
+    const cache = this.publicationCache()
+    if (!forceFetch && cache.canSkipDetail(entry, comic, mangaId, settingsRevision, this.refreshWorkInfo, Date.now())) {
+      return undefined
     }
     try {
       const settings = appSourceSettingsStore.loadForSource(entry.sourceId)
-      const work = await fetchSourceMangaDetail(entry, mangaId, comic.sourcePath, settings, 'library-update')
-      const status = work.detail.status
-      if (entry.authentication === undefined && status !== undefined && status !== MangaStatus.UNKNOWN &&
-        appSourceSettingsStore.revisionForSource(entry.sourceId) === settingsRevision) {
-        const currentChecks = recentPublicationChecks.get(entry) ?? new Map<string, LibraryPublicationCheck>()
-        currentChecks.delete(comic.id)
-        if (currentChecks.size >= LIBRARY_PUBLICATION_REUSE_LIMIT) {
-          const oldest = currentChecks.keys().next()
-          if (!oldest.done) currentChecks.delete(oldest.value)
-        }
-        currentChecks.set(comic.id, { mangaId, mangaUrl: comic.sourcePath, settingsRevision,
-          status, checkedAt: Date.now() })
-        recentPublicationChecks.set(entry, currentChecks)
+      const work = this.resolveSourceConcurrency !== undefined
+        ? await fetchSourceMangaDetail(entry, mangaId, comic.sourcePath, settings, 'library-update', undefined, true,
+          this.sourceConcurrencyFor(entry.sourceId))
+        : await fetchSourceMangaDetail(entry, mangaId, comic.sourcePath, settings, 'library-update', undefined, true)
+      if (appSourceSettingsStore.revisionForSource(entry.sourceId) === settingsRevision) {
+        cache.recordDetailResult(entry, comic, mangaId, settingsRevision, work, Date.now())
       }
       return work
     } catch (_error) {
@@ -765,7 +1002,10 @@ export class LibraryUpdateService {
   /** @throws 章节请求失败或目录不完整时向更新流程传播。 */
   private async fetchSourceRuntimeChapters(entry: SourceRuntimeRegistryEntry, mangaId: string, mangaUrl: string,
     isCurrent: () => boolean, chapterContext?: Record<string, Object>): Promise<MangaChapterItem[]> {
-    const catalog = await resolveSourceChapterList(entry, mangaId, mangaUrl, isCurrent, chapterContext)
+    const catalog = this.resolveSourceConcurrency !== undefined
+      ? await resolveSourceChapterList(entry, mangaId, mangaUrl, isCurrent, chapterContext, undefined, true,
+        this.sourceConcurrencyFor(entry.sourceId))
+      : await resolveSourceChapterList(entry, mangaId, mangaUrl, isCurrent, chapterContext, undefined, true)
     if (!catalog.resolved) {
       throw new Error(catalog.reasonCode ?? 'source_chapters_incomplete')
     }
@@ -783,7 +1023,7 @@ export class LibraryUpdateService {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_missing_remote_resource_id'))
     }
     try {
-      const record = await remoteServerStore.loadKomga()
+      const record = await this.loadKomgaForBatch(remoteServerStore)
       if (record === undefined || (comic.remoteServerId !== undefined && record.server.id !== comic.remoteServerId)) {
         return {
           comicId: comic.id,
@@ -795,7 +1035,7 @@ export class LibraryUpdateService {
           message: safeLibraryUpdateFailureCode('server_unavailable'),
         }
       }
-      const client = remoteServerStore.createKomgaClient(record)
+      const client = this.komgaClientForBatch(remoteServerStore, record)
       const books = await client.listBooksForSeries(seriesId)
       const remoteIds = books.map((book: KomgaBookDto): string => createKomgaChapterId(record.server.id, book.id))
       const localIds = comic.chapters.map((chapter: Chapter): string => chapter.id)
@@ -957,7 +1197,7 @@ export class LibraryUpdateService {
       status: 'failed', message: safeLibraryUpdateFailureCode('server_unavailable') }
     if (!this.remoteServerStore || !comic.remoteServerId) return result
     try {
-      const client = await this.remoteServerStore.suwayomiClient(comic.remoteServerId)
+      const client = await this.suwayomiClientForBatch(this.remoteServerStore, comic.remoteServerId)
       const id = suwayomiId(comic.id, client.serverId, 'manga')
       if (String(id) !== comic.remoteResourceId) return result
       const details = await client.details(id, true, false)
@@ -1009,7 +1249,7 @@ export class LibraryUpdateService {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_missing_remote_resource_id'))
     }
     try {
-      const record = await remoteServerStore.loadKavita()
+      const record = await this.loadKavitaForBatch(remoteServerStore)
       if (record === undefined || (comic.remoteServerId !== undefined && record.server.id !== comic.remoteServerId)) {
         return {
           comicId: comic.id,
@@ -1021,7 +1261,7 @@ export class LibraryUpdateService {
           message: safeLibraryUpdateFailureCode('server_unavailable'),
         }
       }
-      const client = remoteServerStore.createKavitaClient(record)
+      const client = this.kavitaClientForBatch(remoteServerStore, record)
       const chapterDtos = this.kavitaVolumeChapters(await client.listVolumes(seriesId))
       const remoteIds = chapterDtos.map((chapter: KavitaChapterDto): string => createKavitaChapterId(record.server.id, chapter.id))
       const localIds = comic.chapters.map((chapter: Chapter): string => chapter.id)
@@ -1096,7 +1336,7 @@ export class LibraryUpdateService {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_missing_remote_resource_id'))
     }
     try {
-      const record = await remoteServerStore.loadOpds()
+      const record = await this.loadOpdsForBatch(remoteServerStore)
       if (record === undefined || (comic.remoteServerId !== undefined && record.server.id !== comic.remoteServerId)) {
         return {
           comicId: comic.id,
@@ -1108,8 +1348,8 @@ export class LibraryUpdateService {
           message: safeLibraryUpdateFailureCode('server_unavailable'),
         }
       }
-      const client = remoteServerStore.createOpdsClient(record)
-      const catalog = await client.fetchCatalog(comic.sourcePath)
+      const client = this.opdsClientForBatch(remoteServerStore, record)
+      const catalog = await this.opdsCatalogForBatch(record.server.id, client, comic.sourcePath)
       const publication = catalog.publications.find((item: OpdsBookDto): boolean => item.id === comic.remoteResourceId)
       if (publication === undefined) {
         return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_missing_remote_resource_id'))
@@ -1194,7 +1434,7 @@ export class LibraryUpdateService {
       return this.skippedResult(comic, previousChapterCount, AppStrings.get('library_update_skip_missing_remote_resource_id'))
     }
     try {
-      const record = await remoteServerStore.loadWebDav()
+      const record = await this.loadWebDavForBatch(remoteServerStore)
       if (record === undefined || (comic.remoteServerId !== undefined && record.server.id !== comic.remoteServerId)) {
         return {
           comicId: comic.id,
@@ -1206,7 +1446,7 @@ export class LibraryUpdateService {
           message: safeLibraryUpdateFailureCode('server_unavailable'),
         }
       }
-      const client = remoteServerStore.createWebDavClient(record)
+      const client = this.webDavClientForBatch(remoteServerStore, record)
       // Refresh the very same directory and page order used in the reader.
       // An unrelated base URL must not silently replace a book with the server root.
       const pathSegments = client.relativeSegments(comic.remoteResourceId)

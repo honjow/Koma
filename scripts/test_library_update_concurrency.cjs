@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
-const { readFileSync } = require('node:fs')
-const { resolve } = require('node:path')
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
+const { tmpdir } = require('node:os')
+const { join, resolve } = require('node:path')
 const { setImmediate: tick } = require('node:timers/promises')
 const { test } = require('node:test')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH ||
@@ -35,25 +36,57 @@ const server = compile(source('../remote/SuwayomiModels'), {
   '../model/ComicModels': models, './PrivateLibraryRequest': compile(source('../remote/PrivateLibraryRequest'), {}),
 })
 const backup = compile(source('BackupRestoreActivity'), {})
-function makeCheck() {
+function createPublicationCacheModule(extraFs = {}) {
+  return compile(source('LibraryPublicationStatusCache'), {
+    '@kit.CoreFileKit': {
+      fileIo: {
+        accessSync: (p) => existsSync(p),
+        readTextSync: (p) => readFileSync(p, 'utf8'),
+        mkdirSync: (p) => mkdirSync(p, { recursive: true }),
+        ...extraFs,
+      },
+    },
+    '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {}, debug() {} } },
+    '../sourceRuntime/SourceRuntimeRegistry': {},
+    './AppFileTextPersistence': { writeAppTextFile: (p, text) => writeFileSync(p, text, 'utf8') },
+    './ComicModels': {},
+    './MangaDetailModels': { MangaStatus: { UNKNOWN: 'unknown', ONGOING: 'ongoing', COMPLETED: 'completed' } },
+    './SourceMangaDetailRequest': {},
+  })
+}
+const publicationCacheModule = createPublicationCacheModule()
+function makeCheck(extraMethods = []) {
   const serviceClass = serviceFile.statements.find(node => node.name?.text === 'LibraryUpdateService')
   const methods = serviceClass.members.filter(node => [
     'checkLibraryUpdates', 'checkComic', 'checkComicContent', 'checkSuwayomiComic', 'skippedResult',
+    'sourceConcurrencyFor', 'resetBatchRemoteCache', 'suwayomiClientForBatch',
+    'loadKomgaForBatch', 'komgaClientForBatch', 'loadKavitaForBatch', 'kavitaClientForBatch',
+    'loadWebDavForBatch', 'webDavClientForBatch', 'loadOpdsForBatch', 'opdsClientForBatch', 'opdsCatalogForBatch',
+    'flushPublicationStatusCache',
+    ...extraMethods,
   ].includes(node.name?.text))
   const helpers = serviceFile.statements.filter(node => [
-    'providerKindForComic', 'createLibraryUpdateStableHash',
+    'providerKindForComic', 'createLibraryUpdateStableHash', 'previousChapterCountForComic',
     'sourceKeyForComic', 'safeLibraryUpdateSourceKey', 'applyPreparedLibraryUpdate',
   ].includes(node.name?.text))
   const settings = serviceFile.statements.filter(node => ts.isVariableStatement(node))
   const { ParallelCheck } = compile(`
     const { AppStrings, BackupRestoreActivity, ComicSourceKind, sameComicIdentity, copyComicShell, assignComicSourceCover,
       newlyAddedChapterIds, summarizeResults, safeLibraryUpdateFailureCode, estimateComicUpdateSchedule,
-      suwayomiComic, suwayomiId, retainSuwayomiChapters } = require('fixture')
+      suwayomiComic, suwayomiId, retainSuwayomiChapters, LibraryPublicationStatusCache,
+      sharedLibraryPublicationStatusCache, normalizeSortKey, updatedComicWithChapters,
+      createKomgaChapterId, mapKomgaBookToChapter, mapKomgaPageToPage, KomgaPageImageKind,
+      createKavitaChapterId, mapKavitaChapterToChapter, mapKavitaPageToPage } = require('fixture')
     ${helpers.map(node => node.getText(serviceFile)).join('\n')}
     ${settings.map(node => node.getText(serviceFile)).join('\n')}
     export class ParallelCheck { ${methods.map(node => node.getText(serviceFile)).join('\n')} }
   `, { fixture: { ...strings, ...report, ...models, ...backup, ...automationPolicy, ...server,
-    ...compile(source('ComicReleaseSchedule'), {}) } })
+    ...publicationCacheModule, ...compile(source('ComicReleaseSchedule'), {}),
+    updatedComicWithChapters: (comic, chapters, now) => ({ ...comic, chapters, chapterCount: chapters.length, updatedAt: now }),
+    createKomgaChapterId: (s, b) => `${s}:${b}`, mapKomgaBookToChapter: (_s, b) => ({ id: b.id }),
+    mapKomgaPageToPage: () => ({}), KomgaPageImageKind: { THUMBNAIL: 't', STREAM: 's' },
+    createKavitaChapterId: (s, c) => `${s}:${c}`, mapKavitaChapterToChapter: (_s, c) => ({ id: String(c.id) }),
+    mapKavitaPageToPage: () => ({}) } })
   return new ParallelCheck()
 }
 
@@ -182,58 +215,218 @@ test('downloading a new Suwayomi chapter before a shelf check preserves its upda
   assert.deepEqual((await update.checkLibraryUpdates()).results[0].addedChapterIds, [key(13)])
 })
 
-test('library checks reuse fresh chapter context and only skip a confirmed recent status', async () => {
+test('library updates honor per-source concurrency, overrides, fairness, and skip pre-filtering', async () => {
+  const makeComics = (sourceId, count) => Array.from({ length: count }, (_, i) => ({
+    id: `${sourceId}${i + 1}`, sourceRuntimeId: sourceId, chapterCount: 1, chapters: [{ id: 'existing' }],
+  }))
+  const comics = [...makeComics('a', 6), ...makeComics('b', 4), { id: 'skip1', sourceRuntimeId: 'c', chapterCount: 1, chapters: [] }]
+  const live = new Map(comics.map(c => [c.id, c]))
+  const pending = new Map()
+  const started = []
+  const update = makeCheck()
+  update.skipComic = comic => comic.id === 'skip1' ? 'manual_only' : undefined
+  update.resolveSourceConcurrency = sourceId => sourceId === 'a' ? 3 : 1
+  update.libraryStore = {
+    listComicSummaries: () => comics, getComic: id => live.get(id), getComicSummary: id => live.get(id),
+    upsertComic: comic => live.set(comic.id, comic),
+  }
+  update.checkComic = (comic) => {
+    started.push(comic.id)
+    return new Promise(resolve => { pending.set(comic.id, resolve) })
+  }
+  const finish = async (id) => {
+    pending.get(id)({ comicId: id, providerKind: 'source_runtime', sourceKey: id[0], status: 'unchanged',
+      previousChapterCount: 1, newChapterCount: 1 })
+    pending.delete(id)
+    await tick()
+  }
+  const batch = update.checkLibraryUpdates()
+  // Fair scheduler gives each source 1 slot before expanding source 'a' up to its limit of 3.
+  assert.deepEqual(started, ['a1', 'b1', 'a2', 'a3'])
+  assert.equal(started.includes('skip1'), false)
+  await finish('a1')
+  assert.equal(started.at(-1), 'a4')
+  await finish('b1')
+  assert.equal(started.at(-1), 'b2')
+  for (const id of [...pending.keys()]) await finish(id)
+  while (pending.size > 0) for (const id of [...pending.keys()]) await finish(id)
+  const summary = await batch
+  assert.equal(summary.skippedCount, 1)
+  assert.equal(summary.unchangedCount, 10)
+
+  // Configured total concurrency caps at 10 even when a single source allows 10 and another allows 4.
+  const many = [...makeComics('x', 8), ...makeComics('y', 6)]
+  const liveMany = new Map(many.map(c => [c.id, c]))
+  const startedMany = []
+  const pendingMany = new Map()
+  const capped = makeCheck()
+  capped.resolveSourceConcurrency = sourceId => sourceId === 'x' ? 8 : 4
+  capped.libraryStore = { listComicSummaries: () => many, getComic: id => liveMany.get(id), getComicSummary: id => liveMany.get(id),
+    upsertComic: comic => liveMany.set(comic.id, comic) }
+  capped.checkComic = comic => {
+    startedMany.push(comic.id)
+    return new Promise(resolve => { pendingMany.set(comic.id, resolve) })
+  }
+  const manyBatch = capped.checkLibraryUpdates()
+  assert.equal(startedMany.length, 10)
+  assert.equal(startedMany.filter(id => id.startsWith('x')).length, 6)
+  assert.equal(startedMany.filter(id => id.startsWith('y')).length, 4)
+  while (pendingMany.size > 0) {
+    for (const [id, resolve] of [...pendingMany.entries()]) {
+      resolve({ comicId: id, providerKind: 'source_runtime', sourceKey: id[0], status: 'unchanged',
+        previousChapterCount: 1, newChapterCount: 1 })
+      pendingMany.delete(id)
+    }
+    await tick()
+  }
+  assert.equal((await manyBatch).unchangedCount, 14)
+})
+
+test('library batch caches private server clients and deduplicates identical OPDS feed fetches', async () => {
+  const counts = { komgaLoad: 0, komgaCreate: 0, opdsLoad: 0, opdsCreate: 0, opdsFetch: 0 }
+  const komgaBooks = [
+    { id: 'k1', sourceKind: models.ComicSourceKind.KOMGA_REMOTE, remoteServerId: 'ks', remoteResourceId: 's1', chapterCount: 1, chapters: [{ id: 'ks:b1' }] },
+    { id: 'k2', sourceKind: models.ComicSourceKind.KOMGA_REMOTE, remoteServerId: 'ks', remoteResourceId: 's2', chapterCount: 1, chapters: [{ id: 'ks:b2' }] },
+  ]
+  const opdsBooks = [
+    { id: 'o1', title: 'O1', sourceKind: models.ComicSourceKind.OPDS_REMOTE, remoteServerId: 'os', remoteResourceId: 'p1', sourcePath: 'https://opds.invalid/feed', chapterCount: 1, chapters: [{ id: 'opds:c1', title: 'O1', pageCount: 1, pages: [{ uri: 'https://opds.invalid/1.jpg' }] }] },
+    { id: 'o2', title: 'O2', sourceKind: models.ComicSourceKind.OPDS_REMOTE, remoteServerId: 'os', remoteResourceId: 'p2', sourcePath: 'https://opds.invalid/feed', chapterCount: 1, chapters: [{ id: 'opds:c2', title: 'O2', pageCount: 1, pages: [{ uri: 'https://opds.invalid/2.jpg' }] }] },
+  ]
+  const comics = [...komgaBooks, ...opdsBooks]
+  const live = new Map(comics.map(c => [c.id, c]))
+  const update = makeCheck(['checkKomgaComic', 'resolveKomgaCoverBackfillUri', 'komgaSeriesIdForComic', 'checkOpdsComic'])
+  update.libraryStore = { listComicSummaries: () => comics, getComic: id => live.get(id), getComicSummary: id => live.get(id),
+    upsertComic: comic => live.set(comic.id, comic) }
+  update.remoteServerStore = {
+    loadKomga: async () => { counts.komgaLoad += 1; return { server: { id: 'ks' } } },
+    createKomgaClient: () => {
+      counts.komgaCreate += 1
+      return { listBooksForSeries: async (id) => [{ id: id === 's1' ? 'b1' : 'b2' }] }
+    },
+    loadOpds: async () => { counts.opdsLoad += 1; return { server: { id: 'os' } } },
+    createOpdsClient: () => {
+      counts.opdsCreate += 1
+      return {
+        fetchCatalog: async (url) => {
+          counts.opdsFetch += 1
+          return {
+            feedUrl: url,
+            publications: [
+              { id: 'p1', title: 'O1' },
+              { id: 'p2', title: 'O2' },
+            ],
+          }
+        },
+        readingPages: async (pub) => [{ href: `https://opds.invalid/${pub.id === 'p1' ? '1' : '2'}.jpg` }],
+      }
+    },
+  }
+  await update.checkLibraryUpdates()
+  assert.deepEqual(counts, { komgaLoad: 1, komgaCreate: 1, opdsLoad: 1, opdsCreate: 1, opdsFetch: 1 })
+  await update.checkLibraryUpdates()
+  assert.deepEqual(counts, { komgaLoad: 2, komgaCreate: 2, opdsLoad: 2, opdsCreate: 2, opdsFetch: 2 },
+    'batch cache clears at end of batch')
+})
+
+test('combined sources always call get_manga while separate sources reuse confirmed status for 24h and backfill on new chapters', async () => {
   const owner = serviceFile.statements.find(node => node.name?.text === 'LibraryUpdateService')
   const methods = owner.members.filter(node => [
     'checkSourceRuntimeComic', 'fetchSourceRuntimeDetail', 'fetchSourceRuntimeChapters', 'skippedResult',
+    'publicationCache', 'sourceConcurrencyFor', 'flushPublicationStatusCache',
   ].includes(node.name?.text))
   const helpers = serviceFile.statements.filter(node => ts.isVariableStatement(node) || [
     'sourceMangaIdFromComic', 'sourceKeyForComic', 'safeLibraryUpdateSourceKey', 'providerKindForComic',
+    'applySourcePublicationMetadata', 'updatedComicWithChapters',
   ].includes(node.name?.text))
-  const events = []
-  let date = 1_000
-  let revision = '0'
-  let detailFails = false
-  const entry = { sourceId: 'fixture', enabled: true }
-  const context = { owner: 'work' }
-  const comic = { id: 'fixture:work', sourceRuntimeId: 'fixture', sourcePath: 'https://fixture.invalid/work',
-    sourceMetadata: { status: 'ongoing' } }
-  const { UpdateCheck } = compile(`
-    const { AppStrings, Date, DiagnosticLogger, MangaStatus, appSourceSettingsStore, sourceRuntimeEntryEnabled,
-      fetchSourceMangaDetail, resolveSourceChapterList, safeLibraryUpdateFailureCode } = require('fixture')
-    ${helpers.map(node => node.getText(serviceFile)).join('\n')}
-    export class UpdateCheck { ${methods.map(node => node.getText(serviceFile)).join('\n')} }
-  `, { fixture: { ...strings, ...report, Date: { now: () => date }, DiagnosticLogger: { debug() {} },
-    MangaStatus: { UNKNOWN: 'unknown' }, sourceRuntimeEntryEnabled: source => source.enabled,
-    appSourceSettingsStore: { revisionForSource: () => revision, loadForSource: () => ({}) },
-    fetchSourceMangaDetail: async () => {
-      events.push('detail')
-      if (detailFails) throw Error('network')
-      return { detail: { status: 'ongoing' }, chapterContext: context }
-    },
-    resolveSourceChapterList: async (_source, _id, _url, isCurrent, chapterContext) => {
-      assert.equal(isCurrent(), true)
-      events.push(chapterContext === context ? 'chapters with context' : 'chapters without context')
-      return { resolved: true, chapters: [] }
-    },
-  } })
-  const update = new UpdateCheck()
-  update.sourceRegistry = { lookup: () => ({ ok: true, entry }) }
-  update.libraryStore = { getComic: () => undefined }
-  const check = async (expected) => {
-    assert.equal((await update.checkSourceRuntimeComic(comic, 1)).status, 'skipped')
-    assert.deepEqual(events.splice(0), expected)
+  const tempDir = mkdtempSync(join(tmpdir(), 'koma-pub-cache-'))
+  try {
+    const events = []
+    let date = 10_000
+    let revision = '0'
+    let detailFails = false
+    let provideContext = true
+    let remoteChapters = [{ id: 'ch1', title: 'Ch 1' }]
+    let detailStatus = 'ongoing'
+    const entry = { sourceId: 'fixture', manifestVersion: '1.0', enabled: true }
+    const context = { owner: 'work' }
+    const comic = {
+      id: 'fixture:work', sourceRuntimeId: 'fixture', sourcePath: 'https://fixture.invalid/work',
+      chapters: [{ id: 'ch1', title: 'Ch 1', pages: [] }], chapterCount: 1,
+      sourceMetadata: { status: 'ongoing', sharedChapterIds: ['ch1'] },
+    }
+    const { UpdateCheck } = compile(`
+      const { AppStrings, Date, DiagnosticLogger, MangaStatus, appSourceSettingsStore, sourceRuntimeEntryEnabled,
+        fetchSourceMangaDetail, resolveSourceChapterList, safeLibraryUpdateFailureCode,
+        LibraryPublicationStatusCache, sharedLibraryPublicationStatusCache, sameComicIdentity,
+        reconcileSourceChapterIdentity, copyComicShell, mergeSourceChapters, setCompleteSourceChapterCatalog,
+        enrichSourceChapterMetadata, assignComicSourceCover } = require('fixture')
+      ${helpers.map(node => node.getText(serviceFile)).join('\n')}
+      export class UpdateCheck { ${methods.map(node => node.getText(serviceFile)).join('\n')} }
+    `, { fixture: {
+      ...strings, ...report, ...models, ...publicationCacheModule,
+      Date: { now: () => date }, DiagnosticLogger: { debug() {}, warn() {} },
+      MangaStatus: { UNKNOWN: 'unknown', ONGOING: 'ongoing', COMPLETED: 'completed' },
+      sourceRuntimeEntryEnabled: source => source.enabled,
+      appSourceSettingsStore: { revisionForSource: () => revision, loadForSource: () => ({}) },
+      reconcileSourceChapterIdentity: (_live, _mid, chapters) => ({ chapters, storedChapters: chapters, removedDuplicateIds: [] }),
+      mergeSourceChapters: (_cur, chapters) => chapters,
+      enrichSourceChapterMetadata: () => false,
+      fetchSourceMangaDetail: async () => {
+        events.push('detail')
+        if (detailFails) throw Error('network')
+        return { detail: { status: detailStatus }, chapterContext: provideContext ? context : undefined }
+      },
+      resolveSourceChapterList: async (_source, _id, _url, isCurrent, chapterContext) => {
+        assert.equal(isCurrent(), true)
+        events.push(chapterContext === context ? 'chapters with context' : 'chapters without context')
+        return { resolved: true, chapters: remoteChapters }
+      },
+    } })
+    const makeUpdater = () => {
+      const update = new UpdateCheck()
+      update.sourceRegistry = { lookup: () => ({ ok: true, entry }) }
+      update.libraryStore = { getComic: () => comic }
+      update.publicationStatusCache = new publicationCacheModule.LibraryPublicationStatusCache(tempDir)
+      return update
+    }
+    const update = makeUpdater()
+    const check = async (expected) => {
+      await update.checkSourceRuntimeComic(comic, 1, () => {})
+      assert.deepEqual(events.splice(0), expected)
+    }
+    // Combined source (returns chapterContext) always calls get_manga so chapters arrive in 1 hop.
+    await check(['detail', 'chapters with context'])
+    await check(['detail', 'chapters with context'])
+
+    // Separate source (no chapterContext) records capability and reuses confirmed status for 24h.
+    provideContext = false
+    entry.manifestVersion = '2.0'
+    await check(['detail', 'chapters without context'])
+    await check(['chapters without context'])
+    update.flushPublicationStatusCache()
+
+    // Reloading from disk keeps the 24h skip decision across process restarts.
+    const reloaded = makeUpdater()
+    await reloaded.checkSourceRuntimeComic(comic, 1, () => {})
+    assert.deepEqual(events.splice(0), ['chapters without context'])
+
+    // Discovering a new chapter on a separate source backfills get_manga once.
+    remoteChapters = [{ id: 'ch1', title: 'Ch 1' }, { id: 'ch2', title: 'Ch 2' }]
+    await check(['chapters without context', 'detail'])
+    remoteChapters = [{ id: 'ch1', title: 'Ch 1' }]
+
+    // refreshWorkInfo, 24h expiry, and settings revision change all re-fetch get_manga.
+    update.refreshWorkInfo = true
+    await check(['detail', 'chapters without context'])
+    update.refreshWorkInfo = false
+    date += 24 * 60 * 60 * 1000
+    await check(['detail', 'chapters without context'])
+    revision = '1'
+    detailFails = true
+    await check(['detail', 'chapters without context'])
+    detailFails = false
+    await check(['detail', 'chapters without context'])
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true })
   }
-  await check(['detail', 'chapters with context'])
-  await check(['chapters without context'])
-  update.refreshWorkInfo = true
-  await check(['detail', 'chapters with context'])
-  update.refreshWorkInfo = false
-  date += 5 * 60 * 1000
-  await check(['detail', 'chapters with context'])
-  revision = '1'
-  detailFails = true
-  await check(['detail', 'chapters without context'])
-  detailFails = false
-  await check(['detail', 'chapters with context'])
 })

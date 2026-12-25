@@ -1,5 +1,7 @@
 #include "wasm_runtime_adapter.h"
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -11,7 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
-#include <unordered_set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include <time.h>
@@ -40,7 +42,9 @@ namespace {
 constexpr uint32_t kKomaMagic = 0x4B4F4D41u;
 // Independent calls share one runtime and allocator. Set its budget to
 // the old 8 MiB single-call budget times the limit; it is not partitioned.
-constexpr uint32_t kMaxConcurrentSourceCalls = 6;
+constexpr uint32_t kMaxConcurrentSourceCalls = 12;
+constexpr uint32_t kMaxSameSourceConcurrency = 10;
+constexpr size_t kSourceModuleCacheCapacity = 8;
 // Keep the source limit aligned with SourceRuntimeWorkerClient. Image workers
 // have their own admission and module budgets.
 constexpr uint32_t kMaxConcurrentImageCalls = 2;
@@ -602,9 +606,10 @@ const char *ExportForOperation(const std::string &operation)
 
 class SourceModuleCode {
 public:
-    explicit SourceModuleCode(std::vector<uint8_t> wasmBytes, const std::string &sourceId = "") :
+    explicit SourceModuleCode(std::vector<uint8_t> wasmBytes, const std::string &sourceId = "",
+        bool cacheable = true) :
         sourceId_(sourceId),
-        original_(sourceId.empty() ? std::vector<uint8_t>{} : wasmBytes),
+        original_(cacheable && !sourceId.empty() ? wasmBytes : std::vector<uint8_t>{}),
         bytes_(std::move(wasmBytes))
     {
         char errorBuf[256] = {};
@@ -620,12 +625,13 @@ public:
     SourceModuleCode &operator=(const SourceModuleCode &) = delete;
 
     wasm_module_t Get() const { return module_; }
+    const std::string &SourceId() const { return sourceId_; }
 
     bool Matches(const std::string &sourceId, const std::vector<uint8_t> &bytes) const
     {
         // WAMR may rewrite its backing buffer. Match the installed bytes
         // against the original, including replacements with the same ID.
-        return sourceId_ == sourceId && original_ == bytes;
+        return !original_.empty() && sourceId_ == sourceId && original_ == bytes;
     }
 
 private:
@@ -659,7 +665,7 @@ public:
 
     ~Runtime()
     {
-        idleSourceModule_.reset();
+        sourceModules_ = {};
         imageProcessorModules.Clear();
         if (initialized_) {
             wasm_runtime_destroy();
@@ -669,32 +675,44 @@ public:
     Runtime(const Runtime &) = delete;
     Runtime &operator=(const Runtime &) = delete;
 
-    std::unique_ptr<SourceModuleCode> TakeSourceModule(const std::string &sourceId, const std::vector<uint8_t> &bytes)
+    std::shared_ptr<const SourceModuleCode> AcquireSourceModule(
+        const std::string &sourceId, std::vector<uint8_t> wasmBytes, bool &reused)
     {
-        std::lock_guard<std::mutex> lock(sourceModuleMu_);
-        if (idleSourceModule_ && idleSourceModule_->Matches(sourceId, bytes)) {
-            return std::move(idleSourceModule_);
+        if (sourceId.empty()) {
+            reused = false;
+            return std::make_shared<SourceModuleCode>(std::move(wasmBytes), "", false);
         }
-        idleSourceModule_.reset();
-        return nullptr;
-    }
-
-    void StoreSourceModule(std::unique_ptr<SourceModuleCode> module)
-    {
         std::lock_guard<std::mutex> lock(sourceModuleMu_);
-        idleSourceModule_.reset();
-        if (memory_.Available() >= kRuntimeLaneBudgetBytes) {
-            idleSourceModule_ = std::move(module);
+        // Serialize lookup and load so concurrent same-source calls share one
+        // parsed read-only wasm_module_t. Instances remain isolated per call.
+        const auto match = std::find_if(sourceModules_.begin(), sourceModules_.end(),
+            [&](const auto &code) { return code && code->Matches(sourceId, wasmBytes); });
+        reused = match != sourceModules_.end();
+        if (reused) {
+            std::rotate(sourceModules_.begin(), match, std::next(match));
+            return sourceModules_.front();
         }
+        const bool cacheable = memory_.Available() >= kRuntimeLaneBudgetBytes;
+        if (!cacheable) sourceModules_ = {};
+        auto code = std::make_shared<SourceModuleCode>(std::move(wasmBytes), sourceId, cacheable);
+        if (cacheable && memory_.Available() >= kRuntimeLaneBudgetBytes) {
+            for (auto &slot : sourceModules_) {
+                if (slot && slot->SourceId() == sourceId) slot.reset();
+            }
+            std::stable_partition(sourceModules_.begin(), sourceModules_.end(),
+                [](const auto &slot) { return static_cast<bool>(slot); });
+            std::move_backward(sourceModules_.begin(), std::prev(sourceModules_.end()), sourceModules_.end());
+            sourceModules_.front() = code;
+        }
+        return code;
     }
 
     void DiscardIdleModuleUnderPressure()
     {
         imageProcessorModules.DiscardUnderPressure();
         std::lock_guard<std::mutex> lock(sourceModuleMu_);
-        if (!idleSourceModule_) return;
-        if (memory_.Available() < kRuntimeLaneBudgetBytes) {
-            idleSourceModule_.reset();
+        if (sourceModules_.front() && memory_.Available() < kRuntimeLaneBudgetBytes) {
+            sourceModules_ = {};
         }
     }
 
@@ -703,9 +721,9 @@ public:
 private:
     bool initialized_ = false;
     std::mutex sourceModuleMu_;
-    // A single idle entry lives within the runtime memory budget and idle window.
-    // Its instance and request context have already been destroyed.
-    std::unique_ptr<SourceModuleCode> idleSourceModule_;
+    // Bounded LRU of immutable loaded modules shared across concurrent calls.
+    // Active instances keep their module alive via shared_ptr even on eviction.
+    std::array<std::shared_ptr<const SourceModuleCode>, kSourceModuleCacheCapacity> sourceModules_{};
 };
 
 // WAMR initialization and its allocator are process-global. Keep them alive
@@ -716,7 +734,8 @@ std::unique_ptr<Runtime> g_runtime;
 uint32_t g_runtimeUsers = 0;
 uint32_t g_imageRuntimeUsers = 0;
 uint32_t g_localCoverRuntimeUsers = 0;
-std::unordered_set<std::string> g_activeSources;
+std::unordered_map<std::string, uint32_t> g_activeSourceCounts;
+uint32_t g_activeSourceCalls = 0;
 bool g_unidentifiedSourceActive = false;
 
 class RuntimeIdleReaper {
@@ -782,12 +801,14 @@ enum class RuntimeLane { Source, ImagePlugin, LocalCover };
 
 class RuntimeLease {
 public:
-    explicit RuntimeLease(const std::string &sourceId = "", RuntimeLane lane = RuntimeLane::Source) :
-        sourceId_(sourceId), lane_(lane)
+    explicit RuntimeLease(const std::string &sourceId = "", RuntimeLane lane = RuntimeLane::Source,
+        uint32_t maxSameSource = 1) :
+        sourceId_(sourceId), lane_(lane),
+        maxSameSource_(std::clamp(maxSameSource, 1u, kMaxSameSourceConcurrency))
     {
         std::unique_lock<std::mutex> lock(g_runtimeLifetimeMu);
-        // Preserve per-source serialization, including HTTP wait time. An
-        // unidentified call has no safe key, so it remains process-exclusive.
+        // Limit concurrent calls per source according to the caller's configured cap.
+        // An unidentified call has no safe key, so it remains process-exclusive.
         g_runtimeSlotAvailable.wait(lock, [this] {
             if (lane_ == RuntimeLane::ImagePlugin) {
                 return !g_unidentifiedSourceActive && g_imageRuntimeUsers < kMaxConcurrentImageCalls;
@@ -796,14 +817,19 @@ public:
                 return !g_unidentifiedSourceActive && g_localCoverRuntimeUsers < kMaxConcurrentLocalCoverCalls;
             }
             if (sourceId_.empty()) return g_runtimeUsers == 0;
-            return !g_unidentifiedSourceActive && g_activeSources.size() < kMaxConcurrentSourceCalls &&
-                g_activeSources.find(sourceId_) == g_activeSources.end();
+            const auto it = g_activeSourceCounts.find(sourceId_);
+            const uint32_t activeForSource = it == g_activeSourceCounts.end() ? 0u : it->second;
+            return !g_unidentifiedSourceActive && g_activeSourceCalls < kMaxConcurrentSourceCalls &&
+                activeForSource < maxSameSource_;
         });
         try {
             if (lane_ == RuntimeLane::ImagePlugin) ++g_imageRuntimeUsers;
             else if (lane_ == RuntimeLane::LocalCover) ++g_localCoverRuntimeUsers;
             else if (sourceId_.empty()) g_unidentifiedSourceActive = true;
-            else g_activeSources.insert(sourceId_);
+            else {
+                ++g_activeSourceCounts[sourceId_];
+                ++g_activeSourceCalls;
+            }
             if (!g_runtime) {
                 g_runtime = std::make_unique<Runtime>();
             } else if (g_runtimeUsers == 0) {
@@ -845,11 +871,19 @@ private:
         if (lane_ == RuntimeLane::ImagePlugin) --g_imageRuntimeUsers;
         else if (lane_ == RuntimeLane::LocalCover) --g_localCoverRuntimeUsers;
         else if (sourceId_.empty()) g_unidentifiedSourceActive = false;
-        else g_activeSources.erase(sourceId_);
+        else {
+            const auto it = g_activeSourceCounts.find(sourceId_);
+            if (it != g_activeSourceCounts.end()) {
+                if (it->second <= 1u) g_activeSourceCounts.erase(it);
+                else --it->second;
+            }
+            if (g_activeSourceCalls > 0u) --g_activeSourceCalls;
+        }
     }
 
     std::string sourceId_;
     RuntimeLane lane_;
+    uint32_t maxSameSource_;
 };
 
 class ThreadEnv {
@@ -925,9 +959,9 @@ private:
 class Module {
 public:
     explicit Module(std::vector<uint8_t> wasmBytes, const std::string &httpContextJson = "") :
-        Module(std::make_unique<SourceModuleCode>(std::move(wasmBytes)), httpContextJson) {}
+        Module(std::make_shared<SourceModuleCode>(std::move(wasmBytes), "", false), httpContextJson) {}
 
-    Module(std::unique_ptr<SourceModuleCode> code, const std::string &httpContextJson) :
+    Module(std::shared_ptr<const SourceModuleCode> code, const std::string &httpContextJson) :
         httpContextJson_(httpContextJson), code_(std::move(code))
     {
         try {
@@ -958,12 +992,6 @@ public:
 
     Module(const Module &) = delete;
     Module &operator=(const Module &) = delete;
-
-    void KeepCodeWarm(Runtime &runtime)
-    {
-        Release();
-        runtime.StoreSourceModule(std::move(code_));
-    }
 
 private:
     void Release()
@@ -1131,7 +1159,7 @@ private:
     wasm_module_inst_t moduleInst_ = nullptr;
     wasm_exec_env_t execEnv_ = nullptr;
     std::string httpContextJson_;
-    std::unique_ptr<SourceModuleCode> code_;
+    std::shared_ptr<const SourceModuleCode> code_;
 };
 
 #endif
@@ -1205,7 +1233,7 @@ std::string RunBundledWasmJsonCall(const std::string &requestJson)
 }
 
 std::string RunWasmJsonCallFromBytes(const std::string &requestJson, std::vector<uint8_t> wasmBytes,
-    const std::string &httpContextJson, const std::string &sourceId, bool localCover)
+    const std::string &httpContextJson, const std::string &sourceId, bool localCover, uint32_t maxSameSource)
 {
 #if defined(KOMA_ENABLE_WAMR)
     try {
@@ -1217,13 +1245,16 @@ std::string RunWasmJsonCallFromBytes(const std::string &requestJson, std::vector
             ThreadEnv threadEnv;
             HtmlScope htmlScope;
             LocalCoverScope restriction;
-            Module module(std::move(wasmBytes), httpContextJson);
+            bool reused = false;
+            auto code = g_runtime->AcquireSourceModule(sourceId, std::move(wasmBytes), reused);
+            Module module(std::move(code), httpContextJson);
             auto response = module.RunOperation(requestJson);
             if (restriction.HasDependency()) return {};
             restriction.WriteLogs();
 #if defined(KOMA_HAS_HILOG)
             OH_LOG_Print(LOG_APP, LOG_INFO, 0x0, "KomaSourceRuntime",
-                "[SourceRuntime] step=wasm_local_cover_complete source=%{public}s", sourceId.c_str());
+                "[SourceRuntime] step=wasm_local_cover_complete source=%{public}s moduleReused=%{public}d",
+                sourceId.c_str(), reused ? 1 : 0);
 #endif
             return response;
         }
@@ -1237,22 +1268,18 @@ std::string RunWasmJsonCallFromBytes(const std::string &requestJson, std::vector
         SourceCallTiming timing;
         long long admissionUs;
         {
-            RuntimeLease runtime(sourceId);
+            RuntimeLease runtime(sourceId, RuntimeLane::Source, maxSameSource);
             admissionUs = ElapsedUs(start);
             ThreadEnv threadEnv;
             HtmlScope htmlScope;
             SourceTimingScope scope(timing);
-            // Source admission already serializes calls for this ID. The
-            // code object is checked out until its fresh instance is gone.
+            // Concurrent calls share immutable parsed wasm_module_t objects
+            // through the bounded LRU while keeping separate instances.
             const auto loadStart = RuntimeClock::now();
-            const bool canReuse = !sourceId.empty();
-            auto code = canReuse ? g_runtime->TakeSourceModule(sourceId, wasmBytes) : nullptr;
-            timing.moduleReused = static_cast<bool>(code);
-            if (!code) code = std::make_unique<SourceModuleCode>(std::move(wasmBytes), sourceId);
+            auto code = g_runtime->AcquireSourceModule(sourceId, std::move(wasmBytes), timing.moduleReused);
             timing.loadUs = ElapsedUs(loadStart);
             Module module(std::move(code), httpContextJson);
             response = module.RunOperation(requestJson);
-            if (canReuse) module.KeepCodeWarm(*g_runtime);
         }
 #if defined(KOMA_HAS_HILOG)
         OH_LOG_Print(LOG_APP, LOG_INFO, 0x0, "KomaSourceRuntime",
@@ -1281,6 +1308,7 @@ std::string RunWasmJsonCallFromBytes(const std::string &requestJson, std::vector
     (void)wasmBytes;
     (void)httpContextJson;
     (void)sourceId;
+    (void)maxSameSource;
     if (localCover) return {};
     return ErrorJson("WAMR_NOT_BUILT", "native module was built without WAMR_ROOT_DIR", "wamr_not_built");
 #endif

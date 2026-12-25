@@ -31,7 +31,11 @@ import {
 import { LibraryUpdateStateBridge } from '../state/LibraryUpdateState'
 import { connectAppForegroundState } from '../state/AppForegroundState'
 import { LibraryAutomationPreferencesStore } from './LibraryAutomationPreferencesStore'
-import { libraryUpdateSkipReason, LibraryUpdateScope } from './LibraryAutomationPolicy'
+import {
+  libraryUpdateSkipReason,
+  LibraryUpdateScope,
+  resolveLibraryUpdateSourceConcurrency,
+} from './LibraryAutomationPolicy'
 import { enqueueAutomaticallyAddedChapters } from './LibraryAutomaticDownload'
 import { committedLibraryChapterUpdates } from './LibraryChapterUpdates'
 import { LibraryAutomationPreferences } from './LibraryAutomationPolicy'
@@ -194,7 +198,9 @@ async function runLibraryUpdateCheck(request: LibraryUpdateCheckRequest): Promis
         request.sourceRegistry.lookup(comic.sourceRuntimeId ?? '').entry?.websitePolicy?.chapterIdentity,
         runtimeKey),
       (comic: Comic): string | undefined => libraryUpdateSkipReason(comic, reader, policy, scope),
-      policy.refreshWorkInfo)
+      policy.refreshWorkInfo,
+      (sourceId: string): number => resolveLibraryUpdateSourceConcurrency(policy, sourceId),
+      request.context.filesDir)
     summary = await service.checkLibraryUpdates(request.category?.workIds)
   } catch (_error) {
     if (!isCurrent()) return result

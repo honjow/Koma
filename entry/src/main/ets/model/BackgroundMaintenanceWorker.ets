@@ -14,7 +14,7 @@ import { PUBLIC_CONTENT_QUEUE_PRIVATE_PATH, prepareOfflineQueueDatabase, readOff
 import { KOMA_BUNDLE_NAME } from '../common/Constants'
 import { automationEpoch, currentAutomationEpoch } from './AutomationStateEpoch'
 import { protectedSourceChapterIds } from './SourceChapterIdentityGuard'
-import { libraryUpdateSkipReason } from './LibraryAutomationPolicy'
+import { libraryUpdateSkipReason, resolveLibraryUpdateSourceConcurrency } from './LibraryAutomationPolicy'
 import { automaticUpdateConditionsSatisfied } from './AutomaticUpdateConditions'
 import { MembershipService } from '../membership/MembershipService'
 import { isActivePro } from '../membership/MembershipAccess'
@@ -199,7 +199,9 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     (comic: Comic): Set<string> | undefined => protectedSourceChapterIds(comic, contentBase, reader,
       registry.lookup(comic.sourceRuntimeId ?? '').entry?.websitePolicy?.chapterIdentity, context.filesDir),
     (comic: Comic): string | undefined => libraryUpdateSkipReason(comic, reader, config.policy),
-    config.policy.refreshWorkInfo === true)
+    config.policy.refreshWorkInfo === true,
+    (sourceId: string): number => resolveLibraryUpdateSourceConcurrency(config.policy, sourceId),
+    context.filesDir)
   const cursorPath = `${context.filesDir}/${UPDATE_CURSOR}`
   const savedCursor: BackgroundUpdateCursor | undefined = await fs.access(cursorPath)
     ? JSON.parse(await fs.readText(cursorPath)) as BackgroundUpdateCursor : undefined
@@ -208,25 +210,29 @@ export async function executeBackgroundMaintenance(context: common.Context, work
   const directory = `${context.filesDir}/${JOURNAL_DIR}`
   if (!await fs.access(directory)) await fs.mkdir(directory)
   const deadline = Date.now() + 105000
-  while (cursor.remaining.length > 0 && mayContinue() && Date.now() < deadline) {
-    const id = cursor.remaining[0]
-    const summary = library.getComicSummary(id)
-    const comic = summary !== undefined && libraryUpdateSkipReason(summary, reader, config.policy) === undefined ?
-      library.getComic(id) : summary
-    if (comic !== undefined) {
-      const before = JSON.parse(JSON.stringify(comic)) as Comic
-      const result = await service.checkComic(comic)
-      if (!mayContinue()) return
-      const summary = summarizeResults(Date.now(), [result])
-      const after = library.getComic(id)
-      const changes: BackgroundLibraryChange[] = after !== undefined && (result.status === 'updated' || result.metadataChanged)
-        ? [{ before, after }] : []
-      const journal: BackgroundLibraryJournal = { generation: epoch.generation, summary, changes }
-      writeAppTextFile(`${directory}/${cursor.startedAt}-${cursor.results.length}.json`, JSON.stringify(journal))
-      cursor.results.push(result)
+  try {
+    while (cursor.remaining.length > 0 && mayContinue() && Date.now() < deadline) {
+      const id = cursor.remaining[0]
+      const summary = library.getComicSummary(id)
+      const comic = summary !== undefined && libraryUpdateSkipReason(summary, reader, config.policy) === undefined ?
+        library.getComic(id) : summary
+      if (comic !== undefined) {
+        const before = JSON.parse(JSON.stringify(comic)) as Comic
+        const result = await service.checkComic(comic)
+        if (!mayContinue()) return
+        const summary = summarizeResults(Date.now(), [result])
+        const after = library.getComic(id)
+        const changes: BackgroundLibraryChange[] = after !== undefined && (result.status === 'updated' || result.metadataChanged)
+          ? [{ before, after }] : []
+        const journal: BackgroundLibraryJournal = { generation: epoch.generation, summary, changes }
+        writeAppTextFile(`${directory}/${cursor.startedAt}-${cursor.results.length}.json`, JSON.stringify(journal))
+        cursor.results.push(result)
+      }
+      cursor.remaining.shift()
+      writeAppTextFile(cursorPath, JSON.stringify(cursor))
     }
-    cursor.remaining.shift()
-    writeAppTextFile(cursorPath, JSON.stringify(cursor))
+  } finally {
+    service.flushPublicationStatusCache()
   }
   if (cursor.remaining.length === 0) {
     await publishLibraryUpdateNotification(summarizeResults(Date.now(), cursor.results))

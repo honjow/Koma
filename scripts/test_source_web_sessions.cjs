@@ -2191,35 +2191,79 @@ test('Browse queue lets another source proceed while discarding stale waiting se
   const exports = shared
   let current = true
   const bytes = new Uint8Array([1])
-  const slow = exports.enqueueSourceOperation('slow', bytes, 'source-one', 'source-one', () => true)
-  const otherSlow = exports.enqueueSourceOperation('other-slow', bytes, 'source-two', 'source-two', () => true)
-  const failure = exports.enqueueSourceOperation('failed', bytes, 'source-three', 'source-three', () => true).catch(error => error.message)
-  const fast = exports.enqueueSourceOperation('fast', bytes, 'source-four', 'source-four', () => true)
-  const fifth = exports.enqueueSourceOperation('fifth', bytes, 'source-five', 'source-five', () => true)
-  const sixth = exports.enqueueSourceOperation('sixth', bytes, 'source-six', 'source-six', () => true)
-  const obsolete = exports.enqueueSourceOperation('obsolete', bytes, 'source-seven', 'source-seven', () => current).catch(error => error.message)
-  const next = exports.enqueueSourceOperation('next', bytes, 'source-eight', 'source-eight', () => true)
+  const jobs = []
+  for (let i = 1; i <= 12; i += 1) {
+    const req = i === 3 ? 'failed' : `source-${i}`
+    jobs.push(exports.enqueueSourceOperation(req, bytes, `s-${i}`, `s-${i}`, () => true)
+      .catch(error => error.message))
+  }
+  const obsolete = exports.enqueueSourceOperation('obsolete', bytes, 's-13', 's-13', () => current).catch(error => error.message)
+  const next = exports.enqueueSourceOperation('next', bytes, 's-14', 's-14', () => true)
   await new Promise(setImmediate)
-  assert.deepEqual(calls.map(call => call.request), ['slow', 'other-slow', 'failed', 'fast', 'fifth', 'sixth'])
+  assert.equal(calls.length, 12)
+  assert.deepEqual(calls.map(call => call.request), [
+    'source-1', 'source-2', 'failed', 'source-4', 'source-5', 'source-6',
+    'source-7', 'source-8', 'source-9', 'source-10', 'source-11', 'source-12',
+  ])
   current = false
   calls[2].reject(new Error('network'))
-  assert.equal(await failure, 'network')
+  assert.equal(await jobs[2], 'network')
   await new Promise(setImmediate)
   assert.equal(await obsolete, 'search_cancelled')
-  assert.deepEqual(calls.map(call => call.request), ['slow', 'other-slow', 'failed', 'fast', 'fifth', 'sixth', 'next'])
-  assert.equal(calls[6].identity, 'source-eight')
-  calls[6].resolve('next result')
-  calls[5].resolve('sixth result')
-  calls[4].resolve('fifth result')
-  calls[3].resolve('fast result')
-  calls[0].resolve('slow result')
-  calls[1].resolve('other slow result')
+  assert.equal(calls.length, 13)
+  assert.equal(calls[12].request, 'next')
+  assert.equal(calls[12].identity, 's-14')
+  calls[12].resolve('next result')
+  for (let i = 0; i < 12; i += 1) {
+    if (i !== 2) calls[i].resolve(`result-${i + 1}`)
+  }
   assert.equal(await next, 'next result')
-  assert.equal(await fifth, 'fifth result')
-  assert.equal(await sixth, 'sixth result')
-  assert.equal(await fast, 'fast result')
-  assert.equal(await slow, 'slow result')
-  assert.equal(await otherSlow, 'other slow result')
+  for (let i = 0; i < 12; i += 1) {
+    if (i !== 2) assert.equal(await jobs[i], `result-${i + 1}`)
+  }
+})
+
+test('same-source background workers honor maxPerSource, reserve foreground slots, and yield to foreground', async () => {
+  const calls = []
+  const { client } = sourceWorkerFixture((_fn, request, _bytes, context, maxSameSource) =>
+    new Promise(resolve => { calls.push({ request, context, maxSameSource, resolve }) }))
+  const bytes = new Uint8Array([1])
+  const ctxA = JSON.stringify({ sourceId: 'a' })
+  // Allow 3 concurrent background calls for source 'a', queueing the 4th.
+  const a1 = client.executeSourceRequestInWorker('a1', bytes, ctxA, 'background', undefined, 3)
+  const a2 = client.executeSourceRequestInWorker('a2', bytes, ctxA, 'background', undefined, 3)
+  const a3 = client.executeSourceRequestInWorker('a3', bytes, ctxA, 'background', undefined, 3)
+  const a4 = client.executeSourceRequestInWorker('a4', bytes, ctxA, 'background', undefined, 3)
+  await new Promise(setImmediate)
+  assert.deepEqual(calls.map(c => c.request), ['a1', 'a2', 'a3'])
+  assert.deepEqual(calls.map(c => c.maxSameSource), [3, 3, 3])
+  // A waiting foreground request for source 'a' pauses new same-source background admissions.
+  const fgA = client.executeSourceRequestInWorker('fg-a', bytes, ctxA, 'foreground')
+  calls[0].resolve('done-a1'); await a1; await new Promise(setImmediate)
+  assert.equal(calls.map(c => c.request).includes('a4'), false)
+  calls[1].resolve('done-a2'); calls[2].resolve('done-a3'); await Promise.all([a2, a3]); await new Promise(setImmediate)
+  assert.equal(calls[3].request, 'fg-a')
+  assert.equal(calls[3].maxSameSource, undefined)
+  calls[3].resolve('done-fg'); await fgA; await new Promise(setImmediate)
+  assert.equal(calls[4].request, 'a4')
+  calls[4].resolve('done-a4'); await a4
+
+  // Ten background jobs saturate the background cap while two foreground slots remain immediately usable.
+  calls.length = 0
+  const bgJobs = []
+  for (let i = 0; i < 11; i += 1) {
+    bgJobs.push(client.executeSourceRequestInWorker(`bg-${i}`, bytes, JSON.stringify({ sourceId: `bg-${i}` }), 'background'))
+  }
+  const fgReserve1 = client.executeSourceRequestInWorker('fg-r1', bytes, JSON.stringify({ sourceId: 'fg-1' }), 'foreground')
+  const fgReserve2 = client.executeSourceRequestInWorker('fg-r2', bytes, JSON.stringify({ sourceId: 'fg-2' }), 'foreground')
+  await new Promise(setImmediate)
+  assert.equal(calls.filter(c => c.request.startsWith('bg-')).length, 10)
+  assert.equal(calls.filter(c => c.request.startsWith('fg-r')).length, 2)
+  for (const call of calls) call.resolve(call.request)
+  await Promise.all([fgReserve1, fgReserve2])
+  await new Promise(setImmediate)
+  calls.find(c => c.request === 'bg-10').resolve('bg-10')
+  await Promise.all(bgJobs)
 })
 
 test('repeated operations for one source cannot occupy all workers and block another source', async () => {
@@ -2330,6 +2374,10 @@ test('shared Native worker retains each invocation request, bytes, HTTP context,
   const normalFeatures=JSON.parse(calls.at(-1)[0]).hostFeatures
   assert(!normalFeatures.includes('source_detail_chapter_context_v1'))
   assert(!normalFeatures.includes('source_http_challenge_cause_v1'))
+  assert.equal(calls.at(-1).length, 5)
+  worker.executeSourceRuntimeRequest(JSON.stringify({operation:'get_manga'}), bytes, JSON.stringify({sourceId:'one'}), 4)
+  assert.equal(calls.at(-1).length, 6)
+  assert.equal(calls.at(-1)[5], 4)
   failure = Error('Native failure')
   assert.throws(() => worker.executeSourceRuntimeRequest('{}', bytes, ''), error => error === failure)
 })

@@ -10,7 +10,10 @@ import type { MangaChapterItem } from './MangaDetailModels'
 import { projectSourceChapterResponse, SourceChapterProjection } from './SourceChapterResponseWorker'
 import { SourceRuntimeRegistryEntry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { diagnoseSourceOperation } from '../sourceRuntime/SourceRuntimeRunner'
-import { executeSourceRequestInWorker as executeSourceChapterListOperation } from '../sourceRuntime/SourceRuntimeWorkerClient'
+import {
+  executeSourceRequestInWorker as executeSourceChapterListOperation,
+  SourceWorkerPriority,
+} from '../sourceRuntime/SourceRuntimeWorkerClient'
 import { SourceSettingsRecord, appSourceSettingsStore } from '../sourceRuntime/SourceSettingsStore'
 import { appSourceSettingObservationStore } from '../sourceRuntime/SourceSettingObservationStore'
 import { sourceRequestWithHostFeatures } from '../sourceRuntime/SourceHostFeatures'
@@ -63,8 +66,11 @@ export async function resolveSourceChapterList(
   isCurrent?: () => boolean,
   chapterContext?: Record<string, Object>,
   operationGuardId?: string,
+  background: boolean = false,
+  maxPerSource?: number,
 ): Promise<SourceChapterListResult> {
-  return fetchSourceChapterList(entry, mangaId, undefined, mangaUrl, isCurrent, chapterContext, operationGuardId)
+  return fetchSourceChapterList(entry, mangaId, undefined, mangaUrl, isCurrent, chapterContext, operationGuardId, false,
+    background, maxPerSource)
 }
 
 /** @throws 书源请求或章节响应解析失败时向健康检查传播。 */
@@ -97,6 +103,8 @@ async function fetchSourceChapterList(
   chapterContext?: Record<string, Object>,
   operationGuardId?: string,
   sampleFirstPage: boolean = false,
+  background: boolean = false,
+  maxPerSource?: number,
 ): Promise<SourceChapterListResult> {
   const chapters: MangaChapterItem[] = []
   const excludedChapterIds: Set<string> = new Set<string>()
@@ -131,12 +139,18 @@ async function fetchSourceChapterList(
       request.args.chapterId = chapterId
     }
     if (chapterId === undefined && chapterContext !== undefined) request.args.chapterContext = chapterContext
-    const wasmBytes = new Uint8Array(entry.wasmBytes.byteLength)
-    wasmBytes.set(entry.wasmBytes)
     const requestJson = sourceRequestWithHostFeatures(JSON.stringify(request), operationGuardId !== undefined)
-    const responseJson = await diagnoseSourceOperation(requestJson, () => executeSourceChapterListOperation( requestJson, wasmBytes,
-      sourceHttpIdentityJson(entry, operationGuardId, chapterContext !== undefined && chapterId === undefined, 'get_chapters'),
-    ))
+    const identity = sourceHttpIdentityJson(entry, operationGuardId, chapterContext !== undefined && chapterId === undefined, 'get_chapters')
+    let responseJson: string
+    if (background) {
+      responseJson = await diagnoseSourceOperation(requestJson, () => executeSourceChapterListOperation(
+        requestJson, entry.wasmBytes, identity, SourceWorkerPriority.BACKGROUND, current, maxPerSource))
+    } else {
+      const wasmBytes = new Uint8Array(entry.wasmBytes.byteLength)
+      wasmBytes.set(entry.wasmBytes)
+      responseJson = await diagnoseSourceOperation(requestJson, () => executeSourceChapterListOperation(
+        requestJson, wasmBytes, identity))
+    }
     if (!current()) return { chapters, resolved: false, reasonCode: 'source_chapters_cancelled' }
     const projection = await taskpool.execute(projectSourceChapterResponse, responseJson,
       AppStrings.get('manga_detail_chapter_untitled'), AppStrings.get('library_update_chapter_fallback_title')) as SourceChapterProjection

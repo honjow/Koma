@@ -19,7 +19,7 @@ interface NativeSourceRuntimeModule {
   payloadByteLimit(): number;
   runJsonCall(requestJson: string): string;
   runJsonCallFromBytes(requestJson: string, wasmBytes: Uint8Array, httpContextJson?: string, sourceId?: string,
-    localCover?: boolean): string;
+    localCover?: boolean, maxSameSource?: number): string;
   configureHttpTransport(transport: SourceRuntimeHttpTransport): boolean;
   sourcePackageFilesMatch(paths: string[], expectedByteCounts: number[]): boolean;
 }
@@ -84,9 +84,14 @@ export class NativeSourceRuntime {
   }
 
   static runRawJsonCallFromBytes(requestJson: string, wasmBytes: Uint8Array, httpContextJson: string,
-    localCover: boolean = false): string {
+    localCover: boolean = false, maxSameSource?: number): string {
+    const sourceId = sourceRuntimeExecutionSourceId(httpContextJson);
+    if (maxSameSource !== undefined && maxSameSource > 1) {
+      return nativeSourceRuntime.runJsonCallFromBytes(requestJson, wasmBytes, httpContextJson,
+        sourceId, localCover, Math.round(maxSameSource));
+    }
     return nativeSourceRuntime.runJsonCallFromBytes(requestJson, wasmBytes, httpContextJson,
-      sourceRuntimeExecutionSourceId(httpContextJson), localCover);
+      sourceId, localCover);
   }
 
   static sourcePackageFilesMatch(paths: string[], expectedByteCounts: number[]): boolean {
