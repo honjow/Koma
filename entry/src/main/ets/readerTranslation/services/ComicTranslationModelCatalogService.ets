@@ -168,7 +168,8 @@ export class ComicTranslationModelCatalogService {
       'User-Agent': TranslationHttpIdentity.USER_AGENT,
       'Accept': 'application/json',
     }
-    if (source.apiKey.length > 0) headers['Authorization'] = 'Bearer ' + source.apiKey
+    const apiKey: string = source.apiKey.trim()
+    if (apiKey.length > 0) headers['Authorization'] = 'Bearer ' + apiKey
     const response: AxiosTextResponse = await transport.requestText(
       resolveOpenAiEndpoint(source.profile.baseUrl, '/models'),
       'GET',

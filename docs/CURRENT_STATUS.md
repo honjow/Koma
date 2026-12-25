@@ -13013,8 +13013,8 @@
       "owner": "Root：入口与验收；DSH：模型请求",
       "dependencies": [],
       "relatedItems": [],
-      "result": "Orca #22 接入详情「更多」和本机对照预览。真实《鬼畜英雄》目录确认后重开仍为 91→92，双向跨章和预载一致，撤销为 91→16。构建和 113 项本地行为回归通过，单章下载保持原路径。197 用包子漫画《劍尊歸來》198 章复核菜单与预览，关闭后保留原倒序。 模型供应商、漫画翻译选连接与选模型已在 197 竖屏验证，匿名获取列表和凭据验证分别提示，列表失败后仍可重试。 连接检查覆盖十个预设、自定义和 Codex。十家匿名实网响应均未判为验证通过，197 复验预设空 Key 及自定义匿名拒绝与公开列表。",
-      "remaining": "待获准测试账号复验带 Key 的凭据、额度、Codex 会话及实际模型请求，查明硅基流动旧余额接口的替代方案。章序等用户主动触发后核对应用、重启和撤销。尚缺自定义模型跨进程和跨机恢复、双栏等全入口、转场及原主线对照。",
+      "result": "Orca #22 接入详情「更多」和本机对照预览。真实《鬼畜英雄》目录确认后重开仍为 91→92，双向跨章和预载一致，撤销为 91→16。构建和 113 项本地行为回归通过，单章下载保持原路径。197 用包子漫画《劍尊歸來》198 章复核菜单与预览，关闭后保留原倒序。 模型供应商、漫画翻译选连接与选模型已在 197 竖屏验证，匿名获取列表和凭据验证分别提示，列表失败后仍可重试。 连接检查覆盖十个预设、自定义和 Codex。十家匿名实网响应均未判为验证通过，197 复验预设空 Key 及自定义匿名拒绝与公开列表。197 已另验 Command Code 凭据、额度和指定 Flash 模型，ATX 自定义连接免 Key 调用指定 Qwen。本机用翻译代码发出单次纯文本请求并成功解析。",
+      "remaining": "新包待真机复验有缓存时刷新失败和随后恢复，核对删除按钮位置。其余预设的实账、Codex 会话及 197 阅读器整页翻译仍未实测。197 未安装端侧 OCR 包。硅基流动旧余额接口的替代方案待确认。章序等用户主动触发后核对应用、重启和撤销。尚缺自定义模型跨进程和跨机恢复、双栏等全入口、转场及原主线对照。",
       "remainingActions": [],
       "boundaries": [
         "作品详情打开本地预览。仅用户主动请求时发送认可字段，确认后按本机单本作品保存。源目录、已有进度、显式排序、备份和设备同步行为保持。"
@@ -13032,9 +13032,13 @@
         ".hvigor/outputs/model-complete-20261225-24-i2",
         ".hvigor/outputs/model-complete-20261225-24-l",
         ".hvigor/outputs/model-complete-20261225-24/auth",
-        ".hvigor/outputs/model-complete-20261225-24-auth3"
+        ".hvigor/outputs/model-complete-20261225-24-auth3",
+        ".hvigor/outputs/llm-197-1225-atx",
+        ".hvigor/outputs/llm-197-1225-atx2",
+        ".hvigor/outputs/llm-197-1225-atx3",
+        ".hvigor/outputs/quota-footer-197-1225"
       ],
-      "updatedAt": "2026-12-25T03:59:27+08:00"
+      "updatedAt": "2026-12-25T13:20:03+08:00"
     },
     {
       "id": "SOURCE_INSTALL_PIPELINE_SERIAL",
@@ -15827,6 +15831,52 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "ai-quota-inline-20261225-24",
+      "at": "2026-12-25T13:20:03+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "额度刷新失败提示和上次更新时间共用一行（Orca 24）",
+      "detail": "197 旧版失败时删除文字下移 59 px。按用户决定，缓存失败只替换时间行内容。区分认证、限流、权限和一般错误，同日用时分，跨日带日期。六语言资源、12/24 小时制和跨年在本地验证。197 竖屏签名包 abed277a 上 Command Code 自动刷新 13:13 至 13:14，同页手动刷新至 13:15。11 次布局中删除按钮顶边 2575 px，文字顶边 2614 px。复核发现成功态被拆成两个文本，2062b0ed 恢复原单句。197 同页手动刷新 13:18 至 13:19，5 次采样的按钮和文字顶边保持 2575 和 2614 px。横向内边距由容器移到文字，节点外框断言失败，保留 positions.log。复查两版截图的「更新于」与按钮区域像素相同，见 physical.log。请求均成功，未覆盖新版实际失败与恢复、窄屏大字号和真机跨日。未改账号或网络。",
+      "evidence": [
+        ".hvigor/outputs/llm-197-1225-atx3/layout-summary.json",
+        ".hvigor/outputs/quota-footer-197-1225/metrics.jsonl",
+        ".hvigor/outputs/quota-footer-197-1225/positions.log",
+        ".hvigor/outputs/quota-footer-197-1225/locale.log",
+        ".hvigor/outputs/quota-footer-197-1225/tests.log",
+        ".hvigor/outputs/quota-footer-197-1225/backup.log",
+        ".hvigor/outputs/quota-footer-197-1225/build.log",
+        ".hvigor/outputs/quota-footer-197-1225/i18n.log",
+        ".hvigor/outputs/quota-footer-197-1225-final/build.log",
+        ".hvigor/outputs/quota-footer-197-1225-final/tests.log",
+        ".hvigor/outputs/quota-footer-197-1225-final/i18n.log",
+        ".hvigor/outputs/quota-footer-197-1225-final/locale.log",
+        ".hvigor/outputs/quota-footer-197-1225-final/metrics.jsonl",
+        ".hvigor/outputs/quota-footer-197-1225-final/physical.log",
+        ".hvigor/outputs/quota-footer-197-1225-final/positions.log"
+      ]
+    },
+    {
+      "id": "ai-provider-atx-20261225-24",
+      "at": "2026-12-25T12:21:44+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "197 复核自定义免密钥请求和额度实时显示（Orca 24）",
+      "detail": "旧版在连接测试通过后仍由翻译请求层拒绝空 Key。自定义连接现在可省略认证头，预设及 OAuth 保留凭据要求。197 经局域网 IP 测 ATX，Command Code 测指定 Flash。9f60cc1e 同页手动刷新从 12:13 更新到 12:14，静置后重置倒计时减少一分钟，更新时间保持。12:18 重进自动更新。翻译草稿分别选定两条连接和模型，取消后仍未配置。章节整理可选 ATX 和 Command Code，未发送作品内容。8e4911f9 补齐模型列表空白 Key 的处理。197 上两条连接下拉后均可找到指定模型。Command Code 刷新失败显示上次成功时间 12:18，手动刷新后更新到 12:20。失败提示增加一行，删除按钮文字顶边从 2614 移到 2673 px，恢复后回到 2614 px。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        ".hvigor/outputs/llm-197-1225-atx/build.log",
+        ".hvigor/outputs/llm-197-1225-atx/real-translation.log",
+        ".hvigor/outputs/llm-197-1225-atx/rerun-final.log",
+        ".hvigor/outputs/llm-197-1225-atx2/timer.log",
+        ".hvigor/outputs/llm-197-1225-atx2/auto.log",
+        ".hvigor/outputs/llm-197-1225-atx2/paths.log",
+        ".hvigor/outputs/llm-197-1225-atx2/preview.log",
+        ".hvigor/outputs/llm-197-1225-atx3/build.log",
+        ".hvigor/outputs/llm-197-1225-atx3/rerun.log",
+        ".hvigor/outputs/llm-197-1225-atx3/layout-summary.json"
+      ]
+    },
     {
       "id": "ai-provider-credentials-20261225-24",
       "at": "2026-12-25T03:59:27+08:00",

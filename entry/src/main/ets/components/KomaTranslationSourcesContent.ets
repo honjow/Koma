@@ -2,6 +2,7 @@ import { LlmModelRoutes } from '../readerTranslation/model/LlmModelRoutes'
 import { ComponentContent, LoadingDialogV2 } from '@kit.ArkUI'
 import { BottomBuilderShowType } from '@kit.UIDesignKit'
 import { ModelProviderUsage } from './ModelProviderUsage'
+import { normalizeQuotaErrorCode } from './ModelProviderTime'
 import { resolveOpenAiEndpoint } from '../readerTranslation/network/OpenAiEndpoint'
 import { LlmQuotaCache, QuotaSnapshot } from '../readerTranslation/services/LlmQuotaCache'
 import { LlmQuota, QuotaLine } from '../readerTranslation/services/LlmQuota'
@@ -22,7 +23,7 @@ import { ComicTranslationModelCatalogService, DefaultComicModelCatalogHttpTransp
 import { LlmSourceProfileContract, MAX_LLM_MODEL_ID_CHARS } from '../readerTranslation/services/LlmSourceProfileContract'
 import { LlmSourceSecretStore } from '../readerTranslation/services/LlmSourceSecretStore'
 import { ExperimentalCodexOAuthService } from '../readerTranslation/services/ExperimentalCodexOAuthService'
-import { ComicTranslationCodexUsageService, CodexUsageSnapshot,
+import { CodexUsageHttpError, ComicTranslationCodexUsageService, CodexUsageSnapshot,
   CodexUsageWindow } from '../readerTranslation/services/ComicTranslationCodexUsageService'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
@@ -465,7 +466,8 @@ export struct KomaTranslationSourcesContent {
       return 'account'
     } catch (error) {
       if (this.editorCurrent(id, lifetime) && this.codexAccountId === accountId) {
-        this.quotaError = t('llm_quota_unavailable')
+        const status = error instanceof CodexUsageHttpError ? error.statusCode : 0
+        this.quotaError = status === 401 ? 'auth' : (status === 429 ? 'rate' : (status === 403 ? 'denied' : 'unavailable'))
       }
       DiagnosticLogger.warn('llm-source', 'codex_usage_background_failed', 'reason=unavailable')
       return 'login'
@@ -907,7 +909,7 @@ export struct KomaTranslationSourcesContent {
     } catch (e) {
       if (!this.editorCurrent(id, lifetime) || this.quotaRequest !== identity) return
       const reason = (e as Error).message
-      this.quotaError = ['auth', 'rate', 'denied'].includes(reason) ? t('llm_check_' + reason) : t('llm_quota_unavailable')
+      this.quotaError = normalizeQuotaErrorCode(reason) || 'unavailable'
     } finally {
       if (this.quotaRequest === identity) this.quotaRequest = ''
     }
@@ -1193,12 +1195,12 @@ export struct KomaTranslationSourcesContent {
       if (this.isCodexSource() && this.codexConnected && this.codexAccountId.length > 0) {
         ModelProviderUsage({ inModal: this.inModal, lines: this.codexMeters,
           refreshing: this.codexUsageRefreshing, refresh: () => { void this.refreshCodexUsage() }, plan: this.codexUsage?.planType ?? '',
-          updatedAt: this.codexUsage?.fetchedAtMs ?? 0, error: this.quotaError ||
-            (this.codexUsage && !this.codexMeters.length ? t('llm_quota_unavailable') : '') })
+          updatedAt: this.codexUsage?.fetchedAtMs ?? 0, errorCode: this.quotaError ||
+            (this.codexUsage && !this.codexMeters.length ? 'unavailable' : '') })
       } else if (this.hasQuota() && !this.quotaDirty) {
         ModelProviderUsage({ inModal: this.inModal, lines: this.quotaSnapshot?.lines ?? [],
           refreshing: this.quotaRequest.length > 0, refresh: () => { void this.refreshQuota(true) },
-          updatedAt: this.quotaSnapshot?.at ?? 0, error: this.quotaError })
+          updatedAt: this.quotaSnapshot?.at ?? 0, errorCode: this.quotaError })
       }
       if (this.savedConnection) {
         KomaActionButton({ label: t('common_delete'), fullWidth: true, isEnabled: !this.busy && !this.codexLoginBusy,

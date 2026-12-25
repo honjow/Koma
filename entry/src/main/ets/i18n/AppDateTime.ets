@@ -10,3 +10,9 @@ export function appDateTime(at: number, seconds: boolean = false,
     second: seconds ? '2-digit' : undefined, hour12: !i18n.System.is24HourClock(),
   }).format(new Date(at))
 }
+
+export function appTime(at: number, locale: string = AppStrings.effectiveLocale()): string {
+  return new Intl.DateTimeFormat(locale || undefined, {
+    hour: '2-digit', minute: '2-digit', hour12: !i18n.System.is24HourClock(),
+  }).format(new Date(at))
+}

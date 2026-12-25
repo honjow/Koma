@@ -1,6 +1,6 @@
 import { LlmModelRoutes } from '../model/LlmModelRoutes'
 import { CodexOAuthTokenSet } from '../model/CodexOAuth'
-import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from '../model/LlmSourceProfile'
+import { allowsKeylessLlmSource, LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from '../model/LlmSourceProfile'
 import { ExperimentalCodexOAuthService } from './ExperimentalCodexOAuthService'
 import { KomaTranslationSettings } from '../KomaTranslationSettings'
 import { common } from '@kit.AbilityKit'
@@ -287,6 +287,7 @@ export class ComicResponsesCallConfig {
   accountId: string = ''
   eventStream: boolean = false
   codexCompatibility: boolean = false
+  allowAnonymous: boolean = false
   reasoningEffort: string = ''
 }
 
@@ -308,9 +309,7 @@ export class ComicResponsesProviderCore {
       config.model,
       COMIC_RESPONSES_PROMPT_VERSION,
     )
-    if (config.accessToken.length === 0) {
-      throw new Error('Comic translation provider credential is missing')
-    }
+    ComicResponsesProviderCore.requireCredential(config)
     if (config.model.length === 0) {
       throw new Error('Comic translation provider model is missing')
     }
@@ -340,9 +339,7 @@ export class ComicResponsesProviderCore {
     config: ComicResponsesCallConfig,
     additionalImages: ComicResponsesLabeledImage[] = [],
   ): Promise<string> {
-    if (config.accessToken.length === 0) {
-      throw new Error('Comic translation provider credential is missing')
-    }
+    ComicResponsesProviderCore.requireCredential(config)
     if (config.model.length === 0) {
       throw new Error('Comic translation provider model is missing')
     }
@@ -403,32 +400,37 @@ export class ComicResponsesProviderCore {
     return capabilities
   }
 
+  private static requireCredential(config: ComicResponsesCallConfig): void {
+    if ((config.codexCompatibility || !config.allowAnonymous) &&
+      config.accessToken.trim().length === 0) {
+      throw new Error('Comic translation provider credential is missing')
+    }
+  }
+
   private static headers(config: ComicResponsesCallConfig): Record<string, string> {
+    const token: string = config.accessToken.trim()
     if (config.codexCompatibility) {
-      if (config.accountId.length > 0) {
-        return {
-          'User-Agent': CODEX_RESPONSES_USER_AGENT,
-          'Accept': 'text/event-stream',
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + config.accessToken,
-          'originator': CODEX_RESPONSES_ORIGINATOR,
-          'ChatGPT-Account-ID': config.accountId,
-        }
-      }
-      return {
+      const headers: Record<string, string> = {
         'User-Agent': CODEX_RESPONSES_USER_AGENT,
         'Accept': 'text/event-stream',
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + config.accessToken,
+        'Authorization': 'Bearer ' + token,
         'originator': CODEX_RESPONSES_ORIGINATOR,
       }
+      if (config.accountId.length > 0) {
+        headers['ChatGPT-Account-ID'] = config.accountId
+      }
+      return headers
     }
-    return {
+    const headers: Record<string, string> = {
       'User-Agent': TranslationHttpIdentity.USER_AGENT,
       'Accept': 'application/json',
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + config.accessToken,
     }
+    if (token.length > 0) {
+      headers['Authorization'] = 'Bearer ' + token
+    }
+    return headers
   }
 
   static stageError(stageCode: string, error: Error): ComicProviderStageError {
@@ -526,9 +528,11 @@ export class OpenAiApiComicPageAnalyzer implements ComicPageAnalyzer {
     providerId: string = 'openai-responses-api',
     reasoningEffort: string = '',
     chat: boolean = false,
+    allowAnonymous: boolean = false,
   ) {
     this.config = new ComicResponsesCallConfig()
     this.config.chat = chat
+    this.config.allowAnonymous = allowAnonymous
     this.config.providerId = providerId
     this.config.baseUrl = baseUrl
     this.config.accessToken = apiKey
@@ -658,6 +662,7 @@ export class ComicPageAnalyzerFactory {
     return new OpenAiApiComicPageAnalyzer(source.profile.baseUrl, source.apiKey, settings.apiModel,
       new DefaultComicResponsesHttpTransport(settings.revision),
       'llm-source:' + source.profile.sourceProfileId, settings.reasoningEffort,
-      LlmModelRoutes.api(source.profile, settings.apiModel) === 'chat')
+      LlmModelRoutes.api(source.profile, settings.apiModel) === 'chat',
+      allowsKeylessLlmSource(source.profile))
   }
 }

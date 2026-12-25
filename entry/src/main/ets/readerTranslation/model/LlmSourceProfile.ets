@@ -163,6 +163,13 @@ export function supportsMangaTranslation(
   return supported && (!requireImageInput || LlmModelRoutes.acceptsImage(profile, model))
 }
 
+/** Only an explicit custom OpenAI-compatible connection may run without an API key.
+ * Presets, unknown source types, and Codex OAuth always require credentials. */
+export function allowsKeylessLlmSource(profile: LlmSourceProfile): boolean {
+  return profile.sourceType === LLM_SOURCE_TYPE_OPENAI_COMPATIBLE &&
+    profile.providerPresetId === ''
+}
+
 export function generateLlmSourceProfileId(): string {
   return util.generateRandomUUID(true)
 }

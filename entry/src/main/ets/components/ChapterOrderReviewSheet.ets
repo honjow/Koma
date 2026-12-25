@@ -7,7 +7,7 @@ import {
   previewChapterOrderProposal,
 } from '../model/ChapterOrderTidy'
 import { KomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
-import { LlmSourceProfile } from '../readerTranslation/model/LlmSourceProfile'
+import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL, LlmSourceProfile, allowsKeylessLlmSource } from '../readerTranslation/model/LlmSourceProfile'
 import {
   ChapterOrderModelError, requestChapterOrderSuggestion, supportsChapterOrderModel,
 } from '../readerTranslation/services/ChapterOrderModelService'
@@ -77,7 +77,11 @@ export struct ChapterOrderReviewSheet {
       const profiles: LlmSourceProfile[] = []
       for (const source of settings.llmSources) {
         if (supportsChapterOrderModel(source.profile) &&
-          (source.apiKey.trim().length > 0 || source.codexTokens.length > 0)) profiles.push(source.profile.copy())
+          (source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL
+            ? source.codexTokens.length > 0
+            : (source.apiKey.trim().length > 0 || allowsKeylessLlmSource(source.profile)))) {
+          profiles.push(source.profile.copy())
+        }
       }
       for (const configuration of settings.otherConfigurations) {
         if (configuration.apiModel.length > 0) {

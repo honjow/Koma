@@ -835,10 +835,10 @@ test('custom translation services accept user-configured HTTP and HTTPS endpoint
   assert.deepEqual(await catalog.fetchSource({}, 'qa', transport), ['model'])
   assert.equal(requests.at(-1), 'https://opencode.ai/inference/go/v1/models')
   // The public Go catalog returns 401 for an empty Bearer header and 200 without it.
-  for (const key of ['', 'test']) {
+  for (const key of ['', '   ', 'test', ' test ']) {
     settings.llmSources[0].apiKey = key
     await catalog.fetchSource({}, 'qa', { async requestText(url, method, headers) {
-      assert.equal(headers.Authorization, key ? 'Bearer test' : undefined)
+      assert.equal(headers.Authorization, key.trim() ? 'Bearer test' : undefined)
       return transport.requestText(url)
     } })
   }
@@ -1069,7 +1069,23 @@ test('Codex session checks join live usage only, reject stale account completion
   const requests=[], saved=[]
   const usage = {fetchSource(){const job=deferred();requests.push(job);return job.promise},
     async saveCachedSource(_ctx,id,account,value){saved.push([id,account,value])}}
-  const Editor = new Function('ComicTranslationCodexUsageService','DiagnosticLogger','t',code)(usage,{warn(){}},k=>k)
+  const profile = moduleFrom('readerTranslation/model/LlmSourceProfile.ets', { '@kit.ArkTS': {} })
+  const codexServiceMod = moduleFrom('readerTranslation/services/ComicTranslationCodexUsageService.ets', {
+    '@kit.AbilityKit': {}, '@kit.ArkData': {},
+    '../KomaTranslationSettings': { KomaTranslationSettings: { async load() { return {
+      llmSources: [{ profile: { sourceProfileId: 'my-id', sourceType: profile.LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL,
+        capabilities: { usage: true } } }] } } } },
+    '../KomaTranslationLlmSource': {},
+    '../../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {} } },
+    '../model/CodexOAuth': {}, '../model/LlmSourceProfile': profile,
+    '../network/AxiosHttpClient': {},
+    './ExperimentalCodexOAuthService': { ExperimentalCodexOAuthService: {
+      async usableSourceTokens() { return { accessToken: 'tok', accountId: 'original' } } } },
+    './LlmSourceSecretStore': {},
+  })
+  const { CodexUsageHttpError, ComicTranslationCodexUsageService } = codexServiceMod
+  const Editor = new Function('ComicTranslationCodexUsageService','CodexUsageHttpError','DiagnosticLogger','t',code)(
+    usage,CodexUsageHttpError,{warn(){}},k=>k)
   const editor = Object.assign(new Editor(), {active:true, editorLifetime:1,editorShown:true,
     editing:{profile:{sourceProfileId:'my-id'}}, context:()=>({}),codexConnected:true,
     codexAccountId:'original',codexUsage:{planType:'cached'}})
@@ -1081,10 +1097,21 @@ test('Codex session checks join live usage only, reject stale account completion
   const pending=editor.refreshCodexUsage()
   requests[1].resolve(Promise.reject(Error('401')))
   assert.equal(await pending,'login')
+  assert.equal(editor.quotaError,'unavailable')
   assert.equal(editor.codexUsage.planType,'current')
+  for (const [status,expected] of [[401,'auth'],[429,'rate'],[403,'denied']]) {
+    const thrown = await ComicTranslationCodexUsageService.fetchSource({}, 'my-id', {
+      async requestText() { return { statusCode: status, body: '' } } }).catch(e => e)
+    assert.ok(thrown instanceof CodexUsageHttpError)
+    assert.equal(thrown.statusCode, status)
+    const job=editor.refreshCodexUsage()
+    requests[requests.length-1].resolve(Promise.reject(thrown))
+    assert.equal(await job,'login')
+    assert.equal(editor.quotaError,expected)
+  }
   const stale=editor.refreshCodexUsage()
   editor.codexAccountId='other'
-  requests[2].resolve({planType:'previous'})
+  requests[requests.length-1].resolve({planType:'previous'})
   assert.equal(await stale,'invalid')
   assert.equal(saved.length,1)
   assert.equal(editor.codexUsageRefreshing,false)
@@ -1136,6 +1163,11 @@ test('quota requests stay on the chosen preset and partial usage survives a miss
   assert.deepEqual(parse('openrouter',{data:{total_credits:5,total_usage:1.23}}),['3.77 USD'])
   assert.deepEqual(parse('zai',{data:{limits:[{type:'TOKENS_LIMIT',percentage:null}]}}),[])
   assert.deepEqual(parse('opencode-go',{usage:{rolling:{percent:101}}}),['0%'])
+  for (const [codes,expected] of [[[500,403],'denied'],[[403,429],'rate'],[[429,401],'auth']]) {
+    let i=0
+    const bothFail={async send(){return {statusCode:codes[i++],body:''}}}
+    await assert.rejects(new LlmQuota().query(draft,bothFail),{message:expected})
+  }
 })
 
 test('quota snapshots survive a cold read and cannot follow a new key, preset or connection', async () => {
@@ -1305,19 +1337,137 @@ test('quota countdown is relative and local timestamps obey clock preference ind
   const strings = JSON.parse(fs.readFileSync(path.resolve(base, '../resources/zh_CN/element/string.json'))).string
   const get = key => strings.find(s => s.name === key).value
   const app = { AppStrings: { get, format: (key, x) => get(key).replace('%s',x), effectiveLocale: () => 'zh-Hans' } }
-  const { quotaResetText } = moduleFrom('components/ModelProviderTime.ets', { '../i18n/AppStrings': app })
+  let use24 = true
+  const dateTimeMod = moduleFrom('i18n/AppDateTime.ets', { './AppStrings': app,
+    '@kit.LocalizationKit': { i18n: { System: { is24HourClock: () => use24 } } } })
+  const { appDateTime, appTime } = dateTimeMod
+  const { quotaResetText, normalizeQuotaErrorCode, quotaErrorFullKey, quotaCachedErrorPrefix, quotaTimestampText } =
+    moduleFrom('components/ModelProviderTime.ets', { '../i18n/AppDateTime': dateTimeMod, '../i18n/AppStrings': app })
   for (const [minutes,expected] of [[4500,'3 天 3 小时后重置'],[180,'3 小时后重置'],[85,'1 小时 25 分钟后重置'],
     [1,'1 分钟后重置'],[0.2,'1 分钟内重置'],[0,'已到重置时间，待更新']]) {
     assert.equal(quotaResetText(5000+minutes*60000, 5000), expected)
   }
-  let use24 = true
-  const { appDateTime } = moduleFrom('i18n/AppDateTime.ets', { './AppStrings': app,
-    '@kit.LocalizationKit': { i18n: { System: { is24HourClock: () => use24 } } } })
   const t = new Date(2026,11,25,15,4,5).getTime()
+  const sameDay = new Date(2026,11,25,23,59,0).getTime()
+  const nextDay = new Date(2026,11,26,0,0,5).getTime()
   assert.match(appDateTime(t,true),/15:04:05/)
   assert.doesNotMatch(appDateTime(t),/上午|下午/)
   assert.match(appDateTime(t,false,'en-US'),/15:04/)
+  assert.equal(quotaTimestampText(t, sameDay), appTime(t))
+  assert.doesNotMatch(quotaTimestampText(t, sameDay), /2026/)
+  assert.equal(quotaTimestampText(t, nextDay), appDateTime(t))
+  assert.match(quotaTimestampText(t, nextDay), /2026/)
   use24 = false
   assert.match(appDateTime(t),/下午/)
   assert.match(appDateTime(t,false,'en-US'),/PM/)
+  assert.match(quotaTimestampText(t, sameDay),/下午/)
+  assert.match(quotaTimestampText(t, sameDay,'en-US'),/PM/)
+  for (const [code,shortLabel,fullKey] of [['auth','认证失败','llm_check_auth'],['rate','请求限流','llm_check_rate'],
+    ['denied','无权限','llm_check_denied'],['unavailable','刷新失败','llm_quota_unavailable'],
+    ['rejected','刷新失败','llm_quota_unavailable']]) {
+    const normalized = normalizeQuotaErrorCode(code)
+    assert.equal(quotaErrorFullKey(normalized), fullKey)
+    assert.equal(quotaCachedErrorPrefix(normalized), `${shortLabel} · 上次更新`)
+  }
+  assert.equal(normalizeQuotaErrorCode(''), '')
+  for (const dir of ['base','en_US','zh_CN','zh_Hant','ja_JP','ko_KR']) {
+    const list = JSON.parse(fs.readFileSync(path.resolve(base, `../resources/${dir}/element/string.json`))).string
+    const byName = new Map(list.map(item => [item.name, item.value]))
+    for (const key of ['llm_quota_cached_error_prefix',
+      'llm_quota_error_unavailable','llm_quota_error_auth','llm_quota_error_rate','llm_quota_error_denied']) {
+      assert.ok(typeof byName.get(key) === 'string' && byName.get(key).length > 0, `${dir}:${key}`)
+    }
+    assert.ok(byName.get('llm_quota_cached_error_prefix').includes('%s'), `${dir}:placeholder`)
+  }
+})
+
+test('explicit custom keyless connections omit Authorization across readiness and both translation factories without weakening presets or OAuth', async () => {
+  const endpoints = moduleFrom('readerTranslation/network/OpenAiEndpoint.ets', {})
+  const profile = moduleFrom('readerTranslation/model/LlmSourceProfile.ets', { '@kit.ArkTS': {} })
+  const presets = moduleFrom('readerTranslation/model/LlmProviderPresets.ets', { '../network/OpenAiEndpoint': endpoints })
+  const contract = moduleFrom('readerTranslation/services/LlmSourceProfileContract.ets', {
+    '../model/LlmSourceProfile': profile, '../model/LlmProviderPresets': presets,
+  })
+  const codec = moduleFrom('readerTranslation/services/LlmSourceProfileCodec.ets', {
+    '../model/LlmSourceProfile': profile, '../model/LlmProviderPresets': presets, './LlmSourceProfileContract': contract,
+  })
+  const oauth = moduleFrom('readerTranslation/model/CodexOAuth.ets', {})
+  const tokenCodec = moduleFrom('readerTranslation/services/CodexOAuthTokenCodec.ets', { '../model/CodexOAuth': oauth })
+  const sourceMod = moduleFrom('readerTranslation/KomaTranslationLlmSource.ets', {
+    './model/LlmSourceProfile': profile, './services/LlmSourceProfileCodec': codec,
+    './services/CodexOAuthTokenCodec': tokenCodec,
+  })
+  const settingsMod = moduleFrom('readerTranslation/KomaTranslationSettings.ets', {
+    './settings/KoharuServerEndpoint': moduleFrom('readerTranslation/settings/KoharuServerEndpoint.ets', {}),
+    './KomaTranslationLlmSource': sourceMod, './model/LlmSourceProfile': profile,
+    './services/CodexOAuthTokenCodec': tokenCodec, './services/LlmSourceProfileContract': contract,
+    '@kit.AssetStoreKit': { asset: {} }, '@kit.CryptoArchitectureKit': { cryptoFramework: {} },
+    '@kit.ArkUI': { AppStorageV2: { connect: () => ({ revision: 0 }) } }, '@kit.ArkTS': { buffer: {} },
+  }, { ObservedV2: value => value, Trace: () => {} })
+  const make = (id, opts = {}) => {
+    const s = new settingsMod.KomaTranslationSettingsSnapshot()
+    const src = new sourceMod.KomaTranslationLlmSource()
+    Object.assign(src.profile, { sourceProfileId: id, displayName: id, sourceRevision: 1,
+      sourceType: opts.type || profile.LLM_SOURCE_TYPE_OPENAI_COMPATIBLE,
+      providerPresetId: opts.preset || '', baseUrl: opts.url ?? 'http://192.0.2.10:8090/v1',
+      disabledModelIds: opts.disabled || [] })
+    Object.assign(src.profile.capabilities, { chatCompletions: opts.chat !== false, responses: !!opts.responses, imageInput: true })
+    src.apiKey = opts.key ?? ''
+    Object.assign(s, { route: 'local', sourceProfileId: id, apiModel: 'qwen4-35b-a3b-vllm', multimodal: true, llmSources: [src] })
+    return s
+  }
+  const custom = make('custom', { key: '   ' })
+  assert.equal(custom.textConfigured(), true)
+  assert.equal(make('disabled', { disabled: ['qwen4-35b-a3b-vllm'] }).textConfigured(), false)
+  assert.equal(make('preset', { preset: 'command-code', url: endpoints.COMMAND_CODE_BASE_URL, key: '   ' }).textConfigured(), false)
+  assert.equal(make('codex', { type: profile.LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL, url: '', chat: false, responses: true }).textConfigured(), false)
+
+  const sent = []
+  const fakeHttp = { async requestText(url, _m, headers) {
+    sent.push({ url, headers })
+    return { statusCode: 200, body: '{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}' }
+  } }
+  const active = { current: custom }
+  const settingsStub = { KomaTranslationSettings: { load: async () => active.current, assertRevision() {} } }
+  const analyzerMod = moduleFrom('readerTranslation/services/ComicResponsesPageAnalyzer.ets', {
+    '../model/LlmModelRoutes': testModelRoutes, '../model/CodexOAuth': oauth, '../model/LlmSourceProfile': profile,
+    './ExperimentalCodexOAuthService': {}, '../KomaTranslationSettings': settingsStub,
+    '@kit.AbilityKit': {}, '@kit.ArkTS': { util: { generateRandomUUID: () => 'session' } },
+    '../constants/TranslationHttpIdentity': { TranslationHttpIdentity: { USER_AGENT: 'test' } },
+    '../../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {}, info() {} } },
+    '../network/AxiosHttpClient': { AxiosHttpClient: fakeHttp }, '../network/OpenAiEndpoint': endpoints,
+    './ComicPageAnalysisParser': { ComicPageAnalysisParser: { validateRequest() {}, validateAnalyzerIdentity() {}, parse: () => ({}) } },
+    './ComicPageAnalyzer': { ComicPageAnalyzerCapabilities: class {} },
+    './ComicResponsesProtocol': { ComicResponsesProtocol: { buildPrompt: () => 'p', extractChatJson: () => '{}' } },
+    './ComicResponsesImagePayload': { ComicResponsesImagePayload: { dataUrl: () => 'data:image/png;base64,AA==' } },
+  })
+  const textMod = moduleFrom('readerTranslation/services/ComicResponsesTextTranslator.ets', {
+    '../model/LlmModelRoutes': testModelRoutes, '../model/CodexOAuth': oauth, '../model/LlmSourceProfile': profile,
+    './ExperimentalCodexOAuthService': {}, '../KomaTranslationSettings': settingsStub,
+    '@kit.AbilityKit': {}, '../../diagnostics/DiagnosticLogger': { DiagnosticLogger: { warn() {}, info() {} } },
+    './ComicVisualTranslationBackend': {}, './ComicResponsesPageAnalyzer': analyzerMod,
+    './ComicResponsesImagePayload': { ComicResponsesImagePayload: { dataUrl: () => 'data:image/png;base64,AA==' } },
+    './ComicResponsesRegionImagePayload': { ComicResponsesRegionImagePayload: { build: async () => [] } },
+    './ComicResponsesTextTranslationProtocol': {
+      COMIC_TEXT_TRANSLATION_INPUT_MULTIMODAL: 'multimodal', COMIC_TEXT_TRANSLATION_INPUT_TEXT_ONLY: 'text_only',
+      ComicResponsesTextTranslationProtocol: { validateInputMode() {}, buildPrompt: () => 'p', parse: () => ({ diagnostics: {} }) },
+    },
+  })
+  const core = new analyzerMod.ComicResponsesProviderCore(fakeHttp)
+  await assert.rejects(core.requestJson('hi', '', Object.assign(new analyzerMod.ComicResponsesCallConfig(),
+    { baseUrl: 'http://192.0.2.10:8090/v1', model: 'm', chat: true, accessToken: '   ' })), /credential is missing/)
+  await assert.rejects(core.requestJson('hi', '', Object.assign(new analyzerMod.ComicResponsesCallConfig(),
+    { baseUrl: 'https://chatgpt.com/backend-api/codex', model: 'm', codexCompatibility: true, allowAnonymous: true, accessToken: '' })), /credential is missing/)
+  assert.equal(sent.length, 0)
+
+  const analyzer = await analyzerMod.ComicPageAnalyzerFactory.create({})
+  await analyzer.analyze({ imageFilePath: '/p', imageHash: 'h', imagePreparationProfile: { mimeType: 'image/png' } })
+  const translator = await textMod.ComicTextTranslatorFactory.create({}, 'text_only', -1, fakeHttp)
+  await translator.translate({ source: { pageIndex: 0, imageWidth: 1, imageHeight: 1 }, document: { blocks: [] } })
+  assert.equal(sent.length, 2)
+  assert.ok(sent.every(r => !Object.prototype.hasOwnProperty.call(r.headers, 'Authorization')))
+
+  active.current = make('preset', { preset: 'command-code', url: endpoints.COMMAND_CODE_BASE_URL, key: '   ' })
+  await assert.rejects(analyzerMod.ComicPageAnalyzerFactory.create({}), /not configured/)
+  await assert.rejects(textMod.ComicTextTranslatorFactory.create({}, 'text_only', -1, fakeHttp), /not configured/)
 })

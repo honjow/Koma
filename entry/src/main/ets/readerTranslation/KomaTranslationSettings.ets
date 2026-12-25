@@ -8,7 +8,7 @@ import { buffer } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { COMIC_VISUAL_ROUTE_KOHARU, KoharuServerEndpoint } from './settings/KoharuServerEndpoint'
 import { KomaTranslationLlmSource } from './KomaTranslationLlmSource'
-import { supportsMangaTranslation, LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from './model/LlmSourceProfile'
+import { allowsKeylessLlmSource, supportsMangaTranslation, LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from './model/LlmSourceProfile'
 import { CodexOAuthTokenSet } from './model/CodexOAuth'
 import { CodexOAuthTokenCodec, CODEX_OAUTH_TOKEN_STORE_MAX_CHARS } from './services/CodexOAuthTokenCodec'
 import { MAX_LLM_SOURCE_PROFILES, MAX_LLM_SOURCE_PROFILE_STORE_CHARS } from './services/LlmSourceProfileContract'
@@ -93,7 +93,8 @@ export class KomaTranslationSettingsSnapshot extends KomaTranslationConfiguratio
     return source !== null && !source.profile.modelDisabled(this.apiModel) &&
       supportsMangaTranslation(source.profile, this.multimodal, this.apiModel) &&
       (source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL
-        ? CodexOAuthTokenCodec.parse(source.codexTokens) !== null : source.apiKey.length > 0) && this.apiModel.length > 0
+        ? CodexOAuthTokenCodec.parse(source.codexTokens) !== null
+        : (source.apiKey.trim().length > 0 || allowsKeylessLlmSource(source.profile))) && this.apiModel.length > 0
   }
 
   textSource(): KomaTranslationLlmSource | null {

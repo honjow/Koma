@@ -1,6 +1,6 @@
 import { LlmModelRoutes } from '../model/LlmModelRoutes'
 import { CodexOAuthTokenSet } from '../model/CodexOAuth'
-import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from '../model/LlmSourceProfile'
+import { allowsKeylessLlmSource, LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from '../model/LlmSourceProfile'
 import { ExperimentalCodexOAuthService } from './ExperimentalCodexOAuthService'
 // Adapted from NextE59a7a679. Koma owns configuration, credentials and files.
 import { KomaTranslationSettings } from '../KomaTranslationSettings'
@@ -165,9 +165,11 @@ export class OpenAiApiComicTextTranslator implements ComicTextTranslator {
     inputMode: string = COMIC_TEXT_TRANSLATION_INPUT_MULTIMODAL,
     reasoningEffort: string = '',
     chat: boolean = false,
+    allowAnonymous: boolean = false,
   ) {
     this.config = new ComicResponsesCallConfig()
     this.config.chat = chat
+    this.config.allowAnonymous = allowAnonymous
     this.config.providerId = sourceProfileId
     this.config.baseUrl = baseUrl
     this.config.accessToken = apiKey
@@ -305,6 +307,7 @@ export class ComicTextTranslatorFactory {
     }
     return new OpenAiApiComicTextTranslator(source.profile.baseUrl, source.apiKey, settings.apiModel,
       transport, 'llm-source:' + source.profile.sourceProfileId, settings.revision, inputMode, settings.reasoningEffort,
-      LlmModelRoutes.api(source.profile, settings.apiModel) === 'chat')
+      LlmModelRoutes.api(source.profile, settings.apiModel) === 'chat',
+      allowsKeylessLlmSource(source.profile))
   }
 }

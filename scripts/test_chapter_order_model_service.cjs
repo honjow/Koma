@@ -673,3 +673,66 @@ test('input and response limits fail before partial acceptance', async () => {
     {}, snapshot, profile, 'model-a', outputTransport), ['responseTooLarge'])
   assert.equal(outputTransport.calls.length, 1)
 })
+
+test('explicit custom keyless sources omit Authorization while presets, disabled models and OAuth stay protected', async () => {
+  const snapshot = snapshotFixture()
+  // Responses and Chat Completions with empty or whitespace-only key on an explicit custom source.
+  for (const [chat, responses, key, expectedUrl, responder] of [
+    [false, true, '', 'https://api.example.test/v1/responses', responsesJson('{"operations":[]}')],
+    [true, false, '   ', 'https://api.example.test/v1/chat/completions', chatJson('{"operations":[]}')],
+  ]) {
+    resetState()
+    const profile = sourceProfile({ chat, responses })
+    settingsState.sources = [{ profile, apiKey: key, codexTokens: '' }]
+    const transport = fakeTransport(response(200, responder))
+    const proposal = await service.requestChapterOrderSuggestionWithTransport(
+      {}, snapshot, profile, 'qwen4-35b-a3b-vllm', transport)
+    assert.deepEqual(proposal.operations, [])
+    assert.equal(transport.calls.length, 1)
+    assert.equal(transport.calls[0].url, expectedUrl)
+    assert.equal(Object.prototype.hasOwnProperty.call(transport.calls[0].headers, 'Authorization'), false)
+  }
+
+  // Disabled models remain blocked on keyless custom connections.
+  resetState()
+  const disabledCustom = sourceProfile({ chat: true })
+  disabledCustom.disabledModelIds = ['blocked-model']
+  settingsState.sources = [{ profile: disabledCustom, apiKey: '', codexTokens: '' }]
+  const blockedTransport = fakeTransport(response(200, chatJson('{"operations":[]}')))
+  await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+    {}, snapshot, disabledCustom, 'blocked-model', blockedTransport), ['modelDisabled'])
+  assert.equal(blockedTransport.calls.length, 0)
+
+  // Switching providerPresetId after preview is rejected as sourceChanged before sending.
+  resetState()
+  const customDeepseekUrl = sourceProfile({ baseUrl: 'https://api.deepseek.com', responses: true })
+  const presetDeepseek = sourceProfile({ baseUrl: 'https://api.deepseek.com', responses: true })
+  presetDeepseek.providerPresetId = 'deepseek'
+  settingsState.sources = [{ profile: presetDeepseek, apiKey: '', codexTokens: '' }]
+  const presetDriftTransport = fakeTransport(response(200, responsesJson('{"operations":[]}')))
+  await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+    {}, snapshot, customDeepseekUrl, 'model-a', presetDriftTransport), ['sourceChanged'])
+  assert.equal(presetDriftTransport.calls.length, 0)
+
+  // Presets with empty or whitespace-only keys are rejected before sending.
+  for (const key of ['', '   ']) {
+    resetState()
+    const preset = sourceProfile({ baseUrl: 'https://api.commandcode.ai/provider/v1', chat: true })
+    preset.providerPresetId = 'command-code'
+    settingsState.sources = [{ profile: preset, apiKey: key, codexTokens: '' }]
+    const transport = fakeTransport(response(200, chatJson('{"operations":[]}')))
+    await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+      {}, snapshot, preset, 'deepseek/deepseek-v4.1-flash', transport), ['missingCredential'])
+    assert.equal(transport.calls.length, 0)
+  }
+
+  // Codex OAuth stays fail-closed when accessToken is empty.
+  resetState()
+  const codex = sourceProfile({ type: 'codex_oauth_experimental', baseUrl: '', responses: true })
+  settingsState.sources = [{ profile: codex, apiKey: '', codexTokens: '' }]
+  codexState.tokens = { accessToken: '', refreshToken: 'r', idToken: 'i', accountId: 'a', expiresAt: 9999999999999 }
+  const codexTransport = fakeTransport(response(200, responsesSse('{"operations":[]}')))
+  await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+    {}, snapshot, codex, 'codex-model', codexTransport), ['missingCredential'])
+  assert.equal(codexTransport.calls.length, 0)
+})

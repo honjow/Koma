@@ -17,6 +17,7 @@ import {
   LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL,
   LLM_SOURCE_TYPE_OPENAI_COMPATIBLE,
   LlmSourceProfile,
+  allowsKeylessLlmSource,
 } from '../model/LlmSourceProfile'
 import { AxiosTextResponse } from '../network/AxiosHttpClient'
 import { applyOpenAiSessionHeader, resolveOpenAiEndpoint } from '../network/OpenAiEndpoint'
@@ -265,7 +266,7 @@ export async function requestChapterOrderSuggestionWithTransport(
       throw new ChapterOrderModelError('LLM source credential is missing', ['missingCredential'])
     }
     verifySourceProfile(source, profile)
-    if (source.apiKey.length === 0) {
+    if (source.apiKey.trim().length === 0 && !allowsKeylessLlmSource(source.profile)) {
       throw new ChapterOrderModelError('LLM source credential is missing', ['missingCredential'])
     }
     const requestBody: string = JSON.stringify(buildPublicResponsesBody(normalizedModel, catalogJson))
@@ -285,7 +286,7 @@ export async function requestChapterOrderSuggestionWithTransport(
       throw new ChapterOrderModelError('LLM source credential is missing', ['missingCredential'])
     }
     verifySourceProfile(source, profile)
-    if (source.apiKey.length === 0) {
+    if (source.apiKey.trim().length === 0 && !allowsKeylessLlmSource(source.profile)) {
       throw new ChapterOrderModelError('LLM source credential is missing', ['missingCredential'])
     }
     const requestBody: string = JSON.stringify(buildChatCompletionsBody(normalizedModel, catalogJson))
@@ -303,6 +304,7 @@ export async function requestChapterOrderSuggestionWithTransport(
 
 function verifySourceProfile(source: KomaTranslationLlmSource, profile: LlmSourceProfile): void {
   if (source.profile.sourceType !== profile.sourceType ||
+    source.profile.providerPresetId !== profile.providerPresetId ||
     source.profile.baseUrl !== profile.baseUrl ||
     source.profile.requestIdentity() !== profile.requestIdentity()) {
     throw new ChapterOrderModelError('Chapter order source configuration changed',
@@ -405,7 +407,10 @@ function publicHeaders(apiKey: string, endpoint: string): Record<string, string>
     'User-Agent': TranslationHttpIdentity.USER_AGENT,
     'Accept': 'application/json',
     'Content-Type': 'application/json',
-    'Authorization': 'Bearer ' + apiKey,
+  }
+  const token: string = apiKey.trim()
+  if (token.length > 0) {
+    headers['Authorization'] = 'Bearer ' + token
   }
   applyOpenAiSessionHeader(endpoint, headers, () => util.generateRandomUUID(true))
   return headers

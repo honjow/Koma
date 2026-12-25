@@ -1,5 +1,5 @@
 import { appDateTime } from '../i18n/AppDateTime'
-import { quotaResetText } from './ModelProviderTime'
+import { quotaCachedErrorPrefix, quotaErrorFullKey, quotaResetText, quotaTimestampText } from './ModelProviderTime'
 import { AppStrings } from '../i18n/AppStrings'
 import { QuotaLine, quotaUsedPercent } from '../readerTranslation/services/LlmQuota'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -11,7 +11,7 @@ export struct ModelProviderUsage {
   @Param lines: QuotaLine[] = []
   @Param updatedAt: number = 0
   @Param plan: string = ''
-  @Param error: string = ''
+  @Param errorCode: string = ''
   @Param inModal: boolean = false
   @Param refreshing: boolean = false
   @Event refresh: () => void = () => {}
@@ -29,11 +29,7 @@ export struct ModelProviderUsage {
 
   aboutToDisappear(): void { this.updateClock(false) }
 
-  @Builder
-  private Caption(text: string) {
-    Text(text).fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY).width('100%')
-  }
-
+  // Keep reactive text directly inside Text nodes; passing primitives to @Builder freezes them by value.
   @Builder
   private Metric(line: QuotaLine) {
     Column({ space: ThemeConstants.SPACE_SM }) {
@@ -56,10 +52,16 @@ export struct ModelProviderUsage {
           .backgroundColor(ThemeConstants.SOFT_TINT)
       }
       if (line.reset > 0) {
-        this.Caption(quotaResetText(line.reset, this.now))
+        Text(quotaResetText(line.reset, this.now))
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+          .width('100%')
       }
       if (line.cachedAt) {
-        this.Caption(AppStrings.format('llm_quota_cached', appDateTime(line.cachedAt)))
+        Text(AppStrings.format('llm_quota_cached', appDateTime(line.cachedAt)))
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+          .width('100%')
       }
     }.width('100%').padding(ThemeConstants.SPACE_MD)
   }
@@ -75,8 +77,13 @@ export struct ModelProviderUsage {
             if (index > 0) ListDivider()
             this.Metric(line)
           }, (line: QuotaLine, index: number): string => index.toString() + JSON.stringify(line))
-        } else if (this.error) {
-          Row() { this.Caption(this.error) }.width('100%').padding(ThemeConstants.SPACE_MD)
+        } else if (this.errorCode) {
+          Row() {
+            Text(AppStrings.get(quotaErrorFullKey(this.errorCode)))
+              .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+              .fontColor(ThemeConstants.TEXT_SECONDARY)
+              .width('100%')
+          }.width('100%').padding(ThemeConstants.SPACE_MD)
         } else {
           Row() {
             LoadingProgress().width(24).height(24)
@@ -84,11 +91,30 @@ export struct ModelProviderUsage {
         }
       }
       if (this.lines.length && this.updatedAt > 0) {
-        Column({ space: ThemeConstants.SPACE_XS }) {
-          if (this.error) this.Caption(this.error)
-          this.Caption(AppStrings.format(this.error ? 'llm_quota_cached' : 'llm_quota_updated',
-            appDateTime(this.updatedAt)))
-        }.width('100%').padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+        // Keep cached failure on one line in the same slot; keep normal success as one Text node.
+        if (this.errorCode) {
+          Row({ space: ThemeConstants.SPACE_XS }) {
+            Text(quotaCachedErrorPrefix(this.errorCode))
+              .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+              .fontColor(ThemeConstants.TEXT_SECONDARY)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
+            Text(quotaTimestampText(this.updatedAt, this.now))
+              .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+              .fontColor(ThemeConstants.TEXT_SECONDARY)
+              .maxLines(1)
+              .flexShrink(0)
+          }.width('100%').alignItems(VerticalAlign.Center)
+            .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+        } else {
+          Text(AppStrings.format('llm_quota_updated', appDateTime(this.updatedAt)))
+            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .width('100%')
+            .maxLines(1)
+            .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })
+        }
       }
     }.width('100%')
       .onVisibleAreaChange([0], (visible: boolean) => { this.updateClock(visible) })

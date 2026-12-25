@@ -152,6 +152,13 @@ export function parseQuota(id: string, raw: string): QuotaLine[] {
   return lines
 }
 
+function quotaErrorRank(reason: string): number {
+  if (reason === 'auth') return 3
+  if (reason === 'rate') return 2
+  if (reason === 'denied') return 1
+  return 0
+}
+
 export class LlmQuota {
   private network: NetworkProbe = new NetworkProbe()
   private stopped: boolean = false
@@ -182,7 +189,8 @@ export class LlmQuota {
             this.failed.delete(path)
             lines.push(...parsed)
           }
-        } else if (reason === 'auth' || (reason === 'rate' && error !== 'auth') || error === 'unavailable') {
+        } else if (quotaErrorRank(reason) > quotaErrorRank(error) ||
+          (quotaErrorRank(reason) === 0 && error === 'unavailable')) {
           error = reason
         }
       } catch (_) { /* Keep independent wallet and plan results even if one endpoint fails. */ }
