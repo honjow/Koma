@@ -224,7 +224,7 @@ export struct SourceBrowsePage {
     }
     if (this.isSearchActive()) void this.viewModel.runSearch(this.currentSource(), this.viewModel.searchQuery)
     else if (this.viewModel.browseErrorIntent !== BrowseLoadIntent.NONE) this.retryBrowseError()
-    else void this.refreshBrowse()
+    else void this.loadBrowse(BrowseLoadIntent.REFRESH, true)
   }
 
   @Monitor('languageState.revision', 'chrome.visible')
@@ -424,8 +424,8 @@ export struct SourceBrowsePage {
     await this.loadBrowse(BrowseLoadIntent.REFRESH)
   }
 
-  private async loadBrowse(intent: BrowseLoadIntent): Promise<void> {
-    if (this.viewModel.loadingBrowse) {
+  private async loadBrowse(intent: BrowseLoadIntent, force: boolean = false): Promise<void> {
+    if (this.viewModel.loadingBrowse && !force) {
       return
     }
     try {
@@ -1019,7 +1019,7 @@ export struct SourceBrowsePage {
             sourceName: this.source.displayName,
             requestSeq: this.chrome.settingsRequestSeq,
             active: this.chrome.formRouteActive,
-            deferAvailability: this.isSearchActive() ? this.viewModel.loadingSearch : this.isBlockingBrowseLoading(),
+            sourceRevision: this.sourceRuntimeState.revision,
             onAvailabilityChanged: (available: boolean) => { this.chrome.settingsAvailable = available },
             onSettingsSaved: () => {
               this.chrome.markRefreshNeeded()

@@ -14,7 +14,7 @@ export struct SourceSettingsSheetHost {
   @Param sourceName: string = ''
   @Param requestSeq: number = 0
   @Param active: boolean = false
-  @Param deferAvailability: boolean = false
+  @Param sourceRevision: number = 0
   @Event onSettingsSaved: () => void = () => {}
   @Event onAvailabilityChanged: (available: boolean) => void = () => {}
   @Local private shown: boolean = false
@@ -22,7 +22,7 @@ export struct SourceSettingsSheetHost {
   @Local private draft: SourceSettingsRecord = {}
   @Local private authenticationAvailable: boolean = false
   private mounted: boolean = false
-  private availabilityStarted: boolean = false
+  private availabilityEpoch: number = 0
   private epoch: number = 0
   private handledRequestSeq: number = 0
   private saved: boolean = false
@@ -33,29 +33,37 @@ export struct SourceSettingsSheetHost {
     this.prepareAvailability()
   }
 
-  @Monitor('deferAvailability', 'active')
+  @Monitor('sourceId', 'sourceRevision')
   private prepareAvailability(): void {
-    // The optional settings menu does not need to occupy the source's first
-    // foreground slot before its visible catalogue or search result.
-    if (!this.mounted || !this.active || this.deferAvailability || this.availabilityStarted) return
-    this.availabilityStarted = true
+    // get_settings is local (network:false) and uses its own foreground slot
+    // limit so availability does not wait for catalogue/search loading.
+    if (!this.mounted || this.sourceId.length === 0) return
     void this.loadAvailability()
   }
 
   private async loadAvailability(): Promise<void> {
     const sourceId = this.sourceId
+    const revision = this.sourceRevision
+    const epoch = (this.availabilityEpoch ?? 0) + 1
+    this.availabilityEpoch = epoch
     try {
       const result = await loadSourceSettingsDescriptorsAsync(appSourceRuntimeRegistry, sourceId)
-      if (!this.mounted || sourceId !== this.sourceId || !sourceSettingsDescriptorsCurrent(result)) return
+      if (!this.mounted || sourceId !== this.sourceId || revision !== this.sourceRevision ||
+        epoch !== this.availabilityEpoch) return
+      if (!sourceSettingsDescriptorsCurrent(result)) {
+        void this.loadAvailability()
+        return
+      }
       this.onAvailabilityChanged(result.ready && (result.descriptors.length > 0 || sourceHasAuthentication(sourceId)))
     } catch (_error) {
-      if (this.mounted && sourceId === this.sourceId) this.onAvailabilityChanged(false)
+      if (this.mounted && sourceId === this.sourceId && revision === this.sourceRevision &&
+        epoch === this.availabilityEpoch) this.onAvailabilityChanged(false)
     }
   }
 
   aboutToDisappear(): void {
     this.mounted = false
-    this.availabilityStarted = false
+    this.availabilityEpoch += 1
     this.epoch += 1
     this.shown = false
   }

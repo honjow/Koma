@@ -895,12 +895,12 @@ export class BrowseViewModel {
     let listings: SourceListingDescriptor[] | undefined = undefined
     let filterSchema: SourceFilterSchema | undefined = undefined
     try {
-      const loadedListings = await this.loadSourceListings(source)
+      const loadedListings = await this.loadSourceListings(source, true, challengeCurrent)
       listings = loadedListings
       if (requestId !== this.browseRequestId) {
         return
       }
-      const loadedFilterSchema = await this.loadSourceFilters(source)
+      const loadedFilterSchema = await this.loadSourceFilters(source, true, challengeCurrent)
       filterSchema = loadedFilterSchema
       const filters = loadedFilterSchema.filters
       if (requestId !== this.browseRequestId) {
@@ -1168,7 +1168,8 @@ export class BrowseViewModel {
     )
   }
 
-  async ensureSearchFilters(source: SourceRuntimeRegistryInstalledSourceSummary, persistFilters: boolean = true): Promise<void> {
+  async ensureSearchFilters(source: SourceRuntimeRegistryInstalledSourceSummary, persistFilters: boolean = true,
+    current?: () => boolean): Promise<void> {
     const localeRevision = sourceRuntimeLocaleRevision()
     this.persistSearchFilters = persistFilters
     this.prepareSearchSource(source)
@@ -1185,8 +1186,9 @@ export class BrowseViewModel {
     const entry = this.registry.lookup(source.sourceId).entry
     const settingsRevision = appSourceSettingsStore.revisionForSource(source.sourceId)
     const values = this.searchFilterValues
-    const schema = await this.loadSourceFilters(source)
-    if (this.selectedSource !== selected || this.searchRequestId !== requestId ||
+    const schema = await this.loadSourceFilters(source, true, current)
+    if ((current !== undefined && !current()) ||
+      this.selectedSource !== selected || this.searchRequestId !== requestId ||
       this.registry.lookup(source.sourceId).entry !== entry ||
       appSourceSettingsStore.revisionForSource(source.sourceId) !== settingsRevision ||
       this.searchFilterValues !== values || this.persistSearchFilters !== persistFilters ||
@@ -1392,7 +1394,7 @@ export class BrowseViewModel {
         this.hasMoreSearch = false
         return
       }
-      await this.ensureSearchFilters(source, persistFilters)
+      await this.ensureSearchFilters(source, persistFilters, challengeCurrent)
       if (requestId !== this.searchRequestId || !this.isCurrentBrowseSource(source) ||
         this.registry.lookup(source.sourceId).entry !== entry ||
         appSourceSettingsStore.revisionForSource(source.sourceId) !== settingsRevision ||

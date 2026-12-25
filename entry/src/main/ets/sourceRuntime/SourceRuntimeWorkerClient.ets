@@ -27,6 +27,7 @@ interface PendingSourceWorkerOperation {
 const SOURCE_OPERATION_CONCURRENCY: number = 12
 const SOURCE_BACKGROUND_CONCURRENCY: number = 10
 const SOURCE_MAX_PER_SOURCE_CONCURRENCY: number = 10
+export const SOURCE_NON_NETWORK_MAX_PER_SOURCE: number = SOURCE_OPERATION_CONCURRENCY
 const activeSourceCounts: Map<string, number> = new Map<string, number>()
 const pendingOperations: PendingSourceWorkerOperation[] = []
 let activeOperations: number = 0
@@ -61,9 +62,13 @@ function startWaitingLocalCovers(): void {
   }
 }
 
-function normalizeWorkerMaxPerSource(value: number | undefined): number {
+function normalizeWorkerMaxPerSource(value: number | undefined,
+  priority: SourceWorkerPriority = SourceWorkerPriority.FOREGROUND): number {
   if (value === undefined || !Number.isFinite(value)) return 1
-  return Math.min(SOURCE_MAX_PER_SOURCE_CONCURRENCY, Math.max(1, Math.round(value)))
+  const cap = priority === SourceWorkerPriority.BACKGROUND
+    ? SOURCE_MAX_PER_SOURCE_CONCURRENCY
+    : SOURCE_OPERATION_CONCURRENCY
+  return Math.min(cap, Math.max(1, Math.round(value)))
 }
 
 function hasPendingForegroundForSource(sourceId: string): boolean {
@@ -138,7 +143,7 @@ function enqueueSourceWorker(requestJson: string, wasmBytes: Uint8Array, httpCon
   return new Promise<string>((resolve, reject) => {
     pendingOperations.push({ sourceId: sourceRuntimeExecutionSourceId(httpContextJson), requestJson, wasmBytes,
       httpContextJson: contextWithBodySupport(httpContextJson), browse, priority,
-      maxPerSource: normalizeWorkerMaxPerSource(maxPerSource), isActive: current, resolve, reject })
+      maxPerSource: normalizeWorkerMaxPerSource(maxPerSource, priority), isActive: current, resolve, reject })
     startWaitingSourceOperations()
   })
 }

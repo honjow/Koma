@@ -175,7 +175,20 @@ export struct SourceSearchPage {
   private handleSourceSessionReturn(): void {
     if (this.chrome.refreshRequestSeq <= this.handledRefreshRequestSeq) return
     this.handledRefreshRequestSeq = this.chrome.refreshRequestSeq
-    this.retrySearch()
+    if (this.feed) { this.feed.retry(); return }
+    if (!this.searchFiltersReady) {
+      void this.initializeSearch(true)
+      return
+    }
+    if (!this.viewModel.hasActiveSearch) {
+      return
+    }
+    if (this.viewModel.searchErrorMessage.length > 0 && !this.viewModel.loadingSearch) {
+      void this.viewModel.retrySearchPage()
+      return
+    }
+    void this.viewModel.runSearch(this.currentSource(), this.viewModel.searchQuery, false, undefined,
+      this.viewModel.searchQuery.trim().length === 0)
   }
 
   @Monitor('languageState.revision', 'chrome.visible')
@@ -223,6 +236,7 @@ export struct SourceSearchPage {
   private handledQueryChangeSeq: number = 0
   private handledQuerySubmitSeq: number = 0
   private searchInitializationStarted: boolean = false
+  private searchInitEpoch: number = 0
   private searchFiltersReady: boolean = false
   private routeActive: boolean = false
   @Event onMangaTap: (manga: SourceManga) => void = (_manga: SourceManga) => {}
@@ -609,26 +623,29 @@ export struct SourceSearchPage {
     void this.initializeSearch()
   }
 
-  private async initializeSearch(): Promise<void> {
-    if (this.searchInitializationStarted) {
+  private async initializeSearch(force: boolean = false): Promise<void> {
+    if (!force && this.searchInitializationStarted) {
       return
     }
     this.searchInitializationStarted = true
+    const initEpoch = ++this.searchInitEpoch
+    const current = (): boolean => this.routeActive && initEpoch === this.searchInitEpoch
     this.viewModel.loadingSearch = true
     this.viewModel.searchErrorMessage = ''
     try {
-      await this.viewModel.ensureSearchFilters(this.currentSource(), this.chrome.initialQuery.length === 0)
+      await this.viewModel.ensureSearchFilters(this.currentSource(), this.chrome.initialQuery.length === 0, current)
     } catch (error) {
-      this.searchInitializationStarted = false
-      if (this.routeActive) {
+      if (current()) {
+        this.searchInitializationStarted = false
         this.viewModel.searchErrorMessage = safeSearchDiagnostic(error as Error).userText
       }
       return
     } finally {
-      this.viewModel.loadingSearch = false
+      if (current()) {
+        this.viewModel.loadingSearch = false
+      }
     }
-    if (!this.routeActive) {
-      this.searchInitializationStarted = false
+    if (!current()) {
       return
     }
     this.searchFiltersReady = true
@@ -660,7 +677,6 @@ export struct SourceSearchPage {
             sourceName: this.source.displayName,
             requestSeq: this.chrome.settingsRequestSeq,
             active: this.chrome.formRouteActive,
-            deferAvailability: this.viewModel.loadingSearch,
             onAvailabilityChanged: (available: boolean) => { this.chrome.settingsAvailable = available },
             onSettingsSaved: () => {
               this.chrome.markRefreshNeeded()

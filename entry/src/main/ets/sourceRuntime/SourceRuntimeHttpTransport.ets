@@ -1389,7 +1389,21 @@ async function executeSourceHttpRequest(requestJson: string, httpContextJson: st
           hop.bodyRef = streamed.bodyRef
           response = hop
         } else {
-          const networkResponse = await request.request(currentUrl, options)
+          const pending = request.request(currentUrl, options)
+          // Avoid unhandled rejections if cancellation wins and request.destroy() aborts pending later.
+          pending.then((): void => {}, (): void => {})
+          let cancelTimer: number = 0
+          const cancelled = new Promise<http.HttpResponse>((_resolve, reject) => {
+            cancelTimer = setInterval((): void => {
+              if (!current()) reject(new Error('source_request_cancelled'))
+            }, 100)
+          })
+          let networkResponse: http.HttpResponse
+          try {
+            networkResponse = await Promise.race([pending, cancelled])
+          } finally {
+            clearInterval(cancelTimer)
+          }
           response = new SourceHopResult(networkResponse.responseCode, networkResponse.result, networkResponse.header, networkResponse.performanceTiming)
         }
       } catch (error) {

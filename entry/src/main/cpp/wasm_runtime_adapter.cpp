@@ -43,7 +43,8 @@ constexpr uint32_t kKomaMagic = 0x4B4F4D41u;
 // Independent calls share one runtime and allocator. Set its budget to
 // the old 8 MiB single-call budget times the limit; it is not partitioned.
 constexpr uint32_t kMaxConcurrentSourceCalls = 12;
-constexpr uint32_t kMaxSameSourceConcurrency = 10;
+// Background per-source concurrency remains capped at 10 in SourceRuntimeWorkerClient;
+// foreground non-network calls (e.g. get_settings) may use up to kMaxConcurrentSourceCalls.
 constexpr size_t kSourceModuleCacheCapacity = 8;
 // Keep the source limit aligned with SourceRuntimeWorkerClient. Image workers
 // have their own admission and module budgets.
@@ -804,7 +805,7 @@ public:
     explicit RuntimeLease(const std::string &sourceId = "", RuntimeLane lane = RuntimeLane::Source,
         uint32_t maxSameSource = 1) :
         sourceId_(sourceId), lane_(lane),
-        maxSameSource_(std::clamp(maxSameSource, 1u, kMaxSameSourceConcurrency))
+        maxSameSource_(std::clamp(maxSameSource, 1u, kMaxConcurrentSourceCalls))
     {
         std::unique_lock<std::mutex> lock(g_runtimeLifetimeMu);
         // Limit concurrent calls per source according to the caller's configured cap.

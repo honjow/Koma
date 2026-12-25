@@ -7,7 +7,8 @@ import { common } from '@kit.AbilityKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { resourceManager } from '@kit.LocalizationKit'
 import { SourceRuntimeCallRequest, SourceRuntimeCallResponse } from './NativeSourceRuntime'
-import { executeSourceRequestInWorker as executeRegisteredSourceRequest } from './SourceRuntimeWorkerClient'
+import { executeSourceRequestInWorker as executeRegisteredSourceRequest,
+  SOURCE_NON_NETWORK_MAX_PER_SOURCE, SourceWorkerPriority } from './SourceRuntimeWorkerClient'
 import {
   importArchiveNegativeFixtures,
   importLocalSourceArchive,
@@ -586,7 +587,12 @@ export async function runRegisteredSourceRequestByIdAsync(
   try {
     // A worker can hold the WAMR lock while HTTP awaits the UI runtime.
     // UI callers must yield here rather than synchronously wait for that lock.
-    const responseJson = await executeRegisteredSourceRequest( sourceRequestWithHostFeatures(requestJson), wasmBytes, sourceHttpIdentityJson(entry, undefined, false, admission.operation)) as string
+    const requestWithFeatures = sourceRequestWithHostFeatures(requestJson)
+    const httpContextJson = sourceHttpIdentityJson(entry, undefined, false, admission.operation)
+    const responseJson = admission.operation === 'get_settings'
+      ? await executeRegisteredSourceRequest(requestWithFeatures, wasmBytes, httpContextJson,
+        SourceWorkerPriority.FOREGROUND, undefined, SOURCE_NON_NETWORK_MAX_PER_SOURCE) as string
+      : await executeRegisteredSourceRequest(requestWithFeatures, wasmBytes, httpContextJson) as string
     const response = JSON.parse(responseJson) as SourceRuntimeCallResponse
     const current = registry.lookup(sourceId).entry
     if (current !== entry || !sourceRuntimeEntryEnabled(entry)) {
