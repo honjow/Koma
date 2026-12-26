@@ -106,6 +106,7 @@ test('accepted local move previews exact IDs, keeps fields and separates picker 
   assert.equal(preview.changed, true)
   assert.equal(preview.zeroChange, false)
   assert.deepEqual(preview.moves.map(move => move.ids), [['m1']])
+  assert.deepEqual(preview.moves[0].shifted.map(item => [item.id, item.oldIndex, item.newIndex]), [['m2', 1, 0]])
   assert.deepEqual(preview.moves[0].moved[0], {
     id: 'm1', title: '第1话', oldIndex: 0, newIndex: 1, readingGroup: 'main', readingOrder: 0,
   })
@@ -165,7 +166,7 @@ test('rejections are atomic and cover stale, identity, incomplete, structural an
   assertRejected(snapshot, proposal(snapshot, [null]), 'incompleteOperation')
   assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a3'] }]), 'incompleteOperation')
   assertRejected(snapshot, proposal(snapshot, [{ op: 'replaceOrder', ids: ['a1'] }]), 'unsupportedOperation')
-  assertRejected(snapshot, proposal(snapshot, [valid, valid]), 'multipleOperationsUnsupported')
+  assertRejected(snapshot, proposal(snapshot, [valid, valid]), 'repeatedMove')
   assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a1', 'a2'], after: 'a1' }]), 'cycleDetected')
   assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['a1', 'a3'], after: 'a2' }]), 'nonContiguousBlock')
   assertRejected(snapshot, proposal(snapshot, [{ op: 'moveBlock', ids: ['b1'], after: 'a1' }]), 'crossGroupMove')

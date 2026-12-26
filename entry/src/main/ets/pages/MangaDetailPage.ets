@@ -102,8 +102,9 @@ import {
   ChapterListSection,
 } from '../components/ChapterListSection'
 import { AppStrings } from '../i18n/AppStrings'
-import { ChapterOrderReviewSheet } from '../components/ChapterOrderReviewSheet'
+import { ChapterOrderWorkbenchRoute } from './ChapterOrderWorkbench'
 import { chapterOrderLocalStore } from '../model/ChapterOrderLocalStore'
+import type { ReaderChapterOrder } from '../model/ReaderChapterSequence'
 import type { ReaderChapterOrderCatalog } from '../model/ChapterOrderTidy'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { componentColor } from '../theme/OptionalColor'
@@ -469,8 +470,6 @@ export struct MangaDetailPage {
   // A route list row is preview data. It is not a resolved detail payload.
   @Local private sourceDetailDataResolved: boolean = false
   @Local private sourceChaptersResolved: boolean = false
-  @Local private chapterOrderReviewShown: boolean = false
-  @Local private chapterOrderReviewCatalog: ReaderChapterOrderCatalog | undefined = undefined
   @Local private chapterOrderRevision: number = 0
   @Local private downloadBusy: boolean = false
   @Local private trackerSyncBusy: boolean = false
@@ -571,6 +570,7 @@ export struct MangaDetailPage {
   @Param sourceRegistry: SourceRuntimeRegistry = new SourceRuntimeRegistry()
   @Param chrome: MangaDetailRouteChromeState = new MangaDetailRouteChromeState()
   @Event onBack: () => void = () => {}
+  @Event onOpenChapterOrder: (route: ChapterOrderWorkbenchRoute) => void = () => {}
   @Event onOpenSuwayomi: (target: SuwayomiRoute) => void = () => {}
   @Event onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => void =
     (_mangaId: string, _chapterId: string, _intent: ReaderChapterOpenIntent) => {}
@@ -1183,8 +1183,6 @@ export struct MangaDetailPage {
     this.unsubscribeTrackingMappings?.()
     this.unsubscribeTrackingMappings = undefined
     this.notesEditorShown = false
-    this.chapterOrderReviewShown = false
-    this.chapterOrderReviewCatalog = undefined
     this.coverEnhancementShown = false
     this.favoriteCategoryPickerShown = false
     // A hidden detail route must not let an old source response repaint a later route instance.
@@ -1392,8 +1390,8 @@ export struct MangaDetailPage {
     }
   }
 
-  // The comparison and Reader resolve from the same complete source catalog.
-  // Detail list controls continue to use the original source display order.
+  // Detail and Reader resolve the same complete catalog before their own
+  // filters. The detail display direction stays an independent preference.
   private canReviewChapterOrder(): boolean {
     return this.chrome.suwayomi === undefined && this.sourceChaptersResolved &&
       this.sourceDetailContentState === SourceDetailContentState.READY &&
@@ -1409,14 +1407,22 @@ export struct MangaDetailPage {
     }
   }
 
+  @Computed
+  private get confirmedChapterOrder(): ReaderChapterOrder | undefined {
+    void this.chapterOrderRevision
+    const catalog = this.currentChapterOrderCatalog()
+    return catalog === undefined ? undefined : chapterOrderLocalStore.resolve(catalog)
+  }
+
   private runTitleAction(action: MangaDetailTitleAction): void {
     if (action === MangaDetailTitleAction.REVIEW_CHAPTER_ORDER) {
       const catalog = this.currentChapterOrderCatalog()
       if (catalog === undefined) return
       catalog.chapters = catalog.chapters.map((chapter: ReaderChapterDescriptor): ReaderChapterDescriptor =>
         cloneReaderChapterDescriptor(chapter))
-      this.chapterOrderReviewCatalog = catalog
-      this.chapterOrderReviewShown = true
+      this.onOpenChapterOrder(new ChapterOrderWorkbenchRoute(this.manga?.title ?? '', catalog,
+        (): ReaderChapterOrderCatalog | undefined => this.currentChapterOrderCatalog(),
+        (): void => { this.chapterOrderRevision++ }))
       return
     }
     if (this.chrome.suwayomi && this.serverAction(action, this.chrome.suwayomi)) return
@@ -5159,17 +5165,6 @@ export struct MangaDetailPage {
   }
 
   @Builder
-  private ChapterOrderReview() {
-    ChapterOrderReviewSheet({
-      catalog: this.chapterOrderReviewCatalog,
-      sourceSortSelected: chapterReadingSortFor(this.currentComicId()) === undefined,
-      currentCatalog: (): ReaderChapterOrderCatalog | undefined => this.currentChapterOrderCatalog(),
-      onClose: (): void => { this.chapterOrderReviewShown = false },
-      onSaved: (): void => { this.chapterOrderRevision++ },
-    })
-  }
-
-  @Builder
   private NotesEditor() {
     KomaModalScaffold({ title: s('manga_notes'), contentHorizontalPadding: ThemeConstants.SPACE_LG,
       confirmLabel: s('common_save'), onClose: (): void => { this.notesEditorShown = false }, onConfirm: (): void => {
@@ -5667,6 +5662,8 @@ export struct MangaDetailPage {
         onServerDownload: (id: string, remove: boolean): void => { this.requestServerDownload(id, remove) },
         comicId: this.currentComicId(),
         presentation: this.chapterPresentation,
+        confirmedOrder: this.confirmedChapterOrder,
+        onEditChapterOrder: (): void => { this.runTitleAction(MangaDetailTitleAction.REVIEW_CHAPTER_ORDER) },
         onDisplayOrderChange: (chapters: MangaChapterItem[]) => { this.chrome.displayedChapters = chapters },
         archiveBusy: this.chapterArchiveBusy,
         chapters: this.chapters,
@@ -6134,11 +6131,6 @@ export struct MangaDetailPage {
           }))
         Column() {}.width(0).height(0)
           .bindSheet($$this.favoriteCategoryPickerShown, this.FavoriteCategoryPicker, libraryCategoryPickerSheetOptions())
-        Column() {}.width(0).height(0)
-          .bindSheet($$this.chapterOrderReviewShown, this.ChapterOrderReview, komaModalSheetOptions({
-            detents: [SheetSize.LARGE], showClose: false, enableFloatingDragBar: true,
-            onDisappear: (): void => { if (!this.chapterOrderReviewShown) this.chapterOrderReviewCatalog = undefined },
-          }))
         Column() {}.width(0).height(0)
           .bindSheet($$this.notesEditorShown, this.NotesEditor, komaSheetOptions({
             detents: [SheetSize.LARGE], showClose: false, enableFloatingDragBar: true,

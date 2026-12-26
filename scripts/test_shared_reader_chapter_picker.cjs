@@ -660,7 +660,19 @@ test('saved chapter order reaches shelf and source readers after restart and can
   const resume = createReaderSessionConfigFromComic(comic, block[0])
   assert.equal(resume.chapterId, block[0], 'preserve an existing progress target even if it moved')
   const changed = { ...catalog, chapters: chapters.map(row => row.id !== from ? row : { ...row, title: 'Updated' }) }
-  assert.equal(reopened.resolve(changed), undefined, 'a refresh with different metadata retires saved ranks')
+  // #201 confirms that a retitled chapter keeps its position when its stable ID is unchanged.
+  assert.equal(reopened.resolve(changed).rank(next), reopened.resolve(catalog).rank(next))
+  const extra = { id: 'new-chapter', title: 'New', readingGroup: 'source-catalog', readingOrder: 99999,
+    continuationEligible: true }
+  const refreshed = { ...catalog, chapters: [extra, ...chapters.filter(row => row.id !== block[0])] }
+  const fresh = openStore()
+  const refreshedConfig = session.publishedSourceReaderCatalog({ ...request, chapters: refreshed.chapters,
+    chapterIds: refreshed.chapters.map(row => row.id) }, catalog.sourceOrder, policy, true)
+  assert.equal(refreshedConfig.chapterIds.length, refreshed.chapters.length)
+  assert.equal(new Set(refreshedConfig.chapterIds).size, refreshed.chapters.length)
+  assert.equal(refreshedConfig.chapterIds.at(-1), extra.id)
+  assert.equal(refreshedConfig.chapterIds.includes(block[0]), false)
+  assert.ok(fresh.resolve(refreshed).rank(from) < fresh.resolve(refreshed).rank(next))
   const otherWork = session.publishedSourceReaderCatalog({ ...request, comicId: 'other-work' },
     catalog.sourceOrder, policy, false)
   const otherSource = createReaderSessionConfigFromComic({ ...comic, sourceRuntimeId: 'other-source' }, from)
@@ -680,6 +692,45 @@ test('saved chapter order reaches shelf and source readers after restart and can
     'removing confirmation invalidates the cached projected catalog')
   assert.deepEqual(Array.from(otherWork.chapterIds), Array.from(plain.chapterIds))
   assert.deepEqual(Array.from(otherSource.chapterIds), Array.from(plain.chapterIds))
+
+  // A v1 proposal must migrate from its original full catalog before it can be rebased.
+  const savedPath = path.join(directory, 'reader-chapter-orders.v1.json')
+  fs.writeFileSync(savedPath, JSON.stringify({ version: 1, orders: [{ sourceId: 'source', workId: 'work', proposal }] }))
+  const legacy = openStore()
+  assert.ok(legacy.resolve(catalog))
+  assert.equal(JSON.parse(fs.readFileSync(savedPath, 'utf8')).version, 2)
+  assert.ok(openStore().resolve(refreshed))
+  // Manual order may place a manual-only chapter anywhere in the picker. Even
+  // first entry and real adjacent calls can only consume verified stream members.
+  const restricted = { id: 'manual-only', title: 'Review copy', continuationEligible: false }
+  const manualCatalog = { ...catalog, chapters: [...chapters, restricted] }
+  const snapshot = tidy.createChapterOrderSnapshot(manualCatalog.chapters, manualCatalog)
+  const manualIds = [restricted.id, next, ...snapshot.originalIds.filter(id => id !== restricted.id && id !== next)]
+  assert.equal(legacy.saveOrder(manualCatalog, snapshot.snapshotId, [next, ...manualIds.slice(1)]), false)
+  assert.equal(legacy.saveOrder(manualCatalog, snapshot.snapshotId, manualIds), true)
+  const manualOrder = openStore().resolve(manualCatalog)
+  const nav = sequence.readerChapterNavigation(manualCatalog.chapters, from, manualCatalog.sourceOrder, undefined, manualOrder)
+  assert.deepEqual(Array.from(nav.chapterIds), manualIds)
+  const manualComic = { ...comic, chapters: manualCatalog.chapters }
+  const loadedManualOrder = openStore().resolveComic(manualComic, catalog.sourceOrder)
+  assert.equal(loadedManualOrder.rank(restricted.id), 0, 'retained offline chapters keep their manual slot')
+  assert.equal(openStore().resolveComic({ ...manualComic, sourceMetadata: { ...comic.sourceMetadata,
+    excludedChapterIds: [restricted.id] } }, catalog.sourceOrder).rank(restricted.id), undefined)
+  const pastExclusions = { ...comic.sourceMetadata,
+    sharedChapterIds: [...comic.sourceMetadata.sharedChapterIds, 'excluded-unmaterialized'],
+    excludedChapterIds: ['excluded-unmaterialized', restricted.id], settingsFingerprint: 'previous' }
+  const oldFilter = { ...manualComic, sourceMetadata: pastExclusions }
+  const readback = openStore()
+  assert.equal(readback.resolveComic(oldFilter, catalog.sourceOrder).rank(restricted.id), undefined)
+  readback.configure(directory, () => 'current')
+  assert.equal(readback.resolveComic(oldFilter, catalog.sourceOrder).rank(restricted.id), 0)
+  assert.ok(!nav.continuationChapterIds.includes(restricted.id))
+  assert.equal(sequence.firstReaderChapter(manualCatalog.chapters, manualCatalog.sourceOrder,
+    undefined, undefined, manualOrder).id, next)
+  assert.equal(sequence.readerChapterNavigation(manualCatalog.chapters, restricted.id, manualCatalog.sourceOrder,
+    undefined, manualOrder).continuationChapterIds.length, 1)
+  assert.equal(legacy.saveOrder(refreshed, snapshot.snapshotId, manualIds), false, 'editing a stale draft cannot write')
+  legacy.restore(catalog.sourceId, catalog.workId)
 
   const prepared = []
   const adapter = preparationFixture(async target => {

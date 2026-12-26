@@ -81,7 +81,7 @@ export struct SourceCatalogSearchTitleSlot {
   @Builder
   private emptyActions() {}
 
-  @Monitor('labels', 'managerTitle', 'chrome.selecting', 'chrome.selectedSourceIds', 'layout.topCutout')
+  @Monitor('labels', 'managerTitle', 'chrome.selecting', 'chrome.selectedSourceIds', 'chrome.tabs.iconMenuSlots', 'layout.topCutout')
   private refreshLayout(): void {
     if (this.barWidth > 0) this.place(this.barWidth)
   }
@@ -97,12 +97,14 @@ export struct SourceCatalogSearchTitleSlot {
     // Reserve equal sides so the control stays centered even with asymmetric actions.
     const left = this.manager ? BACK_WIDTH + measure(title, 20) : measure(AppStrings.get('tab_browse'), 26)
     const actionLabel = this.manager ? 'source_pkg_index_url_heading' : 'route_source_package_manager_title'
-    const right = Math.max(MENU_WIDTH, measure(AppStrings.get(actionLabel), 16) + 2 * ThemeConstants.SPACE_LG)
+    const slots = this.chrome.tabs?.iconMenuSlots ?? -1
+    const right = slots > 0 ? slots * 40 + (slots - 1) * ThemeConstants.SPACE_SM :
+      Math.max(MENU_WIDTH, measure(AppStrings.get(actionLabel), 16) + 2 * ThemeConstants.SPACE_LG)
     const cutout = Math.max(this.layout.topCutout.left, this.layout.topCutout.right)
     const available = width - 2 * (inset + Math.max(left, right) + ThemeConstants.SPACE_SM + cutout)
     // Native items share equal widths. Allow for the thumb inset, text padding and manager badges.
     const longest = Math.max(...this.labels.map((label: string): number => measure(label, ThemeConstants.FONT_SIZE_BODY)))
-    const itemPadding = 2 * ThemeConstants.SPACE_MD + (this.manager ? ThemeConstants.SPACE_LG : 0)
+    const itemPadding = 2 * ThemeConstants.SPACE_MD + (this.manager && slots < 0 ? ThemeConstants.SPACE_LG : 0)
     const minimum = 4 * ThemeConstants.SPACE_XS + this.labels.length * (longest + itemPadding)
     const inline = available >= minimum
     const preferred = this.labels.length === 3 ? 408 : 320

@@ -2,31 +2,13 @@ import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
 import { ReaderChapterDescriptor, ReaderChapterOrder, readerChapterPickerChapters } from './ReaderChapterSequence'
 
 /**
- * Offline chapter-order review: read-only snapshots, local evidence and
- * single-move previews. This module never writes Chapter fields, never changes
- * readingOrder/readingGroup/continuationEligible, and is not wired into the
- * reader or persistence path.
- *
- * Boundary decisions:
- * - The protocol supports zero or one atomic `moveBlock` inside one reading
- *   group. Proposals with multiple operations, replaceOrder, title references
- *   or cross-group moves are rejected instead of partially simulated.
- * - Moves require an unambiguous explicit sequence and cannot cross another
- *   group's picker slots. The runtime still owns legacy and variant fallback.
- * - Moves require explicit continuation permission. Other entries cannot be
- *   moved, used as an anchor, or have their neighbour context changed.
- * - A caller-supplied generation is opaque and compared as-is. This module
- *   never resolves scope or generation itself, and a snapshot marked partial
- *   is rejected because current product flows only consume complete catalogs.
- * - Findings are evidence only: equal/missing numbers never trigger whole-list
- *   sorting or de-duplication; numbers are only compared inside one group and
- *   one edition family. Picker adjacency (every entry, including other groups)
- *   and automatic continuation adjacency (same group, continuationEligible
- *   true) are reported separately. The preview does not replace the runtime's
- *   continuationChapterIds decision.
+ * Model proposals are checked against the exact complete catalog used to make
+ * the request. Moves preserve the source's group, edition and continuation
+ * boundaries. A confirmed manual order is a separate, complete ID permutation.
+ * Neither path rewrites any chapter metadata or reading state.
  */
-
 export const CHAPTER_ORDER_PROTOCOL_VERSION = 1
+export const CHAPTER_ORDER_MAX_OPERATIONS: number = 16
 
 export type ChapterOrderScope = 'complete' | 'partial'
 
@@ -143,11 +125,13 @@ export interface ChapterOrderMovedItem {
 }
 
 export interface ChapterOrderPreviewMove {
+  operationIndex: number
   ids: string[]
   after: string
   oldIndex: number
   newIndex: number
   moved: ChapterOrderMovedItem[]
+  shifted: ChapterOrderMovedItem[]
 }
 
 export interface ChapterOrderPreview {
@@ -175,20 +159,20 @@ export function classifyChapterTitle(title: string): ChapterTitleSignal {
   if (trimmed.includes('番外')) {
     return { family: 'extra' }
   }
-  if (trimmed.includes('特别篇')) {
+  if (trimmed.includes('特别篇') || trimmed.includes('特別篇')) {
     return { family: 'special' }
   }
-  if (trimmed.includes('增页') || trimmed.includes('附页')) {
+  if (/[增附][页頁]/.test(trimmed)) {
     return { family: 'volume_extra' }
   }
-  const tankobon = /^单行本\s*(\d+(?:\.\d+)?)/.exec(trimmed)
+  const tankobon = /^[单單]行本\s*(\d+(?:\.\d+)?)/.exec(trimmed)
   if (tankobon !== null) {
     return { family: 'tankobon', number: Number(tankobon[1]) }
   }
-  const serial = /^第?(\d+(?:\.\d+)?)话/.exec(trimmed)
+  const serial = /^第?\s*(\d+(?:\.\d+)?)\s*[话話]/.exec(trimmed)
   if (serial !== null) {
     const number = Number(serial[1])
-    if (trimmed.indexOf('试看') >= 0) {
+    if (/[试試]看/.test(trimmed)) {
       return { family: 'preview', number: number }
     }
     return { family: 'serial', number: number }
@@ -540,10 +524,10 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
       message: '提议缺少 operations 数组',
     })
   }
-  if (operations.length > 1) {
+  if (operations.length > CHAPTER_ORDER_MAX_OPERATIONS) {
     return rejectedPreview(snapshot, {
-      code: 'multipleOperationsUnsupported',
-      message: '当前协议仅支持一次原子局部 moveBlock；拒绝多操作/冲突/循环结构',
+      code: 'operationLimit',
+      message: '超过单次建议的移动数量上限',
     })
   }
 
@@ -557,8 +541,9 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
   let order = originalIds.slice()
   const moves: ChapterOrderPreviewMove[] = []
 
-  if (operations.length === 1) {
-    const operation = operations[0]
+  const movedIds = new Set<string>()
+  for (let operationIndex = 0; operationIndex < operations.length; operationIndex += 1) {
+    const operation = operations[operationIndex]
     if (operation === null || typeof operation !== 'object' ||
       typeof operation.op !== 'string' || operation.op.length === 0) {
       return rejectedPreview(snapshot, {
@@ -569,7 +554,7 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
     if (operation.op !== 'moveBlock') {
       return rejectedPreview(snapshot, {
         code: 'unsupportedOperation',
-        message: `不支持操作「${operation.op}」；当前协议仅支持一次原子 moveBlock`,
+        message: `不支持操作「${operation.op}」；当前协议仅支持 moveBlock`,
       })
     }
     if (operation.titleRef !== undefined || operation.title !== undefined) {
@@ -634,7 +619,11 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
         ids: [after],
       })
     }
-    const positions = ids.map((id: string): number => originalIds.indexOf(id))
+    if (ids.some((id: string): boolean => movedIds.has(id))) {
+      return rejectedPreview(snapshot, { code: 'repeatedMove', message: '同一章节不能在一份建议中重复移动', ids: ids })
+    }
+    ids.forEach((id: string): void => { movedIds.add(id) })
+    const positions = ids.map((id: string): number => order.indexOf(id))
     for (let index = 1; index < positions.length; index += 1) {
       if (positions[index] !== positions[index - 1] + 1) {
         return rejectedPreview(snapshot, {
@@ -720,38 +709,38 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
       }
       ordinals.add(ordinal)
     }
-    const anchorPosition = originalIds.indexOf(after)
+    const anchorPosition = order.indexOf(after)
     const start = Math.min(positions[0], anchorPosition)
     const end = Math.max(positions[positions.length - 1], anchorPosition)
     for (let index = start; index <= end; index += 1) {
-      if (entryMap.get(originalIds[index])?.readingGroup !== blockGroup) {
+      if (entryMap.get(order[index])?.readingGroup !== blockGroup) {
         return rejectedPreview(snapshot, {
           code: 'interleavedGroup',
           message: '移动会改变另一阅读组在选章列表中的位置，保留原序',
-          ids: [originalIds[index]],
+          ids: [order[index]],
         })
       }
     }
 
-    const rest = originalIds.filter((id: string): boolean => !blockIds.has(id))
+    const rest = order.filter((id: string): boolean => !blockIds.has(id))
     const anchorIndex = rest.indexOf(after)
     const candidate = rest.slice(0, anchorIndex + 1).concat(ids).concat(rest.slice(anchorIndex + 1))
-    if (candidate.length !== originalIds.length) {
+    if (candidate.length !== order.length) {
       return rejectedPreview(snapshot, {
         code: 'orderIntegrityFailed',
         message: '建议序未完整保留原目录条目',
       })
     }
     const candidateSet = new Set<string>(candidate)
-    for (let index = 0; index < originalIds.length; index += 1) {
-      if (!candidateSet.has(originalIds[index])) {
+    for (let index = 0; index < order.length; index += 1) {
+      if (!candidateSet.has(order[index])) {
         return rejectedPreview(snapshot, {
           code: 'orderIntegrityFailed',
           message: '建议序遗漏原目录条目',
         })
       }
     }
-    const unmovedBefore = originalIds.filter((id: string): boolean => !blockIds.has(id))
+    const unmovedBefore = order.filter((id: string): boolean => !blockIds.has(id))
     const unmovedAfter = candidate.filter((id: string): boolean => !blockIds.has(id))
     for (let index = 0; index < unmovedBefore.length; index += 1) {
       if (unmovedBefore[index] !== unmovedAfter[index]) {
@@ -761,12 +750,12 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
         })
       }
     }
-    for (let index = 0; index < originalIds.length; index += 1) {
-      const entry = entryMap.get(originalIds[index]) as ChapterOrderSnapshotEntry
+    for (let index = 0; index < order.length; index += 1) {
+      const entry = entryMap.get(order[index]) as ChapterOrderSnapshotEntry
       if (entry.continuationEligible === true) {
         continue
       }
-      const before = neighborView(originalIds, entryMap, entry.id)
+      const before = neighborView(order, entryMap, entry.id)
       const afterView = neighborView(candidate, entryMap, entry.id)
       if (!sameNeighbors(before, afterView)) {
         return rejectedPreview(snapshot, {
@@ -776,25 +765,27 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
         })
       }
     }
-    const oldIndex = originalIds.indexOf(ids[0])
+    const oldIndex = positions[0]
     const newIndex = candidate.indexOf(ids[0])
-    if (oldIndex !== newIndex) moves.push({
-      ids: ids.slice(),
-      after: after,
-      oldIndex: oldIndex,
-      newIndex: newIndex,
-      moved: ids.map((id: string): ChapterOrderMovedItem => {
+    if (oldIndex !== newIndex) {
+      const moved: ChapterOrderMovedItem[] = []
+      const shifted: ChapterOrderMovedItem[] = []
+      const afterPositions = new Map<string, number>()
+      candidate.forEach((id: string, index: number): void => { afterPositions.set(id, index) })
+      order.forEach((id: string, index: number): void => {
+        const target = afterPositions.get(id) as number
+        if (index === target) return
         const entry = entryMap.get(id) as ChapterOrderSnapshotEntry
-        return {
-          id: id,
-          title: entry.title,
-          oldIndex: originalIds.indexOf(id),
-          newIndex: candidate.indexOf(id),
-          readingGroup: entry.readingGroup,
-          readingOrder: entry.readingOrder,
+        const item: ChapterOrderMovedItem = {
+          id: id, title: entry.title, oldIndex: index, newIndex: target,
+          readingGroup: entry.readingGroup, readingOrder: entry.readingOrder,
         }
-      }),
-    })
+        if (blockIds.has(id)) moved.push(item)
+        else shifted.push(item)
+      })
+      moves.push({ operationIndex: operationIndex, ids: ids.slice(), after: after, oldIndex: oldIndex,
+        newIndex: newIndex, moved: moved, shifted: shifted })
+    }
     order = candidate
   }
 
@@ -884,13 +875,7 @@ export class ConfirmedChapterOrder {
     const snapshot = createChapterOrderSnapshot(catalog.chapters, catalog)
     const preview = previewChapterOrderProposal(snapshot, proposal)
     if (!preview.accepted || !preview.changed) return undefined
-    const group = preview.moves[0]?.moved[0]?.readingGroup
-    if (group === undefined) return undefined
-    const ranks = new Map<string, number>()
-    preview.suggestedItems.forEach((entry: ChapterOrderSnapshotEntry, index: number): void => {
-      if (entry.readingGroup === group && entry.continuationEligible === true) ranks.set(entry.id, index)
-    })
-    const order = new ResolvedReaderChapterOrder(catalog.sourceId, catalog.workId, ranks)
+    const order = resolvedChapterRanks(catalog, preview.suggestedIds)
     return new ConfirmedChapterOrder(snapshot.snapshotId, order)
   }
 
@@ -900,5 +885,50 @@ export class ConfirmedChapterOrder {
     }
     const current = createChapterOrderSnapshot(catalog.chapters, catalog)
     return current.snapshotId === this.snapshotId ? this.order : undefined
+  }
+}
+
+function resolvedChapterRanks(catalog: ReaderChapterOrderCatalog, ids: string[]): ReaderChapterOrder {
+  const ranks = new Map<string, number>()
+  ids.forEach((id: string, index: number): void => { ranks.set(id, index) })
+  return new ResolvedReaderChapterOrder(catalog.sourceId, catalog.workId, ranks)
+}
+
+export function sameChapterIds(left: string[], right: string[]): boolean {
+  return left.length === right.length && left.every((id: string, index: number): boolean => id === right[index])
+}
+
+export function isChapterPermutation(snapshot: ChapterOrderSnapshot, ids: string[]): boolean {
+  if (!snapshot.complete || snapshot.duplicateIds.length > 0 || snapshot.originalIds.length !== ids.length) return false
+  const originals = new Set<string>(snapshot.originalIds)
+  return ids.every((id: string): boolean => originals.delete(id))
+}
+
+/** Leave new source chapters in their natural slots and fill only the surviving
+ * old slots in confirmed relative order. Disappeared IDs are never projected. */
+export function rebaseChapterOrder(snapshot: ChapterOrderSnapshot, savedIds: string[]): string[] {
+  if (!snapshot.complete || snapshot.duplicateIds.length > 0) return snapshot.originalIds
+  const current = new Set<string>(snapshot.originalIds)
+  const surviving = savedIds.filter((id: string): boolean => current.delete(id))
+  let index = 0
+  return snapshot.originalIds.map((id: string): string => current.has(id) ? id : surviving[index++])
+}
+
+export function resolveChapterRanks(catalog: ReaderChapterOrderCatalog, snapshot: ChapterOrderSnapshot,
+  ids: string[]): ReaderChapterOrder | undefined {
+  if (!isChapterPermutation(snapshot, ids) || sameChapterIds(snapshot.originalIds, ids)) return undefined
+  return resolvedChapterRanks(catalog, ids)
+}
+
+/** Model previews start at the order the user sees. The unmodified source
+ * snapshot remains the optimistic concurrency check when applying the draft. */
+export function chapterOrderDraftSnapshot(snapshot: ChapterOrderSnapshot, ids: string[]): ChapterOrderSnapshot {
+  if (!isChapterPermutation(snapshot, ids) || sameChapterIds(snapshot.originalIds, ids)) return snapshot
+  const byId = new Map<string, ChapterOrderSnapshotEntry>()
+  snapshot.entries.forEach((entry: ChapterOrderSnapshotEntry): void => { byId.set(entry.id, entry) })
+  const entries = ids.map((id: string): ChapterOrderSnapshotEntry => byId.get(id) as ChapterOrderSnapshotEntry)
+  return {
+    snapshotId: snapshotDigest(entries, snapshot.generation, snapshot.scope), generation: snapshot.generation,
+    scope: snapshot.scope, complete: snapshot.complete, entries: entries, originalIds: ids.slice(), duplicateIds: [],
   }
 }

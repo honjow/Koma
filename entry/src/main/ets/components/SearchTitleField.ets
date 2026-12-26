@@ -104,6 +104,11 @@ export function ModelSearchTitleFieldContentBuilder(chrome: SearchRouteChromeSta
 }
 
 @Builder
+export function CatalogModelSearchTitleFieldContentBuilder(chrome: SearchRouteChromeState) {
+  SearchTitleField({ chrome, placeholder: s('llm_catalog_search') })
+}
+
+@Builder
 export function ProviderSearchTitleFieldContentBuilder(chrome: SearchRouteChromeState) {
   SearchTitleField({ chrome, placeholder: s('llm_provider_search') })
 }

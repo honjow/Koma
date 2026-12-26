@@ -19,7 +19,8 @@ import { HdsListItemCard, SuffixCustomBuilder } from '@kit.UIDesignKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ChapterListPreferencesStore, ChapterReadFilter } from '../model/ChapterListPreferencesStore'
 import { ChapterSortPolicy, compareChapterSort } from '../model/ChapterSortOrder'
-import { ChapterMetadataFilter, filterChapterMetadata, previousUnreadChapterIds } from '../model/ReaderChapterSequence'
+import { ChapterMetadataFilter, ReaderChapterOrder, filterChapterMetadata, previousUnreadChapterIds,
+  projectReaderChapterOrder } from '../model/ReaderChapterSequence'
 import { sourceCatalogDirection } from '../model/SourceChapterChronology'
 import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
 export { ChapterReadFilter } from '../model/ChapterListPreferencesStore'
@@ -101,6 +102,8 @@ export struct ChapterListSection {
   @Param chapters: MangaChapterItem[] = []
   @Param catalogResolved: boolean = false
   @Param sourceOrder: SourceChapterOrder | undefined = undefined
+  @Param confirmedOrder?: ReaderChapterOrder = undefined
+  @Event onEditChapterOrder: () => void = () => {}
   @Local private languageState: LanguageState = connectLanguageState()
   @Param presentation: ChapterListPresentation = new ChapterListPresentation()
   @Param scroller: ListScroller = new ListScroller()
@@ -235,8 +238,15 @@ export struct ChapterListSection {
 
   private sortedChapterList(): MangaChapterItem[] {
     const filtered = this.filteredChapterList()
-    if (this.presentation.sortBasis === ChapterSortBasis.SOURCE_ORDER &&
-      this.presentation.sortDirection === ChapterSortDirection.FORWARD) return filtered
+    if (this.presentation.sortBasis === ChapterSortBasis.SOURCE_ORDER) {
+      const order = this.confirmedOrder
+      if (order !== undefined) {
+        const ordered = projectReaderChapterOrder(filtered, order, (chapter: MangaChapterItem): string => chapter.id)
+        const newestFirst = this.storageSortDirection(this.presentation.sortDirection) === ChapterSortDirection.REVERSE
+        return newestFirst ? ordered.slice().reverse() : ordered
+      }
+      if (this.presentation.sortDirection === ChapterSortDirection.FORWARD) return filtered
+    }
     const sorted = filtered === this.chapters ? UIUtils.getTarget(filtered).slice() : filtered
     if (this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER) {
       const policy: ChapterSortPolicy = {
@@ -943,6 +953,18 @@ export struct ChapterListSection {
   private SectionHeader() {
     Column({ space: ThemeConstants.SPACE_SM }) {
       MangaDetailSectionTitle(this.formatString('chapter_list_title', [this.sortedChapters.length, this.chapters.length]))
+
+      if (this.confirmedOrder !== undefined && !this.presentation.selectionMode) {
+        KomaActionButton({
+          label: s(this.presentation.sortBasis === ChapterSortBasis.SOURCE_ORDER
+            ? 'chapter_order_active' : 'chapter_order_switch'),
+          icon: $r('sys.symbol.list_bullet'), compact: true, kind: 'secondary',
+          action: (): void => {
+            if (this.presentation.sortBasis === ChapterSortBasis.SOURCE_ORDER) this.onEditChapterOrder()
+            else this.setSortBasis(ChapterSortBasis.SOURCE_ORDER)
+          },
+        })
+      }
 
       Flex({ wrap: FlexWrap.Wrap }) {
         Row() {

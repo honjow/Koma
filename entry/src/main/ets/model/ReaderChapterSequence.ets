@@ -31,7 +31,7 @@ export interface ReaderChapterOrder {
   rank(chapterId: string): number | undefined
 }
 
-function projectReaderChapterOrder<T>(entries: T[], order: ReaderChapterOrder,
+export function projectReaderChapterOrder<T>(entries: T[], order: ReaderChapterOrder,
   chapterId: (entry: T) => string): T[] {
   const positions: number[] = []
   const selected: T[] = []
@@ -214,11 +214,15 @@ export function firstReaderChapter(
     const skip = (id: string): boolean => manual.has(id) || isRead?.(id) === true
     const first = firstReaderChapter(chapters, sourceOrder, skip)
     if (first === undefined || order.rank(first.id) === undefined) return first
+    // The source still chooses the initial edition/stream. An explicit manual
+    // picker reorder can never introduce chapters outside that stream.
+    const members = new Set<string>(singleChapterStream(chapters)?.map((chapter: ReaderChapterDescriptor): string =>
+      chapter.id) ?? continuationChapterIds(chapters, first.id, true) ?? [first.id])
     let best = first
     let rank = order.rank(first.id) as number
     for (const chapter of chapters) {
       const candidate = order.rank(chapter.id)
-      if (chapter.continuationEligible === true && candidate !== undefined && candidate < rank && !skip(chapter.id)) {
+      if (members.has(chapter.id) && candidate !== undefined && candidate < rank && !skip(chapter.id)) {
         best = chapter
         rank = candidate
       }

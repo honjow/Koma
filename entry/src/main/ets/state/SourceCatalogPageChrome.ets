@@ -10,6 +10,8 @@ export class SourceCatalogTabs {
   @Trace labels: string[] = []
   @Trace selected: number = 0
   @Trace counts: number[] = []
+  // A hosted page with icon-only HDS actions can specify its widest menu for both tabs.
+  @Trace iconMenuSlots: number = -1
   @Trace placeholder: string = ''
   @Trace title: string = ''
 }

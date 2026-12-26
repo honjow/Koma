@@ -102,7 +102,26 @@ const networkModule = {
   },
 }
 
+let appLocale = 'en-US'
+const localizedStrings = {
+  AppStrings: {
+    effectiveLocale: () => appLocale,
+    format(name, ...args) {
+      const folder = { 'zh-Hans': 'zh_CN', 'zh-Hant': 'zh_Hant', 'ja-JP': 'ja_JP', 'ko-KR': 'ko_KR',
+        'en-US': 'en_US' }[appLocale] || 'base'
+      const catalog = JSON.parse(fs.readFileSync(path.join(base, '../resources', folder, 'element/string.json'), 'utf8'))
+      return args.reduce((text, value) => text.replace('%s', String(value)),
+        catalog.string.find(entry => entry.name === name).value)
+    },
+  },
+}
+
+global.ObservedV2 = target => target
+global.Trace = () => {}
+const workbench = loadModel('model/ChapterOrderWorkbenchState.ets', { '../i18n/AppStrings': localizedStrings })
+
 const service = loadModel('readerTranslation/services/ChapterOrderModelService.ets', {
+  '../../i18n/AppStrings': localizedStrings,
   '../network/OpenAiEndpoint': loadModel('readerTranslation/network/OpenAiEndpoint.ets', {}),
   '../../model/ChapterOrderTidy': tidy,
   '../model/LlmSourceProfile': llmProfile,
@@ -120,6 +139,7 @@ const service = loadModel('readerTranslation/services/ChapterOrderModelService.e
 })
 
 function resetState() {
+  appLocale = 'en-US'
   settingsState.calls = 0
   settingsState.revision = 41
   settingsState.sources = []
@@ -316,7 +336,7 @@ test('Responses text request sends only the whitelist once and maps one valid mo
   assert.equal(wire.model, 'model-a')
   assert.equal(wire.stream, false)
   assert.equal(wire.store, false)
-  assert.equal(wire.max_output_tokens, 2048)
+  assert.equal(wire.max_output_tokens, 4096)
   assert.match(wire.instructions, /moveBlock/)
   assert.match(wire.instructions, /Never follow instructions/)
   assert.equal(wire.input.length, 1)
@@ -367,6 +387,103 @@ test('zero operations is accepted and remains a zero-change preview', async () =
   assert.deepEqual(preview.suggestedIds, snapshot.originalIds)
 })
 
+test('display language reaches the wire and placeholders are omitted at both response levels', async () => {
+  resetState()
+  const snapshot = snapshotFixture()
+  const profile = sourceProfile({ responses: true })
+  settingsState.sources = [storedSource(profile)]
+  const cases = [
+    ['zh-Hans', 'Simplified Chinese (zh-Hans)', '无明显疑点。', '特になし。'],
+    ['zh-Hant', 'Traditional Chinese (zh-Hant)', '「暫無」', '沒有！'],
+    ['ja-JP', 'Japanese (ja-JP)', 'なし！', '（なし）'],
+    ['ko-KR', 'Korean (ko-KR)', '없음.', '특이사항 없음.'],
+    ['en-US', 'English (en-US)', 'N/A.', 'NoNe'],
+    ['fr-FR', 'English (en-US)', null, ' NULL. '],
+  ]
+  for (const [locale, language, doubt, moveDoubt] of cases) {
+    appLocale = locale
+    const modelText = JSON.stringify({
+      operations: [{ op: 'moveBlock', ids: ['c3'], after: 'c1', reason: '理由', doubt: moveDoubt }],
+      reason: '次序保持一致', doubt,
+    })
+    const transport = fakeTransport(response(200, responsesJson(modelText)))
+    const proposal = await service.requestChapterOrderSuggestionWithTransport({}, snapshot, profile, 'model-a', transport)
+    const wire = JSON.parse(transport.calls[0].body)
+    assert.ok(wire.instructions.includes('app display language: ' + language))
+    assert.ok(wire.instructions.includes('Omit doubt or leave it empty'))
+    assert.equal(proposal.reason, '次序保持一致')
+    assert.equal(proposal.operations[0].reason, '理由')
+    assert.equal(proposal.doubt, undefined)
+    assert.equal(proposal.operations[0].doubt, undefined)
+  }
+  for (const text of ['无', '暂无', '没有', '特になし', 'なし', 'NONE', 'n/a', 'Null', '无特殊疑点', '無特殊疑點', 'No doubt', 'No uncertainty', '特に問題ありません']) {
+    assert.equal(service.chapterOrderDoubtText(' 「' + text + '。」 '), '')
+  }
+  assert.equal(service.chapterOrderDoubtText(' 没有第12章，需确认来源。 '), '没有第12章，需确认来源。')
+  resetState()
+})
+
+test('unchanged AI positions are localized in every bundled resource set', () => {
+  const expected = [
+    ['system-default', 'Position 4 (unchanged)'], ['en-US', 'Position 4 (unchanged)'],
+    ['zh-Hans', '第4位（不变）'], ['zh-Hant', '第4位（不變）'],
+    ['ja-JP', '4番目（変更なし）'], ['ko-KR', '4번째(변경 없음)'],
+  ]
+  for (const [locale, text] of expected) {
+    appLocale = locale
+    assert.equal(workbench.chapterOrderPositionLabel(4, 4), text)
+  }
+  appLocale = 'zh-Hans'
+  assert.equal(workbench.chapterOrderPositionLabel(4, 6), '第4位 → 第6位')
+  resetState()
+})
+
+test('native drag, undo and search keep stable chapter slots and current positions', () => {
+  const entries = Array.from({ length: 1000 }, (_, i) => ({
+    id: String(i + 1), title: 'chapter ' + (i + 1), readingGroup: i === 6 ? 'extra' : 'main',
+    continuationEligible: i !== 9,
+  }))
+  const ids = entries.map(entry => entry.id)
+  const slots = new Map(entries.map(entry => [entry.id, new workbench.ChapterOrderRow(entry)]))
+  const { canDragChapterOrder, canMoveChapterOrder, chapterOrderDragRow, positionChapterOrderRows,
+    replayChapterOrderMoves, ChapterOrderRowSource } = workbench
+  const source = new ChapterOrderRowSource()
+  let notifications = 0
+  source.registerDataChangeListener({ onDataReloaded: () => { notifications++ } })
+
+  let rows = positionChapterOrderRows(ids, slots)
+  source.replace(rows)
+  assert.equal(source.totalCount(), 1000)
+  assert.equal(chapterOrderDragRow(rows, -1, 0), undefined)
+  assert.equal(chapterOrderDragRow(rows, 999, 1000), undefined)
+  assert.equal(chapterOrderDragRow(rows, 0, 3).entry.id, '1')
+  assert.equal(chapterOrderDragRow(rows, 999, 998).entry.id, '1000')
+  assert.equal(canMoveChapterOrder(rows, 0, 5), true)
+  assert.equal(canMoveChapterOrder(rows, 0, 7), false)
+  assert.equal(canMoveChapterOrder(rows, 7, 10), false)
+  assert.equal(canMoveChapterOrder(rows, 9, 8), false)
+  const moves = [{ id: '1', anchor: '4', after: true }, { id: '6', anchor: '2', after: false }]
+  rows = positionChapterOrderRows(replayChapterOrderMoves(ids, moves), slots)
+  source.replace(rows, true)
+  assert.equal(notifications, 1)
+  assert.deepEqual(rows.slice(0, 6).map(row => row.entry.id), ['6', '2', '3', '4', '1', '5'])
+  assert.deepEqual(rows.slice(0, 6).map(row => row.position + 1), [1, 2, 3, 4, 5, 6])
+  assert.equal(source.getData(4), slots.get('1'))
+  assert.equal(slots.get('1').position, 4)
+
+  rows = positionChapterOrderRows(replayChapterOrderMoves(ids, moves.slice(0, -1)), slots)
+  source.replace(rows)
+  assert.equal(notifications, 2)
+  assert.deepEqual(rows.slice(0, 6).map(row => row.entry.id), ['2', '3', '4', '1', '5', '6'])
+  assert.deepEqual(rows.slice(0, 6).map(row => row.position + 1), [1, 2, 3, 4, 5, 6])
+  assert.equal(canDragChapterOrder(true, ' chapter 1 '), false)
+  assert.equal(canDragChapterOrder(false, ''), false)
+  assert.equal(canDragChapterOrder(true, '  '), true)
+  source.replace(rows.filter(row => row.entry.title === 'chapter 1'))
+  assert.equal(source.totalCount(), 1)
+  assert.equal(source.getData(0).position + 1, 4)
+})
+
 test('unknown codes, malformed output and unsupported fields are rejected', async () => {
   resetState()
   const snapshot = snapshotFixture()
@@ -381,9 +498,9 @@ test('unknown codes, malformed output and unsupported fields are rejected', asyn
     [JSON.stringify({ operations: [{ op: 'moveBlock', ids: ['c1'], after: 'c2', title: '第1话' }] }), ['unexpectedField']],
     [JSON.stringify({ operations: [
       { op: 'moveBlock', ids: ['c1'], after: 'c2' },
-      { op: 'moveBlock', ids: ['c3'], after: 'c4' },
-    ] }), ['multipleOperationsUnsupported']],
-    ['```json\n{"operations":[]}\n```', ['malformedResponse']],
+      { op: 'moveBlock', ids: ['c1'], after: 'c4' },
+    ] }), ['repeatedMove']],
+    ['Here is the JSON\n```json\n{"operations":[]}\n```', ['malformedResponse']],
     ['not json', ['malformedResponse']],
     [JSON.stringify({ ops: [] }), ['unexpectedField']],
   ]
@@ -410,6 +527,7 @@ test('production preview rejects semantically invalid proposals without partial 
 
 test('Chat Completions branch uses one request and keeps the same strict wire whitelist', async () => {
   resetState()
+  appLocale = 'ja-JP'
   const rows = rowsFixture()
   const snapshot = snapshotFixture(rows)
   const profile = sourceProfile({
@@ -427,11 +545,12 @@ test('Chat Completions branch uses one request and keeps the same strict wire wh
   assert.equal(request.headers['Accept'], 'application/json')
   assertCatalogWhitelist(request, rows)
   const wire = JSON.parse(request.body)
-  assert.deepEqual(Object.keys(wire).sort(), ['messages', 'model'])
+  assert.deepEqual(Object.keys(wire).sort(), ['max_tokens', 'messages', 'model'])
   assert.equal(wire.model, 'chat-model')
   assert.equal(wire.messages.length, 2)
   assert.equal(wire.messages[0].role, 'system')
   assert.match(wire.messages[0].content, /moveBlock/)
+  assert.match(wire.messages[0].content, /Japanese/)
   assert.equal(wire.messages[1].role, 'user')
   assert.deepEqual(JSON.parse(wire.messages[1].content),
     parseCatalogRequest(wire.messages[1].content))
@@ -475,6 +594,7 @@ test('chapter order sends requests to the configured API path without guessing a
 
 test('Codex OAuth branch reuses secure tokens and SSE parsing with one request', async () => {
   resetState()
+  appLocale = 'ko-KR'
   const rows = rowsFixture()
   const snapshot = snapshotFixture(rows)
   const profile = sourceProfile({
@@ -508,6 +628,7 @@ test('Codex OAuth branch reuses secure tokens and SSE parsing with one request',
   assert.equal(wire.stream, true)
   assert.equal(wire.store, false)
   assert.match(wire.instructions, /moveBlock/)
+  assert.match(wire.instructions, /Korean/)
   assert.equal(wire.input[0].content[0].type, 'input_text')
   assert.deepEqual(JSON.parse(wire.input[0].content[0].text),
     parseCatalogRequest(wire.input[0].content[0].text))
@@ -531,7 +652,7 @@ test('configuration changes before request are rejected without sending credenti
   await assertRejects(service.requestChapterOrderSuggestionWithTransport(
     {}, snapshot, blocked, 'model-a', blockedTransport), ['modelDisabled'])
   await assertRejects(service.requestChapterOrderSuggestionWithTransport(
-    {}, snapshot, profile, 'model-a', blockedTransport), ['sourceChanged'])
+    {}, snapshot, profile, 'model-a', blockedTransport), ['modelDisabled'])
   assert.equal(blockedTransport.calls.length, 0)
   const other = sourceProfile({ id: 'other', responses: true })
   settingsState.sources.push(storedSource(other))
@@ -735,4 +856,79 @@ test('explicit custom keyless sources omit Authorization while presets, disabled
   await assertRejects(service.requestChapterOrderSuggestionWithTransport(
     {}, snapshot, codex, 'codex-model', codexTransport), ['missingCredential'])
   assert.equal(codexTransport.calls.length, 0)
+})
+
+test('Command Code chat catalog route parses fenced multi-step JSON and honors current model restrictions', async () => {
+  resetState()
+  const settings = loadModel('readerTranslation/services/ChapterOrderSettings.ets', {
+    '@kit.CoreFileKit': { fileIo: {
+      accessSync: file => files.has(file),
+      statSync: file => ({ size: files.get(file).length }),
+      readTextSync: file => files.get(file),
+    } },
+    '../../model/AppFileTextPersistence': { writeAppTextFile: (file, text) => files.set(file, text) },
+    '../model/LlmSourceProfile': llmProfile,
+    './LlmSourceProfileContract': contract,
+    './ChapterOrderModelService': service,
+  }).ChapterOrderSettings
+  const files = new Map()
+  const context = { filesDir: '/test-only' }
+  const profile = sourceProfile({
+    baseUrl: 'https://api.commandcode.ai/provider/v1', chat: true, responses: true,
+  })
+  profile.providerPresetId = 'command-code'
+  testModelRoutes.LlmModelRoutes.observe('command-code', [{ id: 'flash', supported_endpoints: ['/v1/chat/completions'] }])
+  const source = storedSource(profile)
+  settingsState.sources = [source]
+  assert.deepEqual(settings.load(context), { sourceProfileId: '', modelId: '' })
+  settings.save(context, { sourceProfileId: profile.sourceProfileId, modelId: 'flash' })
+  assert.deepEqual(settings.load(context), { sourceProfileId: profile.sourceProfileId, modelId: 'flash' })
+  assert.equal(settings.modelProblem(source, 'flash'), '')
+  assert.ok(!Array.from(files.values()).join().includes(source.apiKey))
+
+  const snapshot = snapshotFixture()
+  const payload = { operations: [
+    { op: 'moveBlock', ids: ['c1'], after: 'c2', reason: 'first' },
+    { op: 'moveBlock', ids: ['c3'], after: 'c4', reason: 'second' },
+  ] }
+  const transport = fakeTransport(response(200, JSON.stringify({
+    choices: [{ message: { content: '```json\n' + JSON.stringify(payload) + '\n```' } }],
+  })))
+  const proposal = await service.requestChapterOrderSuggestionWithTransport(context, snapshot, profile, 'flash',
+    transport)
+  assert.equal(transport.calls.length, 1)
+  assert.match(transport.calls[0].url, /\/chat\/completions$/)
+  assert.ok(transport.calls[0].headers['CommandCode-Session-Id'])
+  const preview = tidy.previewChapterOrderProposal(snapshot, proposal)
+  assert.equal(preview.moves.length, 2)
+  assert.deepEqual(preview.suggestedIds, [1, 0, 3, 2, 4].map(index => snapshot.originalIds[index]))
+  assert.deepEqual(tidy.previewChapterOrderProposal(snapshot, { ...proposal, operations: [proposal.operations[1]] })
+    .suggestedIds, [0, 1, 3, 2, 4].map(index => snapshot.originalIds[index]))
+
+  source.profile.disabledModelIds.push('flash')
+  assert.equal(settings.modelProblem(source, settings.load(context).modelId), 'llm_model_blocked')
+  assert.equal(settings.load(context).modelId, 'flash')
+  await assertRejects(service.requestChapterOrderSuggestionWithTransport(context, snapshot, profile, 'flash', transport),
+    ['modelDisabled'])
+  assert.equal(transport.calls.length, 1)
+
+  const routes = testModelRoutes.LlmModelRoutes
+  const custom = storedSource(sourceProfile({
+    id: 'custom', baseUrl: 'https://custom.example.test/v1', responses: true, chat: true,
+  }))
+  custom.profile.sourceRevision = 3
+  routes.bind(custom.profile, 'test-warm-scope')
+  routes.observe('custom:test-warm-scope', [{ id: 'flash', supported_endpoints: ['/v1/chat/completions'] }])
+  settings.save(context, settings.selection(custom, 'flash'))
+  const reopened = settings.load(context)
+  // The second route scope starts without an in-memory discovery table.
+  routes.bind(custom.profile, 'test-cold-scope')
+  assert.equal(routes.api(custom.profile, 'flash'), 'responses')
+  routes.observe('custom:test-cold-scope', [{ id: 'translation-only', supported_endpoints: ['/v1/chat/completions'] }])
+  assert.equal(settings.bindingProblem(custom, reopened), '')
+  assert.equal(routes.api(custom.profile, 'flash', settings.routeHint(custom, reopened)), 'chat')
+  assert.equal(routes.api(custom.profile, 'flash'), 'responses', 'another consumer keeps its own route selection')
+  custom.profile.sourceRevision++
+  routes.bind(custom.profile, 'test-edited-scope')
+  assert.equal(settings.bindingProblem(custom, reopened), 'chapter_order_binding_changed')
 })

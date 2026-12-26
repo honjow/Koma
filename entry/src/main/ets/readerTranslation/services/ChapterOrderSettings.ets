@@ -1,0 +1,99 @@
+import { common } from '@kit.AbilityKit'
+import { fileIo as fs } from '@kit.CoreFileKit'
+import { writeAppTextFile } from '../../model/AppFileTextPersistence'
+import { KomaTranslationLlmSource } from '../KomaTranslationLlmSource'
+import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL, allowsKeylessLlmSource } from '../model/LlmSourceProfile'
+import { LlmModelRoutes, RouteHint } from '../model/LlmModelRoutes'
+import { supportsChapterOrderModel } from './ChapterOrderModelService'
+import { LlmSourceProfileContract, MAX_LLM_MODEL_ID_CHARS } from './LlmSourceProfileContract'
+
+export interface ChapterOrderBinding {
+  sourceProfileId: string
+  modelId: string
+  sourceRevision?: number
+  routeHint?: RouteHint
+}
+
+interface ChapterOrderSettingsDocument extends ChapterOrderBinding {
+  version: number
+}
+
+const MAX_BINDING_SIZE: number = 8192
+
+/** The model supplier owns credentials and model restrictions. This file only
+ * stores the chapter workbench's independent connection and model selection. */
+export class ChapterOrderSettings {
+  private static path(context: common.Context): string { return context.filesDir + '/chapter-order-settings.v1.json' }
+
+  static load(context: common.Context): ChapterOrderBinding {
+    const path = ChapterOrderSettings.path(context)
+    if (!fs.accessSync(path)) return { sourceProfileId: '', modelId: '' }
+    if (fs.statSync(path).size > MAX_BINDING_SIZE) throw new Error('chapter_order_settings_invalid')
+    const value = JSON.parse(fs.readTextSync(path, { encoding: 'utf-8' })) as ChapterOrderSettingsDocument
+    if (value?.version !== 1 || typeof value.sourceProfileId !== 'string' || typeof value.modelId !== 'string') {
+      throw new Error('chapter_order_settings_invalid')
+    }
+    const hint = value.routeHint
+    const validHint = hint !== undefined && hint !== null && hint.id === value.modelId &&
+      (hint.api === 'chat' || hint.api === 'responses' || hint.api === '') && typeof hint.textOnly === 'boolean'
+    const binding: ChapterOrderBinding = { sourceProfileId: value.sourceProfileId, modelId: value.modelId }
+    if (validHint && Number.isSafeInteger(value.sourceRevision)) {
+      binding.sourceRevision = value.sourceRevision
+      binding.routeHint = hint
+    }
+    return binding
+  }
+
+  static save(context: common.Context, binding: ChapterOrderBinding): void {
+    const document: ChapterOrderSettingsDocument = {
+      version: 1, sourceProfileId: binding.sourceProfileId, modelId: binding.modelId,
+      sourceRevision: binding.sourceRevision, routeHint: binding.routeHint,
+    }
+    writeAppTextFile(ChapterOrderSettings.path(context), JSON.stringify(document))
+  }
+
+  static selection(source: KomaTranslationLlmSource, modelId: string): ChapterOrderBinding {
+    const profile = source.profile
+    const routeHint = LlmModelRoutes.catalogHint(profile, modelId)
+    return { sourceProfileId: profile.sourceProfileId, modelId: modelId,
+      sourceRevision: routeHint === undefined ? undefined : profile.sourceRevision, routeHint: routeHint }
+  }
+
+  static routeHint(source: KomaTranslationLlmSource, binding: ChapterOrderBinding): RouteHint | undefined {
+    return source.profile.sourceProfileId === binding.sourceProfileId &&
+      source.profile.sourceRevision === binding.sourceRevision ? binding.routeHint : undefined
+  }
+
+  /** The selected route belongs to this consumer. A later catalog entry wins,
+   * and a connection revision change invalidates the saved restriction. */
+  static bindingProblem(source: KomaTranslationLlmSource | undefined, binding: ChapterOrderBinding): string {
+    if (source && binding.routeHint && source.profile.sourceRevision !== binding.sourceRevision &&
+      !source.profile.modelDisabled(binding.modelId) && source.profile.capabilities.responses &&
+      source.profile.capabilities.chatCompletions && !LlmModelRoutes.catalogHint(source.profile, binding.modelId)) {
+      return 'chapter_order_binding_changed'
+    }
+    return ChapterOrderSettings.modelProblem(source, binding.modelId,
+      source === undefined ? undefined : ChapterOrderSettings.routeHint(source, binding))
+  }
+
+  static sourceProblem(source?: KomaTranslationLlmSource): string {
+    if (!source) return 'llm_pick_connection_first'
+    if (!supportsChapterOrderModel(source.profile)) return 'llm_no_model_api'
+    const ready = source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL
+      ? source.codexTokens.length > 0
+      : source.apiKey.trim().length > 0 || allowsKeylessLlmSource(source.profile)
+    return ready ? '' : 'chapter_order_connection_credentials'
+  }
+
+  static modelProblem(source?: KomaTranslationLlmSource, modelId: string = '', hint?: RouteHint): string {
+    const problem = ChapterOrderSettings.sourceProblem(source)
+    if (problem || !source) return problem
+    if (!modelId || LlmSourceProfileContract.canonicalText(modelId, MAX_LLM_MODEL_ID_CHARS) !== modelId) {
+      return 'llm_binding_not_configured'
+    }
+    if (source.profile.modelDisabled(modelId)) return 'llm_model_blocked'
+    if (source.profile.sourceType !== LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL &&
+      !LlmModelRoutes.api(source.profile, modelId, hint)) return 'llm_no_model_api'
+    return ''
+  }
+}

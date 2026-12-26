@@ -121,8 +121,14 @@ export class LlmModelRoutes {
     } catch (_) { /* The current session still has the validated catalog. */ }
   }
 
-  static api(p: LlmSourceProfile, model: string): string {
-    const hint = LlmModelRoutes.tables.get(LlmModelRoutes.scope(p))?.get(model)
+  static catalogHint(p: LlmSourceProfile, model: string): RouteHint | undefined {
+    return LlmModelRoutes.tables.get(LlmModelRoutes.scope(p))?.get(model)
+  }
+
+  static api(p: LlmSourceProfile, model: string, savedHint?: RouteHint): string {
+    // A consumer may preserve its own selected route across process restarts.
+    // A later directory entry and the connection's configured APIs still win.
+    const hint = LlmModelRoutes.catalogHint(p, model) ?? (savedHint?.id === model ? savedHint : undefined)
     if (hint?.api === 'unsupported') return ''
     if (hint?.api !== 'chat' && useResponses(p.baseUrl, p.capabilities.responses)) return 'responses'
     if (hint?.api === 'responses' || /\/responses\/*$/.test(p.baseUrl.split('?')[0])) return ''

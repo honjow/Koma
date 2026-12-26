@@ -1,3 +1,5 @@
+import { sourceSettingsFingerprint } from '../sourceRuntime/SourceSettingsIdentity'
+import { ChapterOrderWorkbench, ChapterOrderWorkbenchRoute } from './ChapterOrderWorkbench'
 import { SuwayomiSelectionFilters } from './SuwayomiFilters'
 import { SuwayomiWork } from '../model/SuwayomiWork'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
@@ -130,7 +132,7 @@ import { ReadingSessionRecorder, ReadingSessionRecord } from '../model/ReadingSt
 import { TrackerPreferencesStore } from '../model/TrackerModels'
 import { RemoteReadHistoryEntry, copyRemoteReadHistoryEntry, webDavHistoryDirectory } from '../model/RemoteReaderSession'
 import { SearchPage } from './SearchPage'
-import { CatalogSearchTitleFieldContentBuilder, ModelSearchTitleFieldContentBuilder, SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
+import { CatalogSearchTitleFieldContentBuilder, ModelSearchTitleFieldContentBuilder, CatalogModelSearchTitleFieldContentBuilder, SEARCH_TITLE_BOTTOM_HEIGHT, SearchTitleFieldContentBuilder } from '../components/SearchTitleField'
 import { SettingsPage, SettingsPaneKey, settingsPaneTitle, usesWideSettingsHome } from './SettingsPage'
 import { MEMBERSHIP_ENABLED } from '../membership/MembershipBuild'
 import { appMembership, MembershipService } from '../membership/MembershipService'
@@ -645,6 +647,7 @@ struct Index {
   private mihonSourceVersions: Map<string, string> = new Map()
   private mihonSourceVersionsLoaded: boolean = false
   private detailMenu: KomaMenuController = new KomaMenuController()
+  private chapterOrderMenu: KomaMenuController = new KomaMenuController()
   private downloadsMenu: KomaMenuController = new KomaMenuController()
   private footprintMenu: KomaMenuController = new KomaMenuController()
   private sourceBrowseMenu: KomaMenuController = new KomaMenuController()
@@ -789,6 +792,80 @@ struct Index {
       'action': (): void => { void showSourceUseNotice(this.getUIContext()) },
     } as Record<string, Object> })
     content['menu'] = { 'value': items, 'maxCount': recovery ? 2 : 3 } as Record<string, Object>
+    return options
+  }
+
+  @Builder
+  private ChapterOrderDestination(route: ChapterOrderWorkbenchRoute) {
+    HdsNavDestination() {
+      ChapterOrderWorkbench({ route,
+        onSettings: (): void => { this.openSettingsPane('chapter-order') },
+        onClose: (): void => { this.appPathStack.pop() } })
+    }
+    .backgroundColor(ThemeConstants.BG_SUB)
+    .titleMode(HdsNavDestinationTitleMode.MINI)
+    .titleBar(this.chapterOrderTitleBarOptions(route))
+    .bindToScrollable(route.chrome.managerScrollers)
+    .dynamicHideTitleBar(this.compactDynamicHideTitleBar(route.chrome.hideManagerTitle, false, route.chrome.search.searchFocused))
+    .onShown((): void => { route.refreshBinding() })
+    .onHidden((): void => { this.chapterOrderMenu.close() })
+    .onBackPressed((): boolean => {
+      if (!route.chrome.searchExpanded) return route.interceptBack()
+      this.toggleManagerCatalogSearch(route.chrome)
+      return true
+    })
+    .onDisAppear((): void => {
+      this.disposeSourceManagerSection(route.chrome)
+      this.disposeSearchFieldContent(route.chrome.search)
+    })
+  }
+
+  private chapterOrderTitleBarOptions(route: ChapterOrderWorkbenchRoute): Record<string, Object> {
+    const chrome = route.chrome
+    const options = this.navDestTitleBarOpts(chrome.tabs!.title)
+    const content = options['content'] as Record<string, Object>
+    content['stackBuilderComponent'] = this.sourceManagerSectionContent(chrome, false)
+    content['bottomBuilder'] = { 'builder': this.catalogSpacer.bind(this),
+      'height': chrome.inlineSections ? 0 : SOURCE_MANAGER_SECTIONS_HEIGHT,
+      'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
+
+    const items: Record<string, Object>[] = []
+    if (chrome.tabs!.selected === 1) {
+      const search: Record<string, Object> = {
+        'label': AppStrings.get(chrome.searchExpanded ? 'source_catalog_search_close' : 'chapter_order_search'),
+        'icon': chrome.searchExpanded ? $r('sys.symbol.xmark') : $r('sys.symbol.magnifyingglass'),
+        'componentId': 'chapter-order-search',
+        'action': (): void => { this.toggleManagerCatalogSearch(chrome) },
+      }
+      items.push({ 'content': search })
+    }
+    const settings: Record<string, Object> = {
+      'label': AppStrings.get('chapter_order_settings_action'),
+      'icon': $r('sys.symbol.gearshape'),
+      'componentId': 'chapter-order-settings',
+      'action': (): void => { this.openSettingsPane('chapter-order') },
+    }
+    items.push({ 'content': settings })
+    if (route.hasSaved) {
+      // Keep both primary icons exposed. The shared controller anchors a
+      // native menu to this HDS item and closes it with the destination.
+      const more: Record<string, Object> = {
+        'label': AppStrings.get('common_more_actions'),
+        'icon': komaTitleMoreIcon(), 'componentId': route.menuAnchorId, 'isEnabled': !route.busy,
+        'action': (): void => {
+          this.chapterOrderMenu.open(this.getUIContext(), route.menuAnchorId, (): KomaMenuGroup[] => [{
+            id: 'chapter-order', items: [{
+              label: AppStrings.get('chapter_order_restore_menu'),
+              action: (): void => { route.requestRestore() },
+            }],
+          }], (): void => {
+            DiagnosticLogger.warn('chapter_order', 'menu_open_failed', 'result=failed')
+          })
+        },
+      }
+      items.push({ 'content': more })
+    }
+    content['menu'] = { 'value': items, 'maxCount': 3 } as Record<string, Object>
     return options
   }
 
@@ -5027,7 +5104,7 @@ struct Index {
       pane === 'tracking' ||
       pane === 'backup' ||
       pane === 'storage' ||
-      pane === 'advanced' || pane === 'translation' || pane === 'llm-sources' || pane === 'enhancement-models' ||
+      pane === 'advanced' || pane === 'translation' || pane === 'llm-sources' || pane === 'chapter-order' || pane === 'enhancement-models' ||
       pane === 'about' || pane === 'diagnostics') {
       return pane
     }
@@ -5587,7 +5664,8 @@ struct Index {
     })
     RouterHelper.consumePendingLaunchRoute()
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    chapterOrderLocalStore.configure(context.filesDir)
+    chapterOrderLocalStore.configure(context.filesDir, (sourceId: string): string =>
+      sourceSettingsFingerprint(appSourceSettingsStore.loadForSource(sourceId)))
     if (!this.readerSessionPersistenceReady) {
       this.reloadReaderSessionStore('app_appear')
     }
@@ -6229,6 +6307,9 @@ struct Index {
             onBack: () => {
               this.popMangaDetail(param as MangaDetailRouteParam)
             },
+            onOpenChapterOrder: (route: ChapterOrderWorkbenchRoute): void => {
+              this.appPathStack.pushPath({ name: RouteName.CHAPTER_ORDER_WORKBENCH, param: route })
+            },
             onOpenSuwayomi: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
             onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
               const chrome = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam)
@@ -6329,6 +6410,8 @@ struct Index {
       .onWillDisappear((): void => {
         this.releaseDetailReading(RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam))
       })
+    } else if (name === RouteName.CHAPTER_ORDER_WORKBENCH) {
+      this.ChapterOrderDestination(param as ChapterOrderWorkbenchRoute)
     } else if (name === RouteName.MANGA_MIGRATION) {
       HdsNavDestination() {
         MangaMigrationPage({
@@ -8365,7 +8448,8 @@ struct Index {
     }
   }
 
-  private searchFieldContent(chrome: SearchRouteChromeState, catalog: boolean = false, model: boolean = false): ComponentContent<SearchRouteChromeState> {
+  private searchFieldContent(chrome: SearchRouteChromeState, catalog: boolean = false, model: boolean = false,
+    catalogOnly: boolean = false): ComponentContent<SearchRouteChromeState> {
     const existing = this.searchFieldContents.get(chrome)
     if (existing !== undefined && !existing.isDisposed()) {
       return existing
@@ -8375,6 +8459,7 @@ struct Index {
     }
     const content = new ComponentContent<SearchRouteChromeState>(
       this.getUIContext(),
+      catalogOnly ? wrapBuilder<[SearchRouteChromeState]>(CatalogModelSearchTitleFieldContentBuilder) :
       model ? wrapBuilder<[SearchRouteChromeState]>(ModelSearchTitleFieldContentBuilder) :
       catalog ? wrapBuilder<[SearchRouteChromeState]>(CatalogSearchTitleFieldContentBuilder) :
         wrapBuilder<[SearchRouteChromeState]>(SearchTitleFieldContentBuilder),
@@ -8680,7 +8765,8 @@ struct Index {
       AppStrings.get(param.modelSourcesTitleAction.titleKey) : settingsPaneTitle(this.settingsPaneFromParam(param)))
     if (param.pane === 'llm-sources' && param.modelSourcesTitleAction.page === 'models') {
       const content = options['content'] as Record<string, Object>
-      content['bottomBuilder'] = { 'builderComponent': this.searchFieldContent(param.modelSourcesTitleAction.search, false, true),
+      content['bottomBuilder'] = { 'builderComponent': this.searchFieldContent(param.modelSourcesTitleAction.search, false, true,
+          param.modelSourcesTitleAction.catalogOnly),
         'height': SEARCH_TITLE_BOTTOM_HEIGHT, 'showType': BottomBuilderShowType.DIRECTLY_SHOW } as Record<string, Object>
     }
     const actions = this.settingsPaneTitleActions(param)

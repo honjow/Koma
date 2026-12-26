@@ -1,3 +1,4 @@
+import { chapterOrderLocalStore } from './ChapterOrderLocalStore'
 import { sourceTextOverlay } from './SourceTextOverlay'
 import { chapterReadingChaptersFor, chapterReadingSortFor } from './ChapterListPreferencesStore'
 import { sourceRequiredImageDecode } from './SourceRequiredImageDecode'
@@ -37,7 +38,7 @@ import {
 import { normalizeSourceImageUrl } from './SourceTextNormalizer'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { resolveSourceChapterForResume, resolveSourceChapterList } from './SourceChapterListResolver'
-import { continuationChapterIds } from './ReaderChapterSequence'
+import { continuationChapterIds, readerChapterNavigation } from './ReaderChapterSequence'
 import { enrichSourceChapterMetadata } from './SourceChapterMetadata'
 import { reconcileSourceChapterIdentity } from './SourceChapterIdentity'
 import { SourceFailureDetails, sourceFailureDetails, SourceRuntimeError } from './SourceRuntimeError'
@@ -531,8 +532,14 @@ export class SourceChapterPageHydrator {
       else upsertComicAndPersistLibraryStore(this.libraryStore, this.libraryPersistenceService, updated, metadataEnriched)
       this.onLibraryChanged?.()
     }
-    return continuationChapterIds(chapterReadingChaptersFor(comicId, resolved.chapters, chapterId),
-      chapterId, true, chapterReadingSortFor(comicId))
+    const sort = chapterReadingSortFor(comicId)
+    const order = sort === undefined ? chapterOrderLocalStore.resolve({
+      sourceId: sourceId, workId: comicId, scope: 'complete', chapters: resolved.chapters,
+      sourceOrder: lookup.entry.chapterOrder,
+    }) : undefined
+    const chapters = chapterReadingChaptersFor(comicId, resolved.chapters, chapterId)
+    return order === undefined ? continuationChapterIds(chapters, chapterId, true, sort) :
+      readerChapterNavigation(chapters, chapterId, lookup.entry.chapterOrder, sort, order).continuationChapterIds
   }
 
   async ensureChapterPages(

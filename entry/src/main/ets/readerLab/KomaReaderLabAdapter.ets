@@ -1,3 +1,5 @@
+import { chapterOrderLocalStore } from '../model/ChapterOrderLocalStore'
+import { chapterReadingChaptersFor, chapterReadingSortFor } from '../model/ChapterListPreferencesStore'
 import { SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
 import { ImageRuleStore } from '../model/ImageRuleStore'
 import { BannerFilterMode, ImageRuleSnapshot } from '../model/ImageBannerRules'
@@ -259,8 +261,12 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       return new ReaderUnitKey('koma-local', work, unit)
     }
     const comic = this.readerWork(work)
-    const chapter = unit.length > 0 ? unit : (firstReaderChapter(comic?.chapters ?? [], sourceChapterOrderFor(comic?.sourceRuntimeId))?.id ?? '')
-    return new ReaderUnitKey('koma-local', work, chapter)
+    if (unit.length > 0 || comic === undefined) return new ReaderUnitKey('koma-local', work, unit)
+    const sourceOrder = sourceChapterOrderFor(comic.sourceRuntimeId)
+    const order = chapterOrderLocalStore.resolveComic(comic, sourceOrder)
+    const first = firstReaderChapter(chapterReadingChaptersFor(comic.id, comic.chapters), sourceOrder,
+      undefined, chapterReadingSortFor(comic.id), order)
+    return new ReaderUnitKey('koma-local', work, first?.id ?? '')
   }
 
   /** @throws 章节准备失败时由阅读器会话报告加载失败。 */

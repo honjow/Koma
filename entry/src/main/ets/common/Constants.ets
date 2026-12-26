@@ -16,6 +16,7 @@ export class RouteName {
   static readonly IMPORT: string = 'ImportPage'
   static readonly SEARCH: string = 'SearchPage'
   static readonly MANGA_DETAIL: string = 'MangaDetailPage'
+  static readonly CHAPTER_ORDER_WORKBENCH: string = 'ChapterOrderWorkbench'
   static readonly MANGA_MIGRATION: string = 'MangaMigrationPage'
   static readonly MANGA_MIGRATION_SEARCH: string = 'MangaMigrationSearchPage'
   static readonly MANGA_WEB: string = 'MangaWebPage'

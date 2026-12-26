@@ -1,3 +1,4 @@
+import { ChapterOrderSettingsContent } from '../components/ChapterOrderSettingsContent'
 import { ReaderScaleRow } from '../components/ReaderScaleRow'
 import { READER_INDICATOR_GROUP_TITLE, READER_INDICATOR_OPTIONS, ReaderIndicatorOption, ReaderIndicatorValues, readerIndicatorValues } from '../model/ReaderIndicatorSettings'
 import { DEFAULT_DOWNLOAD_PAGE_CONCURRENCY, DOWNLOAD_PAGE_CONCURRENCY_MIN, DOWNLOAD_PAGE_CONCURRENCY_MAX,
@@ -264,6 +265,7 @@ export type SettingsPaneKey =
   'advanced' |
   'translation' |
   'llm-sources' |
+  'chapter-order' |
   'enhancement-models' |
   'diagnostics'
 
@@ -583,6 +585,8 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.translate') },
         { key: 'llm-sources', titleKey: 'llm_sources_title', detailKey: '',
           leadingIcon: $r('sys.symbol.cloud') },
+        { key: 'chapter-order', titleKey: 'chapter_order_settings_title', detailKey: '',
+          leadingIcon: $r('sys.symbol.list_bullet') },
       ],
     },
     {
@@ -748,6 +752,7 @@ export function settingsPaneTitle(pane: SettingsPaneKey): string {
   if (pane === 'advanced') return s('settings_pane_advanced_title')
   if (pane === 'translation') return s('comic_translation_settings_title')
   if (pane === 'llm-sources') return s('llm_sources_title')
+  if (pane === 'chapter-order') return s('chapter_order_settings_title')
   if (pane === 'enhancement-models') return s('settings_reader_super_resolution_models')
   if (pane === 'diagnostics') return s('diagnostics_title')
   if (pane === 'appearance') {
@@ -1271,7 +1276,7 @@ export struct SettingsPage {
         {
           key: 'llm-sources',
           titleKey: '',
-          rows: this.rowsByKeys(['llm-sources']),
+          rows: this.rowsByKeys(['llm-sources', 'chapter-order']),
         },
       ]
     }
@@ -3283,6 +3288,8 @@ export struct SettingsPage {
       this.resetReaderPreferences()
     } else if (row.key === 'version' || row.key === 'app-release') {
       this.onOpenSettingsPane('about')
+    } else if (row.key === 'chapter-order') {
+      this.onOpenSettingsPane('chapter-order')
     } else if (row.key === 'translation' || row.key === 'llm-sources') {
       // Both settings entries use the same model registry and the existing access policy.
       this.onOpenSettingsPane(row.key)
@@ -3527,7 +3534,7 @@ export struct SettingsPage {
       return
     }
     const navigationRows: string[] = ['komga', 'kavita', 'suwayomi', 'opds', 'webdav', 'sources',
-      'translation', 'llm-sources', 'enhancement-models', 'diagnostics',
+      'translation', 'llm-sources', 'chapter-order', 'enhancement-models', 'diagnostics',
       'image-plugins', 'grid-column-width', 'library-categories', 'app-icon']
     // When a full-screen pane covers search, don't flash the root menu and
     // build both lists on the same frame. Wide sheets keep the root visible.
@@ -3928,6 +3935,9 @@ export struct SettingsPage {
       KomaTranslationSettingsContent({ inModal: this.inModal, onClose: () => { this.onClosePane() },
         titleAction: this.formTitleAction,
         onModelPage: this.onModelPage, onOpenSources: () => { this.onOpenSettingsPane('llm-sources') } })
+    } else if (this.pane === 'chapter-order') {
+      ChapterOrderSettingsContent({ inModal: this.inModal, onModelPage: this.onModelPage,
+        onOpenSources: () => { this.onOpenSettingsPane('llm-sources') } })
     } else if (this.pane === 'llm-sources') {
       KomaTranslationSourcesContent({ inModal: this.inModal, titleAction: this.modelSourcesTitleAction,
         pushPage: this.onModelPage, popPage: this.onClosePane })

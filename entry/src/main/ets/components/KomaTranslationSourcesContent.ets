@@ -55,6 +55,7 @@ export class ModelSourcesTitleAction {
   // never writes that choice into the supplier or toggles model availability.
   chooseModel?: (model: string) => boolean
   selectedModel: string = ''
+  catalogOnly: boolean = false
   requireImage: boolean = false
   cached: string[] | undefined = undefined
   remember: (models: string[]) => void = () => {}
@@ -857,7 +858,10 @@ export struct KomaTranslationSourcesContent {
     } else {
       ConciseListRow({ title: id, wrapTitle: true, showChevron: false,
         trailingIcon: this.titleAction.selectedModel === id ? $r('sys.symbol.checkmark') : undefined,
-        action: () => { if (this.titleAction.chooseModel?.(id)) this.popPage() } })
+        action: () => {
+          if ((!this.titleAction.catalogOnly || this.catalogModels.includes(id)) &&
+            this.titleAction.chooseModel?.(id)) this.popPage()
+        } })
     }
   }
 
@@ -1091,7 +1095,14 @@ export struct KomaTranslationSourcesContent {
             .key((id: string) => id)
             .virtualScroll({ reusable: false })
         }
-      } else if (!this.catalogLoading && LlmSourceProfileContract.canonicalText(this.modelQuery, MAX_LLM_MODEL_ID_CHARS).length > 0) {
+      } else if (!this.catalogLoading && this.titleAction.catalogOnly && this.modelQuery.trim().length > 0) {
+        ListItem() {
+          KomaEmptyState({ title: t(this.catalogStatus || 'search_empty_results_title'),
+            actionLabel: t('common_retry'), showAction: this.catalogStatus === 'reader_translation_model_catalog_failed',
+            action: () => { void this.fetchCatalog() } })
+        }
+      } else if (!this.catalogLoading && !this.titleAction.catalogOnly &&
+        LlmSourceProfileContract.canonicalText(this.modelQuery, MAX_LLM_MODEL_ID_CHARS).length > 0) {
         ListItem() {
           GroupedListSection({ inModal: this.inModal }) {
             if (this.titleAction.chooseModel) {
