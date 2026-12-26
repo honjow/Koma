@@ -52,6 +52,7 @@
     {"name": "chapter_order_active", "value": "사용자 지정 읽기 순서 적용 중"},
     {"name": "chapter_order_switch", "value": "저장된 읽기 순서 사용"},
     {"name": "chapter_order_review", "value": "챕터 정리"},
+    {"name": "chapter_order_tidy_short", "value": "정리"},
     {"name": "chapter_order_apply", "value": "순서 적용"},
     {"name": "chapter_order_findings", "value": "역순 %s건 · 같은 제목 %s그룹 · 판본 혼합 %s그룹"},
     {"name": "chapter_order_send_notice", "value": "분석 한 번에 챕터 제목, 임시 ID, 위치, 그룹 및 이어 읽기 허용 여부가 선택한 공급자에게 전송됩니다. 비용이 발생할 수 있습니다"},

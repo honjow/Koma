@@ -52,6 +52,7 @@
     {"name": "chapter_order_active", "value": "自定义阅读顺序已启用"},
     {"name": "chapter_order_switch", "value": "切换到已保存章序"},
     {"name": "chapter_order_review", "value": "整理章节"},
+    {"name": "chapter_order_tidy_short", "value": "整理"},
     {"name": "chapter_order_apply", "value": "一键应用"},
     {"name": "chapter_order_findings", "value": "%s 处倒跳 · %s 组同名章节 · %s 组混合版本"},
     {"name": "chapter_order_send_notice", "value": "单次分析会向所选供应商发送章节标题、临时编号、位置、分组和续读许可，可能产生费用"},

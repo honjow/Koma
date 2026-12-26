@@ -5662,6 +5662,8 @@ export struct MangaDetailPage {
         onServerDownload: (id: string, remove: boolean): void => { this.requestServerDownload(id, remove) },
         comicId: this.currentComicId(),
         presentation: this.chapterPresentation,
+        // The chapter header shares the More menu's availability and route.
+        chapterOrderAvailable: this.chrome.chapterOrderReviewAvailable,
         confirmedOrder: this.confirmedChapterOrder,
         onEditChapterOrder: (): void => { this.runTitleAction(MangaDetailTitleAction.REVIEW_CHAPTER_ORDER) },
         onDisplayOrderChange: (chapters: MangaChapterItem[]) => { this.chrome.displayedChapters = chapters },

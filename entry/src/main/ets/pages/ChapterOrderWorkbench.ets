@@ -469,49 +469,98 @@ export struct ChapterOrderWorkbench {
   }
 
   @Builder
+  private CardNote(text: string, icon?: Resource) {
+    Row({ space: ThemeConstants.SPACE_SM }) {
+      if (icon) {
+        SymbolGlyph(icon).fontSize(16).fontColor([ThemeConstants.TEXT_SECONDARY])
+      }
+      Text(text)
+        .layoutWeight(1)
+        .fontSize(ThemeConstants.FONT_SIZE_META)
+        .fontWeight(FontWeight.Regular)
+        .fontColor(ThemeConstants.TEXT_SECONDARY)
+        .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+        .wordBreak(WordBreak.BREAK_WORD)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+    .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
+      top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+  }
+
+  @Builder
   private CatalogProblem() {
     if (this.catalogProblem) {
       ListItem() {
         GroupedListSection() {
-          ConciseListRow({ title: t(this.catalogProblem), wrapTitle: true, showChevron: false,
-            leadingIcon: $r('sys.symbol.exclamationmark_circle') })
+          this.CardNote(t(this.catalogProblem), $r('sys.symbol.exclamationmark_circle'))
         }
       }
     }
   }
 
   @Builder
-  private SummaryCard() {
-    GroupedListSection() {
-      ConciseListRow({ title: this.route.title, subtitle: AppStrings.format('chapter_order_chapter_count', this.rows.length),
-        wrapTitle: true, showChevron: false })
-      ListDivider()
-      ConciseListRow({ title: this.findings, wrapTitle: true, showChevron: false })
-    }
+  private SummaryText(text: string) {
+    Text(text)
+      .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+      .fontWeight(FontWeight.Regular)
+      .fontColor(ThemeConstants.TEXT_SECONDARY)
+      .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION + 2)
   }
 
   @Builder
-  private AnalysisCard() {
+  private SummaryCard() {
     GroupedListSection() {
+      Column({ space: ThemeConstants.SPACE_XS }) {
+        Text(this.route.title)
+          .fontSize(ThemeConstants.FONT_SIZE_TITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ThemeConstants.TEXT_PRIMARY)
+        this.SummaryText(AppStrings.format('chapter_order_chapter_count', this.rows.length))
+        this.SummaryText(this.findings)
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      .padding(ThemeConstants.SPACE_MD)
       if (this.loadingBinding) {
+        ListDivider({ leftMargin: ThemeConstants.SPACE_MD, rightMargin: ThemeConstants.SPACE_MD })
         Row() {
           LoadingProgress().width(24).height(24).color(ThemeConstants.BRAND_PRIMARY)
         }
         .width('100%').height(ThemeConstants.TOUCH_TARGET_SM).justifyContent(FlexAlign.Center)
-      } else {
-        if (this.modelLabel) {
-          ConciseListRow({ title: this.modelLabel, wrapTitle: true, showChevron: false })
-          ListDivider()
+      } else if (!this.modelProblem && this.modelLabel) {
+        ListDivider({ leftMargin: ThemeConstants.SPACE_MD, rightMargin: ThemeConstants.SPACE_MD })
+        // A valid binding is metadata. Changes go through the title-bar settings action.
+        Row({ space: ThemeConstants.SPACE_SM }) {
+          SymbolGlyph($r('sys.symbol.AI')).fontSize(16).fontColor([ThemeConstants.TEXT_SECONDARY])
+          Text(this.modelLabel)
+            .layoutWeight(1)
+            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+            .fontWeight(FontWeight.Regular)
+            .fontColor(ThemeConstants.TEXT_SECONDARY)
+            .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION + 2)
+            .wordBreak(WordBreak.BREAK_WORD)
         }
-        if (this.modelProblem) {
-          ConciseListRow({ title: t(this.modelProblem), wrapTitle: true, showChevron: false })
-        } else {
-          ConciseListRow({ title: t('chapter_order_send_notice'), wrapTitle: true, showChevron: false })
-          if (this.rows.length > CHAPTER_ORDER_MAX_ENTRIES) {
-            ListDivider()
-            ConciseListRow({ title: AppStrings.format('chapter_order_input_limit', CHAPTER_ORDER_MAX_ENTRIES),
-              wrapTitle: true, showChevron: false })
-          }
+        .id('chapter-order-model-row')
+        .width('100%')
+        .padding(ThemeConstants.SPACE_MD)
+      }
+    }
+  }
+
+  @Builder
+  private BindingProblem() {
+    if (!this.loadingBinding && this.modelProblem) {
+      ListItem() {
+        GroupedListSection() {
+          ConciseListRow({
+            leadingIcon: $r('sys.symbol.exclamationmark_circle'),
+            title: t(this.modelProblem),
+            subtitle: t('chapter_order_open_settings'),
+            wrapTitle: true,
+            showChevron: true,
+            action: (): void => { this.onSettings() },
+          }).id('chapter-order-problem-row')
         }
       }
     }
@@ -519,19 +568,32 @@ export struct ChapterOrderWorkbench {
 
   @Builder
   private AnalysisActions() {
-    if (!this.loadingBinding && (this.modelProblem || this.rows.length <= CHAPTER_ORDER_MAX_ENTRIES)) {
+    if (!this.loadingBinding) {
       ListItem() {
-        // Match the server forms: full-width actions sit on the page surface below the information card.
-        Column() {
+        // Keep full-width actions and their notes on the page surface, as in the server forms.
+        Column({ space: ThemeConstants.SPACE_SM }) {
           if (this.modelProblem) {
-            KomaActionButton({ label: t('chapter_order_open_settings'), action: this.onSettings, fullWidth: true })
+            KomaActionButton({
+              componentId: 'chapter-order-open-settings',
+              label: t('chapter_order_open_settings'),
+              kind: 'primary',
+              fullWidth: true,
+              action: (): void => { this.onSettings() },
+            })
           } else {
-            KomaActionButton({ componentId: 'chapter-order-analyze', fullWidth: true,
-              label: t(this.route.busy ? 'chapter_order_generating' : 'chapter_order_generate'),
-              kind: 'primary', busy: this.route.busy, isEnabled: this.canEdit, action: () => { void this.analyze() } })
+            if (this.rows.length <= CHAPTER_ORDER_MAX_ENTRIES) {
+              KomaActionButton({ componentId: 'chapter-order-analyze', fullWidth: true,
+                label: t(this.route.busy ? 'chapter_order_generating' : 'chapter_order_generate'),
+                kind: 'primary', busy: this.route.busy, isEnabled: this.canEdit, action: () => { void this.analyze() } })
+            }
+            this.SummaryText(t('chapter_order_send_notice'))
+            if (this.rows.length > CHAPTER_ORDER_MAX_ENTRIES) {
+              this.SummaryText(AppStrings.format('chapter_order_input_limit', CHAPTER_ORDER_MAX_ENTRIES))
+            }
           }
         }
         .width('100%')
+        .alignItems(HorizontalAlign.Start)
         .padding({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG,
           top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
       }
@@ -552,11 +614,10 @@ export struct ChapterOrderWorkbench {
           trailingTextColor: ThemeConstants.BRAND_PRIMARY, wrapTitle: true, showChevron: false })
       }, (id: string): string => id)
       ListDivider()
-      ConciseListRow({ title: AppStrings.format('chapter_order_anchor', this.entries.get(operation.after ?? '')?.title ?? ''),
-        wrapTitle: true, showChevron: false })
+      this.CardNote(AppStrings.format('chapter_order_anchor', this.entries.get(operation.after ?? '')?.title ?? ''))
       if (this.chosen.includes(index) && this.selectedMove(index) === undefined) {
         ListDivider()
-        ConciseListRow({ title: t('chapter_order_selected_no_change'), wrapTitle: true, showChevron: false })
+        this.CardNote(t('chapter_order_selected_no_change'))
       }
       if (this.chosen.includes(index) && this.shifted(index).length > 0) {
         ListDivider()
@@ -579,11 +640,11 @@ export struct ChapterOrderWorkbench {
   private ResultText(reason: string, doubt: string, dividerBefore: boolean) {
     if (reason) {
       if (dividerBefore) ListDivider()
-      ConciseListRow({ title: reason, wrapTitle: true, showChevron: false })
+      this.CardNote(reason)
     }
     if (doubt) {
       if (dividerBefore || reason) ListDivider()
-      ConciseListRow({ title: AppStrings.format('chapter_order_doubt', doubt), wrapTitle: true, showChevron: false })
+      this.CardNote(AppStrings.format('chapter_order_doubt', doubt))
     }
   }
 
@@ -658,7 +719,7 @@ export struct ChapterOrderWorkbench {
   private AiContent() {
     this.CatalogProblem()
     ListItem() { this.SummaryCard() }
-    ListItem() { this.AnalysisCard() }
+    this.BindingProblem()
     this.AnalysisActions()
     if (this.proposal?.operations?.length) {
       ListItem() { SectionHeader({

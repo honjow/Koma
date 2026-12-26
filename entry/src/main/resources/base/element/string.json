@@ -52,6 +52,7 @@
     {"name": "chapter_order_active", "value": "Custom reading order"},
     {"name": "chapter_order_switch", "value": "Use saved reading order"},
     {"name": "chapter_order_review", "value": "Organize chapters"},
+    {"name": "chapter_order_tidy_short", "value": "Tidy"},
     {"name": "chapter_order_apply", "value": "Apply order"},
     {"name": "chapter_order_findings", "value": "%s backward jumps · %s repeated titles · %s mixed-version groups"},
     {"name": "chapter_order_send_notice", "value": "One request sends chapter titles, temporary IDs, positions, groups and continuation permissions to the selected provider. It may incur a charge"},

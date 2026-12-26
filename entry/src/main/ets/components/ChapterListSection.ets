@@ -102,6 +102,7 @@ export struct ChapterListSection {
   @Param chapters: MangaChapterItem[] = []
   @Param catalogResolved: boolean = false
   @Param sourceOrder: SourceChapterOrder | undefined = undefined
+  @Param chapterOrderAvailable: boolean = false
   @Param confirmedOrder?: ReaderChapterOrder = undefined
   @Event onEditChapterOrder: () => void = () => {}
   @Local private languageState: LanguageState = connectLanguageState()
@@ -966,53 +967,75 @@ export struct ChapterListSection {
         })
       }
 
-      Flex({ wrap: FlexWrap.Wrap }) {
-        Row() {
-          KomaMenuChip({ label: this.filterLabel(), active: this.presentation.readFilter !== ChapterReadFilter.ALL })
-        }
-        .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-        .bindMenu(this.FilterMenu(), komaMenuOptions())
-        Row() {
-          KomaMenuChip({ label: s(this.presentation.bookmarkFilter === 'all' ? 'chapter_bookmarks' :
-            this.presentation.bookmarkFilter === 'bookmarked' ? 'chapter_filter_bookmarked' : 'chapter_filter_unbookmarked'),
-            active: this.presentation.bookmarkFilter !== 'all' })
-        }
-        .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-        .bindMenu(this.BookmarkFilterMenu(), komaMenuOptions())
-        if (this.shouldShowLanguageFilter()) {
+      Row({ space: ThemeConstants.SPACE_SM }) {
+        Flex({ wrap: FlexWrap.Wrap }) {
           Row() {
-            KomaMenuChip({ label: this.languageFilterLabel(), active: this.presentation.languageFilter.length > 0 })
+            KomaMenuChip({ label: this.filterLabel(), active: this.presentation.readFilter !== ChapterReadFilter.ALL })
           }
           .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-          .bindMenu(this.LanguageFilterMenu(), komaMenuOptions())
-        }
-        if (this.shouldShowGroupFilter()) {
+          .bindMenu(this.FilterMenu(), komaMenuOptions())
           Row() {
-            KomaMenuChip({ label: this.groupFilterLabel(), active: this.presentation.groupFilter.length > 0 })
+            KomaMenuChip({ label: s(this.presentation.bookmarkFilter === 'all' ? 'chapter_bookmarks' :
+              this.presentation.bookmarkFilter === 'bookmarked' ? 'chapter_filter_bookmarked' : 'chapter_filter_unbookmarked'),
+              active: this.presentation.bookmarkFilter !== 'all' })
           }
           .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-          .bindMenu(this.GroupFilterMenu(), komaMenuOptions())
+          .bindMenu(this.BookmarkFilterMenu(), komaMenuOptions())
+          if (this.shouldShowLanguageFilter()) {
+            Row() {
+              KomaMenuChip({ label: this.languageFilterLabel(), active: this.presentation.languageFilter.length > 0 })
+            }
+            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+            .bindMenu(this.LanguageFilterMenu(), komaMenuOptions())
+          }
+          if (this.shouldShowGroupFilter()) {
+            Row() {
+              KomaMenuChip({ label: this.groupFilterLabel(), active: this.presentation.groupFilter.length > 0 })
+            }
+            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+            .bindMenu(this.GroupFilterMenu(), komaMenuOptions())
+          }
+          Row() {
+            KomaMenuChip({ label: this.sortLabel(), active: this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER ||
+              this.presentation.sortDirection !== this.defaultSortDirection })
+          }
+          .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+          .bindMenu(this.SortMenu(), komaMenuOptions())
+          if (this.hasActiveFilters()) {
+            KomaActionButton({
+              label: s('common_reset'),
+              kind: 'ghost',
+              compact: true,
+              controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
+              action: () => {
+                this.resetFilters()
+              },
+            })
+              .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+          }
         }
-        Row() {
-          KomaMenuChip({ label: this.sortLabel(), active: this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER ||
-            this.presentation.sortDirection !== this.defaultSortDirection })
-        }
-        .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-        .bindMenu(this.SortMenu(), komaMenuOptions())
-        if (this.hasActiveFilters()) {
+        .layoutWeight(1)
+
+        // Keep the shortcut at the right edge as filters wrap. More also omits chapter actions with no results.
+        if (this.chapterOrderAvailable && !this.presentation.selectionMode && this.sortedChapters.length > 0) {
           KomaActionButton({
-            label: s('common_reset'),
-            kind: 'ghost',
+            componentId: 'chapter-list-ai-order',
+            icon: $r('sys.symbol.AI'),
+            label: s('chapter_order_tidy_short'),
+            accessibilityLabel: s('chapter_order_review'),
+            kind: 'secondary',
             compact: true,
             controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
-            action: () => {
-              this.resetFilters()
-            },
+            horizontalPadding: ThemeConstants.SPACE_SM,
+            fillColor: $r('sys.color.comp_background_tertiary'),
+            contentColor: this.confirmedOrder !== undefined ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_PRIMARY,
+            action: (): void => { this.onEditChapterOrder() },
           })
-            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+          .margin({ bottom: ThemeConstants.SPACE_SM })
         }
       }
       .width('100%')
+      .alignItems(VerticalAlign.Top)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)

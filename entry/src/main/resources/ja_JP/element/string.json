@@ -52,6 +52,7 @@
     {"name": "chapter_order_active", "value": "カスタム順を適用中"},
     {"name": "chapter_order_switch", "value": "保存した順序に切り替え"},
     {"name": "chapter_order_review", "value": "チャプターを整理"},
+    {"name": "chapter_order_tidy_short", "value": "整理"},
     {"name": "chapter_order_apply", "value": "順序を適用"},
     {"name": "chapter_order_findings", "value": "逆順 %s 件・同名 %s 組・版の混在 %s 組"},
     {"name": "chapter_order_send_notice", "value": "分析1回につき、章のタイトル、一時ID、位置、グループ、続読の可否を選択したプロバイダーに送信します。料金が発生する場合があります"},
