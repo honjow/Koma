@@ -2926,8 +2926,9 @@ export struct SettingsPage {
   ) {
     MenuItem({
       content: title,
-      symbolStartIcon: color === undefined ? undefined : new SymbolGlyphModifier($r('sys.symbol.paintpalette'))
-        .fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor([color]),
+      // Accent color options use the leading glyph as a swatch.
+      symbolStartIcon: color === undefined ? undefined : new SymbolGlyphModifier($r('sys.symbol.paintpalette_fill'))
+        .fontSize(ThemeConstants.FONT_SIZE_H3).fontColor([color]),
       symbolEndIcon: checked ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined,
     })
       .onClick(() => {
