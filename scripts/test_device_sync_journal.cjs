@@ -3843,3 +3843,41 @@ test('disconnect removes this engine probe credentials while pause and another e
   assert.equal(right.store.load().probes.length, 1)
   assert.equal(right.engine.isEnabled(), true)
 })
+
+test('reading backup and sync project the saved chapter and page without consuming local organization', async () => {
+  const { owner, reader, files, filesDir, backupExportReader } = await readingDevice(engineFixture(), A, new Map())
+  const source = 'com.example.reader', work = 'book', comicId = source + ':' + work
+  reader.saveSourceHistory({ comicId, sourceId: source, mangaId: work, title: 'Book', sourceName: 'Reader',
+    chapterId: '66', chapterTitle: 'Chapter 66' })
+  reader.saveProgress({ comicId, chapterId: '66', pageIndex: 4, totalPages: 16,
+    progressRatio: 0.25, completed: false, updatedAt: 100 })
+  assert.equal(reader.flush(), true)
+  const snapshot = () => owner.snapshot('reading', false, undefined, undefined, false)
+  const original = await snapshot()
+  const originalBackup = backupExportReader()
+  assert.ok(original.values.some(row => row.key === data.syncKey(['position', source, work, '66'])))
+  assert.equal(originalBackup.progress.find(row => row.comicId === comicId).pageIndex, 4)
+
+  const organizationPath = filesDir + '/reader-chapter-orders.v1.json'
+  const organization = JSON.stringify({ version: 3, orders: [{ sourceId: source, workId: comicId,
+    orderedIds: ['68', '66'], overrides: { 66: { category: 'notice' }, 68: { edition: 'tankobon' } } }] })
+  files.set(organizationPath, organization)
+  const originalGet = files.get
+  const originalHas = files.has
+  files.get = function (file) {
+    assert.notEqual(file, organizationPath, 'backup and sync never read the organization record')
+    return originalGet.call(this, file)
+  }
+  files.has = function (file) {
+    assert.notEqual(file, organizationPath, 'backup and sync never resolve the organization record')
+    return originalHas.call(this, file)
+  }
+  try {
+    assert.deepEqual(backupExportReader(), originalBackup)
+    assert.deepEqual(await snapshot(), original)
+  } finally {
+    delete files.get
+    delete files.has
+  }
+  assert.equal(files.get(organizationPath), organization)
+})

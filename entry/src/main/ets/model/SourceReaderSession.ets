@@ -136,7 +136,7 @@ export function publishedSourceReaderCatalog(request: SourceReaderSessionRequest
   order: SourceChapterOrder | undefined, policy: ReaderChapterPolicy, awaitingPages: boolean,
   confirmedOrder?: ReaderChapterOrder): SourceReaderCatalog {
   const complete = request.chaptersResolved === true && request.chapters !== undefined
-  const candidate = complete && request.chapters !== undefined && policy.sort === undefined
+  const candidate = complete && request.chapters !== undefined
     ? (confirmedOrder ?? chapterOrderLocalStore.resolve({ sourceId: request.sourceId, workId: request.comicId,
       chapters: request.chapters, scope: 'complete', sourceOrder: order })) : undefined
   const active = candidate?.sourceId === request.sourceId && candidate?.workId === request.comicId ? candidate : undefined

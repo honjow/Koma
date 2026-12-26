@@ -127,7 +127,7 @@ export struct ChapterOrderWorkbench {
     this.editBaseIds = this.savedIds.slice()
     this.setOrder(this.savedIds)
     if (snapshot.duplicateIds.length > 0) this.catalogProblem = 'chapter_order_ambiguous'
-    else if (saved !== undefined && saved.orderedIds === undefined && sameChapterIds(snapshot.originalIds, this.savedIds)) {
+    else if (saved?.proposal !== undefined && sameChapterIds(snapshot.originalIds, this.savedIds)) {
       this.catalogProblem = 'chapter_order_stale'
     }
     void this.refreshBinding()
@@ -341,7 +341,7 @@ export struct ChapterOrderWorkbench {
   private async analyze(): Promise<void> {
     const sourceSnapshot = this.snapshot
     if (!this.canEdit || !sourceSnapshot || this.modelProblem || this.loadingBinding || !this.catalogCurrent()) return
-    const draft = chapterOrderDraftSnapshot(sourceSnapshot, this.rowIds())
+    const draft = chapterOrderDraftSnapshot(sourceSnapshot, this.rowIds(), undefined, true)
     this.route.busy = true
     const lifetime = this.lifetime
     const started = Date.now()

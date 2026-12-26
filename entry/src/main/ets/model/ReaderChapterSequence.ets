@@ -24,11 +24,30 @@ export interface ReaderChapterPolicy extends ChapterMetadataFilter {
   sort?: ChapterSortPolicy
 }
 
+export type ChapterEdition = 'serial' | 'tankobon' | 'other'
+export type ChapterCategory = 'main' | 'prequel' | 'extra' | 'volume_extra' | 'preview' | 'notice' | 'celebration'
+
+export interface ChapterOrganizationOverride {
+  edition?: ChapterEdition
+  category?: ChapterCategory
+  skipAutoContinue?: boolean
+}
+
+export function defaultSkipAutoContinue(category: ChapterCategory): boolean {
+  return category === 'notice' || category === 'celebration' || category === 'preview'
+}
+
 /** A locally confirmed order, resolved against the complete catalog before use. */
 export interface ReaderChapterOrder {
   readonly sourceId: string
   readonly workId: string
   rank(chapterId: string): number | undefined
+  edition?(chapterId: string): ChapterEdition | undefined
+  category?(chapterId: string): ChapterCategory | undefined
+  // False is an explicit local override. Ordinary defaults return undefined.
+  skipAutoContinue?(chapterId: string): boolean | undefined
+  availableEditions?(): ChapterEdition[]
+  hasCustomOrganization?(): boolean
 }
 
 export function projectReaderChapterOrder<T>(entries: T[], order: ReaderChapterOrder,
@@ -176,10 +195,10 @@ export function selectedChapterIdsInReadingOrder(
 // legacy groups. Find the earliest position before consulting storage, so
 // a reversed display does not require an isRead query for each candidate.
 function firstCatalogChapter(chapters: ReaderChapterDescriptor[],
-  isRead?: (chapterId: string) => boolean): ReaderChapterDescriptor | undefined {
+  isRead?: (chapterId: string) => boolean, order?: ReaderChapterOrder): ReaderChapterDescriptor | undefined {
   let first: ReaderChapterDescriptor | undefined = undefined
   for (const chapter of chapters) {
-    if (chapter.continuationEligible !== true || chapter.readingGroup !== 'source-catalog') continue
+    if (!eligibleForContinuation(chapter, order) || chapter.readingGroup !== 'source-catalog') continue
     const position = chapter.readingOrder
     if (position === undefined || !Number.isFinite(position) ||
       (first !== undefined && position >= (first.readingOrder as number))) continue
@@ -196,53 +215,57 @@ export function firstReaderChapter(
   sort?: ChapterSortPolicy,
   order?: ReaderChapterOrder,
 ): ReaderChapterDescriptor | undefined {
+  if (order === undefined && sort === undefined) return firstSourceReaderChapter(chapters, sourceOrder, isRead)
+  const skip = (id: string): boolean => isRead?.(id) === true || order?.skipAutoContinue?.(id) === true
+  const locked = new Set<string>()
+  for (const chapter of chapters) {
+    if (chapter.continuationEligible === false && !eligibleForContinuation(chapter, order)) locked.add(chapter.id)
+  }
+  const unavailable = (id: string): boolean => locked.has(id) || skip(id)
   if (sort !== undefined) {
     // If the selected metadata is missing or tied, keep the existing start.
-    let first = firstReaderChapter(chapters, sourceOrder, isRead)
-    if (first?.continuationEligible === false) first = undefined
+    let first = firstSourceReaderChapter(chapters, sourceOrder, skip, order)
+    if (first !== undefined && locked.has(first.id)) first = undefined
     for (const chapter of chapters) {
-      if (chapter.continuationEligible === false || isRead?.(chapter.id)) continue
+      if (unavailable(chapter.id)) continue
       if (first === undefined || compareChapterSort(chapter, first, sort) < 0) first = chapter
     }
     return first
   }
-  if (order !== undefined) {
-    const manual = new Set<string>()
-    chapters.forEach((chapter: ReaderChapterDescriptor): void => {
-      if (chapter.continuationEligible === false) manual.add(chapter.id)
-    })
-    const skip = (id: string): boolean => manual.has(id) || isRead?.(id) === true
-    const first = firstReaderChapter(chapters, sourceOrder, skip)
-    if (first === undefined || order.rank(first.id) === undefined) return first
-    // The source still chooses the initial edition/stream. An explicit manual
-    // picker reorder can never introduce chapters outside that stream.
-    const members = new Set<string>(singleChapterStream(chapters)?.map((chapter: ReaderChapterDescriptor): string =>
-      chapter.id) ?? continuationChapterIds(chapters, first.id, true) ?? [first.id])
-    let best = first
-    let rank = order.rank(first.id) as number
-    for (const chapter of chapters) {
-      const candidate = order.rank(chapter.id)
-      if (members.has(chapter.id) && candidate !== undefined && candidate < rank && !skip(chapter.id)) {
-        best = chapter
-        rank = candidate
-      }
+  if (order === undefined) return undefined
+  const first = firstSourceReaderChapter(chapters, sourceOrder, unavailable, order)
+  if (first === undefined || order.rank(first.id) === undefined) return first
+  // The source still chooses the initial stream. Project the confirmed ranks
+  // only within that stream and the starting chapter's edition.
+  const members = new Set<string>(continuationChapterIds(chapters, first.id, true, undefined, order) ?? [first.id])
+  let best = first
+  let rank = order.rank(first.id) as number
+  for (const chapter of chapters) {
+    const candidate = order.rank(chapter.id)
+    if (members.has(chapter.id) && candidate !== undefined && candidate < rank && !unavailable(chapter.id)) {
+      best = chapter
+      rank = candidate
     }
-    return best
   }
-  const generated = firstCatalogChapter(chapters)
+  return best
+}
+
+function firstSourceReaderChapter(chapters: ReaderChapterDescriptor[], sourceOrder?: SourceChapterOrder,
+  isRead?: (chapterId: string) => boolean, order?: ReaderChapterOrder): ReaderChapterDescriptor | undefined {
+  const generated = firstCatalogChapter(chapters, undefined, order)
   if (generated !== undefined) {
     // An exhausted generated catalog must not fall through to other editions.
-    return isRead?.(generated.id) ? firstCatalogChapter(chapters, isRead) : generated
+    return isRead?.(generated.id) ? firstCatalogChapter(chapters, isRead, order) : generated
   }
 
   // Only a single, complete legacy group can name its own positions.
   const group = chapters.find((chapter: ReaderChapterDescriptor): boolean =>
-    chapter.continuationEligible === true)?.readingGroup
+    eligibleForContinuation(chapter, order))?.readingGroup
   if (group) {
     const positions = new Set<number>()
     let first: ReaderChapterDescriptor | undefined = undefined
     const complete = chapters.every((chapter: ReaderChapterDescriptor): boolean => {
-      if (chapter.continuationEligible !== true) return true
+      if (!eligibleForContinuation(chapter, order)) return true
       const position = chapter.readingOrder
       if (position === undefined || chapter.readingGroup !== group || chapter.readingVariantGroup !== undefined ||
         chapter.readingVariantSequence !== undefined || !Number.isFinite(position) || position < 0 ||
@@ -277,6 +300,16 @@ export function firstReaderChapter(
       (dated === undefined || date < (dated.dateUpload as number))) dated = chapter
   })
   return numbered ?? dated ?? chapters.find((chapter: ReaderChapterDescriptor): boolean => !isRead?.(chapter.id))
+}
+
+function eligibleForContinuation(chapter: ReaderChapterDescriptor, order?: ReaderChapterOrder): boolean {
+  if (chapter.continuationEligible === true) return true
+  // Only persisted, explicit false can correct a source lock on an ordinary
+  // chapter. A displayed number is insufficient to prove a source ordinal.
+  return chapter.continuationEligible === false && order?.skipAutoContinue?.(chapter.id) === false &&
+    (order.category?.(chapter.id) ?? 'main') === 'main' &&
+    (chapter.readingGroup?.trim().length ?? 0) > 0 && chapter.readingOrder !== undefined &&
+    Number.isFinite(chapter.readingOrder) && chapter.readingOrder >= 0
 }
 
 function readingOrder(chapter: ReaderChapterDescriptor): number | undefined {
@@ -325,18 +358,21 @@ export function continuationChapterIds(
   currentId: string,
   preferScanlator: boolean = false,
   sort?: ChapterSortPolicy,
+  order?: ReaderChapterOrder,
 ): string[] | undefined {
   const current = chapters.find((chapter: ReaderChapterDescriptor): boolean => chapter.id === currentId)
   if (current === undefined) {
     return undefined
   }
+  if (order?.skipAutoContinue?.(currentId) === true) return [currentId]
+  const edition = order?.edition?.(currentId)
   if (current.readingGroup === undefined && current.continuationEligible === undefined) {
     // Library merges can reorder this array. SourceChapterChronology assigns
     // persistent ordinals only while consuming a complete original catalog.
-    return undefined
+    return edition === undefined ? undefined : [currentId]
   }
   const group = current.readingGroup
-  if (current.continuationEligible !== true || group === undefined || group.trim().length === 0 ||
+  if (!eligibleForContinuation(current, order) || group === undefined || group.trim().length === 0 ||
     readingOrder(current) === undefined) {
     return [currentId]
   }
@@ -344,7 +380,8 @@ export function continuationChapterIds(
   const versionSequence = preferScanlator ? current.readingVariantSequence : undefined
   const eligible = chapters.filter((chapter: ReaderChapterDescriptor): boolean =>
     (versionSequence === undefined ? chapter.readingGroup === group : chapter.readingVariantSequence === versionSequence) &&
-    chapter.continuationEligible === true && readingOrder(chapter) !== undefined)
+    eligibleForContinuation(chapter, order) && readingOrder(chapter) !== undefined &&
+    order?.skipAutoContinue?.(chapter.id) !== true && order?.edition?.(chapter.id) === edition)
   const explicitOrder = eligible.every((chapter: ReaderChapterDescriptor): boolean =>
     chapter.readingOrder !== undefined && Number.isFinite(chapter.readingOrder) && chapter.readingOrder >= 0)
   // An ordinal is not a volume or chapter number. Do not compare partial
@@ -442,8 +479,13 @@ export function readerChapterNavigation<T extends ReaderChapterDescriptor>(chapt
   const chapterId = (chapter: T): string => chapter.id
   let automatic: string[] | undefined
   if (currentId !== undefined) {
-    if (shared === undefined) automatic = continuationChapterIds(chapters, currentId, true, sort)
-    else if (shared.some((chapter: T): boolean => chapter.id === currentId)) automatic = shared.map(chapterId)
+    if (shared === undefined) automatic = continuationChapterIds(chapters, currentId, true, sort, order)
+    else if (shared.some((chapter: T): boolean => chapter.id === currentId)) {
+      const edition = order?.edition?.(currentId)
+      automatic = order?.skipAutoContinue?.(currentId) === true ? [currentId] :
+        shared.filter((chapter: T): boolean => order?.skipAutoContinue?.(chapter.id) !== true &&
+          order?.edition?.(chapter.id) === edition).map(chapterId)
+    }
   }
   // Keep the user's existing explicit sort. Only project IDs already selected
   // by each contract, so filtering, manual choices and continuation stay distinct.

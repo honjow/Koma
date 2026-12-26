@@ -2,10 +2,13 @@ import { fileIo as fs } from '@kit.CoreFileKit'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import {
   ChapterOrderProposal, ChapterOrderSnapshot, ReaderChapterOrderCatalog, createChapterOrderSnapshot,
-  isChapterPermutation, previewChapterOrderProposal, rebaseChapterOrder, resolveChapterRanks, sameChapterIds,
+  chapterOrderDraftSnapshot, chapterOrganization, chapterOrganizationMap, chapterOrganizationRecord,
+  isChapterPermutation, mergeChapterOrganizationOverride,
+  normalizeChapterOrganizationOverrides, previewChapterOrderProposal, rebaseChapterOrder, resolveChapterRanks,
+  sameChapterIds, validChapterOrganizationOverride,
 } from './ChapterOrderTidy'
 import type { Comic } from './ComicModels'
-import type { ReaderChapterDescriptor, ReaderChapterOrder } from './ReaderChapterSequence'
+import type { ChapterOrganizationOverride, ReaderChapterDescriptor, ReaderChapterOrder } from './ReaderChapterSequence'
 import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
 
 interface SavedChapterOrder {
@@ -13,6 +16,12 @@ interface SavedChapterOrder {
   workId: string
   proposal?: ChapterOrderProposal
   orderedIds?: string[]
+  overrides?: Record<string, ChapterOrganizationOverride>
+}
+
+export interface ChapterOrganizationDraft {
+  orderedIds: string[]
+  overrides: Record<string, ChapterOrganizationOverride>
 }
 
 interface ChapterOrderDocument {
@@ -20,7 +29,7 @@ interface ChapterOrderDocument {
   orders: SavedChapterOrder[]
 }
 
-const FILE_VERSION: number = 2
+const FILE_VERSION: number = 3
 const MAX_DOCUMENT_BYTES: number = 1024 * 1024
 
 /** Separate app-private data. No BackupService or device sync consumer reads
@@ -49,11 +58,14 @@ class ChapterOrderLocalStore {
       if (!fs.accessSync(this.path)) return
       if (fs.statSync(this.path).size > MAX_DOCUMENT_BYTES) throw new Error('chapter_order_storage_limit')
       const value = JSON.parse(fs.readTextSync(this.path, { encoding: 'utf-8' })) as ChapterOrderDocument
-      if ((value?.version !== 1 && value?.version !== FILE_VERSION) || !Array.isArray(value.orders)) throw new Error('chapter_order_storage_invalid')
+      if ((value?.version !== 1 && value?.version !== 2 && value?.version !== FILE_VERSION) ||
+        !Array.isArray(value.orders)) throw new Error('chapter_order_storage_invalid')
       const identities = new Set<string>()
       for (const entry of value.orders) {
         if (entry === null || typeof entry.sourceId !== 'string' || !entry.sourceId ||
-          typeof entry.workId !== 'string' || !entry.workId || !this.validRecord(entry)) throw new Error('chapter_order_storage_invalid')
+          typeof entry.workId !== 'string' || !entry.workId || !this.validRecord(entry, value.version)) {
+          throw new Error('chapter_order_storage_invalid')
+        }
         const key = this.key(entry.sourceId, entry.workId)
         if (identities.has(key)) throw new Error('chapter_order_storage_invalid')
         identities.add(key)
@@ -65,14 +77,29 @@ class ChapterOrderLocalStore {
     }
   }
 
-  private validRecord(entry: SavedChapterOrder): boolean {
-    if (entry.orderedIds !== undefined) {
-      const ids = entry.orderedIds
-      return entry.proposal === undefined && Array.isArray(ids) && ids.length > 1 &&
-        ids.every((id: string): boolean => typeof id === 'string' && id.length > 0) &&
-        new Set<string>(ids).size === ids.length
+  private validRecord(entry: SavedChapterOrder, version: number): boolean {
+    if (Object.keys(entry).some((key: string): boolean => key !== 'sourceId' && key !== 'workId' &&
+      key !== 'proposal' && key !== 'orderedIds' && key !== 'overrides')) return false
+    // A v1 proposal without its original catalog can survive a write for a
+    // different work. It still needs the original snapshot for migration.
+    if (entry.proposal !== undefined) {
+      const proposal = entry.proposal
+      return entry.orderedIds === undefined && entry.overrides === undefined &&
+        proposal !== null && proposal.protocolVersion === 1 &&
+        typeof proposal.snapshotId === 'string' && Array.isArray(proposal.operations)
     }
-    return entry.proposal !== undefined && entry.proposal !== null && typeof entry.proposal === 'object'
+    const ids = entry.orderedIds
+    if (ids !== undefined && (!Array.isArray(ids) || ids.length < 2 || new Set<string>(ids).size !== ids.length ||
+      ids.some((id: string): boolean => typeof id !== 'string' || !id))) return false
+    const overrides = entry.overrides
+    if (overrides === undefined) return ids !== undefined
+    return version === FILE_VERSION && this.validOverrides(overrides) && Object.keys(overrides).length > 0
+  }
+
+  private validOverrides(overrides: Record<string, ChapterOrganizationOverride>): boolean {
+    return overrides !== null && typeof overrides === 'object' && !Array.isArray(overrides) &&
+      Object.keys(overrides).every((id: string): boolean =>
+        id.length > 0 && validChapterOrganizationOverride(overrides[id]))
   }
 
   private key(sourceId: string, workId: string): string {
@@ -90,25 +117,38 @@ class ChapterOrderLocalStore {
   }
 
   draft(catalog: ReaderChapterOrderCatalog, snapshot: ChapterOrderSnapshot): string[] {
+    return this.draftOrganization(catalog, snapshot).orderedIds
+  }
+
+  draftOrganization(catalog: ReaderChapterOrderCatalog, snapshot: ChapterOrderSnapshot): ChapterOrganizationDraft {
+    const draft: ChapterOrganizationDraft = {
+      orderedIds: snapshot.originalIds.slice(), overrides: {},
+    }
     const record = this.saved(catalog.sourceId, catalog.workId)
-    if (!record || !snapshot.complete || snapshot.duplicateIds.length > 0) return snapshot.originalIds.slice()
-    if (record.orderedIds !== undefined) return rebaseChapterOrder(snapshot, record.orderedIds)
-    // A v1 proposal is meaningful only against its original catalog. When
-    // available, migrate the verified ID result so later refreshes can rebase.
-    const preview = previewChapterOrderProposal(snapshot, record.proposal ?? null)
-    if (!preview.accepted || !preview.changed) return snapshot.originalIds.slice()
+    if (!record || catalog.scope !== 'complete' || !snapshot.complete || snapshot.duplicateIds.length > 0) return draft
+    if (record.proposal === undefined) {
+      if (record.orderedIds !== undefined) draft.orderedIds = rebaseChapterOrder(snapshot, record.orderedIds)
+      // Project only live overrides. The next explicit save persists the pruned
+      // set without writing while a reader opens or a draft is discarded.
+      draft.overrides = normalizeChapterOrganizationOverrides(snapshot, record.overrides)
+      return draft
+    }
+    const preview = previewChapterOrderProposal(snapshot, record.proposal)
+    if (!preview.accepted || !preview.changed) return draft
+    draft.orderedIds = preview.suggestedIds
     try {
-      this.saveOrder(catalog, snapshot.snapshotId, preview.suggestedIds)
+      this.saveOrganization(catalog, snapshot.snapshotId, draft.orderedIds, draft.overrides)
     } catch (_error) {
       // Reading with the verified legacy record remains possible if migration fails.
     }
-    return preview.suggestedIds
+    return draft
   }
 
   resolve(catalog: ReaderChapterOrderCatalog): ReaderChapterOrder | undefined {
     if (catalog.scope !== 'complete' || this.saved(catalog.sourceId, catalog.workId) === undefined) return undefined
     const snapshot = createChapterOrderSnapshot(catalog.chapters, catalog)
-    return resolveChapterRanks(catalog, snapshot, this.draft(catalog, snapshot))
+    const draft = this.draftOrganization(catalog, snapshot)
+    return resolveChapterRanks(catalog, snapshot, draft.orderedIds, draft.overrides)
   }
 
   resolveComic(comic: Comic, sourceOrder?: SourceChapterOrder): ReaderChapterOrder | undefined {
@@ -151,20 +191,66 @@ class ChapterOrderLocalStore {
 
   apply(catalog: ReaderChapterOrderCatalog, proposal: ChapterOrderProposal): boolean {
     const snapshot = createChapterOrderSnapshot(catalog.chapters, catalog)
-    const preview = previewChapterOrderProposal(snapshot, proposal)
-    return preview.accepted && preview.changed && this.saveOrder(catalog, snapshot.snapshotId, preview.suggestedIds)
+    const record = this.saved(catalog.sourceId, catalog.workId)
+    const overrides = normalizeChapterOrganizationOverrides(snapshot, record?.overrides)
+    const orderedIds = this.savedOrderIds(snapshot, record)
+    const organized = chapterOrderDraftSnapshot(snapshot, snapshot.originalIds, overrides)
+    const currentDraft = chapterOrderDraftSnapshot(snapshot, orderedIds, overrides)
+    const input = proposal.snapshotId === currentDraft.snapshotId ? currentDraft :
+      proposal.protocolVersion === 1 ? snapshot : organized
+    const preview = previewChapterOrderProposal(input, proposal)
+    if (!preview.accepted || !preview.changed) return false
+    const combinedOverrides = chapterOrganizationMap(overrides)
+    const suggestions = chapterOrganizationMap(preview.suggestedOverrides)
+    for (const entry of organized.entries) {
+      const suggestion = suggestions.get(entry.id)
+      if (suggestion === undefined) continue
+      const combined = mergeChapterOrganizationOverride(combinedOverrides.get(entry.id), suggestion)
+      if (chapterOrganization(entry).skipAutoContinue && !chapterOrganization(entry, combined).skipAutoContinue) {
+        return false
+      }
+      combinedOverrides.set(entry.id, combined)
+    }
+    const ids = sameChapterIds(preview.originalIds, preview.suggestedIds) ? orderedIds : preview.suggestedIds
+    return this.saveOrganization(catalog, snapshot.snapshotId, ids, chapterOrganizationRecord(combinedOverrides))
   }
 
   saveOrder(catalog: ReaderChapterOrderCatalog, snapshotId: string, ids: string[]): boolean {
+    return this.saveOrganization(catalog, snapshotId, ids, this.saved(catalog.sourceId, catalog.workId)?.overrides)
+  }
+
+  private savedOrderIds(snapshot: ChapterOrderSnapshot, record?: SavedChapterOrder): string[] {
+    if (record?.orderedIds !== undefined) return rebaseChapterOrder(snapshot, record.orderedIds)
+    if (record?.proposal !== undefined) {
+      const preview = previewChapterOrderProposal(snapshot, record.proposal)
+      if (preview.accepted) return preview.suggestedIds
+    }
+    return snapshot.originalIds.slice()
+  }
+
+  /** Omit a dimension to keep its current value. An explicit original
+   * permutation or empty override record clears that dimension. */
+  saveOrganization(catalog: ReaderChapterOrderCatalog, snapshotId: string, ids?: string[],
+    overrides?: Record<string, ChapterOrganizationOverride>): boolean {
     this.load()
     if (!catalog.sourceId || !catalog.workId || catalog.scope !== 'complete') return false
     const snapshot = createChapterOrderSnapshot(catalog.chapters, catalog)
-    if (snapshot.snapshotId !== snapshotId || !isChapterPermutation(snapshot, ids)) return false
-    if (sameChapterIds(snapshot.originalIds, ids)) {
+    if (snapshot.snapshotId !== snapshotId || snapshot.duplicateIds.length > 0 ||
+      (ids !== undefined && (!Array.isArray(ids) || !isChapterPermutation(snapshot, ids))) ||
+      (overrides !== undefined && !this.validOverrides(overrides))) return false
+    const saved = this.saved(catalog.sourceId, catalog.workId)
+    const orderedIds = ids ?? this.savedOrderIds(snapshot, saved)
+    const normalized = normalizeChapterOrganizationOverrides(snapshot, overrides ?? saved?.overrides)
+    const record: SavedChapterOrder = { sourceId: catalog.sourceId, workId: catalog.workId }
+    if (!sameChapterIds(snapshot.originalIds, orderedIds)) record.orderedIds = orderedIds.slice()
+    if (Object.keys(normalized).length > 0) {
+      record.overrides = normalized
+    }
+    if (this.loadFailed) throw new Error('chapter_order_storage_unavailable')
+    if (record.orderedIds === undefined && record.overrides === undefined) {
       this.restore(catalog.sourceId, catalog.workId)
       return true
     }
-    const record: SavedChapterOrder = { sourceId: catalog.sourceId, workId: catalog.workId, orderedIds: ids.slice() }
     const next = this.records.slice()
     const index = this.index(catalog.sourceId, catalog.workId)
     if (index === -1) next.push(record)

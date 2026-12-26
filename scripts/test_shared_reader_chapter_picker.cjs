@@ -580,12 +580,10 @@ test('online adjacent chapters and lookahead consume the same sequence instead o
   adapter.close()
 })
 
-test('saved chapter order reaches shelf and source readers after restart and can be restored', async (t) => {
-  const sequence = chapterSequence()
-  const tidy = loadHostModel('ChapterOrderTidy', { './ReaderChapterSequence': sequence })
+function openChapterOrderFixture(t, tidy, rejectWrite = () => false) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-chapter-order-'))
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
-  let rejectWrite = false
+
   const openStore = () => {
     const { chapterOrderLocalStore } = loadHostModel('ChapterOrderLocalStore', {
       './ChapterOrderTidy': tidy,
@@ -595,7 +593,7 @@ test('saved chapter order reaches shelf and source readers after restart and can
         readTextSync: file => fs.readFileSync(file, 'utf8'),
       } },
       './AppFileTextPersistence': { writeAppTextFile(file, text) {
-        if (rejectWrite) throw Error('write failed')
+        if (rejectWrite()) throw Error('write failed')
         fs.writeFileSync(file + '.tmp', text, { flag: 'wx' })
         fs.renameSync(file + '.tmp', file)
       } },
@@ -603,6 +601,14 @@ test('saved chapter order reaches shelf and source readers after restart and can
     chapterOrderLocalStore.configure(directory)
     return chapterOrderLocalStore
   }
+  return { directory, openStore }
+}
+
+test('saved chapter order reaches shelf and source readers after restart and can be restored', async (t) => {
+  const sequence = chapterSequence()
+  const tidy = loadHostModel('ChapterOrderTidy', { './ReaderChapterSequence': sequence })
+  let rejectWrite = false
+  const { directory, openStore } = openChapterOrderFixture(t, tidy, () => rejectWrite)
   const initialStore = openStore()
   const replay = process.env.KOMA_CHAPTER_ORDER_REPLAY
   const chapterId = suffix => replay ? `/manhua/guichuyingxiong/${suffix}.html` : suffix
@@ -695,10 +701,10 @@ test('saved chapter order reaches shelf and source readers after restart and can
 
   // A v1 proposal must migrate from its original full catalog before it can be rebased.
   const savedPath = path.join(directory, 'reader-chapter-orders.v1.json')
-  fs.writeFileSync(savedPath, JSON.stringify({ version: 1, orders: [{ sourceId: 'source', workId: 'work', proposal }] }))
+  fs.writeFileSync(savedPath, JSON.stringify({ version: 1, orders: [{ sourceId: 'source', workId: 'work', proposal: { ...proposal, protocolVersion: 1 } }] }))
   const legacy = openStore()
   assert.ok(legacy.resolve(catalog))
-  assert.equal(JSON.parse(fs.readFileSync(savedPath, 'utf8')).version, 2)
+  assert.equal(JSON.parse(fs.readFileSync(savedPath, 'utf8')).version, 3)
   assert.ok(openStore().resolve(refreshed))
   // Manual order may place a manual-only chapter anywhere in the picker. Even
   // first entry and real adjacent calls can only consume verified stream members.
@@ -1542,4 +1548,156 @@ test('saved edition filters constrain source and shelf reading without changing 
   await store.save('work', { ...store.load('work'), groupFilter: '', languageFilter: '' })
   verify(createReaderSessionConfigFromComic(comic), ['s1', 'v1', 's2', 'v2'])
   assert.equal(JSON.stringify(comic), original)
+})
+
+test('v2 order plus v3 organization round-trip, rebase and reject damaged local records', (t) => {
+  const sequence = chapterSequence()
+  const tidy = loadHostModel('ChapterOrderTidy', { './ReaderChapterSequence': sequence })
+  const { directory, openStore } = openChapterOrderFixture(t, tidy)
+  const chapters = ['a', 'b', 'c'].map((id, index) => ({
+    id, title: 'Chapter ' + (index + 1), readingGroup: 'source-catalog',
+    readingOrder: index * 2, continuationEligible: true,
+  }))
+  const catalog = { sourceId: 'source', workId: 'work', scope: 'complete', chapters }
+  const snapshot = tidy.createChapterOrderSnapshot(chapters, catalog)
+  const file = path.join(directory, 'reader-chapter-orders.v1.json')
+  const orderedIds = ['c', 'a', 'b']
+  fs.writeFileSync(file, JSON.stringify({ version: 2, orders: [{ sourceId: 'source', workId: 'work', orderedIds }] }))
+  const store = openStore()
+  assert.deepEqual(Array.from(store.draftOrganization(catalog, snapshot).orderedIds), orderedIds)
+  assert.equal(store.resolve(catalog).hasCustomOrganization(), false)
+  assert.equal(store.apply(catalog, { protocolVersion: 2, snapshotId: snapshot.snapshotId,
+    operations: [{ op: 'classify', ids: ['a'], category: 'notice' }] }), true)
+  assert.deepEqual(Array.from(store.draft(catalog, snapshot)), orderedIds, 'classification-only AI preserves the saved sequence')
+  assert.equal(store.saveOrganization(catalog, snapshot.snapshotId, undefined, { b: { edition: 'tankobon' } }), true)
+  assert.deepEqual(Array.from(store.draft(catalog, snapshot)), orderedIds, 'omitting sequence preserves it')
+  assert.equal(store.saveOrganization(catalog, snapshot.snapshotId, Array.from(snapshot.originalIds), {
+    a: { edition: 'serial', category: 'notice', skipAutoContinue: true },
+    b: { edition: 'tankobon' }, c: { category: 'main', skipAutoContinue: false },
+  }), true)
+  const persisted = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.deepEqual(persisted, { version: 3, orders: [{ sourceId: 'source', workId: 'work',
+    overrides: { a: { category: 'notice' }, b: { edition: 'tankobon' } } }] })
+  const fresh = openStore()
+  assert.deepEqual(Array.from(fresh.draft(catalog, snapshot)), ['a', 'b', 'c'])
+  assert.equal(fresh.resolve(catalog).rank('a'), undefined)
+  assert.deepEqual(Array.from(fresh.resolve(catalog).availableEditions()), ['serial', 'tankobon'])
+  assert.equal(fresh.saveOrder(catalog, snapshot.snapshotId, orderedIds), true, 'legacy sort preserves metadata')
+  const updated = { ...catalog, chapters: [chapters[0], {
+    id: 'new', title: 'Chapter inserted', readingGroup: 'source-catalog', readingOrder: 3, continuationEligible: true,
+  }, chapters[2]] }
+  const updatedSnapshot = tidy.createChapterOrderSnapshot(updated.chapters, updated)
+  const result = openStore().draftOrganization(updated, updatedSnapshot)
+  assert.deepEqual(Array.from(result.orderedIds), ['c', 'new', 'a'])
+  assert.deepEqual(Object.keys(result.overrides), ['a'])
+  assert.equal(fresh.saveOrganization(updated, snapshot.snapshotId, result.orderedIds, result.overrides), false)
+  assert.equal(fresh.saveOrganization(updated, updatedSnapshot.snapshotId, result.orderedIds, {
+    a: { edition: 'invented' },
+  }), false)
+  assert.equal(fresh.saveOrganization(updated, updatedSnapshot.snapshotId, result.orderedIds, result.overrides), true)
+  const current = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.deepEqual(Object.keys(current.orders[0].overrides), ['a'])
+  for (const invalid of [
+    { overrides: { a: { skipAutoContinue: 'false' } } },
+    { overrides: { a: { category: null } } },
+    { overrides: { a: { category: 'notice', unexpected: true } } },
+    { overrides: { a: [] } },
+    { orderedIds: ['a', 'a'], overrides: { a: { category: 'notice' } } },
+    {},
+  ]) {
+    const corrupt = JSON.stringify({ version: 3, orders: [{ sourceId: 'source', workId: 'work', ...invalid }] })
+    fs.writeFileSync(file, corrupt)
+    const fallback = openStore()
+    assert.equal(fallback.resolve(updated), undefined)
+    assert.deepEqual(Array.from(fallback.draft(updated, updatedSnapshot)), Array.from(updatedSnapshot.originalIds))
+    assert.throws(() => fallback.saveOrder(updated, updatedSnapshot.snapshotId, result.orderedIds), /unavailable/)
+    assert.equal(fs.readFileSync(file, 'utf8'), corrupt)
+  }
+})
+
+test('confirmed classifications reach shelf and source adjacency and preload while a skipped chapter stays readable', async (t) => {
+  const sequence = chapterSequence()
+  const tidy = loadHostModel('ChapterOrderTidy', { './ReaderChapterSequence': sequence })
+  const { openStore } = openChapterOrderFixture(t, tidy)
+  const chapters = [
+    ['break', '休刊公告'], ['s1', '第1话'], ['v1', '單行本 1'], ['fixed', '第2话'], ['v2', '單行本 2'],
+    ['s3', '第3话'], ['no-group', '第99话'], ['no-ordinal', '第100话'],
+  ].map(([id, title], index) => ({
+    id, title, readingGroup: id === 'no-group' ? undefined : 'source-catalog',
+    readingOrder: id === 'no-ordinal' ? undefined : index,
+    chapterNumber: index, continuationEligible: !['fixed', 'no-group', 'no-ordinal'].includes(id),
+    pages: [{ id: id + '-p', uri: id + '.jpg' }], pageCount: 1,
+  }))
+  const catalog = { sourceId: 'source', workId: 'work', scope: 'complete', chapters }
+  const snapshot = tidy.createChapterOrderSnapshot(chapters, catalog)
+  const unorganized = openStore()
+  assert.equal(sequence.firstReaderChapter(chapters, 'oldest_first').id, 'break', 'title evidence alone keeps source behavior')
+  assert.equal(unorganized.saveOrganization(catalog, snapshot.snapshotId, undefined, {
+    break: { category: 'notice' }, v1: { edition: 'tankobon' }, v2: { edition: 'tankobon' },
+    fixed: { skipAutoContinue: false }, 'no-group': { skipAutoContinue: false },
+    'no-ordinal': { skipAutoContinue: false },
+  }), true)
+  const store = openStore()
+  const active = store.resolve(catalog)
+  assert.equal(active.skipAutoContinue('break'), true)
+  assert.equal(active.skipAutoContinue('fixed'), false)
+  assert.equal(sequence.firstReaderChapter(chapters, 'oldest_first', undefined, undefined, active).id, 's1')
+  assert.equal(sequence.firstReaderChapter(chapters, 'oldest_first', undefined, { basis: 'chapter_number' }, active).id, 's1')
+  assert.deepEqual(Array.from(sequence.readerChapterNavigation(chapters, 'break', undefined, undefined, active).continuationChapterIds), ['break'])
+  for (const id of ['no-group', 'no-ordinal']) {
+    assert.deepEqual(Array.from(sequence.readerChapterNavigation(chapters, id, undefined, undefined, active).continuationChapterIds), [id])
+  }
+
+  const sort = { basis: 'chapter_number' }
+  const { publishedSourceReaderCatalog } = loadHostModel('SourceReaderSession', {
+    './ReaderChapterSequence': sequence, './ChapterOrderLocalStore': { chapterOrderLocalStore: store },
+  })
+  const originalResolve = store.resolveComic.bind(store)
+  let shelfReads = 0
+  store.resolveComic = (...args) => { shelfReads++; return originalResolve(...args) }
+  const { createReaderSessionConfigFromComic } = loadHostModel('ReaderSessionStore', {
+    './ReaderChapterSequence': sequence, './ChapterOrderLocalStore': { chapterOrderLocalStore: store },
+    './ChapterListPreferencesStore': {
+      chapterReadingChaptersFor: (_, rows) => rows, chapterReadingMetadataPendingFor: () => false,
+      chapterReadingSortFor: () => sort,
+    },
+    './ComicModels': loadHostModel('ComicModels'),
+    '../sourceRuntime/SourceRuntimeRegistry': { sourceChapterOrderFor: () => 'oldest_first' },
+    '../i18n/AppStrings': { AppStrings: { get: () => 'Chapter %s' } },
+  })
+  const comic = { id: 'work', title: 'Work', chapters, sourceRuntimeId: 'source',
+    sourceMetadata: { sharedChapterIds: chapters.map(chapter => chapter.id) } }
+  const original = JSON.stringify(comic)
+  const shelf = createReaderSessionConfigFromComic(comic, 's1')
+  const readSource = chapterId => publishedSourceReaderCatalog({ comicId: 'work', sourceId: 'source',
+    chapters, chapterId, chapterIds: chapters.map(row => row.id), chaptersResolved: true }, 'oldest_first',
+    { groupFilter: '', languageFilter: '', sort }, true)
+  const source = readSource('s1')
+  assert.deepEqual(Array.from(shelf.continuationChapterIds), ['s1', 'fixed', 's3'])
+  assert.deepEqual(Array.from(source.continuationChapterIds), ['s1', 'fixed', 's3'])
+  assert.equal(source.chapterIds.length, chapters.length)
+  assert.deepEqual(Array.from(readSource('v1').continuationChapterIds), ['v1', 'v2'])
+  const manual = createReaderSessionConfigFromComic(comic, 'break')
+  assert.equal(manual.chapterId, 'break')
+  assert.deepEqual(Array.from(manual.continuationChapterIds), ['break'])
+  assert.equal(manual.pageUris[0], 'break.jpg')
+  const beforeDownloads = shelfReads
+  const download = createReaderSessionConfigFromComic(comic, 'break', undefined, false)
+  assert.equal(shelfReads, beforeDownloads, 'single-chapter download never consults the organization store')
+  assert.equal(download.pageUris[0], 'break.jpg')
+  assert.deepEqual(Array.from(sequence.selectedChapterIdsInReadingOrder(chapters, ['v2', 's1', 'break'])), ['break', 's1', 'v2'])
+  assert.equal(JSON.stringify(comic), original, 'source chapter and progress identities stay intact')
+
+  const prepared = []
+  const adapter = preparationFixture(async target => {
+    prepared.push(target.unit)
+    return { ...chapterConfig(target.unit), sourceRuntimeId: 'source', ...readSource(target.unit) }
+  })
+  const current = new sharedCore.ReaderUnit(unitKey('s1'), 'current', 1)
+  adapter.configs.set(adapter.unitId(current.key), { ...chapterConfig('s1'), ...source, sourceRuntimeId: 'source' })
+  assert.equal(adapter.adjacent(current, 'previous'), null)
+  assert.equal(adapter.adjacent(current, 'next').unit, 'fixed')
+  await adapter.preloadNextUnit(current, 1, new sharedCore.ReaderCancellation())
+  assert.deepEqual(prepared, ['fixed'])
+  adapter.close()
 })

@@ -1,5 +1,10 @@
 import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
-import { ReaderChapterDescriptor, ReaderChapterOrder, readerChapterPickerChapters } from './ReaderChapterSequence'
+import {
+  ChapterCategory, ChapterEdition, ChapterOrganizationOverride, ReaderChapterDescriptor, ReaderChapterOrder,
+  defaultSkipAutoContinue, readerChapterPickerChapters,
+} from './ReaderChapterSequence'
+export type { ChapterCategory, ChapterEdition, ChapterOrganizationOverride } from './ReaderChapterSequence'
+export { defaultSkipAutoContinue } from './ReaderChapterSequence'
 
 /**
  * Model proposals are checked against the exact complete catalog used to make
@@ -7,7 +12,7 @@ import { ReaderChapterDescriptor, ReaderChapterOrder, readerChapterPickerChapter
  * boundaries. A confirmed manual order is a separate, complete ID permutation.
  * Neither path rewrites any chapter metadata or reading state.
  */
-export const CHAPTER_ORDER_PROTOCOL_VERSION = 1
+export const CHAPTER_ORDER_PROTOCOL_VERSION = 2
 export const CHAPTER_ORDER_MAX_OPERATIONS: number = 16
 
 export type ChapterOrderScope = 'complete' | 'partial'
@@ -15,7 +20,7 @@ export type ChapterOrderScope = 'complete' | 'partial'
 export type ChapterEditionFamily =
   'serial' | 'preview' | 'tankobon' | 'volume_extra' | 'extra' | 'special' | 'other'
 
-export interface ChapterOrderSnapshotEntry {
+export interface ChapterOrderSnapshotEntry extends ChapterOrganizationOverride {
   id: string
   title: string
   chapterNumber?: number
@@ -41,10 +46,12 @@ export interface ChapterOrderSnapshot {
   entries: ChapterOrderSnapshotEntry[]
   originalIds: string[]
   duplicateIds: string[]
+  /** The first-generation workbench can present and save only move cards. */
+  movesOnly?: boolean
 }
 
 export type ChapterOrderFindingKind =
-  'backwardJump' | 'sameTitleMultipleIds' | 'mixedEdition' | 'sameNumberDifferentEdition'
+  'backwardJump' | 'sameTitleMultipleIds' | 'mixedEdition' | 'sameNumberDifferentEdition' | 'suspectedNoise' | 'sideStory'
 
 export interface ChapterOrderFinding {
   kind: ChapterOrderFindingKind
@@ -68,10 +75,20 @@ export interface ChapterOrderAnalysis {
   sameTitleMultipleIdsCount: number
   mixedEditionCount: number
   sameNumberDifferentEditionCount: number
+  suspectedNoiseCount: number
+  sideStoryCount: number
+  anomalyIds: string[]
+  backwardJumpIds: string[]
+  sameTitleMultipleIds: string[]
+  mixedEditionIds: string[]
+  sameNumberDifferentEditionIds: string[]
+  suspectedNoiseIds: string[]
+  categoryIds: Record<string, string[]>
+  sideStoryIds: string[]
   zeroChangeRecommended: boolean
 }
 
-export interface ChapterOrderOperation {
+export interface ChapterOrderOperation extends ChapterOrganizationOverride {
   op?: string
   ids?: string[]
   after?: string
@@ -132,6 +149,15 @@ export interface ChapterOrderPreviewMove {
   newIndex: number
   moved: ChapterOrderMovedItem[]
   shifted: ChapterOrderMovedItem[]
+  contextPrev?: ChapterOrderSnapshotEntry
+  contextNext?: ChapterOrderSnapshotEntry
+}
+
+export interface ChapterOrderPreviewClassification extends ChapterOrganizationOverride {
+  operationIndex: number
+  ids: string[]
+  reason?: string
+  doubt?: string
 }
 
 export interface ChapterOrderPreview {
@@ -145,39 +171,140 @@ export interface ChapterOrderPreview {
   changed: boolean
   zeroChange: boolean
   moves: ChapterOrderPreviewMove[]
+  classifications: ChapterOrderPreviewClassification[]
+  suggestedOverrides: Record<string, ChapterOrganizationOverride>
   affected: ChapterOrderAffectedItem[]
   findingsAfter: ChapterOrderFinding[]
 }
 
 export interface ChapterTitleSignal {
   family: ChapterEditionFamily
+  edition: ChapterEdition
+  category: ChapterCategory
   number?: number
 }
 
 export function classifyChapterTitle(title: string): ChapterTitleSignal {
   const trimmed = title.trim()
-  if (trimmed.includes('番外')) {
-    return { family: 'extra' }
-  }
-  if (trimmed.includes('特别篇') || trimmed.includes('特別篇')) {
-    return { family: 'special' }
-  }
-  if (/[增附][页頁]/.test(trimmed)) {
-    return { family: 'volume_extra' }
-  }
-  const tankobon = /^[单單]行本\s*(\d+(?:\.\d+)?)/.exec(trimmed)
-  if (tankobon !== null) {
-    return { family: 'tankobon', number: Number(tankobon[1]) }
-  }
+  const legacyVolume = /^[单單]行本\s*(\d+(?:\.\d+)?)/.exec(trimmed)
   const serial = /^第?\s*(\d+(?:\.\d+)?)\s*[话話]/.exec(trimmed)
-  if (serial !== null) {
-    const number = Number(serial[1])
-    if (/[试試]看/.test(trimmed)) {
-      return { family: 'preview', number: number }
-    }
-    return { family: 'serial', number: number }
+  const edition: ChapterEdition = /[单單]行本|[发發]行版|tank[oō]bon/i.test(trimmed) ? 'tankobon' : 'serial'
+  const signal: ChapterTitleSignal = { family: 'other', edition: edition, category: chapterTitleCategory(trimmed) }
+  // Preserve the legacy family signal for v1 moves and existing metric callers.
+  if (trimmed.includes('番外')) signal.family = 'extra'
+  else if (/特[别別]篇/.test(trimmed)) signal.family = 'special'
+  else if (/[增附][页頁]/.test(trimmed)) signal.family = 'volume_extra'
+  else if (legacyVolume !== null) {
+    signal.family = 'tankobon'
+    signal.number = Number(legacyVolume[1])
+  } else if (serial !== null) {
+    signal.family = /[试試]看/.test(trimmed) ? 'preview' : 'serial'
+    signal.number = Number(serial[1])
   }
-  return { family: 'other' }
+  return signal
+}
+
+function chapterTitleCategory(title: string): ChapterCategory {
+  if (/休刊|停更|通知|公告/.test(title)) return 'notice'
+  if (/祝[贺賀]|[贺賀][图圖]|[纪紀]念[页頁]/.test(title)) return 'celebration'
+  if (/[试試]看/.test(title)) return 'preview'
+  if (/前[传傳]/.test(title)) return 'prequel'
+  if (/番外|外[传傳]|特[别別]篇/.test(title)) return 'extra'
+  if (/[增附][页頁]|加[笔筆]/.test(title)) return 'volume_extra'
+  return 'main'
+}
+
+export function isChapterEdition(value: string): boolean {
+  return value === 'serial' || value === 'tankobon' || value === 'other'
+}
+
+export function isChapterCategory(value: string): boolean {
+  return value === 'main' || value === 'prequel' || value === 'extra' || value === 'volume_extra' ||
+    value === 'preview' || value === 'notice' || value === 'celebration'
+}
+
+export function hasChapterOrganizationOverride(value: ChapterOrganizationOverride): boolean {
+  return value.edition !== undefined || value.category !== undefined || value.skipAutoContinue !== undefined
+}
+
+export function chapterOrganizationRecord(entries: Map<string, ChapterOrganizationOverride>):
+  Record<string, ChapterOrganizationOverride> {
+  // Convert only at the Record boundary. The JSON parser preserves opaque
+  // IDs such as "__proto__" as own data keys, with no prototype assignment.
+  const fields: string[] = []
+  entries.forEach((value: ChapterOrganizationOverride, id: string): void => {
+    fields.push(JSON.stringify(id) + ':' + JSON.stringify(value))
+  })
+  return JSON.parse('{' + fields.join(',') + '}') as Record<string, ChapterOrganizationOverride>
+}
+
+export function validChapterOrganizationOverride(value: ChapterOrganizationOverride): boolean {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).every((key: string): boolean =>
+      key === 'edition' || key === 'category' || key === 'skipAutoContinue') &&
+    (value.edition === undefined || isChapterEdition(value.edition)) &&
+    (value.category === undefined || isChapterCategory(value.category)) &&
+    (value.skipAutoContinue === undefined || typeof value.skipAutoContinue === 'boolean')
+}
+
+export function chapterOrganizationMap(overrides?: Record<string, ChapterOrganizationOverride>):
+  Map<string, ChapterOrganizationOverride> {
+  const entries = new Map<string, ChapterOrganizationOverride>()
+  if (overrides !== undefined) {
+    Object.keys(overrides).forEach((id: string): void => { entries.set(id, overrides[id]) })
+  }
+  return entries
+}
+
+export function mergeChapterOrganizationOverride(base?: ChapterOrganizationOverride,
+  changes?: ChapterOrganizationOverride): ChapterOrganizationOverride {
+  return {
+    edition: changes?.edition ?? base?.edition,
+    category: changes?.category ?? base?.category,
+    skipAutoContinue: changes?.skipAutoContinue ?? base?.skipAutoContinue,
+  }
+}
+
+export interface ChapterOrganization {
+  edition: ChapterEdition
+  category: ChapterCategory
+  skipAutoContinue: boolean
+}
+
+export function chapterOrganization(entry: ChapterOrderSnapshotEntry, override?: ChapterOrganizationOverride):
+  ChapterOrganization {
+  // A title match is evidence for the workbench. Only confirmed metadata
+  // changes reader membership, so unclear titles keep the source's prior path.
+  const category = override?.category ?? entry.category ?? 'main'
+  return {
+    edition: override?.edition ?? entry.edition ?? 'serial',
+    category: category,
+    skipAutoContinue: override?.skipAutoContinue ?? entry.skipAutoContinue ?? defaultSkipAutoContinue(category),
+  }
+}
+
+/** Canonical form keeps only differences against the serial/main and skip defaults. Explicit manual false for a source-locked main chapter
+ * carries permission of its own, even though the category already defaults to false. */
+export function normalizeChapterOrganizationOverrides(snapshot: ChapterOrderSnapshot,
+  overrides?: Record<string, ChapterOrganizationOverride>): Record<string, ChapterOrganizationOverride> {
+  if (overrides === undefined) return {}
+  const byId = chapterOrganizationMap(overrides)
+  if (byId.size === 0) return {}
+  const result = new Map<string, ChapterOrganizationOverride>()
+  for (const entry of snapshot.entries) {
+    const override = byId.get(entry.id)
+    if (override === undefined) continue
+    const category = override.category ?? 'main'
+    const value: ChapterOrganizationOverride = {}
+    if (override.edition !== undefined && override.edition !== 'serial') value.edition = override.edition
+    if (category !== 'main') value.category = category
+    if (override.skipAutoContinue !== undefined && (override.skipAutoContinue !== defaultSkipAutoContinue(category) ||
+      (override.skipAutoContinue === false && category === 'main' && entry.continuationEligible === false))) {
+      value.skipAutoContinue = override.skipAutoContinue
+    }
+    if (hasChapterOrganizationOverride(value)) result.set(entry.id, value)
+  }
+  return chapterOrganizationRecord(result)
 }
 
 function numberedFamily(family: ChapterEditionFamily): boolean {
@@ -212,6 +339,10 @@ function snapshotDigest(entries: ChapterOrderSnapshotEntry[], generation: string
       digestField(entry.readingVariantGroup), digestField(entry.readingVariantSequence),
       digestField(entry.chapterNumber), digestField(entry.volumeNumber),
     ].join(','))
+    if (hasChapterOrganizationOverride(entry)) {
+      rows[rows.length - 1] += ',' + [digestField(entry.edition), digestField(entry.category),
+        digestField(entry.skipAutoContinue)].join(',')
+    }
   }
   const blob = digestField(generation) + '|' + digestField(scope) + '|' + rows.join(';')
   return 'koma-chapter-order-v1-' + hashText(blob, 2166136261) + hashText(blob, 2246822519)
@@ -228,6 +359,9 @@ function copyEntry(entry: ChapterOrderSnapshotEntry): ChapterOrderSnapshotEntry 
     readingVariantGroup: entry.readingVariantGroup,
     readingVariantSequence: entry.readingVariantSequence,
     continuationEligible: entry.continuationEligible,
+    edition: entry.edition,
+    category: entry.category,
+    skipAutoContinue: entry.skipAutoContinue,
   }
 }
 
@@ -275,7 +409,8 @@ export function createChapterOrderSnapshot(chapters: ReaderChapterDescriptor[],
   }
 }
 
-function analyzeEntries(entries: ChapterOrderSnapshotEntry[]): ChapterOrderFinding[] {
+function analyzeEntries(entries: ChapterOrderSnapshotEntry[],
+  signals: Map<ChapterOrderSnapshotEntry, ChapterTitleSignal>): ChapterOrderFinding[] {
   const findings: ChapterOrderFinding[] = []
 
   // Same title, different IDs inside one group: evidence only, never deduplicated.
@@ -320,7 +455,7 @@ function analyzeEntries(entries: ChapterOrderSnapshotEntry[]): ChapterOrderFindi
     if (group.length === 0) {
       return
     }
-    const signal = classifyChapterTitle(entry.title)
+    const signal = signals.get(entry)!
     if (!numberedFamily(signal.family) || signal.number === undefined) {
       return
     }
@@ -362,8 +497,8 @@ function analyzeEntries(entries: ChapterOrderSnapshotEntry[]): ChapterOrderFindi
     if (group.length === 0 || group !== (current.readingGroup ?? '')) {
       continue
     }
-    const previousSignal = classifyChapterTitle(previous.title)
-    const currentSignal = classifyChapterTitle(current.title)
+    const previousSignal = signals.get(previous)!
+    const currentSignal = signals.get(current)!
     if (previousSignal.family === currentSignal.family &&
       numberedFamily(currentSignal.family) &&
       previousSignal.number !== undefined && currentSignal.number !== undefined &&
@@ -379,7 +514,7 @@ function analyzeEntries(entries: ChapterOrderSnapshotEntry[]): ChapterOrderFindi
         message: `同组「${group}」相邻章节数值倒跳：${previous.title}（${previous.id}）→${current.title}（${current.id}）`,
       })
     }
-    if (previousSignal.family !== currentSignal.family) {
+    if (previousSignal.family !== currentSignal.family || previousSignal.edition !== currentSignal.edition) {
       findings.push({
         kind: 'mixedEdition',
         group: group,
@@ -394,8 +529,55 @@ function analyzeEntries(entries: ChapterOrderSnapshotEntry[]): ChapterOrderFindi
   return findings
 }
 
-export function detectChapterOrderIssues(snapshot: ChapterOrderSnapshot): ChapterOrderAnalysis {
-  const findings = analyzeEntries(snapshot.entries)
+export function detectChapterOrderIssues(snapshot: ChapterOrderSnapshot,
+  overrides?: Record<string, ChapterOrganizationOverride>): ChapterOrderAnalysis {
+  const draftOverrides = chapterOrganizationMap(overrides)
+  const signals = new Map<ChapterOrderSnapshotEntry, ChapterTitleSignal>()
+  const byId = new Map<string, ChapterTitleSignal>()
+  for (const entry of snapshot.entries) {
+    const signal = classifyChapterTitle(entry.title)
+    signals.set(entry, signal)
+    byId.set(entry.id, signal)
+    if (hasChapterOrganizationOverride(entry)) {
+      draftOverrides.set(entry.id, mergeChapterOrganizationOverride(entry, draftOverrides.get(entry.id)))
+    }
+  }
+  const handled = (id: string, kind: ChapterOrderFindingKind): boolean => {
+    const override = draftOverrides.get(id)
+    if (kind === 'sideStory') return override?.category !== undefined
+    if (kind === 'suspectedNoise') return override?.category !== undefined || override?.skipAutoContinue !== undefined
+    return override?.edition !== undefined || ((byId.get(id)?.category ?? 'main') !== 'main' &&
+      (override?.category !== undefined || override?.skipAutoContinue !== undefined))
+  }
+  const findings = analyzeEntries(snapshot.entries, signals).filter((finding: ChapterOrderFinding): boolean => {
+    if (finding.kind === 'mixedEdition') {
+      return !handled(finding.fromId ?? '', finding.kind) && !handled(finding.toId ?? '', finding.kind)
+    }
+    if (finding.kind === 'sameNumberDifferentEdition') {
+      const remaining = (finding.ids ?? []).filter((id: string): boolean => !handled(id, finding.kind))
+      const signals = new Set<ChapterEditionFamily>()
+      remaining.forEach((id: string): void => {
+        const signal = byId.get(id)
+        if (signal !== undefined) signals.add(signal.family)
+      })
+      return signals.size > 1
+    }
+    return true
+  })
+  const categoryIds: Record<string, string[]> = {}
+  const categories: ChapterCategory[] = ['main', 'prequel', 'extra', 'volume_extra', 'preview', 'notice', 'celebration']
+  categories.forEach((category: ChapterCategory): void => { categoryIds[category] = [] })
+  for (const entry of snapshot.entries) {
+    const signal = signals.get(entry)!
+    const category = signal.category
+    const kind: ChapterOrderFindingKind | undefined = defaultSkipAutoContinue(category) ? 'suspectedNoise' :
+      category === 'prequel' || category === 'extra' || category === 'volume_extra' ? 'sideStory' : undefined
+    if (kind === undefined || !handled(entry.id, kind)) categoryIds[category].push(entry.id)
+    if (kind !== undefined && !handled(entry.id, kind)) {
+      findings.push({ kind: kind, group: entry.readingGroup ?? '', id: entry.id,
+        message: entry.title })
+    }
+  }
   let backwardJumpCount = 0
   let sameTitleMultipleIdsCount = 0
   let mixedEditionCount = 0
@@ -406,6 +588,19 @@ export function detectChapterOrderIssues(snapshot: ChapterOrderSnapshot): Chapte
     else if (finding.kind === 'mixedEdition') mixedEditionCount += 1
     else if (finding.kind === 'sameNumberDifferentEdition') sameNumberDifferentEditionCount += 1
   })
+  const findingIds = (kind?: ChapterOrderFindingKind): string[] => {
+    const ids = new Set<string>()
+    for (const finding of findings) {
+      if (kind !== undefined && finding.kind !== kind) continue
+      if (finding.id !== undefined) ids.add(finding.id)
+      if (finding.fromId !== undefined) ids.add(finding.fromId)
+      if (finding.toId !== undefined) ids.add(finding.toId)
+      finding.ids?.forEach((id: string): void => { ids.add(id) })
+    }
+    return snapshot.originalIds.filter((id: string): boolean => ids.has(id))
+  }
+  const suspectedNoiseIds = findingIds('suspectedNoise')
+  const sideStoryIds = findingIds('sideStory')
   return {
     snapshotId: snapshot.snapshotId,
     findings: findings,
@@ -413,6 +608,16 @@ export function detectChapterOrderIssues(snapshot: ChapterOrderSnapshot): Chapte
     sameTitleMultipleIdsCount: sameTitleMultipleIdsCount,
     mixedEditionCount: mixedEditionCount,
     sameNumberDifferentEditionCount: sameNumberDifferentEditionCount,
+    suspectedNoiseCount: suspectedNoiseIds.length,
+    sideStoryCount: sideStoryIds.length,
+    anomalyIds: findingIds(),
+    backwardJumpIds: findingIds('backwardJump'),
+    sameTitleMultipleIds: findingIds('sameTitleMultipleIds'),
+    mixedEditionIds: findingIds('mixedEdition'),
+    sameNumberDifferentEditionIds: findingIds('sameNumberDifferentEdition'),
+    suspectedNoiseIds: suspectedNoiseIds,
+    categoryIds: categoryIds,
+    sideStoryIds: sideStoryIds,
     // Numeric inversion is the only clear local ordering conflict. Duplicate
     // titles/numbers and edition switches are evidence for a human, not a
     // forced reorder or de-duplication.
@@ -436,12 +641,16 @@ function neighborView(order: string[], entries: Map<string, ChapterOrderSnapshot
     view.pickerNext = order[pickerIndex + 1]
   }
   const entry = entries.get(targetId)
+  const organized = entry !== undefined && hasChapterOrganizationOverride(entry)
   if (entry !== undefined && entry.readingGroup !== undefined && entry.readingGroup.length > 0 &&
-    entry.continuationEligible === true) {
+    entry.continuationEligible === true && (!organized || !chapterOrganization(entry).skipAutoContinue)) {
     const stream = order.filter((id: string): boolean => {
       const other = entries.get(id)
       return other !== undefined && other.readingGroup === entry.readingGroup &&
-        other.continuationEligible === true
+        other.continuationEligible === true &&
+        ((!organized && !hasChapterOrganizationOverride(other)) ||
+          (!chapterOrganization(other).skipAutoContinue &&
+            chapterOrganization(other).edition === chapterOrganization(entry).edition))
     })
     const continuationIndex = stream.indexOf(targetId)
     if (continuationIndex > 0) {
@@ -473,14 +682,83 @@ function rejectedPreview(snapshot: ChapterOrderSnapshot, error: ChapterOrderErro
     changed: false,
     zeroChange: false,
     moves: [],
+    classifications: [],
+    suggestedOverrides: {},
     affected: [],
     findingsAfter: [],
   }
 }
 
+function chapterOrderContextEntry(ids: string[], entries: Map<string, ChapterOrderSnapshotEntry>,
+  index: number): ChapterOrderSnapshotEntry | undefined {
+  const entry = entries.get(ids[index])
+  return entry === undefined ? undefined : copyEntry(entry)
+}
+
+function applyChapterClassification(operation: ChapterOrderOperation, operationIndex: number,
+  entries: Map<string, ChapterOrderSnapshotEntry>, suggested: Map<string, ChapterOrganizationOverride>,
+  classifiedIds: Set<string>, classifications: ChapterOrderPreviewClassification[]): ChapterOrderError | undefined {
+  const ids = operation.ids
+  if (!Array.isArray(ids) || ids.length === 0 || ids.some((id: string): boolean => typeof id !== 'string' || !id)) {
+    return { code: 'incompleteOperation', message: '分类需要非空精确 ID 数组' }
+  }
+  if (Object.keys(operation).some((key: string): boolean => ![
+    'op', 'ids', 'edition', 'category', 'skipAutoContinue', 'reason', 'doubt',
+  ].includes(key))) {
+    return { code: 'unexpectedField', message: '分类操作包含不支持的字段' }
+  }
+  const changes: ChapterOrganizationOverride = {
+    edition: operation.edition, category: operation.category, skipAutoContinue: operation.skipAutoContinue,
+  }
+  if (!validChapterOrganizationOverride(changes) || !hasChapterOrganizationOverride(changes)) {
+    return { code: 'invalidClassification', message: '分类需要合法版别、分类或续读字段', ids: ids.slice() }
+  }
+  let changed = false
+  for (const id of ids) {
+    const entry = entries.get(id)
+    if (entry === undefined) return { code: 'unknownId', message: '分类引用了不存在的章 ID', ids: [id] }
+    if (classifiedIds.has(id)) {
+      return { code: 'duplicateClassification', message: '同一章只能分类一次', ids: [id] }
+    }
+    classifiedIds.add(id)
+    const before = chapterOrganization(entry)
+    const after = chapterOrganization(entry, changes)
+    if ((!after.skipAutoContinue && before.skipAutoContinue) ||
+      (changes.skipAutoContinue === false && (entry.continuationEligible !== true ||
+        defaultSkipAutoContinue(after.category))) ||
+      (entry.continuationEligible === false && entry.skipAutoContinue === false &&
+        before.category !== 'main' && after.category === 'main')) {
+      return { code: 'continuationWidening', message: 'AI 分类不能扩大自动续读许可', ids: [id] }
+    }
+    const delta: ChapterOrganizationOverride = {
+      edition: entry.edition === changes.edition ||
+        (before.edition === after.edition && classifyChapterTitle(entry.title).edition === after.edition) ?
+        undefined : changes.edition,
+      category: before.category === after.category ? undefined : changes.category,
+      // False can be accepted as a no-op, but only a manual edit can persist it.
+      skipAutoContinue: changes.skipAutoContinue === true &&
+        !chapterOrganization(entry, { category: after.category }).skipAutoContinue ? true : undefined,
+    }
+    if (!hasChapterOrganizationOverride(delta)) continue
+    suggested.set(id, delta)
+    const item = copyEntry(entry)
+    item.edition = delta.edition ?? item.edition
+    item.category = delta.category ?? item.category
+    item.skipAutoContinue = delta.skipAutoContinue ?? item.skipAutoContinue
+    entries.set(id, item)
+    changed = true
+  }
+  if (changed) {
+    classifications.push({ operationIndex: operationIndex, ids: ids.slice(), edition: changes.edition,
+      category: changes.category, skipAutoContinue: changes.skipAutoContinue === true ? true : undefined,
+      reason: operation.reason, doubt: operation.doubt })
+  }
+  return undefined
+}
+
 /** Validates a proposal against the current snapshot and returns an offline
- * single-move preview. Every rejection returns the untouched original order
- * with no moves or affected items. */
+ * preview. Classify first, then move in wire order, retaining wire indices
+ * for partial selection. A rejection discards both kinds of changes. */
 export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
   proposal: ChapterOrderProposal | null): ChapterOrderPreview {
   if (!snapshot.complete) {
@@ -499,10 +777,10 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
   if (proposal === null || typeof proposal !== 'object') {
     return rejectedPreview(snapshot, { code: 'incompleteOperation', message: '提议必须是对象' })
   }
-  if (proposal.protocolVersion !== CHAPTER_ORDER_PROTOCOL_VERSION) {
+  if (proposal.protocolVersion !== 1 && proposal.protocolVersion !== CHAPTER_ORDER_PROTOCOL_VERSION) {
     return rejectedPreview(snapshot, {
       code: 'unsupportedProtocolVersion',
-      message: `不支持协议版本 ${String(proposal.protocolVersion)}；仅支持 ${CHAPTER_ORDER_PROTOCOL_VERSION}`,
+      message: `不支持协议版本 ${String(proposal.protocolVersion)}；仅支持 1 和 ${CHAPTER_ORDER_PROTOCOL_VERSION}`,
     })
   }
   if (proposal.snapshotId !== snapshot.snapshotId) {
@@ -540,6 +818,19 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
   const originalIds = snapshot.originalIds.slice()
   let order = originalIds.slice()
   const moves: ChapterOrderPreviewMove[] = []
+  const classifications: ChapterOrderPreviewClassification[] = []
+  const suggested = new Map<string, ChapterOrganizationOverride>()
+  const classifiedIds = new Set<string>()
+  const originalEntries = new Map<string, ChapterOrderSnapshotEntry>(entryMap)
+  for (let index = 0; index < operations.length; index++) {
+    const operation = operations[index]
+    if (operation?.op !== 'classify') continue
+    if (proposal.protocolVersion === 1 || snapshot.movesOnly === true) {
+      return rejectedPreview(snapshot, { code: 'unsupportedOperation', message: '当前预览只支持局部移动' })
+    }
+    const error = applyChapterClassification(operation, index, entryMap, suggested, classifiedIds, classifications)
+    if (error !== undefined) return rejectedPreview(snapshot, error)
+  }
 
   const movedIds = new Set<string>()
   for (let operationIndex = 0; operationIndex < operations.length; operationIndex += 1) {
@@ -551,10 +842,11 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
         message: '操作缺少 op 字段',
       })
     }
+    if (operation.op === 'classify') continue
     if (operation.op !== 'moveBlock') {
       return rejectedPreview(snapshot, {
         code: 'unsupportedOperation',
-        message: `不支持操作「${operation.op}」；当前协议仅支持 moveBlock`,
+        message: `不支持操作「${operation.op}」`,
       })
     }
     if (operation.titleRef !== undefined || operation.title !== undefined) {
@@ -568,6 +860,10 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
         code: 'sameNameDifferentIdNotEquivalent',
         message: '同名或同话数不同 ID 不能断言内容相同或可互换',
       })
+    }
+    if (proposal.protocolVersion === CHAPTER_ORDER_PROTOCOL_VERSION &&
+      Object.keys(operation).some((key: string): boolean => !['op', 'ids', 'after', 'reason', 'doubt'].includes(key))) {
+      return rejectedPreview(snapshot, { code: 'unexpectedField', message: '移动操作包含不支持的字段' })
     }
     if (!Array.isArray(operation.ids) || operation.ids.length === 0) {
       return rejectedPreview(snapshot, {
@@ -675,6 +971,7 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
       })
     }
     const anchorSignal = classifyChapterTitle(anchorEntry.title)
+    const anchorEdition = anchorEntry.edition ?? anchorSignal.edition
     for (let index = 0; index < ids.length; index += 1) {
       const entry = entryMap.get(ids[index]) as ChapterOrderSnapshotEntry
       if (entry.title === anchorEntry.title && entry.id !== anchorEntry.id) {
@@ -685,8 +982,15 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
         })
       }
       const movedSignal = classifyChapterTitle(entry.title)
-      if (numberedFamily(movedSignal.family) && numberedFamily(anchorSignal.family) &&
-        movedSignal.family !== anchorSignal.family) {
+      const movedEdition = entry.edition ?? movedSignal.edition
+      const crossesFamily = numberedFamily(movedSignal.family) && numberedFamily(anchorSignal.family) &&
+        movedSignal.family !== anchorSignal.family
+      const usesOrganization = proposal.protocolVersion === CHAPTER_ORDER_PROTOCOL_VERSION && snapshot.movesOnly !== true
+      const classifiedEdition = entry.edition !== undefined || anchorEntry.edition !== undefined
+      if ((crossesFamily && (!usesOrganization || !classifiedEdition)) ||
+        (usesOrganization && (movedEdition !== anchorEdition ||
+          (((entry.category ?? movedSignal.category) === 'preview') !==
+            ((anchorEntry.category ?? anchorSignal.category) === 'preview'))))) {
         return rejectedPreview(snapshot, {
           code: 'crossEditionAnchor',
           message: '连载、试看和单行本之间不能互作插入锚点',
@@ -784,18 +1088,19 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
         else shifted.push(item)
       })
       moves.push({ operationIndex: operationIndex, ids: ids.slice(), after: after, oldIndex: oldIndex,
-        newIndex: newIndex, moved: moved, shifted: shifted })
+        newIndex: newIndex, moved: moved, shifted: shifted,
+        contextPrev: chapterOrderContextEntry(candidate, entryMap, newIndex - 1),
+        contextNext: chapterOrderContextEntry(candidate, entryMap, newIndex + ids.length) })
     }
     order = candidate
   }
 
-  const changed = order.length !== originalIds.length ||
-    order.some((id: string, index: number): boolean => id !== originalIds[index])
+  const changed = !sameChapterIds(order, originalIds) || classifications.length > 0
   const affected: ChapterOrderAffectedItem[] = []
   if (changed) {
     originalIds.forEach((id: string): void => {
       const entry = entryMap.get(id) as ChapterOrderSnapshotEntry
-      const before = neighborView(originalIds, entryMap, id)
+      const before = neighborView(originalIds, originalEntries, id)
       const afterView = neighborView(order, entryMap, id)
       if (!sameNeighbors(before, afterView)) {
         affected.push({
@@ -812,10 +1117,9 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
   }
   const originalItems = snapshot.entries.map((entry: ChapterOrderSnapshotEntry): ChapterOrderSnapshotEntry =>
     copyEntry(entry))
+  const suggestedOverrides = chapterOrganizationRecord(suggested)
   const suggestedItems = order.map((id: string): ChapterOrderSnapshotEntry =>
     copyEntry(entryMap.get(id) as ChapterOrderSnapshotEntry))
-  const orderedEntries = order.map((id: string): ChapterOrderSnapshotEntry =>
-    entryMap.get(id) as ChapterOrderSnapshotEntry)
   return {
     accepted: true,
     errors: [],
@@ -827,8 +1131,10 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
     changed: changed,
     zeroChange: !changed,
     moves: moves,
+    classifications: classifications,
+    suggestedOverrides: suggestedOverrides,
     affected: affected,
-    findingsAfter: analyzeEntries(orderedEntries),
+    findingsAfter: detectChapterOrderIssues(chapterOrderDraftSnapshot(snapshot, order), suggestedOverrides).findings,
   }
 }
 
@@ -846,16 +1152,26 @@ class ResolvedReaderChapterOrder implements ReaderChapterOrder {
   readonly sourceId: string
   readonly workId: string
   private readonly ranks: Map<string, number>
+  private readonly organization: Map<string, ChapterOrganizationOverride>
+  private readonly editions: Set<ChapterEdition> = new Set<ChapterEdition>()
 
-  constructor(sourceId: string, workId: string, ranks: Map<string, number>) {
+  constructor(sourceId: string, workId: string, ranks: Map<string, number>,
+    organization: Map<string, ChapterOrganizationOverride>) {
     this.sourceId = sourceId
     this.workId = workId
     this.ranks = ranks
+    this.organization = organization
+    organization.forEach((entry: ChapterOrganizationOverride): void => {
+      if (entry.edition !== undefined) this.editions.add(entry.edition)
+    })
   }
 
-  rank(chapterId: string): number | undefined {
-    return this.ranks.get(chapterId)
-  }
+  rank(chapterId: string): number | undefined { return this.ranks.get(chapterId) }
+  edition(chapterId: string): ChapterEdition | undefined { return this.organization.get(chapterId)?.edition }
+  category(chapterId: string): ChapterCategory | undefined { return this.organization.get(chapterId)?.category }
+  skipAutoContinue(chapterId: string): boolean | undefined { return this.organization.get(chapterId)?.skipAutoContinue }
+  availableEditions(): ChapterEdition[] { return Array.from(this.editions) }
+  hasCustomOrganization(): boolean { return this.organization.size > 0 }
 }
 
 /** One in-memory confirmation. Proposal payloads never grant confirmation.
@@ -875,8 +1191,8 @@ export class ConfirmedChapterOrder {
     const snapshot = createChapterOrderSnapshot(catalog.chapters, catalog)
     const preview = previewChapterOrderProposal(snapshot, proposal)
     if (!preview.accepted || !preview.changed) return undefined
-    const order = resolvedChapterRanks(catalog, preview.suggestedIds)
-    return new ConfirmedChapterOrder(snapshot.snapshotId, order)
+    const order = resolveChapterRanks(catalog, snapshot, preview.suggestedIds, preview.suggestedOverrides)
+    return order === undefined ? undefined : new ConfirmedChapterOrder(snapshot.snapshotId, order)
   }
 
   resolve(catalog: ReaderChapterOrderCatalog): ReaderChapterOrder | undefined {
@@ -886,12 +1202,6 @@ export class ConfirmedChapterOrder {
     const current = createChapterOrderSnapshot(catalog.chapters, catalog)
     return current.snapshotId === this.snapshotId ? this.order : undefined
   }
-}
-
-function resolvedChapterRanks(catalog: ReaderChapterOrderCatalog, ids: string[]): ReaderChapterOrder {
-  const ranks = new Map<string, number>()
-  ids.forEach((id: string, index: number): void => { ranks.set(id, index) })
-  return new ResolvedReaderChapterOrder(catalog.sourceId, catalog.workId, ranks)
 }
 
 export function sameChapterIds(left: string[], right: string[]): boolean {
@@ -915,20 +1225,55 @@ export function rebaseChapterOrder(snapshot: ChapterOrderSnapshot, savedIds: str
 }
 
 export function resolveChapterRanks(catalog: ReaderChapterOrderCatalog, snapshot: ChapterOrderSnapshot,
-  ids: string[]): ReaderChapterOrder | undefined {
-  if (!isChapterPermutation(snapshot, ids) || sameChapterIds(snapshot.originalIds, ids)) return undefined
-  return resolvedChapterRanks(catalog, ids)
+  ids: string[], overrides?: Record<string, ChapterOrganizationOverride>): ReaderChapterOrder | undefined {
+  if (!isChapterPermutation(snapshot, ids)) return undefined
+  const ranks = new Map<string, number>()
+  if (!sameChapterIds(snapshot.originalIds, ids)) {
+    ids.forEach((id: string, index: number): void => { ranks.set(id, index) })
+  }
+  const organization = new Map<string, ChapterOrganizationOverride>()
+  const overridesById = chapterOrganizationMap(overrides)
+  if (overridesById.size > 0) {
+    // Order-only records retain their original source continuation behavior.
+    // Once organization is saved, unclassified chapters use the serial/main
+    // defaults. Title findings remain pending until the user confirms them.
+    for (const entry of snapshot.entries) {
+      const override = overridesById.get(entry.id)
+      const effective = chapterOrganization(entry, override)
+      organization.set(entry.id, {
+        edition: effective.edition, category: effective.category,
+        skipAutoContinue: override?.skipAutoContinue ?? (effective.skipAutoContinue ? true : undefined),
+      })
+    }
+  }
+  if (ranks.size === 0 && organization.size === 0) return undefined
+  return new ResolvedReaderChapterOrder(catalog.sourceId, catalog.workId, ranks, organization)
 }
 
-/** Model previews start at the order the user sees. The unmodified source
- * snapshot remains the optimistic concurrency check when applying the draft. */
-export function chapterOrderDraftSnapshot(snapshot: ChapterOrderSnapshot, ids: string[]): ChapterOrderSnapshot {
-  if (!isChapterPermutation(snapshot, ids) || sameChapterIds(snapshot.originalIds, ids)) return snapshot
+/** Preview the visible draft while retaining the source catalog's identity for
+ * optimistic save checks. V1 digests remain unchanged without annotations. */
+export function chapterOrderDraftSnapshot(snapshot: ChapterOrderSnapshot, ids: string[],
+  overrides?: Record<string, ChapterOrganizationOverride>, movesOnly: boolean = false): ChapterOrderSnapshot {
+  if (!isChapterPermutation(snapshot, ids)) return snapshot
+  if (overrides === undefined && sameChapterIds(snapshot.originalIds, ids) && !movesOnly) return snapshot
   const byId = new Map<string, ChapterOrderSnapshotEntry>()
-  snapshot.entries.forEach((entry: ChapterOrderSnapshotEntry): void => { byId.set(entry.id, entry) })
+  const overridesById = chapterOrganizationMap(overrides)
+  snapshot.entries.forEach((entry: ChapterOrderSnapshotEntry): void => {
+    const override = overridesById.get(entry.id)
+    if (override === undefined) {
+      byId.set(entry.id, entry)
+      return
+    }
+    const item = copyEntry(entry)
+    item.edition = override.edition ?? entry.edition
+    item.category = override.category ?? entry.category
+    item.skipAutoContinue = override.skipAutoContinue ?? entry.skipAutoContinue
+    byId.set(entry.id, item)
+  })
   const entries = ids.map((id: string): ChapterOrderSnapshotEntry => byId.get(id) as ChapterOrderSnapshotEntry)
   return {
     snapshotId: snapshotDigest(entries, snapshot.generation, snapshot.scope), generation: snapshot.generation,
     scope: snapshot.scope, complete: snapshot.complete, entries: entries, originalIds: ids.slice(), duplicateIds: [],
+    movesOnly: movesOnly,
   }
 }

@@ -118,7 +118,7 @@ const localizedStrings = {
 
 global.ObservedV2 = target => target
 global.Trace = () => {}
-const workbench = loadModel('model/ChapterOrderWorkbenchState.ets', { '../i18n/AppStrings': localizedStrings })
+const workbench = loadModel('model/ChapterOrderWorkbenchState.ets', { '../i18n/AppStrings': localizedStrings, './ChapterOrderTidy': tidy })
 
 const service = loadModel('readerTranslation/services/ChapterOrderModelService.ets', {
   '../../i18n/AppStrings': localizedStrings,
@@ -229,7 +229,7 @@ function fakeTransport(responder) {
 function parseCatalogRequest(catalogText) {
   const body = JSON.parse(catalogText)
   assert.deepEqual(Object.keys(body).sort(), ['catalog', 'protocolVersion'])
-  assert.equal(body.protocolVersion, 1)
+  assert.equal(body.protocolVersion, 2)
   return body
 }
 
@@ -931,4 +931,74 @@ test('Command Code chat catalog route parses fenced multi-step JSON and honors c
   custom.profile.sourceRevision++
   routes.bind(custom.profile, 'test-edited-scope')
   assert.equal(settings.bindingProblem(custom, reopened), 'chapter_order_binding_changed')
+})
+
+test('v2 mixed operations use only temporary codes and optional organization metadata on the wire', async () => {
+  resetState()
+  const source = snapshotFixture()
+  const snapshot = tidy.chapterOrderDraftSnapshot(source, source.originalIds, {
+    [source.originalIds[1]]: { edition: 'serial', category: 'main', skipAutoContinue: false },
+  })
+  const profile = sourceProfile({ responses: true })
+  settingsState.sources = [storedSource(profile)]
+  const result = {
+    protocolVersion: 2,
+    operations: [
+      { op: 'moveBlock', ids: ['c3'], after: 'c1' },
+      { op: 'classify', ids: ['c2'], category: 'extra', skipAutoContinue: true, reason: '番外' },
+    ],
+  }
+  const transport = fakeTransport(response(200, responsesJson(JSON.stringify(result))))
+  const proposal = await service.requestChapterOrderSuggestionWithTransport({}, snapshot, profile, 'model-a', transport)
+  const text = catalogTextFromRequest(transport.calls[0])
+  const catalog = parseCatalogRequest(text).catalog
+  assert.deepEqual(Object.keys(catalog[1]).sort(),
+    ['category', 'continuationEligible', 'edition', 'group', 'id', 'position', 'skipAutoContinue', 'title'])
+  assert.equal(catalog[1].id, 'c2')
+  assert.equal(catalog[1].edition, 'serial')
+  assert.equal(catalog[1].category, 'main')
+  assert.equal(catalog[1].skipAutoContinue, false)
+  assert.ok(!text.includes(source.originalIds[1]))
+  assert.ok(!text.includes(snapshot.snapshotId))
+  assert.deepEqual(proposal.operations[1].ids, [source.originalIds[1]])
+  const preview = tidy.previewChapterOrderProposal(snapshot, proposal)
+  assert.equal(preview.accepted, true)
+  assert.equal(preview.classifications.length, 1)
+  assert.equal(preview.moves.length, 1)
+})
+
+test('classification rejects extra fields, malformed enums and source widening; wire v1 retains moves', async () => {
+  resetState()
+  const rows = rowsFixture()
+  rows[1].continuationEligible = false
+  const snapshot = snapshotFixture(rows)
+  const profile = sourceProfile({ responses: true })
+  settingsState.sources = [storedSource(profile)]
+  const classify = fields => ({ op: 'classify', ids: ['c2'], ...fields })
+  for (const [operation, code] of [
+    [classify({ category: 'unknown' }), 'invalidClassification'],
+    [classify({ edition: null }), 'invalidClassification'],
+    [classify({ skipAutoContinue: 'true' }), 'invalidClassification'],
+    [classify({ skipAutoContinue: false }), 'continuationWidening'],
+    [classify({ after: 'c1', category: 'notice' }), 'unexpectedField'],
+    [classify({}), 'invalidClassification'],
+    [classify({ ids: ['c2', 'c2'], category: 'notice' }), 'duplicateIdInBlock'],
+  ]) {
+    const transport = fakeTransport(response(200, responsesJson(JSON.stringify({ operations: [operation] }))))
+    await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+      {}, snapshot, profile, 'model-a', transport), [code])
+  }
+  const legacy = fakeTransport(response(200, responsesJson(JSON.stringify({
+    protocolVersion: 1, operations: [{ op: 'moveBlock', ids: ['c3'], after: 'c1' }],
+  }))))
+  // The representative v1 move must use the original source-eligible catalog.
+  const proposal = await service.requestChapterOrderSuggestionWithTransport(
+    {}, snapshotFixture(), profile, 'model-a', legacy)
+  assert.equal(proposal.protocolVersion, 1)
+  const movesOnly = tidy.chapterOrderDraftSnapshot(snapshot, snapshot.originalIds, undefined, true)
+  const unexpected = fakeTransport(response(200, responsesJson(JSON.stringify({
+    operations: [classify({ category: 'notice' })],
+  }))))
+  await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+    {}, movesOnly, profile, 'model-a', unexpected), ['unsupportedOperation'])
 })

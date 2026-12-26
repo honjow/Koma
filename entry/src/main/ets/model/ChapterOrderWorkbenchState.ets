@@ -1,5 +1,10 @@
 import { AppStrings } from '../i18n/AppStrings'
-import { ChapterOrderSnapshotEntry } from './ChapterOrderTidy'
+import type { ChapterOrganizationDraft } from './ChapterOrderLocalStore'
+import type { ChapterCategory, ChapterEdition, ChapterOrganizationOverride } from './ReaderChapterSequence'
+import {
+  ChapterOrderSnapshot, ChapterOrderSnapshotEntry, chapterOrganization, chapterOrganizationMap,
+  chapterOrganizationRecord, mergeChapterOrganizationOverride, normalizeChapterOrganizationOverrides,
+} from './ChapterOrderTidy'
 
 // A stable native drag key keeps the mounted row. Its displayed position
 // belongs to observable row state because the builder's index is captured.
@@ -7,10 +12,87 @@ import { ChapterOrderSnapshotEntry } from './ChapterOrderTidy'
 export class ChapterOrderRow {
   readonly entry: ChapterOrderSnapshotEntry
   @Trace position: number = 0
+  @Trace edition: ChapterEdition = 'serial'
+  @Trace category: ChapterCategory = 'main'
+  @Trace skipAutoContinue: boolean = false
 
   constructor(entry: ChapterOrderSnapshotEntry) {
     this.entry = entry
+    this.setOrganization()
   }
+
+  setOrganization(override?: ChapterOrganizationOverride): void {
+    const effective = chapterOrganization(this.entry, override)
+    if (this.edition !== effective.edition) this.edition = effective.edition
+    if (this.category !== effective.category) this.category = effective.category
+    if (this.skipAutoContinue !== effective.skipAutoContinue) this.skipAutoContinue = effective.skipAutoContinue
+  }
+}
+
+export type ChapterOrderFilter = 'all' | 'anomaly' | 'serial' | 'tankobon' | 'other_cat'
+
+export function filterChapterOrderRows(rows: ChapterOrderRow[], filter: ChapterOrderFilter,
+  anomalyIds: string[] = []): ChapterOrderRow[] {
+  if (filter === 'all') return rows
+  if (filter === 'anomaly') {
+    const anomalies = new Set<string>(anomalyIds)
+    return rows.filter((row: ChapterOrderRow): boolean => anomalies.has(row.entry.id))
+  }
+  if (filter === 'other_cat') return rows.filter((row: ChapterOrderRow): boolean => row.category !== 'main')
+  return rows.filter((row: ChapterOrderRow): boolean => row.edition === filter)
+}
+
+/** Apply selected fields while retaining other decisions in the draft. An
+ * omitted change clears the selection's overrides back to title defaults. */
+export function applyChapterOrganizationOverrides(snapshot: ChapterOrderSnapshot,
+  overrides: Record<string, ChapterOrganizationOverride>, ids: string[],
+  changes?: ChapterOrganizationOverride): Record<string, ChapterOrganizationOverride> {
+  const selected = new Set<string>(ids)
+  const values = chapterOrganizationMap(overrides)
+  const result = new Map<string, ChapterOrganizationOverride>()
+  for (const id of snapshot.originalIds) {
+    const previous = values.get(id)
+    if (selected.has(id)) {
+      if (changes !== undefined) result.set(id, mergeChapterOrganizationOverride(previous, changes))
+    } else if (previous !== undefined) {
+      result.set(id, mergeChapterOrganizationOverride(previous))
+    }
+  }
+  return chapterOrganizationRecord(result)
+}
+
+export interface ChapterOrderDraftDiff {
+  dirtyCount: number
+  reorderedIds: string[]
+  editionChangedIds: string[]
+  categoryChangedIds: string[]
+  skipChangedIds: string[]
+}
+
+export function summarizeChapterOrganizationDraft(snapshot: ChapterOrderSnapshot, baseline: ChapterOrganizationDraft,
+  draft: ChapterOrganizationDraft): ChapterOrderDraftDiff {
+  const before = chapterOrganizationMap(normalizeChapterOrganizationOverrides(snapshot, baseline.overrides))
+  const after = chapterOrganizationMap(normalizeChapterOrganizationOverrides(snapshot, draft.overrides))
+  const positions = new Map<string, number>()
+  baseline.orderedIds.forEach((id: string, index: number): void => { positions.set(id, index) })
+  const reorderedIds = draft.orderedIds.filter((id: string, index: number): boolean => positions.get(id) !== index)
+  const editionChangedIds: string[] = []
+  const categoryChangedIds: string[] = []
+  const skipChangedIds: string[] = []
+  for (const entry of snapshot.entries) {
+    const previous = before.get(entry.id)
+    const updated = after.get(entry.id)
+    const previousEffective = chapterOrganization(entry, previous)
+    const updatedEffective = chapterOrganization(entry, updated)
+    if (previousEffective.edition !== updatedEffective.edition) editionChangedIds.push(entry.id)
+    if (previousEffective.category !== updatedEffective.category) categoryChangedIds.push(entry.id)
+    if (previousEffective.skipAutoContinue !== updatedEffective.skipAutoContinue ||
+      (entry.continuationEligible === false && previous?.skipAutoContinue !== updated?.skipAutoContinue)) {
+      skipChangedIds.push(entry.id)
+    }
+  }
+  const dirtyCount = new Set<string>(reorderedIds.concat(editionChangedIds, categoryChangedIds, skipChangedIds)).size
+  return { dirtyCount, reorderedIds, editionChangedIds, categoryChangedIds, skipChangedIds }
 }
 
 export interface ChapterOrderManualMove {

@@ -3554,7 +3554,7 @@ export function createReaderSessionConfigFromComic(
   const readingChapters = includeChapterNavigation
     ? chapterReadingChaptersFor(comic.id, comic.chapters, chapterId) : comic.chapters
   const sourceOrder = needsChapterOrder ? sourceChapterOrderFor(comic.sourceRuntimeId) : undefined
-  const candidate = includeChapterNavigation && sort === undefined
+  const candidate = includeChapterNavigation
     ? (confirmedOrder ?? chapterOrderLocalStore.resolveComic(comic, sourceOrder)) : undefined
   const order = candidate?.sourceId === comic.sourceRuntimeId && candidate?.workId === comic.id ? candidate : undefined
   const targetChapterId = chapterId !== undefined && chapterId.length > 0

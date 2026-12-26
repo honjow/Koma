@@ -279,3 +279,146 @@ test('a confirmation only projects the unchanged complete work and restores the 
   assert.deepEqual(reading.readerChapterNavigation(rows, 'one', catalog.sourceOrder), baseline)
   assert.equal(JSON.stringify(rows), before)
 })
+
+test('local scan separates ordering, mixed edition, suspected noise and side-story evidence', () => {
+  const titles = ['第3话', '第1话', '單行本 2', '休刊通知', '停更', '公告', '祝賀',
+    '賀圖', '紀念頁', '試看', '番外', '外傳', '前傳', '特別篇', '附頁', '加筆']
+  const rows = titles.map((title, i) => chapter(String(i), title, 'main', i))
+  const snapshot = tidy.createChapterOrderSnapshot(rows)
+  const analysis = tidy.detectChapterOrderIssues(snapshot)
+  assert.deepEqual(analysis.backwardJumpIds, ['0', '1'])
+  assert.deepEqual(analysis.suspectedNoiseIds, ['3', '4', '5', '6', '7', '8', '9'])
+  assert.deepEqual(analysis.sideStoryIds, ['10', '11', '12', '13', '14', '15'])
+  assert.equal(analysis.suspectedNoiseCount, 7)
+  assert.equal(analysis.sideStoryCount, 6)
+  assert.ok(analysis.mixedEditionIds.includes('2'))
+  assert.deepEqual(analysis.anomalyIds, snapshot.originalIds)
+  const overrides = { 2: { edition: 'tankobon' } }
+  for (const id of analysis.suspectedNoiseIds) overrides[id] = { skipAutoContinue: true }
+  for (const id of analysis.sideStoryIds) overrides[id] = { category: 'extra' }
+  const resolved = tidy.detectChapterOrderIssues(snapshot, overrides)
+  assert.equal(resolved.mixedEditionCount, 0)
+  assert.equal(resolved.suspectedNoiseCount, 0)
+  assert.equal(resolved.sideStoryCount, 0)
+  assert.deepEqual(resolved.anomalyIds, ['0', '1'])
+  const draft = tidy.chapterOrderDraftSnapshot(snapshot, snapshot.originalIds, overrides)
+  assert.deepEqual(tidy.detectChapterOrderIssues(draft).anomalyIds, ['0', '1'])
+  const signal = tidy.classifyChapterTitle('單行本 2 附頁')
+  assert.equal(signal.edition, 'tankobon')
+  assert.equal(signal.category, 'volume_extra')
+})
+
+test('v2 classifies before moving while retaining wire indices, full IDs and slice context', () => {
+  const snapshot = tidy.createChapterOrderSnapshot([
+    chapter('a', '第1话', 'main', 0), chapter('b', '第2话', 'main', 1),
+    chapter('c', '單行本 3', 'main', 2), chapter('d', '第4话', 'main', 3),
+  ])
+  const move = { op: 'moveBlock', ids: ['c'], after: 'a' }
+  assertRejected(snapshot, proposal(snapshot, [move]), 'crossEditionAnchor')
+  const classified = { op: 'classify', ids: ['c'], edition: 'serial', category: 'extra', reason: 'same track' }
+  const result = tidy.previewChapterOrderProposal(snapshot, proposal(snapshot, [move, classified]))
+  assert.equal(result.accepted, true)
+  assert.deepEqual(result.suggestedIds, ['a', 'c', 'b', 'd'])
+  assert.equal(result.classifications[0].operationIndex, 1)
+  assert.equal(result.classifications[0].reason, 'same track')
+  assert.equal(result.suggestedOverrides.c.edition, 'serial')
+  assert.equal(result.suggestedOverrides.c.category, 'extra')
+  assert.equal(result.moves[0].operationIndex, 0)
+  assert.equal(result.moves[0].contextPrev.id, 'a')
+  assert.equal(result.moves[0].contextNext.id, 'b')
+  assert.equal(result.suggestedItems[1].category, 'extra')
+  assert.equal(snapshot.entries[2].edition, undefined)
+  const v1 = tidy.previewChapterOrderProposal(snapshot,
+    proposal(snapshot, [{ op: 'moveBlock', ids: ['d'], after: 'a' }], { protocolVersion: 1 }))
+  assert.equal(v1.accepted, true)
+  assertRejected(snapshot, proposal(snapshot, [classified], { protocolVersion: 1 }), 'unsupportedOperation')
+})
+
+test('AI classification is atomic and cannot unblock a lock or undo a default skip', () => {
+  const original = tidy.createChapterOrderSnapshot([
+    chapter('a', '第1话', 'main', 0),
+    chapter('locked', '第2话', 'main', 1, { continuationEligible: false }),
+    chapter('notice', '休刊公告', 'main', 2),
+  ])
+  const snapshot = tidy.chapterOrderDraftSnapshot(original, original.originalIds, { notice: { category: 'notice' } })
+  const tighten = { op: 'classify', ids: ['a'], skipAutoContinue: true }
+  const attempts = [
+    [{ op: 'classify', ids: ['locked'], skipAutoContinue: false }, 'continuationWidening'],
+    [{ op: 'classify', ids: ['notice'], category: 'main' }, 'continuationWidening'],
+    [{ op: 'classify', ids: ['notice'], skipAutoContinue: false }, 'continuationWidening'],
+    [{ op: 'classify', ids: ['a'], category: 'extra' }, 'duplicateClassification'],
+    [{ op: 'classify', ids: ['missing'], edition: 'other' }, 'unknownId'],
+    [{ op: 'classify', ids: ['locked'], edition: null, category: 'extra' }, 'invalidClassification'],
+    [{ op: 'moveBlock', ids: ['a'], after: 'a' }, 'cycleDetected'],
+  ]
+  for (const [operation, code] of attempts) {
+    const rejected = assertRejected(snapshot, proposal(snapshot, [tighten, operation]), code)
+    assert.deepEqual(rejected.classifications, [])
+    assert.deepEqual(Object.keys(rejected.suggestedOverrides), [])
+  }
+  const extraLock = tidy.chapterOrderDraftSnapshot(original, original.originalIds, { locked: { category: 'extra' } })
+  const retag = { op: 'classify', ids: ['locked'], category: 'main' }
+  const retagged = tidy.previewChapterOrderProposal(extraLock, proposal(extraLock, [retag]))
+  assert.equal(retagged.accepted, true)
+  const order = tidy.resolveChapterRanks({ sourceId: 'source', workId: 'work' },
+    original, retagged.suggestedIds, retagged.suggestedOverrides)
+  assert.equal(order.skipAutoContinue('locked'), undefined)
+  assert.deepEqual(reading.continuationChapterIds(original.entries, 'locked', true, undefined, order), ['locked'])
+  const manualDraft = tidy.chapterOrderDraftSnapshot(original, original.originalIds,
+    { locked: { category: 'notice', skipAutoContinue: false } })
+  assertRejected(manualDraft, proposal(manualDraft, [retag]), 'continuationWidening')
+  const annotated = tidy.chapterOrderDraftSnapshot(snapshot, snapshot.originalIds, { a: { category: 'notice' } })
+  assert.notEqual(annotated.snapshotId, snapshot.snapshotId)
+  assertRejected(annotated, proposal(snapshot, [tighten]), 'staleSnapshot')
+  const keepSkip = tidy.previewChapterOrderProposal(snapshot,
+    proposal(snapshot, [{ op: 'classify', ids: ['notice'], category: 'extra', skipAutoContinue: true }]))
+  assert.equal(keepSkip.suggestedOverrides.notice.skipAutoContinue, true)
+})
+
+test('workbench draft helpers preserve row identity and report the effective differences by field', () => {
+  globalThis.ObservedV2 = value => value
+  globalThis.Trace = () => {}
+  try {
+    const workbench = loadModel('model/ChapterOrderWorkbenchState.ets', {
+      './ChapterOrderTidy': tidy, '../i18n/AppStrings': {},
+    })
+    const snapshot = tidy.createChapterOrderSnapshot([
+      chapter('a', '第1话', 'main', 0, { continuationEligible: false }),
+      chapter('b', '單行本 1', 'main', 1),
+    ])
+    const baseline = { orderedIds: ['a', 'b'], overrides: {} }
+    const annotated = workbench.applyChapterOrganizationOverrides(snapshot, { b: { category: 'extra', edition: 'tankobon' } },
+      ['a', 'missing'], { skipAutoContinue: false })
+    const rows = snapshot.entries.map(entry => new workbench.ChapterOrderRow(entry))
+    rows.forEach(row => row.setOrganization(annotated[row.entry.id]))
+    assert.equal(workbench.filterChapterOrderRows(rows, 'tankobon')[0], rows[1])
+    assert.equal(workbench.filterChapterOrderRows(rows, 'other_cat')[0], rows[1])
+    assert.equal(workbench.filterChapterOrderRows(rows, 'serial')[0], rows[0])
+    assert.deepEqual(workbench.filterChapterOrderRows(rows, 'anomaly', ['b']), [rows[1]])
+    const diff = workbench.summarizeChapterOrganizationDraft(snapshot, baseline,
+      { orderedIds: ['b', 'a'], overrides: annotated })
+    assert.deepEqual(diff, { dirtyCount: 2, reorderedIds: ['b', 'a'], editionChangedIds: ['b'],
+      categoryChangedIds: ['b'], skipChangedIds: ['a'] })
+    const restored = workbench.applyChapterOrganizationOverrides(snapshot, annotated, ['a', 'b'])
+    assert.equal(workbench.summarizeChapterOrganizationDraft(snapshot, baseline,
+      { orderedIds: baseline.orderedIds, overrides: restored }).dirtyCount, 0)
+  } finally {
+    delete globalThis.Trace
+    delete globalThis.ObservedV2
+  }
+})
+
+test('the first reader chapter skips a source-eligible notice when falling back to number, date or explicit sort', () => {
+  const order = { sourceId: 'source', workId: 'work', rank: () => undefined,
+    skipAutoContinue: id => id === 'notice' ? true : undefined }
+  const numbered = [
+    { id: 'notice', title: '休刊通知', continuationEligible: true, chapterNumber: 0 },
+    { id: 'chapter', title: '第1话', continuationEligible: true, chapterNumber: 1 },
+  ]
+  const dated = numbered.map((row, index) => ({ ...row, chapterNumber: undefined, dateUpload: 1000 + index }))
+  assert.equal(reading.firstReaderChapter(numbered, undefined, undefined, undefined, order).id, 'chapter')
+  assert.equal(reading.firstReaderChapter(dated, undefined, undefined, undefined, order).id, 'chapter')
+  assert.equal(reading.firstReaderChapter(numbered, undefined, undefined, { basis: 'chapter_number' }, order).id, 'chapter')
+  assert.equal(reading.firstReaderChapter(dated, undefined, undefined, { basis: 'upload_date' }, order).id, 'chapter')
+  assert.equal(reading.firstReaderChapter(numbered.slice(0, 1), undefined, undefined, undefined, order), undefined)
+})

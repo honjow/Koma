@@ -533,10 +533,10 @@ export class SourceChapterPageHydrator {
       this.onLibraryChanged?.()
     }
     const sort = chapterReadingSortFor(comicId)
-    const order = sort === undefined ? chapterOrderLocalStore.resolve({
+    const order = chapterOrderLocalStore.resolve({
       sourceId: sourceId, workId: comicId, scope: 'complete', chapters: resolved.chapters,
       sourceOrder: lookup.entry.chapterOrder,
-    }) : undefined
+    })
     const chapters = chapterReadingChaptersFor(comicId, resolved.chapters, chapterId)
     return order === undefined ? continuationChapterIds(chapters, chapterId, true, sort) :
       readerChapterNavigation(chapters, chapterId, lookup.entry.chapterOrder, sort, order).continuationChapterIds
