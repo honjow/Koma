@@ -14,7 +14,7 @@ const READ_BUTTON_EXPANSION_HEADROOM = 12
 const READ_BUTTON_MAX_COMPRESSION = 6
 const READ_BUTTON_LABEL_OUTER_INSET = Math.ceil(READ_BUTTON_HEIGHT / 2 * 0.8)
 const READ_BUTTON_LABEL_FEATHER = 12
-const READ_BUTTON_TINT_OPACITY = 0.05
+const READ_BUTTON_TINT_OPACITY = 0.12
 export const DETAIL_READ_BUTTON_CLEARANCE = READ_BUTTON_HEIGHT + ThemeConstants.SPACE_SM
 const SCROLL_DIRECTION_DEADBAND = 8
 const SCROLL_MORPH_DISTANCE = 58
@@ -610,7 +610,7 @@ export struct MangaDetailReadButton {
   private get glassTint(): ResourceColor {
     void connectAppearanceState().colorMode
     const accent = ColorMetrics.resourceColor(ThemeConstants.BRAND_PRIMARY)
-    // Only the themed surface uses the stored percentage. Tinted keeps its original 5%.
+    // Only the themed surface uses the stored percentage. The tinted surface uses a fixed 12%.
     const opacity = this.themed ? this.themeOpacity / 100 : READ_BUTTON_TINT_OPACITY
     const tint = ColorMetrics.rgba(accent.red, accent.green, accent.blue, opacity)
     // Replace just the missing glass under the tint, never precompose against an opaque card.
