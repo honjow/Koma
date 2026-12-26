@@ -52,11 +52,11 @@ description: 为 Koma 界面开发、改版和代码审查查找公共组件、�
 | 入口列表行 | [`KomaDisclosureListRow`](../../../entry/src/main/ets/components/ui/KomaDisclosureListRow.ets) | — |
 | 分割线 | [`ListDivider`](../../../entry/src/main/ets/components/ui/GroupedListSection.ets) | — |
 | 空态 | [`KomaEmptyState`](../../../entry/src/main/ets/components/ui/KomaEmptyState.ets) | 禁手搓空态文本 |
-| 操作按钮 | [`KomaActionButton`](../../../entry/src/main/ets/components/ui/KomaActionButton.ets) | 单行或表单的主按钮用 `fullWidth: true` |
+| 操作按钮 | [`KomaActionButton`](../../../entry/src/main/ets/components/ui/KomaActionButton.ets)。单行或表单的主按钮用 `fullWidth: true`。独立全宽主按钮或引导按钮置于分组卡片下方的页面底色上，参考 [`KomgaServerPage.ets`](../../../entry/src/main/ets/pages/KomgaServerPage.ets)、[`OpdsServerPage.ets`](../../../entry/src/main/ets/pages/OpdsServerPage.ets)、[`WebDavServerPage.ets`](../../../entry/src/main/ets/pages/WebDavServerPage.ets) 的 `FormActions()` | 禁把独立全宽主按钮或引导按钮直接塞进默认 `4 vp` 内边距的 `GroupedListSection` 白卡贴边摆放 |
 | 手动拖拽排序 | 原生 `.onMove((from, to) => ...)` + `SymbolGlyph($r('sys.symbol.line_3_horizontal'))` 手柄。看 [`PinnedSourceOrderSheet.ets`](../../../entry/src/main/ets/components/PinnedSourceOrderSheet.ets) 和 [`LibraryCategoryManagementPage.ets`](../../../entry/src/main/ets/pages/LibraryCategoryManagementPage.ets) | 禁用手搓 `↑` / `↓` 按钮替代原生拖拽 |
 | 拖拽列表项身份 | 用稳定行身份作为拖拽 key | key 严禁包含 `position` 或 `sortOrder` |
 | 搜索过滤后的排序 | — | 搜索过滤态禁拖 |
-| 长列表指定位置 | 可保留点按手柄弹窗指定位次 | 原生拖拽入口保留 |
+| 长列表指定位置 | 可保留点按行弹窗指定位次 | 原生拖拽入口保留 |
 | 页面光感与标题栏材质 | [`KomaMaterial.ets`](../../../entry/src/main/ets/theme/KomaMaterial.ets) 的 `komaGlass`、`komaTitleBarStyle`、`komaBlurDisabled` | 统一经材质入口，并沿用用户光感设置 |
 | 弹窗、菜单与半模态材质 | [`KomaPopupOptions.ets`](../../../entry/src/main/ets/theme/KomaPopupOptions.ets) | 统一经弹层选项入口 |
 | 新材质 API 兼容 | `deviceInfo.apiAvailable(...)` | 低版本能力判断必须早于新 API 枚举求值 |
