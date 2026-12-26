@@ -1,0 +1,4 @@
+interface:
+  display_name: "Koma UI Architecture"
+  short_description: "Koma UI component map and review checklist"
+  default_prompt: "用 $koma-ui-architecture 为这项 Koma 界面改动选定公共组件和标杆页，并逐条核对防手搓清单。"

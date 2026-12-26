@@ -10,7 +10,7 @@
 
 ## 专项操作
 
-- 涉及界面先读[界面与导航正文](docs/agent-guides/ui-and-navigation.md)，对照现有同类入口。选项使用原生菜单或已有菜单容器，锚点和生命周期归 KomaMenuController。独立功能和设置子页走路由栈，保留父页草稿与滚动位置。禁止自制菜单、半模态内假跳转和手写返回模拟层级。临时编辑和确认复用已有弹层。
+- 涉及界面先读 [`koma-ui-architecture`](.agents/skills/koma-ui-architecture/SKILL.md) 和[界面与导航正文](docs/agent-guides/ui-and-navigation.md)，对照现有同类入口。选项使用原生菜单或已有菜单容器，锚点和生命周期归 KomaMenuController。独立功能和设置子页走路由栈，保留父页草稿与滚动位置。禁止自制菜单、半模态内假跳转和手写返回模拟层级。临时编辑和确认复用已有弹层。
 - 按用户动作分别核对入口、落点、返回与状态保留。检查依据须独立于本次实现。原动作或范围改变时先对照用户决定核实旧检查仍适用，保留旧反例。
 
 - HarmonyOS 源码、构建、调试和验机先读 `harmony-mandatory-preflight`。设备、截图、日志和 UI 操作另读 `harmony-run-device-diagnostics`。操作前说明所用技能和原因。
