@@ -2308,7 +2308,7 @@ export struct KomaReaderLabPage {
     KomaModalScaffold({
       title: this.chapterChoices.some((choice: KomaReaderLabChapterChoice): boolean => choice.pageIndex !== undefined)
         ? $r('app.string.reader_control_contents') : $r('app.string.reader_control_chapter'),
-      modalSurfaceColor: $r('sys.color.ohos_id_color_sub_background'),
+      modalSurfaceColor: ThemeConstants.BG_SUB,
       contentOwnsScrolling: true,
       onClose: (): void => { this.chapterPickerShown = false },
     }) {

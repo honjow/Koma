@@ -15,7 +15,7 @@ export class ThemeConstants {
   static readonly TEXT_SECONDARY: ResourceColor = $r('app.color.koma_text_secondary')
   static readonly TEXT_TERTIARY: ResourceColor = $r('sys.color.font_tertiary')
   static readonly BG_PRIMARY: ResourceColor = $r('app.color.koma_background')
-  static readonly BG_SUB: ResourceColor = $r('sys.color.ohos_id_color_sub_background')
+  static readonly BG_SUB: ResourceColor = $r('app.color.koma_background')
   static readonly CARD: ResourceColor = $r('app.color.koma_card')
   static readonly MODAL_CARD: ResourceColor = $r('app.color.koma_modal_card')
   // Only controls whose translucency used to come from native glass need these

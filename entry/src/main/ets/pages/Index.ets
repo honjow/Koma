@@ -8216,7 +8216,7 @@ struct Index {
           x: this.detailTransition.clipX,
           y: this.detailTransition.clipY,
         })
-        .backgroundColor($r('sys.color.ohos_id_color_sub_background'))
+        .backgroundColor(ThemeConstants.BG_SUB)
         .shadow(ShadowStyle.OUTER_DEFAULT_MD)
         .borderRadius(this.detailTransition.radius)
         .clip(true)

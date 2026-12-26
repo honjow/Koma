@@ -857,7 +857,7 @@ export struct ReaderSettingsContent {
         this.tabHeaderHeight = height
         this.publishFilterSheetHeight()
       },
-      modalSurfaceColor: $r('sys.color.ohos_id_color_sub_background'),
+      modalSurfaceColor: ThemeConstants.BG_SUB,
     }) {
       Stack() {
         this.TabContent(0, this.modeScroller)
