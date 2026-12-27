@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit'
+import { LengthMetrics } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { GroupedListRowSurface, GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
@@ -38,6 +39,8 @@ import { komaAlertOptions, komaCustomDialogOptions, komaShowToast, komaToastOpti
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { LayoutSafeAreaState, connectLayoutSafeArea } from '../state/LayoutSafeAreaState'
 
+const FILTER_EDGE_FADE = 34
+
 function t(key: string): string { return AppStrings.get(key) }
 
 @ObservedV2
@@ -49,6 +52,7 @@ export class ChapterOrderWorkbenchRoute {
   requestRestore: () => void = () => {}
   interceptBack: () => boolean = () => false
   refreshBinding: () => void = () => {}
+  endAnalysis: () => void = () => {}
 
   readonly title: string
   readonly cover?: KomaDiagnosticCover
@@ -86,6 +90,7 @@ export struct ChapterOrderWorkbench {
   @Local private loadingBinding: boolean = true
   @Local private catalogProblem: string = ''
   @Local private noSuggestion: string = ''
+  @Local private analysisError: string = ''
   @Local private dirtyCount: number = 0
   @Local private issues: ChapterOrderMetricFindings = { jump: [], edition: [], noise: [], category: [] }
   @Local private cards: KomaChapterChangeView[] = []
@@ -101,6 +106,7 @@ export struct ChapterOrderWorkbench {
   private draft: ChapterOrganizationDraft = { orderedIds: [], overrides: {} }
   private editBase: ChapterOrganizationDraft = { orderedIds: [], overrides: {} }
   private moves: ChapterOrderManualMove[] = []
+  private readonly manuallyMoved: Set<string> = new Set()
   private manual: Map<string, ChapterOrganizationOverride> = new Map()
   private snapshot?: ChapterOrderSnapshot
   private aiSnapshot?: ChapterOrderSnapshot
@@ -111,6 +117,7 @@ export struct ChapterOrderWorkbench {
   private readonly rowSlots: Map<string, ChapterOrderRow> = new Map()
   private readonly onNativeMove: OnMoveHandler = (from: number, to: number): void => { this.drag(from, to) }
   private lifetime: number = 0
+  private undoRevision: number = 0
   private bindingRead: number = 0
   private focusTimer: number = -1
 
@@ -124,6 +131,7 @@ export struct ChapterOrderWorkbench {
     route.requestRestore = (): void => { this.restore() }
     route.interceptBack = (): boolean => this.interceptBack()
     route.refreshBinding = (): void => { void this.refreshBinding() }
+    route.endAnalysis = (): void => { this.invalidateAnalysis() }
     const snapshot = createChapterOrderSnapshot(route.catalog.chapters, route.catalog)
     this.snapshot = snapshot
     this.catalogEditable = snapshot.complete && snapshot.duplicateIds.length === 0 && snapshot.entries.length > 1
@@ -143,12 +151,17 @@ export struct ChapterOrderWorkbench {
     void this.refreshBinding()
   }
 
-  aboutToDisappear(): void {
+  private invalidateAnalysis(): void {
     this.lifetime++
+    this.route.busy = false
+  }
+
+  aboutToDisappear(): void {
+    this.invalidateAnalysis()
     this.bindingRead++
     this.editSheet.requestClose()
     clearTimeout(this.focusTimer)
-    this.route.busy = false
+    this.route.endAnalysis = () => {}
     this.route.interceptBack = () => false
     this.route.refreshBinding = () => {}
     this.route.requestRestore = () => {}
@@ -193,7 +206,10 @@ export struct ChapterOrderWorkbench {
   }
 
   @Computed
-  private get canEdit(): boolean { return !this.route.busy && this.catalogEditable }
+  private get canEdit(): boolean { return this.catalogEditable }
+
+  @Computed
+  private get canAnalyze(): boolean { return this.canEdit && !this.route.busy }
 
   @Computed
   private get canDrag(): boolean {
@@ -291,7 +307,7 @@ export struct ChapterOrderWorkbench {
   }
 
   private choose(index: number, enabled: boolean): void {
-    if (!this.canEdit || this.chosen.includes(index) === enabled) return
+    if (!this.canAnalyze || this.chosen.includes(index) === enabled) return
     const next = this.chosen.filter((item: number): boolean => item !== index)
     if (enabled) next.push(index)
     if (!this.rebuild(next)) {
@@ -369,7 +385,10 @@ export struct ChapterOrderWorkbench {
     if (!canMoveChapterOrder(this.rows, from, to)) return false
     const previous = this.moves
     this.moves = previous.concat([{ id, anchor: this.rows[to].entry.id, after: to > from }])
-    if (this.rebuild(this.chosen, nativeMoved)) return true
+    if (this.rebuild(this.chosen, nativeMoved)) {
+      this.manuallyMoved.add(id)
+      return true
+    }
     this.moves = previous
     return false
   }
@@ -440,8 +459,12 @@ export struct ChapterOrderWorkbench {
 
   private undoDraft(): void {
     if (!this.canEdit) return
+    // An explicit undo also rejects an outstanding response to the discarded draft.
+    this.undoRevision++
     this.noSuggestion = ''
+    this.analysisError = ''
     this.moves = []
+    this.manuallyMoved.clear()
     this.manual.clear()
     if (this.proposal !== undefined &&
       summarizeChapterOrganizationDraft(this.snapshot!, this.saved, this.editBase).dirtyCount === 0) {
@@ -461,10 +484,11 @@ export struct ChapterOrderWorkbench {
     this.editSheet.open()
   }
 
-  private saveChapter(changes: ChapterOrganizationOverride, to: number): string {
+  private saveChapter(changes: ChapterOrganizationOverride, position?: number): string {
     const editing = this.editing
     if (editing === undefined || !this.canEdit || !this.catalogCurrent()) return t('chapter_order_stale')
     const from = this.rowSlots.get(editing.id)!.position
+    const to = position ?? from
     if (!canMoveChapterOrder(this.rows, from, to)) return t('chapter_order_move_boundary')
     if (hasChapterOrganizationOverride(changes)) {
       this.manual.set(editing.id, mergeChapterOrganizationOverride(this.manual.get(editing.id), changes))
@@ -480,6 +504,8 @@ export struct ChapterOrderWorkbench {
       this.route.catalog.sourceId === current.sourceId &&
       createChapterOrderSnapshot(current.chapters, current).snapshotId === this.snapshot?.snapshotId) return true
     this.catalogEditable = false
+    this.noSuggestion = ''
+    this.analysisError = ''
     this.retireSuggestions()
     this.catalogProblem = 'chapter_order_stale'
     return false
@@ -496,18 +522,25 @@ export struct ChapterOrderWorkbench {
 
   private async analyze(): Promise<void> {
     const sourceSnapshot = this.snapshot
-    if (!this.canEdit || !sourceSnapshot || this.modelProblem || this.loadingBinding || !this.catalogCurrent()) return
+    if (!this.canAnalyze || !sourceSnapshot || this.modelProblem || this.loadingBinding || !this.catalogCurrent()) return
     const baseline = this.draft
+    const movesAtStart = this.moves.length
+    const undoAtStart = this.undoRevision
     const draft = chapterOrderDraftSnapshot(sourceSnapshot, baseline.orderedIds, baseline.overrides)
     this.noSuggestion = ''
+    this.analysisError = ''
     this.route.busy = true
     const lifetime = this.lifetime
     const started = Date.now()
+    let currentBindingCheck: (() => boolean) | undefined
     try {
       const context = this.context()
       const binding = ChapterOrderSettings.load(context)
+      const revision = ChapterOrderSettings.revision
+      const bindingCurrent = (): boolean => ChapterOrderSettings.isCurrent(context, binding, revision)
+      currentBindingCheck = bindingCurrent
       const current = await KomaTranslationSettings.load(context)
-      if (lifetime !== this.lifetime) return
+      if (lifetime !== this.lifetime || undoAtStart !== this.undoRevision) return
       const source = current.llmSources.find(item => item.profile.sourceProfileId === binding.sourceProfileId)
       const problem = ChapterOrderSettings.bindingProblem(source, binding)
       if (!source || problem) {
@@ -515,34 +548,68 @@ export struct ChapterOrderWorkbench {
         return
       }
       if (!this.catalogCurrent()) return
+      if (!bindingCurrent()) {
+        this.analysisError = t('chapter_order_binding_changed')
+        this.toast(this.analysisError)
+        return
+      }
       const result = await requestChapterOrderSuggestion(context, draft, source.profile, binding.modelId,
-        ChapterOrderSettings.routeHint(source, binding))
-      if (lifetime !== this.lifetime || !this.catalogCurrent()) return
+        ChapterOrderSettings.routeHint(source, binding), {
+          reasoningEffort: binding.reasoningEffort,
+          bindingCurrent: (): boolean => lifetime === this.lifetime && undoAtStart === this.undoRevision &&
+            bindingCurrent() && this.catalogCurrent(),
+        })
+      if (lifetime !== this.lifetime || undoAtStart !== this.undoRevision) return
+      const registry = await KomaTranslationSettings.load(context)
+      if (lifetime !== this.lifetime || undoAtStart !== this.undoRevision || !this.catalogCurrent()) return
+      const activeSource = registry.llmSources.find(item => item.profile.sourceProfileId === binding.sourceProfileId)
+      // Settings may have changed while this route was covered. Only compare the
+      // selected connection and chapter settings, even if translation also writes.
+      if (!bindingCurrent() || !activeSource ||
+        activeSource.profile.sourceRevision !== source.profile.sourceRevision ||
+        activeSource.profile.providerPresetId !== source.profile.providerPresetId ||
+        activeSource.profile.requestIdentity() !== source.profile.requestIdentity()) {
+        this.analysisError = t('chapter_order_binding_changed')
+        this.toast(this.analysisError)
+        return
+      }
       const preview = previewChapterOrderProposal(draft, result)
       DiagnosticLogger.info('chapter_order', 'analysis_completed',
         'elapsed_ms=' + String(Date.now() - started) + ' chapters=' + String(draft.entries.length) +
         ' protocol=' + String(result.protocolVersion) + ' moves=' + String(preview.moves.length) +
         ' classifications=' + String(preview.classifications.length))
-      this.editBase = baseline
-      this.moves = []
-      // Keep explicit user edits above a later AI analysis, even for a
-      // deliberate reset to serial/main that normalization omits from storage.
       if (!preview.changed) {
+        this.editBase = this.draft
+        this.moves = []
         this.retireSuggestions()
         this.noSuggestion = result.reason || t('chapter_order_no_change')
         return
       }
+      // The request already includes the edits made before it started. Only
+      // replay newer moves, and keep explicit classifications above the advice.
+      const manualChanges = summarizeChapterOrganizationDraft(sourceSnapshot, baseline, this.draft)
+      const protectedIds = new Set<string>(manualChanges.reorderedIds.concat(
+        manualChanges.editionChangedIds, manualChanges.categoryChangedIds, manualChanges.skipChangedIds))
+      this.manuallyMoved.forEach((id: string): void => { protectedIds.add(id) })
+      const moveConflict = preview.moves.some(move => protectedIds.has(move.after) ||
+        move.moved.some(item => protectedIds.has(item.id)) || move.shifted.some(item => protectedIds.has(item.id)))
+      this.editBase = baseline
+      this.moves = this.moves.slice(movesAtStart)
       this.aiSnapshot = draft
       this.aiPreview = preview
       this.proposalRevision++
       this.proposal = result
-      const selection = preview.moves.map(move => move.operationIndex)
-        .concat(preview.classifications.map(change => change.operationIndex))
+      // Keep overlapping order advice visible for review. Applying it later
+      // requires a deliberate selection; the latest manual moves still replay last.
+      const selection = preview.classifications.map(change => change.operationIndex)
+      if (!moveConflict) selection.push(...preview.moves.map(move => move.operationIndex))
       this.rebuild(selection)
     } catch (error) {
-      if (lifetime !== this.lifetime) return
-      const code = (error as ChapterOrderModelError).codes?.[0] ?? ''
-      this.toast(this.errorText(code))
+      if (lifetime !== this.lifetime || undoAtStart !== this.undoRevision || !this.catalogCurrent()) return
+      const code = currentBindingCheck !== undefined && !currentBindingCheck() ?
+        'sourceChanged' : (error as ChapterOrderModelError).codes?.[0] ?? ''
+      this.analysisError = this.errorText(code)
+      this.toast(this.analysisError)
       DiagnosticLogger.error('chapter_order', 'analysis_failed', 'elapsed_ms=' + String(Date.now() - started) +
         (code ? ' code=' + code : ''))
     } finally {
@@ -555,10 +622,19 @@ export struct ChapterOrderWorkbench {
     if (code === 'inputTooLarge') return AppStrings.format('chapter_order_input_limit', CHAPTER_ORDER_MAX_ENTRIES)
     if (code === 'modelDisabled') return t('llm_model_blocked')
     if (code === 'missingCredential') return t('chapter_order_connection_credentials')
+    if (code === 'timeout') return t('chapter_order_timeout')
     if (code === 'transport') return t('chapter_order_network_error')
-    if (code === 'truncatedResponse' || code === 'responseTooLarge') return t('chapter_order_truncated')
-    if (['malformedResponse', 'unexpectedField', 'incompleteOperation'].includes(code)) return t('chapter_order_parse_error')
-    if (['sourceChanged', 'invalidModel', 'invalidBaseUrl', 'unsupportedSource'].includes(code)) {
+    if (code === 'truncatedResponse') return t('chapter_order_truncated')
+    if (code === 'responseTooLarge') return t('chapter_order_response_too_large')
+    if (code === 'responseUnavailable') return t('chapter_order_response_unavailable')
+    if (code === 'responseUnfinished') return t('chapter_order_response_unfinished')
+    if (code === 'malformedResponse') return t('chapter_order_parse_error')
+    if (code === 'invalidProposalShape') return t('chapter_order_proposal_shape')
+    if (code === 'unexpectedField') return t('chapter_order_unexpected_fields')
+    if (['incompleteOperation', 'invalidProposalField', 'invalidClassification'].includes(code)) {
+      return t('chapter_order_invalid_fields')
+    }
+    if (['sourceChanged', 'invalidModel', 'invalidBaseUrl', 'unsupportedSource', 'invalidReasoningEffort'].includes(code)) {
       return t('chapter_order_binding_changed')
     }
     return code ? t('chapter_order_rejected') : t('chapter_order_request_failed')
@@ -574,6 +650,7 @@ export struct ChapterOrderWorkbench {
         this.catalogProblem = 'chapter_order_stale'
         return
       }
+      this.invalidateAnalysis()
       route.onSaved()
       this.onClose()
     } catch (_error) { this.toast(t('chapter_order_save_failed')) }
@@ -659,7 +736,10 @@ export struct ChapterOrderWorkbench {
       if (this.rows.length <= CHAPTER_ORDER_MAX_ENTRIES) {
         KomaActionButton({ componentId: 'chapter-order-analyze', fullWidth: true, icon: $r('sys.symbol.AI'),
           label: t(this.route.busy ? 'chapter_order_generating' : 'chapter_order_generate'),
-          kind: 'primary', busy: this.route.busy, isEnabled: this.canEdit, action: () => { void this.analyze() } })
+          kind: 'primary', busy: this.route.busy, isEnabled: this.canAnalyze, action: () => { void this.analyze() } })
+      }
+      if (this.analysisError) {
+        Text(this.analysisError).fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.DANGER)
       }
       this.SmallText(t('chapter_order_send_notice'))
       if (this.rows.length > CHAPTER_ORDER_MAX_ENTRIES) {
@@ -712,8 +792,9 @@ export struct ChapterOrderWorkbench {
               this.route.chrome.tabs!.counts[0], this.cards.length) })
           }.layoutWeight(1)
           KomaActionButton({ label: t(this.route.chrome.tabs!.counts[0] === this.cards.length ?
-            'chapter_organize_unselect_all' : 'library_action_select_all'), kind: 'ghost', compact: true, isEnabled: this.canEdit,
+            'chapter_organize_unselect_all' : 'library_action_select_all'), kind: 'ghost', compact: true, isEnabled: this.canAnalyze,
             action: () => {
+              if (!this.canAnalyze) return
               this.rebuild(this.route.chrome.tabs!.counts[0] === this.cards.length ? [] :
                 this.cards.map((card: KomaChapterChangeView): number => card.index))
             } })
@@ -722,7 +803,7 @@ export struct ChapterOrderWorkbench {
       ForEach(this.cards, (card: KomaChapterChangeView): void => {
         ListItem() {
           KomaChapterChangeCard({ change: this.cards.find((item: KomaChapterChangeView): boolean =>
-            item.index === card.index)!, isEnabled: this.canEdit,
+            item.index === card.index)!, isEnabled: this.canAnalyze,
             onSelect: (selected: boolean): void => { this.choose(card.index, selected) },
             onLocate: (): void => { this.locate(card.targetId) } })
         }
@@ -759,7 +840,12 @@ export struct ChapterOrderWorkbench {
             this.FilterChip('tankobon')
             this.FilterChip('other_cat')
           }
-        }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).layoutWeight(1).align(Alignment.Start)
+          // The native fading edge follows scroll boundaries, as on the modern shelf.
+        }
+        .id('chapter-order-filter-rail')
+        .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+        .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(FILTER_EDGE_FADE) })
+        .layoutWeight(1).align(Alignment.Start)
         KomaActionButton({ componentId: 'chapter-order-batch', kind: this.batch ? 'primary' : 'secondary',
           compact: true, controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT, isEnabled: this.canEdit,
           label: t(this.batch ? 'chapter_organize_batch_done' : 'chapter_organize_batch'),
@@ -883,7 +969,9 @@ export struct ChapterOrderWorkbench {
       if (this.showsFloatingToolbar) {
         KomaSelectionToolbar({ actions: this.toolbarActions, bottomInset: this.safeArea.bottomAvoidHeight,
           countText: AppStrings.format(this.batchToolbar ? 'chapter_organize_selected' : 'chapter_organize_dirty',
-            this.batchToolbar ? this.selected.length : this.dirtyCount) })
+            this.batchToolbar ? this.selected.length : this.dirtyCount),
+          countValue: String(this.batchToolbar ? this.selected.length : this.dirtyCount),
+          countCaption: t(this.batchToolbar ? 'chapter_organize_selected_caption' : 'chapter_organize_dirty_caption') })
       }
       KomaManagedSheet({ presentation: this.editSheet, anchorSize: 0,
         options: { height: SheetSize.FIT_CONTENT, detents: [520, SheetSize.LARGE], detentSelection: 520,
@@ -893,7 +981,7 @@ export struct ChapterOrderWorkbench {
         if (this.editing !== undefined) {
           ChapterOrganizeEditSheet({ chapter: this.editing,
             onClose: (): void => { this.editSheet.requestClose() },
-            onSave: (changes: ChapterOrganizationOverride, position: number): string => this.saveChapter(changes, position) })
+            onSave: (changes: ChapterOrganizationOverride, position?: number): string => this.saveChapter(changes, position) })
         }
       }
     }.width('100%').height('100%')

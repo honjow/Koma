@@ -26,6 +26,9 @@ export struct KomaSelectionToolbar {
   @Param actions: KomaSelectionToolbarAction[] = []
   @Param progressText: string = ''
   @Param countText: string = ''
+  // The optional visual pair shares one localized accessibility announcement.
+  @Param countValue: string = ''
+  @Param countCaption: string = ''
   @Param bottomInset: number = 0
   @Param contentColor: ResourceColor = ThemeConstants.TEXT_PRIMARY
   @Param disabledContentColor: ResourceColor = ThemeConstants.TEXT_TERTIARY
@@ -124,7 +127,29 @@ export struct KomaSelectionToolbar {
         .height(ThemeConstants.BUTTON_HEIGHT)
         .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
       } else {
-        if (this.countText) {
+        if (this.countValue && this.countCaption) {
+          Column({ space: LABEL_GAP }) {
+            Text(this.countValue)
+              .width('100%').textAlign(TextAlign.Center).maxLines(1)
+              // Match the adjacent glyph's line box while scaling with the system font.
+              .height(`${ThemeConstants.FONT_SIZE_H2}fp`).lineHeight(`${ThemeConstants.FONT_SIZE_H2}fp`)
+              .textVerticalAlign(TextVerticalAlign.CENTER)
+              .minFontSize(ThemeConstants.FONT_SIZE_BODY).maxFontSize(ThemeConstants.FONT_SIZE_H2)
+              .fontSize(ThemeConstants.FONT_SIZE_H2).fontWeight(FontWeight.Medium).fontColor(this.contentColor)
+              .accessibilityLevel('no')
+            Text(this.countCaption)
+              .width('100%').textAlign(TextAlign.Center).maxLines(2)
+              .fontSize(ThemeConstants.FONT_SIZE_TINY).fontColor(ThemeConstants.TEXT_SECONDARY)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .accessibilityLevel('no')
+          }
+          .width(COUNT_WIDTH).height(ThemeConstants.TITLE_BAR_HEIGHT)
+          .justifyContent(FlexAlign.Center)
+          .padding({ left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS })
+          .accessibilityGroup(true)
+          .accessibilityLevel('yes')
+          .accessibilityText(this.countText)
+        } else if (this.countText) {
           Text(this.countText).width(COUNT_WIDTH).maxLines(2).textAlign(TextAlign.Center)
             .padding({ left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS })
             .fontSize(ThemeConstants.FONT_SIZE_TAG).fontColor(ThemeConstants.TEXT_SECONDARY)

@@ -3,7 +3,8 @@ import { AppStrings } from '../../i18n/AppStrings'
 import { LlmModelRoutes, RouteHint } from '../model/LlmModelRoutes'
 import { common } from '@kit.AbilityKit'
 import { http } from '@kit.NetworkKit'
-import { util } from '@kit.ArkTS'
+import { buffer, util } from '@kit.ArkTS'
+import type { BusinessError } from '@kit.BasicServicesKit'
 import {
   CHAPTER_ORDER_PROTOCOL_VERSION,
   CHAPTER_ORDER_MAX_OPERATIONS,
@@ -23,6 +24,7 @@ import {
   LLM_SOURCE_TYPE_OPENAI_COMPATIBLE,
   LlmSourceProfile,
   allowsKeylessLlmSource,
+  isLlmReasoningEffort,
 } from '../model/LlmSourceProfile'
 import { AxiosTextResponse } from '../network/AxiosHttpClient'
 import { applyOpenAiSessionHeader, resolveOpenAiEndpoint } from '../network/OpenAiEndpoint'
@@ -39,6 +41,8 @@ import { ResponsesTextProtocol } from './ResponsesTextProtocol'
  *   leave the device. Source/work
  *   identity, links, original chapter IDs, screenshots, history, snapshot IDs
  *   and the global translation configuration revision are never sent.
+ * - The provider controls the output budget. The SDK receive limit and the
+ *   local parser limit protect memory without setting the model's token budget.
  * - One user-triggered request is made with no retry. The response is parsed
  *   strictly, mapped back to original IDs and bound to the caller's snapshot.
  * - previewChapterOrderProposal remains the single production validator. A
@@ -48,15 +52,14 @@ import { ResponsesTextProtocol } from './ResponsesTextProtocol'
 const CODEX_RESPONSES_BASE_URL: string = 'https://chatgpt.com/backend-api/codex'
 const CODEX_RESPONSES_ORIGINATOR: string = 'codex_cli_rs'
 const CODEX_RESPONSES_USER_AGENT: string = 'codex_cli_rs/0.0.0 (Koma experimental)'
-const CHAPTER_ORDER_CONNECT_TIMEOUT_MS: number = 20000
-const CHAPTER_ORDER_READ_TIMEOUT_MS: number = 120000
+export const CHAPTER_ORDER_CONNECT_TIMEOUT_MS: number = 20000
+export const CHAPTER_ORDER_READ_TIMEOUT_MS: number = 120000
 export const CHAPTER_ORDER_MAX_RESPONSE_BYTES: number = 2 * 1024 * 1024
 export const CHAPTER_ORDER_MAX_RESPONSE_CHARS: number = 64 * 1024
 export const CHAPTER_ORDER_MAX_INPUT_CHARS: number = 256 * 1024
 export const CHAPTER_ORDER_MAX_ENTRIES: number = 1000
 export const CHAPTER_ORDER_MAX_TITLE_CHARS: number = 500
-const CHAPTER_ORDER_MAX_TEXT_CHARS: number = 2000
-const CHAPTER_ORDER_MAX_OUTPUT_TOKENS: number = 4096
+export const CHAPTER_ORDER_MAX_TEXT_CHARS: number = 2000
 
 function chapterOrderSystemInstructions(locale: string, movesOnly: boolean = false): string {
   const tag = locale.toLowerCase()
@@ -78,6 +81,10 @@ function chapterOrderSystemInstructions(locale: string, movesOnly: boolean = fal
       'Allowed classify keys: op, ids, edition, category, skipAutoContinue, reason, doubt.',
       'Include at least one classification field. Edition is serial, tankobon or other.',
       'Category is main, prequel, extra, volume_extra, preview, notice or celebration. Category and edition are independent.',
+      'Use notice for a clear announcement to readers, including schedule changes or an actual hiatus.',
+      'Use celebration for a greeting or commemorative illustration; a celebration-themed bonus story is extra.',
+      'A notice or celebration word inside a numbered story title is not evidence the chapter is skippable.',
+      'Leave ambiguous or miscellaneous entries alone unless the title or catalog clearly supports a defined category.',
       'Default skipAutoContinue is true for preview, notice and celebration, false otherwise.',
       'Only use skipAutoContinue=true to restrict automatic reading. Never make a manual-only or skipped chapter eligible.',
     ].join('\n'),
@@ -127,13 +134,17 @@ interface ResponsesInputMessage {
   content: ResponsesInputText[]
 }
 
+interface ChapterOrderReasoning {
+  effort: string
+}
+
 class PublicResponsesRequestBody {
   model: string = ''
   instructions: string = ''
   input: ResponsesInputMessage[] = []
   stream: boolean = false
   store: boolean = false
-  max_output_tokens: number = CHAPTER_ORDER_MAX_OUTPUT_TOKENS
+  reasoning?: ChapterOrderReasoning
 }
 
 class CodexResponsesRequestBody {
@@ -145,6 +156,7 @@ class CodexResponsesRequestBody {
   store: boolean = false
   stream: boolean = true
   include: string[] = []
+  reasoning?: ChapterOrderReasoning
 }
 
 class ChatCompletionMessage {
@@ -155,7 +167,12 @@ class ChatCompletionMessage {
 class ChatCompletionsRequestBody {
   model: string = ''
   messages: ChatCompletionMessage[] = []
-  max_tokens: number = CHAPTER_ORDER_MAX_OUTPUT_TOKENS
+  reasoning_effort?: string
+}
+
+export interface ChapterOrderRequestOptions {
+  reasoningEffort?: string
+  bindingCurrent?: () => boolean
 }
 
 export interface ChapterOrderHttpTransport {
@@ -198,7 +215,14 @@ export class DefaultChapterOrderHttpTransport implements ChapterOrderHttpTranspo
       out.statusCode = response.responseCode
       out.body = typeof response.result === 'string' ? response.result : ''
       return out
-    } catch (_error) {
+    } catch (error) {
+      const code = (error as BusinessError).code
+      if (code === 2300063) throw new ChapterOrderModelError('Response exceeded the SDK byte limit', ['responseTooLarge'])
+      if (code === 2300028) throw new ChapterOrderModelError('Chapter order transport timed out', ['timeout'])
+      if (code === 2300018) throw new ChapterOrderModelError('The SDK received a partial response', ['truncatedResponse'])
+      if (code === 2300052 || code === 2300008) {
+        throw new ChapterOrderModelError('The SDK did not receive a usable response', ['responseUnavailable'])
+      }
       throw new ChapterOrderModelError('Chapter order transport failed', ['transport'])
     } finally {
       client.destroy()
@@ -233,6 +257,7 @@ export async function requestChapterOrderSuggestion(
   profile: LlmSourceProfile,
   modelId: string,
   hint?: RouteHint,
+  options: ChapterOrderRequestOptions = {},
 ): Promise<ChapterOrderProposal> {
   return requestChapterOrderSuggestionWithTransport(
     context,
@@ -241,6 +266,7 @@ export async function requestChapterOrderSuggestion(
     modelId,
     new DefaultChapterOrderHttpTransport(),
     hint,
+    options,
   )
 }
 
@@ -252,6 +278,7 @@ export async function requestChapterOrderSuggestionWithTransport(
   modelId: string,
   transport: ChapterOrderHttpTransport,
   hint?: RouteHint,
+  options: ChapterOrderRequestOptions = {},
 ): Promise<ChapterOrderProposal> {
   LlmSourceProfileContract.validateProfile(profile)
   if (!supportsChapterOrderModel(profile)) {
@@ -261,6 +288,10 @@ export async function requestChapterOrderSuggestionWithTransport(
   const normalizedModel: string = LlmSourceProfileContract.canonicalText(modelId, MAX_LLM_MODEL_ID_CHARS)
   if (normalizedModel.length === 0 || normalizedModel !== modelId) {
     throw new ChapterOrderModelError('Chapter order model ID is invalid', ['invalidModel'])
+  }
+  const reasoningEffort = options.reasoningEffort ?? ''
+  if (!isLlmReasoningEffort(reasoningEffort)) {
+    throw new ChapterOrderModelError('Chapter order thinking depth is invalid', ['invalidReasoningEffort'])
   }
   const catalog: ChapterOrderCatalogPayload = buildCatalog(snapshot)
   if (profile.modelDisabled(normalizedModel)) {
@@ -288,12 +319,13 @@ export async function requestChapterOrderSuggestionWithTransport(
     const accountId: string = tokens.accountId.length > 0
       ? tokens.accountId
       : ExperimentalCodexOAuthService.extractAccountId(tokens.accessToken)
-    const requestBody: string = JSON.stringify(buildCodexResponsesBody(normalizedModel, catalogJson, instructions))
+    const requestBody: string = JSON.stringify(buildCodexResponsesBody(normalizedModel, catalogJson, instructions, reasoningEffort))
     const response: AxiosTextResponse = await sendOnce(
       transport,
       CODEX_RESPONSES_BASE_URL + '/responses',
       codexHeaders(tokens.accessToken, accountId),
       requestBody,
+      options.bindingCurrent,
     )
     responseBody = extractResponsesText(response.body, true)
   } else if (!LlmModelRoutes.api(profile, normalizedModel, hint)) {
@@ -309,13 +341,14 @@ export async function requestChapterOrderSuggestionWithTransport(
     if (source.apiKey.trim().length === 0 && !allowsKeylessLlmSource(source.profile)) {
       throw new ChapterOrderModelError('LLM source credential is missing', ['missingCredential'])
     }
-    const requestBody: string = JSON.stringify(buildPublicResponsesBody(normalizedModel, catalogJson, instructions))
+    const requestBody: string = JSON.stringify(buildPublicResponsesBody(normalizedModel, catalogJson, instructions, reasoningEffort))
     const endpoint = configuredEndpoint(profile.baseUrl, '/responses')
     const response: AxiosTextResponse = await sendOnce(
       transport,
       endpoint,
       publicHeaders(source.apiKey, endpoint),
       requestBody,
+      options.bindingCurrent,
     )
     responseBody = extractResponsesText(response.body, false)
   } else {
@@ -329,13 +362,14 @@ export async function requestChapterOrderSuggestionWithTransport(
     if (source.apiKey.trim().length === 0 && !allowsKeylessLlmSource(source.profile)) {
       throw new ChapterOrderModelError('LLM source credential is missing', ['missingCredential'])
     }
-    const requestBody: string = JSON.stringify(buildChatCompletionsBody(normalizedModel, catalogJson, instructions))
+    const requestBody: string = JSON.stringify(buildChatCompletionsBody(normalizedModel, catalogJson, instructions, reasoningEffort))
     const endpoint = configuredEndpoint(profile.baseUrl, '/chat/completions')
     const response: AxiosTextResponse = await sendOnce(
       transport,
       endpoint,
       publicHeaders(source.apiKey, endpoint),
       requestBody,
+      options.bindingCurrent,
     )
     responseBody = extractChatCompletionsText(response.body)
   }
@@ -410,23 +444,28 @@ function buildCatalog(snapshot: ChapterOrderSnapshot): ChapterOrderCatalogPayloa
   return payload
 }
 
-function buildPublicResponsesBody(model: string, catalogJson: string, instructions: string): PublicResponsesRequestBody {
+function buildPublicResponsesBody(model: string, catalogJson: string, instructions: string,
+  reasoningEffort: string): PublicResponsesRequestBody {
   const body: PublicResponsesRequestBody = new PublicResponsesRequestBody()
   body.model = model
   body.instructions = instructions
   body.input = [userMessage(catalogJson)]
+  if (reasoningEffort) body.reasoning = { effort: reasoningEffort }
   return body
 }
 
-function buildCodexResponsesBody(model: string, catalogJson: string, instructions: string): CodexResponsesRequestBody {
+function buildCodexResponsesBody(model: string, catalogJson: string, instructions: string,
+  reasoningEffort: string): CodexResponsesRequestBody {
   const body: CodexResponsesRequestBody = new CodexResponsesRequestBody()
   body.model = model
   body.instructions = instructions
   body.input = [userMessage(catalogJson)]
+  if (reasoningEffort) body.reasoning = { effort: reasoningEffort }
   return body
 }
 
-function buildChatCompletionsBody(model: string, catalogJson: string, instructions: string): ChatCompletionsRequestBody {
+function buildChatCompletionsBody(model: string, catalogJson: string, instructions: string,
+  reasoningEffort: string): ChatCompletionsRequestBody {
   const body: ChatCompletionsRequestBody = new ChatCompletionsRequestBody()
   body.model = model
   const systemMessage: ChatCompletionMessage = new ChatCompletionMessage()
@@ -436,6 +475,7 @@ function buildChatCompletionsBody(model: string, catalogJson: string, instructio
   userContent.role = 'user'
   userContent.content = catalogJson
   body.messages = [systemMessage, userContent]
+  if (reasoningEffort) body.reasoning_effort = reasoningEffort
   return body
 }
 
@@ -487,7 +527,12 @@ async function sendOnce(
   url: string,
   headers: Record<string, string>,
   body: string,
+  bindingCurrent?: () => boolean,
 ): Promise<AxiosTextResponse> {
+  // Credential lookup can yield before this point. Check just before the single send.
+  if (bindingCurrent !== undefined && !bindingCurrent()) {
+    throw new ChapterOrderModelError('Chapter order binding was changed', ['sourceChanged'])
+  }
   let response: AxiosTextResponse
   try {
     response = await transport.requestText(
@@ -498,65 +543,144 @@ async function sendOnce(
       CHAPTER_ORDER_CONNECT_TIMEOUT_MS,
       CHAPTER_ORDER_READ_TIMEOUT_MS,
     )
-  } catch (_error) {
+  } catch (error) {
+    if (error instanceof ChapterOrderModelError) throw error
     throw new ChapterOrderModelError('Chapter order model transport failed', ['transport'])
   }
   if (response.statusCode !== 200) {
     throw new ChapterOrderModelError('Chapter order model request failed (HTTP ' +
       String(response.statusCode) + ')', ['http_' + String(response.statusCode)])
   }
-  if (response.body.length > CHAPTER_ORDER_MAX_RESPONSE_BYTES) {
+  if (buffer.byteLength(response.body, 'utf-8') > CHAPTER_ORDER_MAX_RESPONSE_BYTES) {
     throw new ChapterOrderModelError('Chapter order model response is too large', ['responseTooLarge'])
   }
   return response
 }
 
+interface ChapterOrderIncompleteDetails {
+  reason?: string
+}
+
+interface ChapterOrderResponsesStatus {
+  status?: string
+  incomplete_details?: ChapterOrderIncompleteDetails
+  error?: Object
+}
+
+interface ChapterOrderResponsesEvent extends ChapterOrderResponsesStatus {
+  type?: string
+  response?: ChapterOrderResponsesStatus
+}
+
+function checkResponsesStatus(status?: ChapterOrderResponsesStatus, eventType: string = ''): void {
+  if (eventType === 'response.incomplete' || status?.status === 'incomplete') {
+    const reason = status?.incomplete_details?.reason
+    if (reason === 'max_output_tokens' || reason === 'max_tokens' || reason === 'length') {
+      throw new ChapterOrderModelError('Responses output reached its token limit', ['truncatedResponse'])
+    }
+    throw new ChapterOrderModelError('Responses generation was incomplete', ['responseUnfinished'])
+  }
+  if (eventType === 'error' || eventType === 'response.error' ||
+    eventType === 'response.failed' || eventType === 'response.cancelled' ||
+    status?.status === 'failed' || status?.status === 'cancelled' || status?.status === 'in_progress' ||
+    status?.status === 'queued' || (status?.error !== undefined && status.error !== null)) {
+    throw new ChapterOrderModelError('Responses generation did not complete', ['responseUnfinished'])
+  }
+}
+
+/** Reject explicit incomplete or failed generation before the shared text
+ * extractor can treat buffered output as a completed chapter proposal. */
 function extractResponsesText(body: string, streaming: boolean): string {
   try {
-    return ResponsesTextProtocol.extract(body, streaming)
-  } catch (_error) {
-    throw new ChapterOrderModelError('Responses output is missing or incomplete', ['malformedResponse'])
+    const text = body.trim()
+    const eventStream = !text.startsWith('{') && (streaming || /^(?:data:|event:|:)/.test(text))
+    if (!eventStream) {
+      checkResponsesStatus(JSON.parse(text) as ChapterOrderResponsesStatus)
+      return ResponsesTextProtocol.extract(text, false)
+    }
+    let receivedEvent = false
+    let ended = false
+    let completed: ChapterOrderResponsesStatus | undefined
+    for (const line of text.split(/\r?\n/)) {
+      const data = line.trim()
+      if (!data.startsWith('data:')) continue
+      const payload = data.slice(5).trim()
+      if (!payload) continue
+      if (payload === '[DONE]') {
+        ended = true
+        continue
+      }
+      const event = JSON.parse(payload) as ChapterOrderResponsesEvent
+      receivedEvent = true
+      if (event.type === 'response.completed' || event.type === 'response.incomplete' ||
+        event.type === 'response.failed' || event.type === 'response.cancelled' ||
+        event.type === 'error' || event.type === 'response.error') {
+        checkResponsesStatus(event.response ?? event, event.type)
+      }
+      if (event.type === 'response.completed') {
+        ended = true
+        completed = event.response
+      }
+    }
+    if (receivedEvent && !ended) {
+      throw new ChapterOrderModelError('Responses stream ended without a completion event', ['responseUnfinished'])
+    }
+    try {
+      return ResponsesTextProtocol.extract(text, true)
+    } catch (_error) {
+      if (completed !== undefined) return ResponsesTextProtocol.extract(JSON.stringify(completed), false)
+      throw new ChapterOrderModelError('Responses stream did not provide usable output', ['responseUnavailable'])
+    }
+  } catch (error) {
+    if (error instanceof ChapterOrderModelError) throw error
+    throw new ChapterOrderModelError('Responses did not provide usable output', ['responseUnavailable'])
   }
 }
 
 function extractChatCompletionsText(body: string): string {
   if (body.length === 0 || body.length > CHAPTER_ORDER_MAX_RESPONSE_BYTES) {
-    throw new ChapterOrderModelError('Chat completions response size is invalid', ['malformedResponse'])
+    throw new ChapterOrderModelError('Chat completions response size is invalid', ['responseUnavailable'])
   }
   let parsed: Object | null = null
   try {
     parsed = JSON.parse(body) as Object | null
   } catch (_error) {
-    throw new ChapterOrderModelError('Chat completions response is not valid JSON', ['malformedResponse'])
+    throw new ChapterOrderModelError('Chat completions response is not valid JSON', ['responseUnavailable'])
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new ChapterOrderModelError('Chat completions response is invalid', ['malformedResponse'])
+    throw new ChapterOrderModelError('Chat completions response is invalid', ['responseUnavailable'])
   }
   const record: Record<string, Object> = parsed as Record<string, Object>
+  if (record['error'] !== undefined && record['error'] !== null) {
+    throw new ChapterOrderModelError('Chat completions generation did not complete', ['responseUnfinished'])
+  }
   const choicesValue: Object = record['choices']
   if (!Array.isArray(choicesValue)) {
-    throw new ChapterOrderModelError('Chat completions response has no choices', ['malformedResponse'])
+    throw new ChapterOrderModelError('Chat completions response has no choices', ['responseUnavailable'])
   }
   const choices: Object[] = choicesValue as Object[]
   if (choices.length === 0) {
-    throw new ChapterOrderModelError('Chat completions response has no choices', ['malformedResponse'])
+    throw new ChapterOrderModelError('Chat completions response has no choices', ['responseUnavailable'])
   }
   const first: Object = choices[0]
   if (first === null || typeof first !== 'object' || Array.isArray(first)) {
-    throw new ChapterOrderModelError('Chat completions response choice is invalid', ['malformedResponse'])
+    throw new ChapterOrderModelError('Chat completions response choice is invalid', ['responseUnavailable'])
   }
   const choice = first as Record<string, Object>
   if (choice['finish_reason'] === 'length') {
     throw new ChapterOrderModelError('Chat completions output reached its token limit', ['truncatedResponse'])
   }
+  if (choice['finish_reason'] === 'content_filter') {
+    throw new ChapterOrderModelError('Chat completions generation did not complete', ['responseUnfinished'])
+  }
   const messageValue: Object = choice['message']
   if (messageValue === null || messageValue === undefined || typeof messageValue !== 'object' ||
     Array.isArray(messageValue)) {
-    throw new ChapterOrderModelError('Chat completions response message is invalid', ['malformedResponse'])
+    throw new ChapterOrderModelError('Chat completions response message is invalid', ['responseUnavailable'])
   }
   const content: Object = (messageValue as Record<string, Object>)['content']
   if (typeof content !== 'string' || content.trim().length === 0) {
-    throw new ChapterOrderModelError('Chat completions response content is invalid', ['malformedResponse'])
+    throw new ChapterOrderModelError('Chat completions response content is invalid', ['responseUnavailable'])
   }
   return content as string
 }
@@ -571,9 +695,11 @@ function parseProposal(
   // Validate the same schema after unwrapping; surrounding prose is rejected.
   const fence = /^```(?:json)?[ \t]*\r?\n([\s\S]+?)\r?\n```$/i.exec(text)
   const normalized = fence === null ? text : fence[1]
-  if (normalized.length === 0 || normalized.length > CHAPTER_ORDER_MAX_RESPONSE_CHARS) {
-    throw new ChapterOrderModelError('Chapter order model response is too large or empty',
-      ['responseTooLarge'])
+  if (normalized.trim().length === 0) {
+    throw new ChapterOrderModelError('Chapter order model response has no suggestion text', ['responseUnavailable'])
+  }
+  if (normalized.length > CHAPTER_ORDER_MAX_RESPONSE_CHARS) {
+    throw new ChapterOrderModelError('Chapter order model response is too large', ['responseTooLarge'])
   }
   let parsed: Object | null = null
   try {
@@ -584,7 +710,7 @@ function parseProposal(
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new ChapterOrderModelError('Chapter order model response must be one JSON object',
-      ['malformedResponse'])
+      ['invalidProposalShape'])
   }
   const root: Record<string, Object> = parsed as Record<string, Object>
   assertAllowedKeys(root, ['operations', 'protocolVersion', 'reason', 'doubt'])
@@ -716,7 +842,7 @@ function optionalText(record: Record<string, Object>, key: string): string | und
   const value: Object = record[key]
   if (typeof value !== 'string' || value.length > CHAPTER_ORDER_MAX_TEXT_CHARS) {
     throw new ChapterOrderModelError('Chapter order model response text field is invalid',
-      ['malformedResponse'])
+      ['invalidProposalField'])
   }
   return value as string
 }

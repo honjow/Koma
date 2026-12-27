@@ -128,15 +128,13 @@ export class LlmSourceResolution {
  * The app deliberately owns this complete menu. It is not inferred from model catalogs because
  * neither Chat Completions nor /v1/models provides a portable capability-enumeration contract.
  */
+export const LLM_REASONING_EFFORTS: string[] = [
+  '', LLM_REASONING_EFFORT_NONE, LLM_REASONING_EFFORT_MINIMAL, LLM_REASONING_EFFORT_LOW,
+  LLM_REASONING_EFFORT_MEDIUM, LLM_REASONING_EFFORT_HIGH, LLM_REASONING_EFFORT_XHIGH, LLM_REASONING_EFFORT_MAX,
+]
+
 export function isLlmReasoningEffort(value: string): boolean {
-  return value.length === 0 ||
-    value === LLM_REASONING_EFFORT_NONE ||
-    value === LLM_REASONING_EFFORT_MINIMAL ||
-    value === LLM_REASONING_EFFORT_LOW ||
-    value === LLM_REASONING_EFFORT_MEDIUM ||
-    value === LLM_REASONING_EFFORT_HIGH ||
-    value === LLM_REASONING_EFFORT_XHIGH ||
-    value === LLM_REASONING_EFFORT_MAX
+  return LLM_REASONING_EFFORTS.includes(value)
 }
 
 export function supportsCommentTranslation(profile: LlmSourceProfile): boolean {

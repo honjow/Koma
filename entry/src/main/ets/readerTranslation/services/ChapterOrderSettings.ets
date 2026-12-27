@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { writeAppTextFile } from '../../model/AppFileTextPersistence'
 import { KomaTranslationLlmSource } from '../KomaTranslationLlmSource'
-import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL, allowsKeylessLlmSource } from '../model/LlmSourceProfile'
+import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL, allowsKeylessLlmSource, isLlmReasoningEffort } from '../model/LlmSourceProfile'
 import { LlmModelRoutes, RouteHint } from '../model/LlmModelRoutes'
 import { supportsChapterOrderModel } from './ChapterOrderModelService'
 import { LlmSourceProfileContract, MAX_LLM_MODEL_ID_CHARS } from './LlmSourceProfileContract'
@@ -12,6 +12,7 @@ export interface ChapterOrderBinding {
   modelId: string
   sourceRevision?: number
   routeHint?: RouteHint
+  reasoningEffort?: string
 }
 
 interface ChapterOrderSettingsDocument extends ChapterOrderBinding {
@@ -21,8 +22,12 @@ interface ChapterOrderSettingsDocument extends ChapterOrderBinding {
 const MAX_BINDING_SIZE: number = 8192
 
 /** The model supplier owns credentials and model restrictions. This file only
- * stores the chapter workbench's independent connection and model selection. */
+ * stores the chapter workbench's independent connection, model and thinking depth. */
 export class ChapterOrderSettings {
+  private static revisionValue: number = 0
+
+  static get revision(): number { return ChapterOrderSettings.revisionValue }
+
   private static path(context: common.Context): string { return context.filesDir + '/chapter-order-settings.v1.json' }
 
   static load(context: common.Context): ChapterOrderBinding {
@@ -41,22 +46,44 @@ export class ChapterOrderSettings {
       binding.sourceRevision = value.sourceRevision
       binding.routeHint = hint
     }
+    const reasoningEffort = ChapterOrderSettings.explicitEffort(value.reasoningEffort)
+    if (reasoningEffort !== undefined) binding.reasoningEffort = reasoningEffort
     return binding
+  }
+
+  private static explicitEffort(value?: string): string | undefined {
+    return typeof value === 'string' && value.length > 0 && isLlmReasoningEffort(value) ? value : undefined
+  }
+
+  /** The revision detects a same-session A → B → A change while a request waits. */
+  static isCurrent(context: common.Context, selected: ChapterOrderBinding, revision: number): boolean {
+    if (revision !== ChapterOrderSettings.revision) return false
+    try {
+      const binding = ChapterOrderSettings.load(context)
+      return binding.sourceProfileId === selected.sourceProfileId && binding.modelId === selected.modelId &&
+        binding.sourceRevision === selected.sourceRevision && binding.routeHint?.api === selected.routeHint?.api &&
+        binding.routeHint?.textOnly === selected.routeHint?.textOnly && binding.reasoningEffort === selected.reasoningEffort
+    } catch (_error) {
+      return false
+    }
   }
 
   static save(context: common.Context, binding: ChapterOrderBinding): void {
     const document: ChapterOrderSettingsDocument = {
       version: 1, sourceProfileId: binding.sourceProfileId, modelId: binding.modelId,
       sourceRevision: binding.sourceRevision, routeHint: binding.routeHint,
+      reasoningEffort: ChapterOrderSettings.explicitEffort(binding.reasoningEffort),
     }
     writeAppTextFile(ChapterOrderSettings.path(context), JSON.stringify(document))
+    ChapterOrderSettings.revisionValue++
   }
 
-  static selection(source: KomaTranslationLlmSource, modelId: string): ChapterOrderBinding {
+  static selection(source: KomaTranslationLlmSource, modelId: string, reasoningEffort?: string): ChapterOrderBinding {
     const profile = source.profile
     const routeHint = LlmModelRoutes.catalogHint(profile, modelId)
     return { sourceProfileId: profile.sourceProfileId, modelId: modelId,
-      sourceRevision: routeHint === undefined ? undefined : profile.sourceRevision, routeHint: routeHint }
+      sourceRevision: routeHint === undefined ? undefined : profile.sourceRevision, routeHint: routeHint,
+      reasoningEffort: ChapterOrderSettings.explicitEffort(reasoningEffort) }
   }
 
   static routeHint(source: KomaTranslationLlmSource, binding: ChapterOrderBinding): RouteHint | undefined {

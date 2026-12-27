@@ -13,6 +13,7 @@ import { COMIC_VISUAL_ROUTE_KOHARU } from '../readerTranslation/settings/KoharuS
 import { MangaTranslatorUiWholePageBackend } from '../readerTranslation/services/MangaTranslatorUiWholePageBackend'
 import { KoharuWholePageRenderBackend } from '../readerTranslation/services/KoharuWholePageRenderBackend'
 import { ConciseListRow } from './ui/ConciseListRow'
+import { LlmReasoningEffortRow } from './LlmReasoningEffortRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
 import { KomaFormTextField } from './ui/KomaFormTextField'
 import { KomaTextInputDialog } from './ui/KomaTextInputDialog'
@@ -715,17 +716,6 @@ export struct KomaTranslationSettingsContent {
   }
 
   @Builder
-  private ReasoningMenu(select: (action: () => void) => void) {
-    Menu() {
-      ForEach(['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], (effort: string) => {
-        MenuItem({ content: effort.length === 0 ? t('llm_reasoning_effort_model_default') : effort,
-          symbolEndIcon: this.draft.reasoningEffort === effort ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
-          .onClick(() => { select(() => { this.edit('reasoning', effort) }) })
-      })
-    }
-  }
-
-  @Builder
   private Configurations() {
     GroupedListSection({ inModal: this.inModal, title: t('comic_translation_configurations') }) {
       ConciseListRow({ title: t('comic_translation_configuration_use'),
@@ -791,10 +781,8 @@ export struct KomaTranslationSettingsContent {
           subtitle: this.bindingHint(), subtitleMaxLines: 2147483647,
           action: () => { this.openModelPicker() } })
         ListDivider()
-        ConciseListRow({ title: t('llm_reasoning_effort'), leadingIcon: $r('sys.symbol.slider_horizontal_2_square'),
-          trailingText: this.draft.reasoningEffort || t('llm_reasoning_effort_model_default'),
-          trailingDropdown: true, dropdownMenuEnabled: true,
-          dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ReasoningMenu(select) } })
+        LlmReasoningEffortRow({ value: this.draft.reasoningEffort,
+          onSelect: (effort: string): void => { this.edit('reasoning', effort) } })
       } else {
         ConciseListRow({ title: t('llm_pick_model'), leadingIcon: $r('sys.symbol.archivebox'),
           trailingText: t('llm_pick_connection_first'), showChevron: false })

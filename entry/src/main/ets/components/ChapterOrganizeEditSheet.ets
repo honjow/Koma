@@ -27,7 +27,7 @@ function t(key: string): string { return AppStrings.get(key) }
 export struct ChapterOrganizeEditSheet {
   @Require @Param chapter: ChapterOrganizeEdit
   @Event onClose: () => void = () => {}
-  @Event onSave: (changes: ChapterOrganizationOverride, position: number) => string = () => ''
+  @Event onSave: (changes: ChapterOrganizationOverride, position?: number) => string = () => ''
   @Local private edition: number = 0
   @Local private category: ChapterCategory = 'main'
   @Local private skip: boolean = false
@@ -63,7 +63,9 @@ export struct ChapterOrganizeEditSheet {
     // permission to rejoin the original source group if the source order permits it.
     if (this.skip !== this.chapter.skip || changes.category !== undefined ||
       (this.skipTouched && this.chapter.sourceManualOnly)) changes.skipAutoContinue = this.skip
-    this.error = this.onSave(changes, position - 1)
+    // An AI result may have moved this row while the sheet was open.
+    const target = position === this.chapter.position ? undefined : position - 1
+    this.error = this.onSave(changes, target)
     if (!this.error) this.onClose()
   }
 

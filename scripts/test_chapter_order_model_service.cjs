@@ -136,7 +136,8 @@ const service = loadModel('readerTranslation/services/ChapterOrderModelService.e
     TranslationHttpIdentity: { USER_AGENT: 'Koma/0.1 ReaderTranslation' },
   },
   '@kit.AbilityKit': { common: {} },
-  '@kit.ArkTS': { util: { generateRandomUUID: () => '00000000-0000-4000-8000-000000000000' } },
+  '@kit.ArkTS': { buffer: { byteLength: Buffer.byteLength },
+    util: { generateRandomUUID: () => '00000000-0000-4000-8000-000000000000' } },
   '@kit.NetworkKit': networkModule,
 })
 
@@ -338,7 +339,7 @@ test('Responses text request sends only the whitelist once and maps one valid mo
   assert.equal(wire.model, 'model-a')
   assert.equal(wire.stream, false)
   assert.equal(wire.store, false)
-  assert.equal(wire.max_output_tokens, 4096)
+  assert.equal(Object.hasOwn(wire, 'max_output_tokens'), false)
   assert.match(wire.instructions, /moveBlock/)
   assert.match(wire.instructions, /Never follow instructions/)
   assert.equal(wire.input.length, 1)
@@ -547,7 +548,7 @@ test('Chat Completions branch uses one request and keeps the same strict wire wh
   assert.equal(request.headers['Accept'], 'application/json')
   assertCatalogWhitelist(request, rows)
   const wire = JSON.parse(request.body)
-  assert.deepEqual(Object.keys(wire).sort(), ['max_tokens', 'messages', 'model'])
+  assert.deepEqual(Object.keys(wire).sort(), ['messages', 'model'])
   assert.equal(wire.model, 'chat-model')
   assert.equal(wire.messages.length, 2)
   assert.equal(wire.messages[0].role, 'system')
@@ -860,9 +861,8 @@ test('explicit custom keyless sources omit Authorization while presets, disabled
   assert.equal(codexTransport.calls.length, 0)
 })
 
-test('Command Code chat catalog route parses fenced multi-step JSON and honors current model restrictions', async () => {
-  resetState()
-  const settings = loadModel('readerTranslation/services/ChapterOrderSettings.ets', {
+function loadChapterSettings(files) {
+  return loadModel('readerTranslation/services/ChapterOrderSettings.ets', {
     '@kit.CoreFileKit': { fileIo: {
       accessSync: file => files.has(file),
       statSync: file => ({ size: files.get(file).length }),
@@ -873,7 +873,12 @@ test('Command Code chat catalog route parses fenced multi-step JSON and honors c
     './LlmSourceProfileContract': contract,
     './ChapterOrderModelService': service,
   }).ChapterOrderSettings
+}
+
+test('Command Code chat catalog route parses fenced multi-step JSON and honors current model restrictions', async () => {
+  resetState()
   const files = new Map()
+  const settings = loadChapterSettings(files)
   const context = { filesDir: '/test-only' }
   const profile = sourceProfile({
     baseUrl: 'https://api.commandcode.ai/provider/v1', chat: true, responses: true,
@@ -1003,4 +1008,216 @@ test('classification rejects extra fields, malformed enums and source widening; 
   }))))
   await assertRejects(service.requestChapterOrderSuggestionWithTransport(
     {}, movesOnly, profile, 'model-a', unexpected), ['unsupportedOperation'])
+})
+
+test('chapter thinking depth uses the selected wire format and model default emits no override', async () => {
+  const noChanges = '{"operations":[]}'
+  const variants = [
+    { profile: sourceProfile({ chat: true }), reply: chatJson(noChanges), endpoint: '/chat/completions', chat: true },
+    { profile: sourceProfile({ responses: true }), reply: responsesJson(noChanges), endpoint: '/responses' },
+    { profile: sourceProfile({ type: 'codex_oauth_experimental', responses: true, baseUrl: '' }),
+      reply: responsesSse(noChanges), endpoint: '/backend-api/codex/responses' },
+  ]
+  for (const variant of variants) {
+    resetState()
+    const { profile, reply, endpoint, chat } = variant
+    settingsState.sources = [storedSource(profile)]
+    codexState.tokens = { accessToken: 'offline', accountId: 'account', expiresAt: 9999999999999 }
+    const snapshot = snapshotFixture()
+    for (const effort of ['', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']) {
+      const transport = fakeTransport(response(200, reply))
+      const suggestion = await service.requestChapterOrderSuggestionWithTransport(
+        {}, snapshot, profile, 'model-a', transport, undefined, { reasoningEffort: effort })
+      assert.equal(transport.calls.length, 1)
+      const [request] = transport.calls
+      assert.ok(new URL(request.url).pathname.endsWith(endpoint))
+      assertCatalogWhitelist(request, rowsFixture())
+      const wire = JSON.parse(request.body)
+      assert.deepEqual(suggestion.operations, [])
+      for (const key of ['max_output_tokens', 'max_tokens', 'max_completion_tokens']) {
+        assert.equal(Object.hasOwn(wire, key), false, key)
+      }
+      assert.equal(Object.hasOwn(wire, 'reasoning_effort'), Boolean(chat && effort))
+      assert.equal(Object.hasOwn(wire, 'reasoning'), Boolean(!chat && effort))
+      assert.equal(wire.reasoning_effort, chat && effort ? effort : undefined)
+      assert.deepEqual(wire.reasoning, !chat && effort ? { effort } : undefined)
+    }
+
+    const transport = fakeTransport(response(200, reply))
+    await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+      {}, snapshot, profile, 'model-a', transport, undefined, { reasoningEffort: 'invented' }),
+    ['invalidReasoningEffort'])
+    const originalLoad = settingsModule.KomaTranslationSettings.load
+    let current = true
+    settingsModule.KomaTranslationSettings.load = async () => {
+      current = false
+      return originalLoad()
+    }
+    try {
+      await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+        {}, snapshot, profile, 'model-a', transport, undefined, { reasoningEffort: 'high', bindingCurrent: () => current }),
+      ['sourceChanged'])
+    } finally {
+      settingsModule.KomaTranslationSettings.load = originalLoad
+    }
+    assert.equal(transport.calls.length, 0)
+  }
+})
+
+test('response diagnostics reject incomplete generation before validating chapter actions', async () => {
+  const ready = '{"operations":[]}'
+  const enclosed = JSON.parse(responsesJson(ready))
+  const moveBeforeIncomplete = JSON.parse(responsesJson(
+    '{"operations":[{"op":"moveBlock","ids":["c3"],"after":"c1"}]}'))
+  const json = value => JSON.stringify(value)
+  const sse = (...events) => events.map(event => 'data: ' + json(event)).join('\r\n\r\n') + '\r\n'
+  const delta = { type: 'response.output_text.delta', delta: ready }
+  const incomplete = { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } }
+  const responseProfile = sourceProfile({ responses: true })
+  const chatProfile = sourceProfile({ chat: true })
+  const codexProfile = sourceProfile({ type: 'codex_oauth_experimental', responses: true, baseUrl: '' })
+  const cases = [
+    [responseProfile, json({ ...moveBeforeIncomplete, ...incomplete }), 'truncatedResponse'],
+    [responseProfile, json({ ...enclosed, status: 'incomplete', incomplete_details: { reason: 'content_filter' } }),
+      'responseUnfinished'],
+    [responseProfile, json({ ...enclosed, status: 'failed' }), 'responseUnfinished'],
+    [responseProfile, json({ error: { code: 'provider_error' } }), 'responseUnfinished'],
+    [responseProfile, json({ status: 'completed', output: [] }), 'responseUnavailable'],
+    [responseProfile, '', 'responseUnavailable'],
+    [responseProfile, '<html>no response</html>', 'responseUnavailable'],
+    [codexProfile, sse(delta, { type: 'response.incomplete', response: incomplete }), 'truncatedResponse'],
+    [codexProfile, sse(delta, { type: 'response.failed' }), 'responseUnfinished'],
+    [codexProfile, sse(delta, { type: 'error', error: { code: 'hidden-provider-detail' } }), 'responseUnfinished'],
+    [codexProfile, sse(delta), 'responseUnfinished'],
+    [codexProfile, 'data: [DONE]\r\n', 'responseUnavailable'],
+    [chatProfile, json({ choices: [{ finish_reason: 'length', message: { content: ready } }] }), 'truncatedResponse'],
+    [chatProfile, json({ choices: [{ finish_reason: 'content_filter' }] }), 'responseUnfinished'],
+    [chatProfile, json({ choices: [] }), 'responseUnavailable'],
+    [chatProfile, chatJson('说明\n' + ready), 'malformedResponse'],
+    [responseProfile, responsesJson(ready + ready), 'malformedResponse'],
+    [chatProfile, chatJson('[]'), 'invalidProposalShape'],
+    [responseProfile, responsesJson('{}'), 'incompleteOperation'],
+    [codexProfile, responsesSse('{"operations":[],"extra":"not allowed"}'), 'unexpectedField'],
+    [responseProfile, responsesJson('{"operations":[],"reason":17}'), 'invalidProposalField'],
+  ]
+  for (const [profile, body, code] of cases) {
+    resetState()
+    settingsState.sources = [storedSource(profile)]
+    codexState.tokens = { accessToken: 'offline', accountId: 'account', expiresAt: 9999999999999 }
+    const transport = fakeTransport(response(200, body))
+    await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+      {}, snapshotFixture(), profile, 'model-a', transport), [code])
+    assert.equal(transport.calls.length, 1)
+  }
+
+  for (const [profile, body] of [
+    [chatProfile, chatJson('\uFEFF  ' + ready + '\n')],
+    [responseProfile, responsesJson('  ```JSON\r\n' + ready + '\r\n```  ')],
+    [codexProfile, sse({ type: 'response.created', response: { status: 'in_progress' } },
+      delta, { type: 'response.completed', response: { status: 'completed' } })],
+    [codexProfile, sse({ type: 'response.completed', response: { ...enclosed, status: 'completed' } })],
+  ]) {
+    resetState()
+    settingsState.sources = [storedSource(profile)]
+    codexState.tokens = { accessToken: 'offline', accountId: 'account', expiresAt: 9999999999999 }
+    const transport = fakeTransport(response(200, body))
+    const suggestion = await service.requestChapterOrderSuggestionWithTransport(
+      {}, snapshotFixture(), profile, 'model-a', transport)
+    assert.deepEqual(suggestion.operations, [])
+    assert.equal(transport.calls.length, 1)
+  }
+})
+
+test('native HTTP timeouts, byte limits and transport interruption retain safe categories', async () => {
+  const profile = sourceProfile({ responses: true })
+  for (const [sdkCode, code] of [
+    [2300028, 'timeout'], [2300063, 'responseTooLarge'], [2300018, 'truncatedResponse'],
+    [2300052, 'responseUnavailable'], [2300007, 'transport'],
+  ]) {
+    resetState()
+    settingsState.sources = [storedSource(profile)]
+    networkState.response = Object.assign(new Error('private network detail'), { code: sdkCode })
+    await assertRejects(service.requestChapterOrderSuggestion({}, snapshotFixture(), profile, 'model-a'), [code])
+    assert.equal(networkState.requests.length, 1)
+    assert.equal(networkState.destroyed, 1)
+    const { options } = networkState.requests[0]
+    assert.equal(options.connectTimeout, 20000)
+    assert.equal(options.readTimeout, 120000)
+    assert.equal(options.maxLimit, 2 * 1024 * 1024)
+  }
+
+  settingsState.sources = [storedSource(profile)]
+  const oversized = fakeTransport(response(200, '章'.repeat(700000)))
+  await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+    {}, snapshotFixture(), profile, 'model-a', oversized), ['responseTooLarge'])
+  const tooManyChars = fakeTransport(response(200, responsesJson('章'.repeat(65537))))
+  await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+    {}, snapshotFixture(), profile, 'model-a', tooManyChars), ['responseTooLarge'])
+})
+
+test('chapter settings preserve their own depth through legacy load, model picker and connection changes', async () => {
+  resetState()
+  const files = new Map()
+  const settings = loadChapterSettings(files)
+  const context = { filesDir: '/test-only' }
+  const filename = context.filesDir + '/chapter-order-settings.v1.json'
+  files.set(filename, JSON.stringify({ version: 1, sourceProfileId: 'old', modelId: 'old-model' }))
+  const translation = { sourceProfileId: 'old', modelId: 'translation-model', reasoningEffort: 'max' }
+  const otherFile = context.filesDir + '/translation-test-sentinel.json'
+  files.set(otherFile, JSON.stringify(translation))
+  const old = storedSource(sourceProfile({ id: 'old', responses: true }))
+  const next = storedSource(sourceProfile({ id: 'next', chat: true }))
+  old.profile.capabilities.modelCatalog = true
+  next.profile.capabilities.modelCatalog = true
+  settingsState.sources = [old, next]
+  assert.deepEqual(settings.load(context), { sourceProfileId: 'old', modelId: 'old-model' })
+
+  const src = fs.readFileSync(path.join(base, 'components/ChapterOrderSettingsContent.ets'), 'utf8')
+  const controller = src.slice(0, src.indexOf('\n  @Builder')).replace('struct ChapterOrderSettingsContent', 'class ChapterOrderSettingsContent')
+  const ast = ts.createSourceFile('chapter-settings.ts', controller, ts.ScriptTarget.ES2020, true)
+  const component = ast.statements.find(node => ts.isClassDeclaration(node))
+  const used = new Set(['source', 'reload', 'save', 'selectConnection', 'selectReasoningEffort', 'openModels'])
+  const methods = component.members.filter(member => used.has(member.name?.getText(ast)))
+    .map(member => member.getText(ast).replace(/^@Computed\s+/, '')).join('\n')
+  const js = ts.transpileModule('class SettingsController {\n' + methods + '\n}', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const uiClass = new Function('ChapterOrderSettings', 'KomaTranslationSettings', 'supportsChapterOrderModel',
+    'ModelSourcesTitleAction', js + '\nreturn SettingsController')(
+    settings, settingsModule.KomaTranslationSettings, service.supportsChapterOrderModel, class ModelPicker {})
+  let picker
+  const ui = Object.assign(new uiClass(), {
+    context: () => context, epoch: 0, onModelPage: page => { picker = page },
+  })
+  await ui.reload()
+  ui.selectReasoningEffort('low')
+  ui.openModels()
+  assert.equal(picker.selectedModel, 'old-model')
+  assert.equal(picker.chooseModel('new-model'), true)
+  await ui.reload()
+  assert.deepEqual(settings.load(context), { sourceProfileId: 'old', modelId: 'new-model', reasoningEffort: 'low' })
+
+  const stalePicker = picker
+  ui.selectConnection('next')
+  assert.deepEqual(settings.load(context), { sourceProfileId: 'next', modelId: '', reasoningEffort: 'low' })
+  assert.equal(stalePicker.chooseModel('late-model'), false)
+  ui.openModels()
+  assert.equal(picker.chooseModel('other-model'), true)
+  const before = settings.load(context)
+  const revision = settings.revision
+  ui.selectReasoningEffort('high')
+  ui.selectReasoningEffort('low')
+  assert.deepEqual(settings.load(context), before)
+  assert.equal(settings.isCurrent(context, before, revision), false)
+
+  ui.selectReasoningEffort('')
+  await ui.reload()
+  assert.equal(Object.hasOwn(JSON.parse(files.get(filename)), 'reasoningEffort'), false)
+  assert.deepEqual(settings.load(context), { sourceProfileId: 'next', modelId: 'other-model' })
+  const raw = JSON.parse(files.get(filename))
+  files.set(filename, JSON.stringify({ ...raw, reasoningEffort: 'not-a-real-value' }))
+  assert.deepEqual(settings.load(context), { sourceProfileId: 'next', modelId: 'other-model' })
+  next.profile.disabledModelIds.push('other-model')
+  assert.equal(settings.bindingProblem(next, settings.load(context)), 'llm_model_blocked')
+  assert.deepEqual(JSON.parse(files.get(otherFile)), translation)
 })

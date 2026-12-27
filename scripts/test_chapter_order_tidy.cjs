@@ -476,3 +476,175 @@ test('the first reader chapter skips a source-eligible notice when falling back 
   assert.equal(reading.firstReaderChapter(dated, undefined, undefined, { basis: 'upload_date' }, order).id, 'chapter')
   assert.equal(reading.firstReaderChapter(numbered.slice(0, 1), undefined, undefined, undefined, order), undefined)
 })
+
+test('notice evidence distinguishes publication headings from story titles', () => {
+  const cases = [
+    // Real Baozi catalog rows captured on the 201 device.
+    ['公告', 'notice'],
+    ['頂上戰爭的公告', 'notice'],
+    ['第一章/房間', 'main'],
+    // Boundary examples independent of the device catalog.
+    ['【下週休刊通知】', 'notice'],
+    ['連載變更公告', 'notice'],
+    ['慶賀週年番外', 'extra'],
+    ['十週年賀圖', 'celebration'],
+    ['第八十一章／頂上戰爭的公告', 'main'],
+    ['第22話：停更？', 'main'],
+    ['公告欄的祕密', 'main'],
+    ['雜項', 'main'],
+  ]
+  const rows = cases.map(([title], i) => chapter(String(i), title, 'main', i))
+  const snapshot = tidy.createChapterOrderSnapshot(rows)
+  for (const [title, category] of cases) assert.equal(tidy.classifyChapterTitle(title).category, category, title)
+  assert.deepEqual(tidy.detectChapterOrderIssues(snapshot).suspectedNoiseIds, ['0', '1', '3', '4', '6'])
+  // Local evidence must not change continuation before the user applies a draft.
+  for (const entry of snapshot.entries) assert.equal(tidy.chapterOrganization(entry).skipAutoContinue, false)
+})
+
+test('workbench keeps one delayed analysis across tabs and preserves manual edits and route identity', async () => {
+  const appStrings = { get: key => key, format: (key, ...args) => [key, ...args].join(':') }
+  const previousObserved = global.ObservedV2
+  const previousTrace = global.Trace
+  global.ObservedV2 = target => target
+  global.Trace = () => {}
+  let workbench
+  try {
+    workbench = loadModel('model/ChapterOrderWorkbenchState.ets', {
+      '../i18n/AppStrings': { AppStrings: appStrings },
+      './ChapterOrderTidy': tidy,
+      './ReaderChapterSequence': reading,
+    })
+  } finally {
+    global.ObservedV2 = previousObserved
+    global.Trace = previousTrace
+  }
+
+  // ArkUI declarative builders require a device. Compile the real controller
+  // methods and replace only the network, persistence, and UI receipt bindings.
+  const source = fs.readFileSync(path.join(base, 'pages/ChapterOrderWorkbench.ets'), 'utf8')
+  const controllerSource = source.slice(0, source.indexOf('\n  @Builder')).replace('struct ChapterOrderWorkbench', 'class ChapterOrderWorkbench')
+  const ast = ts.createSourceFile('workbench.ts', controllerSource, ts.ScriptTarget.ES2020, true)
+  const controller = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'ChapterOrderWorkbench')
+  const methods = new Set(['canEdit', 'canAnalyze', 'analyze', 'saveChapter', 'move', 'undoDraft', 'catalogCurrent',
+    'invalidateAnalysis', 'retireSuggestions', 'errorText', 'rebuild', 'updateCards'])
+  const sourceMethods = controller.members.filter(member => methods.has(member.name?.getText(ast)))
+    .map(member => member.getText(ast).replace(/^@Computed\s+/, '')).join('\n')
+  const js = ts.transpileModule('class Workbench {\n' + sourceMethods + '\n}', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const requests = []
+  let binding = { sourceProfileId: 'bound-source', modelId: 'bound-model', reasoningEffort: 'low' }
+  let bindingRevision = 0
+  const profile = { sourceProfileId: 'bound-source', sourceRevision: 1, requestIdentity: () => 'bound-source@1' }
+  const deps = {
+    ...tidy, ...workbench, AppStrings: appStrings, t: appStrings.get,
+    chapterOrderDoubtText: value => value ?? '',
+    ChapterOrderSettings: {
+      get revision() { return bindingRevision },
+      load: () => binding, bindingProblem: () => '', routeHint: () => undefined,
+      isCurrent: (_context, selected, revision) => selected === binding && revision === bindingRevision,
+    },
+    KomaTranslationSettings: { load: async () => ({ llmSources: [{ profile }] }) },
+    DiagnosticLogger: { info() {}, error() {} },
+    requestChapterOrderSuggestion: (_context, snapshot, _profile, model, _hint, options) =>
+      new Promise((resolve, reject) => requests.push({ snapshot, model, options, resolve, reject })),
+  }
+  const Workbench = new Function(...Object.keys(deps), js + '\nreturn Workbench')(...Object.values(deps))
+  const rows = ['第1话', '第2话', '第3话', '公告', '第4话'].map((title, i) => chapter(String(i + 1), title, 'main', i))
+  const catalog = { sourceId: 'source', workId: 'work', scope: 'complete', chapters: rows }
+  const snapshot = tidy.createChapterOrderSnapshot(rows, catalog)
+  const saved = { orderedIds: snapshot.originalIds, overrides: {} }
+  const rowSlots = new Map(snapshot.entries.map(entry => [entry.id, new workbench.ChapterOrderRow(entry)]))
+  const ui = new Workbench()
+  const tabs = { selected: 0, counts: [0, 0] }
+  let current = catalog
+  Object.assign(ui, {
+    route: { busy: false, catalog, currentCatalog: () => current, chrome: { tabs } },
+    saved, draft: saved, editBase: saved, snapshot, rowSlots,
+    catalogEditable: true, modelProblem: '', loadingBinding: false, lifetime: 1, undoRevision: 0,
+    moves: [], manuallyMoved: new Set(), manual: new Map(), chosen: [], cards: [], proposalRevision: 0,
+    editing: { id: '4' },
+    context: () => ({}),
+    toast: () => {},
+    projectDraft(draft) {
+      this.draft = draft
+      this.rows = workbench.positionChapterOrderRows(draft.orderedIds, rowSlots)
+    },
+  })
+  ui.projectDraft(saved)
+  const pending = ui.analyze()
+  await Promise.resolve()
+  tabs.selected = 1
+  assert.equal(ui.route.busy, true)
+  assert.equal(ui.canEdit, true)
+  assert.equal(ui.saveChapter({ category: 'celebration', skipAutoContinue: true }), '')
+  assert.equal(ui.move('2', 2), true)
+  tabs.selected = 0
+  await ui.analyze()
+  assert.equal(requests.length, 1)
+  const first = requests[0]
+  assert.equal(first.model, binding.modelId)
+  assert.equal(first.options.reasoningEffort, 'low')
+  assert.equal(first.options.bindingCurrent(), true)
+  assert.deepEqual(first.snapshot.originalIds, saved.orderedIds)
+  first.resolve(proposal(first.snapshot, [
+    { op: 'classify', ids: ['4'], category: 'notice' },
+    { op: 'moveBlock', ids: ['5'], after: '1' },
+  ]))
+  await pending
+  assert.equal(ui.route.busy, false)
+  assert.equal(ui.draft.overrides['4'].category, 'celebration')
+  assert.deepEqual(ui.draft.orderedIds, ['1', '3', '2', '4', '5'])
+  assert.equal(ui.cards.length, 2)
+  assert.equal(ui.cards[1].selected, false)
+
+  const failing = ui.analyze()
+  await Promise.resolve()
+  requests[1].reject({ codes: ['transport'] })
+  await failing
+  assert.equal(ui.analysisError, 'chapter_order_network_error')
+  assert.equal(ui.route.busy, false)
+  assert.equal(ui.draft.overrides['4'].category, 'celebration')
+  const retry = ui.analyze()
+  await Promise.resolve()
+  requests[2].resolve(proposal(requests[2].snapshot, [], { reason: 'no changes' }))
+  await retry
+  assert.equal(ui.noSuggestion, 'no changes')
+  assert.equal(ui.draft.overrides['4'].category, 'celebration')
+  assert.deepEqual(ui.draft.orderedIds, ['1', '3', '2', '4', '5'])
+
+  const reanalyzing = ui.analyze()
+  await Promise.resolve()
+  requests[3].resolve(proposal(requests[3].snapshot, [{ op: 'moveBlock', ids: ['2'], after: '5' }]))
+  await reanalyzing
+  assert.deepEqual(ui.draft.orderedIds, ['1', '3', '2', '4', '5'])
+  assert.equal(ui.cards[0].selected, false)
+
+  const changed = ui.analyze()
+  await Promise.resolve()
+  binding = { ...binding, reasoningEffort: 'high' }
+  bindingRevision++
+  assert.equal(requests[4].options.bindingCurrent(), false)
+  requests[4].resolve(proposal(requests[4].snapshot, [], { reason: 'from the old depth' }))
+  await changed
+  assert.equal(ui.analysisError, 'chapter_order_binding_changed')
+  assert.equal(ui.noSuggestion, '')
+  assert.deepEqual(ui.draft.orderedIds, ['1', '3', '2', '4', '5'])
+
+  const leaving = ui.analyze()
+  await Promise.resolve()
+  assert.equal(requests[5].options.reasoningEffort, 'high')
+  ui.invalidateAnalysis()
+  requests[5].resolve(proposal(requests[5].snapshot, [], { reason: 'late' }))
+  await leaving
+  assert.equal(ui.noSuggestion, '')
+  assert.equal(ui.route.busy, false)
+  const stale = ui.analyze()
+  await Promise.resolve()
+  current = { ...catalog, chapters: rows.slice(1) }
+  requests[6].resolve(proposal(requests[6].snapshot, [], { reason: 'wrong catalog' }))
+  await stale
+  assert.equal(ui.noSuggestion, '')
+  assert.equal(ui.catalogProblem, 'chapter_order_stale')
+  assert.equal(ui.draft.overrides['4'].category, 'celebration')
+})

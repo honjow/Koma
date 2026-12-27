@@ -205,12 +205,24 @@ export function classifyChapterTitle(title: string): ChapterTitleSignal {
 }
 
 function chapterTitleCategory(title: string): ChapterCategory {
-  if (/休刊|停更|通知|公告/.test(title)) return 'notice'
-  if (/祝[贺賀]|[贺賀][图圖]|[纪紀]念[页頁]/.test(title)) return 'celebration'
   if (/[试試]看/.test(title)) return 'preview'
   if (/前[传傳]/.test(title)) return 'prequel'
   if (/番外|外[传傳]|特[别別]篇/.test(title)) return 'extra'
   if (/[增附][页頁]|加[笔筆]/.test(title)) return 'volume_extra'
+  const heading = title.replace(/^[【〔［\[（(「『]\s*/, '')
+  // A numbered story may be named for an announcement or celebration in the
+  // plot. Only an explicit publication heading is evidence for skipping.
+  if (/^第?\s*[0-9０-９零〇一二兩两三四五六七八九十百千]+(?:[.．]\d+)?\s*[話话章回集]/.test(heading) ||
+    /^(?:chapter|ch\.?)\s*[0-9]+/i.test(heading)) return 'main'
+  if (/^(?:(?:作者|官方|[编編][辑輯]部|更新|[连連][载載]|[读讀]者|重要|[临臨][时時])\s*)?(?:公告|通知)(?=$|[\s:：!！。】〕］\]）)」』])/.test(heading) ||
+    /(?:的|更新[时時][间間][调調]整|[连連][载載][变變]更)(?:公告|通知)[!！。】〕］\]）)」』]*$/.test(heading) ||
+    /^(?:(?:本[周週]|下[周週]|本期|下期|短期|[暂暫][时時])\s*)?(?:休刊|休[载載]|休更|停更)(?=$|[\s:：!！。】〕］\]）)」』]|通知|公告|告知|[说說]明)/.test(heading) ||
+    /^(?:お知らせ|告知|休載のお知らせ|공지(?:사항)?|휴재 공지|notice|announcement|hiatus(?: notice)?)(?=$|[\s:：!！。】〕］\]）)」』])/i.test(heading)) {
+    return 'notice'
+  }
+  if (/^(?:祝[贺賀]|[贺賀][图圖]|[纪紀]念[页頁])|(?:[贺賀][图圖]|[纪紀]念[页頁])[!！。】〕］\]）)」』]*$/.test(heading)) {
+    return 'celebration'
+  }
   return 'main'
 }
 

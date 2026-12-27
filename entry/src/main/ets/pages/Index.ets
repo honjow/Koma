@@ -814,6 +814,7 @@ struct Index {
       this.toggleManagerCatalogSearch(route.chrome)
       return true
     })
+    .onWillDisappear((): void => { route.endAnalysis() })
     .onDisAppear((): void => {
       this.disposeSourceManagerSection(route.chrome)
       this.disposeSearchFieldContent(route.chrome.search)
