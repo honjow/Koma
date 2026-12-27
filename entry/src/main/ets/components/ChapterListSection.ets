@@ -19,7 +19,8 @@ import { HdsListItemCard, SuffixCustomBuilder } from '@kit.UIDesignKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ChapterListPreferencesStore, ChapterReadFilter } from '../model/ChapterListPreferencesStore'
 import { ChapterSortPolicy, compareChapterSort } from '../model/ChapterSortOrder'
-import { ChapterMetadataFilter, ReaderChapterOrder, filterChapterMetadata, previousUnreadChapterIds,
+import { chapterCategoryLabel, chapterEditionLabel } from '../model/ChapterOrderWorkbenchState'
+import { ChapterEdition, ChapterMetadataFilter, defaultSkipAutoContinue, ReaderChapterOrder, filterChapterMetadata, previousUnreadChapterIds,
   projectReaderChapterOrder } from '../model/ReaderChapterSequence'
 import { sourceCatalogDirection } from '../model/SourceChapterChronology'
 import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
@@ -61,6 +62,7 @@ export class ChapterListPresentation implements ChapterMetadataFilter {
   @Trace readFilter: ChapterReadFilter = ChapterReadFilter.ALL
   @Trace languageFilter: string = ''
   @Trace groupFilter: string = ''
+  @Trace editionFilter: ChapterEdition | '' = ''
   @Trace bookmarkFilter: 'all' | 'bookmarked' | 'unbookmarked' = 'all'
   @Trace selectionMode: boolean = false
   readonly selectionControls = new SelectionControls()
@@ -205,9 +207,13 @@ export struct ChapterListSection {
     })
   }
 
-  @Monitor('chapters', 'catalogResolved')
+  @Monitor('chapters', 'catalogResolved', 'confirmedOrder')
   private rebuildDataSource(): void {
     this.ensureMetadataFiltersAvailable()
+    if (this.presentation.editionFilter && this.catalogResolved &&
+      (!this.hasEditionFilter || !this.availableEditions.includes(this.presentation.editionFilter))) {
+      this.presentation.editionFilter = ''
+    }
     if (this.presentation.selectedChapterIds.size > 0) {
       // A phone progress refresh can rebuild rows during a server preview.
       // Preserve this selection's identity unless an ID really left the filter.
@@ -275,6 +281,10 @@ export struct ChapterListSection {
     if (this.presentation.readFilter === ChapterReadFilter.DOWNLOADED) {
       filtered = filtered.filter((chapter: MangaChapterItem): boolean => chapter.isDownloaded)
     }
+    if (this.hasEditionFilter && this.presentation.editionFilter) {
+      filtered = filtered.filter((chapter: MangaChapterItem): boolean =>
+        (this.confirmedOrder?.edition?.(chapter.id) ?? 'serial') === this.presentation.editionFilter)
+    }
     return filterChapterMetadata(filtered, this.presentation)
   }
 
@@ -308,6 +318,36 @@ export struct ChapterListSection {
       return s('chapter_list_filter_downloaded')
     }
     return s('chapter_list_filter_all')
+  }
+
+  @Computed
+  private get availableEditions(): ChapterEdition[] {
+    return this.confirmedOrder?.availableEditions?.() ?? []
+  }
+
+  @Computed
+  private get hasEditionFilter(): boolean { return this.availableEditions.length >= 2 }
+
+  private chapterCategory(chapter: MangaChapterItem): string {
+    const category = this.confirmedOrder?.category?.(chapter.id)
+    if (category === undefined || category === 'main') return ''
+    return chapterCategoryLabel(category)
+  }
+
+  private isMiscChapter(chapter: MangaChapterItem): boolean {
+    return defaultSkipAutoContinue(this.confirmedOrder?.category?.(chapter.id) ?? 'main') ||
+      this.confirmedOrder?.skipAutoContinue?.(chapter.id) === true
+  }
+
+  private chapterEditionBadge(chapter: MangaChapterItem): string {
+    if (!this.hasEditionFilter || this.presentation.editionFilter) return ''
+    const edition = this.confirmedOrder?.edition?.(chapter.id)
+    return edition === undefined || edition === 'serial' ? '' : chapterEditionLabel(edition)
+  }
+
+  private setEditionFilter(edition: ChapterEdition | ''): void {
+    this.presentation.editionFilter = edition
+    this.rebuildDataSource()
   }
 
   private languageFilterLabel(): string {
@@ -361,7 +401,8 @@ export struct ChapterListSection {
       this.presentation.sortDirection !== this.defaultSortDirection ||
       this.presentation.readFilter !== ChapterReadFilter.ALL ||
       this.presentation.languageFilter.length > 0 ||
-      this.presentation.groupFilter.length > 0 || this.presentation.bookmarkFilter !== 'all'
+      this.presentation.groupFilter.length > 0 || this.presentation.bookmarkFilter !== 'all' ||
+      (this.hasEditionFilter && this.presentation.editionFilter !== '')
   }
 
   private shouldShowLanguageFilter(): boolean {
@@ -382,6 +423,7 @@ export struct ChapterListSection {
     this.presentation.languageFilter = ''
     this.presentation.groupFilter = ''
     this.presentation.bookmarkFilter = 'all'
+    this.presentation.editionFilter = ''
     this.rebuildDataSource()
     this.savePreferences()
   }
@@ -501,6 +543,7 @@ export struct ChapterListSection {
   private restorePreferences(): void {
     if (this.presentation.comicId === this.comicId) return
     this.presentation.comicId = this.comicId
+    this.presentation.editionFilter = ''
     try {
       const value = new ChapterListPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
         .load(this.comicId, this.defaultSortDirection)
@@ -613,6 +656,16 @@ export struct ChapterListSection {
             this.setLanguageFilter(language)
           })
       }, (language: string) => language)
+    }
+  }
+
+  @Builder
+  private EditionFilterMenu() {
+    Menu() {
+      MenuItem({ content: s('chapter_organize_edition_all') }).onClick(() => { this.setEditionFilter('') })
+      ForEach(this.availableEditions, (edition: ChapterEdition): void => {
+        MenuItem({ content: chapterEditionLabel(edition) }).onClick(() => { this.setEditionFilter(edition) })
+      }, (edition: ChapterEdition): string => edition)
     }
   }
 
@@ -861,6 +914,13 @@ export struct ChapterListSection {
   }
 
   @Builder
+  private OrganizationBadge(label: string, ink: ResourceColor, fill: ResourceColor) {
+    Text(label).fontSize(ThemeConstants.FONT_SIZE_TAG).fontColor(ink).backgroundColor(fill)
+      .borderRadius(ThemeConstants.RADIUS_ROUND).padding({ left: 6, right: 6, top: 2, bottom: 2 })
+      .margin({ right: ThemeConstants.SPACE_XS })
+  }
+
+  @Builder
   private ChapterText(ri: RepeatItem<MangaChapterItem>) {
     Column({ space: ThemeConstants.SPACE_XS }) {
       Row({ space: ThemeConstants.SPACE_XS }) {
@@ -872,11 +932,28 @@ export struct ChapterListSection {
         }
         Text(this.chapterTitle(ri.item))
           .fontSize(ThemeConstants.FONT_SIZE_LIST_ITEM)
-          .fontColor(ri.item.isRead ? $r('sys.color.font_tertiary') : $r('sys.color.font_primary'))
+          .fontColor(ri.item.isRead ? $r('sys.color.font_tertiary') :
+            this.isMiscChapter(ri.item) ? ThemeConstants.TEXT_SECONDARY : $r('sys.color.font_primary'))
           .fontWeight(ri.item.isRead ? FontWeight.Regular : FontWeight.Medium)
           .layoutWeight(1)
       }
       .width('100%')
+      if (this.chapterCategory(ri.item) || this.confirmedOrder?.skipAutoContinue?.(ri.item.id) === true ||
+        this.chapterEditionBadge(ri.item)) {
+        Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+          if (this.chapterCategory(ri.item)) this.OrganizationBadge(this.chapterCategory(ri.item),
+            this.isMiscChapter(ri.item) ? ThemeConstants.ORGANIZE_WARNING : ThemeConstants.ORGANIZE_CATEGORY,
+            this.isMiscChapter(ri.item) ? ThemeConstants.ORGANIZE_WARNING_FILL : ThemeConstants.ORGANIZE_CATEGORY_FILL)
+          if (this.confirmedOrder?.skipAutoContinue?.(ri.item.id) === true) {
+            this.OrganizationBadge(s('chapter_organize_skip_badge'), ThemeConstants.ORGANIZE_WARNING,
+              ThemeConstants.ORGANIZE_WARNING_FILL)
+          }
+          if (this.chapterEditionBadge(ri.item)) {
+            this.OrganizationBadge(this.chapterEditionBadge(ri.item), ThemeConstants.ORGANIZE_INFO,
+              ThemeConstants.ORGANIZE_INFO_FILL)
+          }
+        }.width('100%')
+      }
       if (this.chapterSubtitle(ri.item).length > 0) {
         Text(this.chapterSubtitle(ri.item))
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
@@ -994,6 +1071,15 @@ export struct ChapterListSection {
             }
             .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
             .bindMenu(this.GroupFilterMenu(), komaMenuOptions())
+          }
+          if (this.hasEditionFilter) {
+            Row() {
+              KomaMenuChip({ label: this.presentation.editionFilter ? chapterEditionLabel(this.presentation.editionFilter) :
+                s('chapter_organize_edition_all'), active: this.presentation.editionFilter !== '' })
+            }
+            .id('chapter-list-edition-filter')
+            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+            .bindMenu(this.EditionFilterMenu(), komaMenuOptions())
           }
           Row() {
             KomaMenuChip({ label: this.sortLabel(), active: this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER ||

@@ -48,6 +48,9 @@ description: 为 Koma 界面开发、改版和代码审查查找公共组件、�
 | 底部浮动操作条 | [`KomaSelectionToolbar` + `SELECTION_TOOLBAR_CLEARANCE`](../../../entry/src/main/ets/components/ui/KomaSelectionToolbar.ets) | 仅在有待执行操作时浮现，禁用固定底栏 `Row` 长期占视口 |
 | 分组卡片 | [`GroupedListSection`](../../../entry/src/main/ets/components/ui/GroupedListSection.ets) | 禁手搓白卡片 `Column` |
 | 节标题 | [`SectionHeader`](../../../entry/src/main/ets/components/ui/GroupedListSection.ets) | — |
+| 章节整理概览 | `KomaDiagnosticHeroCard` | — |
+| 章节整理局部变更 | `KomaChapterChangeCard` | — |
+| 单章整理半模态 | `ChapterOrganizeEditSheet` | — |
 | 普通列表行 | [`ConciseListRow`](../../../entry/src/main/ets/components/ui/ConciseListRow.ets) | — |
 | 入口列表行 | [`KomaDisclosureListRow`](../../../entry/src/main/ets/components/ui/KomaDisclosureListRow.ets) | — |
 | 分割线 | [`ListDivider`](../../../entry/src/main/ets/components/ui/GroupedListSection.ets) | — |

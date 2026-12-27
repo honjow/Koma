@@ -22,6 +22,14 @@
     { "name": "koma_membership_comparison_fill", "value": "#F8EDDA" },
     { "name": "koma_danger", "value": "#B3261E" },
     { "name": "koma_detail_skeleton_highlight", "value": "#4DFFFFFF" },
-    { "name": "koma_cover_placeholder", "value": "#E6E8E6" }
+    { "name": "koma_cover_placeholder", "value": "#E6E8E6" },
+    { "name": "koma_organize_warning", "value": "#8F5E20" },
+    { "name": "koma_organize_success", "value": "#1D7F5A" },
+    { "name": "koma_organize_info", "value": "#3268B8" },
+    { "name": "koma_organize_category", "value": "#7651A2" },
+    { "name": "koma_organize_warning_fill", "value": "#168F5E20" },
+    { "name": "koma_organize_success_fill", "value": "#151D7F5A" },
+    { "name": "koma_organize_info_fill", "value": "#143268B8" },
+    { "name": "koma_organize_category_fill", "value": "#167651A2" }
   ]
 }

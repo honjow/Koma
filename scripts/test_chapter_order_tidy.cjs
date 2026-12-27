@@ -380,7 +380,7 @@ test('workbench draft helpers preserve row identity and report the effective dif
   globalThis.Trace = () => {}
   try {
     const workbench = loadModel('model/ChapterOrderWorkbenchState.ets', {
-      './ChapterOrderTidy': tidy, '../i18n/AppStrings': {},
+      './ChapterOrderTidy': tidy, './ReaderChapterSequence': reading, '../i18n/AppStrings': {},
     })
     const snapshot = tidy.createChapterOrderSnapshot([
       chapter('a', '第1话', 'main', 0, { continuationEligible: false }),
@@ -390,7 +390,9 @@ test('workbench draft helpers preserve row identity and report the effective dif
     const annotated = workbench.applyChapterOrganizationOverrides(snapshot, { b: { category: 'extra', edition: 'tankobon' } },
       ['a', 'missing'], { skipAutoContinue: false })
     const rows = snapshot.entries.map(entry => new workbench.ChapterOrderRow(entry))
+    assert.equal(rows[0].sourceManualOnly, true)
     rows.forEach(row => row.setOrganization(annotated[row.entry.id]))
+    assert.equal(rows[0].sourceManualOnly, false)
     assert.equal(workbench.filterChapterOrderRows(rows, 'tankobon')[0], rows[1])
     assert.equal(workbench.filterChapterOrderRows(rows, 'other_cat')[0], rows[1])
     assert.equal(workbench.filterChapterOrderRows(rows, 'serial')[0], rows[0])
@@ -402,6 +404,58 @@ test('workbench draft helpers preserve row identity and report the effective dif
     const restored = workbench.applyChapterOrganizationOverrides(snapshot, annotated, ['a', 'b'])
     assert.equal(workbench.summarizeChapterOrganizationDraft(snapshot, baseline,
       { orderedIds: baseline.orderedIds, overrides: restored }).dirtyCount, 0)
+  } finally {
+    delete globalThis.Trace
+    delete globalThis.ObservedV2
+  }
+})
+
+test('adopting mixed advice updates all four findings and manual edits survive deselection', () => {
+  globalThis.ObservedV2 = value => value
+  globalThis.Trace = () => {}
+  try {
+    const workbench = loadModel('model/ChapterOrderWorkbenchState.ets', {
+      './ChapterOrderTidy': tidy, './ReaderChapterSequence': reading, '../i18n/AppStrings': {},
+    })
+    const snapshot = tidy.createChapterOrderSnapshot([
+      chapter('one', '01話', 'main', 0),
+      chapter('four', '04話', 'main', 1),
+      chapter('notice', '下週休刊通知', 'main', 2),
+      chapter('two', '02話', 'main', 3),
+      chapter('three', '03話', 'main', 4),
+      chapter('volume', '單行本 第1卷', 'main', 5),
+      chapter('extra', '番外篇', 'main', 6),
+    ])
+    const initial = { orderedIds: snapshot.originalIds, overrides: {} }
+    assert.deepEqual(workbench.chapterOrderMetricFindings(snapshot, initial),
+      { jump: ['two'], edition: ['volume'], noise: ['notice'], category: ['extra'] })
+
+    const operations = [
+      { op: 'moveBlock', ids: ['four'], after: 'three' },
+      { op: 'classify', ids: ['notice'], category: 'notice', skipAutoContinue: true },
+      { op: 'classify', ids: ['volume'], edition: 'tankobon' },
+      { op: 'classify', ids: ['extra'], category: 'extra' },
+    ]
+    const accepted = tidy.previewChapterOrderProposal(snapshot, proposal(snapshot, operations))
+    assert.equal(accepted.accepted, true, accepted.errors[0]?.code)
+    const full = { orderedIds: accepted.suggestedIds, overrides: accepted.suggestedOverrides }
+    assert.deepEqual(workbench.chapterOrderMetricFindings(snapshot, full),
+      { jump: [], edition: [], noise: [], category: [] })
+    assert.equal(accepted.moves[0].contextPrev.id, 'three')
+    assert.equal(accepted.moves[0].contextNext.id, 'volume')
+    assert.deepEqual(accepted.moves[0].shifted.map(item => item.id), ['notice', 'two', 'three'])
+
+    const partial = tidy.previewChapterOrderProposal(snapshot, proposal(snapshot, [operations[0], operations[2]]))
+    const manual = new Map([['notice', { category: 'celebration', skipAutoContinue: true }]])
+    const effective = workbench.mergeChapterDraftOverrides(initial.overrides, partial.suggestedOverrides, manual)
+    const reanalyzed = workbench.mergeChapterDraftOverrides(effective, accepted.suggestedOverrides, manual)
+    assert.equal(accepted.suggestedOverrides.notice.category, 'notice')
+    assert.equal(reanalyzed.notice.category, 'celebration')
+    assert.deepEqual(workbench.chapterOrderMetricFindings(snapshot,
+      { orderedIds: partial.suggestedIds, overrides: effective }),
+    { jump: [], edition: [], noise: [], category: ['extra'] })
+    assert.equal(effective.notice.category, 'celebration')
+    assert.deepEqual(initial.overrides, {})
   } finally {
     delete globalThis.Trace
     delete globalThis.ObservedV2

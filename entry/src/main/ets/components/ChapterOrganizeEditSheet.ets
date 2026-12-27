@@ -1,0 +1,128 @@
+import { AppStrings } from '../i18n/AppStrings'
+import { ChapterCategory, ChapterEdition, ChapterOrganizationOverride, defaultSkipAutoContinue } from '../model/ReaderChapterSequence'
+import { chapterCategoryLabel, chapterEditionLabel } from '../model/ChapterOrderWorkbenchState'
+import { ThemeConstants } from '../theme/ThemeConstants'
+import { KomaModalScaffold } from './KomaModalScaffold'
+import { GroupedListSection, SectionHeader } from './ui/GroupedListSection'
+import { KomaActionButton } from './ui/KomaActionButton'
+import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
+
+const EDITIONS: ChapterEdition[] = ['serial', 'tankobon', 'other']
+const CATEGORIES: ChapterCategory[] = ['main', 'prequel', 'extra', 'volume_extra', 'preview', 'notice', 'celebration']
+
+export interface ChapterOrganizeEdit {
+  id: string
+  title: string
+  edition: ChapterEdition
+  category: ChapterCategory
+  skip: boolean
+  sourceManualOnly: boolean
+  position: number
+  total: number
+}
+
+function t(key: string): string { return AppStrings.get(key) }
+
+@ComponentV2
+export struct ChapterOrganizeEditSheet {
+  @Require @Param chapter: ChapterOrganizeEdit
+  @Event onClose: () => void = () => {}
+  @Event onSave: (changes: ChapterOrganizationOverride, position: number) => string = () => ''
+  @Local private edition: number = 0
+  @Local private category: ChapterCategory = 'main'
+  @Local private skip: boolean = false
+  @Local private draftPosition: string = ''
+  @Local private error: string = ''
+  private skipTouched: boolean = false
+
+  aboutToAppear(): void {
+    this.edition = EDITIONS.indexOf(this.chapter.edition)
+    this.category = this.chapter.category
+    this.skip = this.chapter.skip
+    this.draftPosition = String(this.chapter.position)
+  }
+
+  private setCategory(category: ChapterCategory): void {
+    if (this.category === category) return
+    this.category = category
+    if (defaultSkipAutoContinue(category)) this.skip = true
+    else if (category === 'main') this.skip = false
+  }
+
+  private save(): void {
+    const value = this.draftPosition.trim()
+    const position = Number(value)
+    if (!/^\d+$/.test(value) || position < 1 || position > this.chapter.total) {
+      this.error = AppStrings.format('chapter_order_position_range', this.chapter.total)
+      return
+    }
+    const changes: ChapterOrganizationOverride = {}
+    if (EDITIONS[this.edition] !== this.chapter.edition) changes.edition = EDITIONS[this.edition]
+    if (this.category !== this.chapter.category) changes.category = this.category
+    // For a source-locked main chapter, an explicit false is the user's
+    // permission to rejoin the original source group if the source order permits it.
+    if (this.skip !== this.chapter.skip || changes.category !== undefined ||
+      (this.skipTouched && this.chapter.sourceManualOnly)) changes.skipAutoContinue = this.skip
+    this.error = this.onSave(changes, position - 1)
+    if (!this.error) this.onClose()
+  }
+
+  @Builder
+  private Hint(value: string, color: ResourceColor = ThemeConstants.TEXT_SECONDARY) {
+    Text(value).fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(color)
+  }
+
+  build() {
+    KomaModalScaffold({ title: this.chapter.title, confirmLabel: t('chapter_organize_save_draft'),
+      confirmPlacement: 'footer', onClose: () => { this.onClose() }, onConfirm: () => { this.save() } }) {
+      ListItem() {
+        Column({ space: ThemeConstants.SPACE_MD }) {
+          Column({ space: ThemeConstants.SPACE_XS }) {
+            SectionHeader({ title: t('chapter_organize_edition_heading') })
+            KomaSegmentedControl({ labels: EDITIONS.map((edition: ChapterEdition): string => chapterEditionLabel(edition)),
+              selectedIndex: this.edition, select: (index: number) => { this.edition = index } })
+          }.width('100%').alignItems(HorizontalAlign.Start)
+          Column({ space: ThemeConstants.SPACE_XS }) {
+            SectionHeader({ title: t('chapter_organize_category_heading') })
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(CATEGORIES, (category: ChapterCategory) => {
+                KomaActionButton({ label: chapterCategoryLabel(category), compact: true,
+                  kind: this.category === category ? 'primary' : 'secondary',
+                  action: () => { this.setCategory(category) } })
+                  .margin({ right: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS })
+              }, (category: ChapterCategory): string => category)
+            }.width('100%')
+          }.width('100%').alignItems(HorizontalAlign.Start)
+          GroupedListSection() {
+            Row({ space: ThemeConstants.SPACE_SM }) {
+              Column({ space: ThemeConstants.SPACE_XS }) {
+                Text(t('chapter_organize_skip_heading')).fontSize(ThemeConstants.FONT_SIZE_META)
+                  .fontWeight(FontWeight.Medium).fontColor(ThemeConstants.TEXT_PRIMARY)
+                this.Hint(t('chapter_organize_skip_hint'))
+              }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+              Toggle({ type: ToggleType.Switch, isOn: this.skip })
+                .id('chapter-organize-skip')
+                .selectedColor(ThemeConstants.BRAND_PRIMARY)
+                .accessibilityText(t('chapter_organize_skip_heading'))
+                .onChange((value: boolean) => { this.skip = value; this.skipTouched = true })
+            }.width('100%').padding(ThemeConstants.SPACE_MD)
+          }
+          GroupedListSection() {
+            Row({ space: ThemeConstants.SPACE_SM }) {
+              Column({ space: ThemeConstants.SPACE_XS }) {
+                Text(t('chapter_order_move_position')).fontSize(ThemeConstants.FONT_SIZE_META)
+                  .fontWeight(FontWeight.Medium).fontColor(ThemeConstants.TEXT_PRIMARY)
+                this.Hint(AppStrings.format('chapter_order_position_range', this.chapter.total))
+              }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+              TextInput({ text: this.draftPosition }).type(InputType.Number).width(72)
+                .id('chapter-organize-position')
+                .accessibilityText(t('chapter_order_move_position'))
+                .onChange((value: string) => { this.draftPosition = value; this.error = '' })
+            }.width('100%').padding(ThemeConstants.SPACE_MD)
+          }
+          if (this.error) this.Hint(this.error, ThemeConstants.DANGER)
+        }.width('100%').alignItems(HorizontalAlign.Start)
+      }
+    }
+  }
+}

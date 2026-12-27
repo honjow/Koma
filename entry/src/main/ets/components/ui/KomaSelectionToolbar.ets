@@ -7,6 +7,7 @@ const TOOLBAR_TRANSITION_MS = 180
 const ACTION_WIDTH = 58
 const SINGLE_ACTION_WIDTH = 112
 const LABEL_GAP = 2
+const COUNT_WIDTH = 68
 
 export const SELECTION_TOOLBAR_CLEARANCE = ThemeConstants.TITLE_BAR_HEIGHT + ThemeConstants.SPACE_SM
 
@@ -17,12 +18,14 @@ export interface KomaSelectionToolbarAction {
   accessibilityText: string
   enabled: boolean
   onClick: () => void
+  primary?: boolean
 }
 
 @ComponentV2
 export struct KomaSelectionToolbar {
   @Param actions: KomaSelectionToolbarAction[] = []
   @Param progressText: string = ''
+  @Param countText: string = ''
   @Param bottomInset: number = 0
   @Param contentColor: ResourceColor = ThemeConstants.TEXT_PRIMARY
   @Param disabledContentColor: ResourceColor = ThemeConstants.TEXT_TERTIARY
@@ -30,8 +33,9 @@ export struct KomaSelectionToolbar {
 
   @Computed
   private get barWidth(): number {
-    return this.actions.length === 1 ? SINGLE_ACTION_WIDTH :
+    const controlWidth = this.actions.length === 1 ? SINGLE_ACTION_WIDTH :
       this.actions.length * ACTION_WIDTH + ThemeConstants.SPACE_SM * 2
+    return controlWidth + (this.countText && !this.progressText ? COUNT_WIDTH : 0)
   }
 
   @Computed
@@ -74,17 +78,24 @@ export struct KomaSelectionToolbar {
     }
   }
 
+  private actionColor(id: string): ResourceColor {
+    const action = this.actionsById.get(id)
+    if (!action?.enabled) return this.disabledContentColor
+    return action.primary ? ThemeConstants.BRAND_PRIMARY : this.contentColor
+  }
+
   @Builder
   private Action(id: string) {
     if (this.actionsById.has(id)) {
       Button({ type: ButtonType.Capsule, stateEffect: false }) {
         Column({ space: LABEL_GAP }) {
           SymbolGlyph(this.actionsById.get(id)!.icon).fontSize(ThemeConstants.FONT_SIZE_H2)
-            .fontColor([this.actionsById.get(id)!.enabled ? this.contentColor : this.disabledContentColor])
+            .fontColor([this.actionColor(id)])
           Text(this.actionsById.get(id)!.label)
-            .fontSize(ThemeConstants.FONT_SIZE_TAG)
-            .fontColor(this.actionsById.get(id)!.enabled ? this.contentColor : this.disabledContentColor)
-            .maxLines(1)
+            .fontSize(this.countText ? ThemeConstants.FONT_SIZE_TINY : ThemeConstants.FONT_SIZE_TAG)
+            .fontColor(this.actionColor(id))
+            .textAlign(TextAlign.Center)
+            .maxLines(this.countText ? 2 : 1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }.justifyContent(FlexAlign.Center)
       }
@@ -113,6 +124,12 @@ export struct KomaSelectionToolbar {
         .height(ThemeConstants.BUTTON_HEIGHT)
         .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM })
       } else {
+        if (this.countText) {
+          Text(this.countText).width(COUNT_WIDTH).maxLines(2).textAlign(TextAlign.Center)
+            .padding({ left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS })
+            .fontSize(ThemeConstants.FONT_SIZE_TAG).fontColor(ThemeConstants.TEXT_SECONDARY)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
         // Read live action state by the same identity as the retained node.
         // Adding or removing a preceding action must not change its callback.
         ForEach(this.actions, (action: KomaSelectionToolbarAction) => { this.Action(action.id) },

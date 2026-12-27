@@ -6,6 +6,7 @@ export struct KomaMenuChip {
   @Param active: boolean = false
   @Param maxWidth: number = 220
   @Param placeholder: boolean = false
+  @Param showIndicator: boolean = true
 
   build() {
     Row({ space: ThemeConstants.SPACE_XS }) {
@@ -17,10 +18,12 @@ export struct KomaMenuChip {
           (this.active ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_PRIMARY))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-      SymbolGlyph($r('sys.symbol.arrowtriangle_down_fill'))
-        .fontSize(9)
-        .fontColor([this.placeholder ? Color.Transparent :
-          (this.active ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_TERTIARY)])
+      if (this.showIndicator) {
+        SymbolGlyph($r('sys.symbol.arrowtriangle_down_fill'))
+          .fontSize(9)
+          .fontColor([this.placeholder ? Color.Transparent :
+            (this.active ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_TERTIARY)])
+      }
     }
     .height(ThemeConstants.ACTION_CHIP_HEIGHT)
     .constraintSize({ maxWidth: this.maxWidth })

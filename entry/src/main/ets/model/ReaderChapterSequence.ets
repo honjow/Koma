@@ -302,14 +302,18 @@ function firstSourceReaderChapter(chapters: ReaderChapterDescriptor[], sourceOrd
   return numbered ?? dated ?? chapters.find((chapter: ReaderChapterDescriptor): boolean => !isRead?.(chapter.id))
 }
 
+/** Source metadata required before a saved manual decision can lift the source lock. */
+export function canRestoreSourceChapterContinuation(group?: string, ordinal?: number): boolean {
+  return (group?.trim().length ?? 0) > 0 && ordinal !== undefined && Number.isFinite(ordinal) && ordinal >= 0
+}
+
 function eligibleForContinuation(chapter: ReaderChapterDescriptor, order?: ReaderChapterOrder): boolean {
   if (chapter.continuationEligible === true) return true
   // Only persisted, explicit false can correct a source lock on an ordinary
   // chapter. A displayed number is insufficient to prove a source ordinal.
-  return chapter.continuationEligible === false && order?.skipAutoContinue?.(chapter.id) === false &&
-    (order.category?.(chapter.id) ?? 'main') === 'main' &&
-    (chapter.readingGroup?.trim().length ?? 0) > 0 && chapter.readingOrder !== undefined &&
-    Number.isFinite(chapter.readingOrder) && chapter.readingOrder >= 0
+  return chapter.continuationEligible === false &&
+    canRestoreSourceChapterContinuation(chapter.readingGroup, chapter.readingOrder) &&
+    order?.skipAutoContinue?.(chapter.id) === false && (order.category?.(chapter.id) ?? 'main') === 'main'
 }
 
 function readingOrder(chapter: ReaderChapterDescriptor): number | undefined {

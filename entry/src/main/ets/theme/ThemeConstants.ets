@@ -36,6 +36,14 @@ export class ThemeConstants {
   static readonly STATUS_MUTED: ResourceColor = '#6C706C'
   static readonly STATUS_DANGER: ResourceColor = '#8B3A34'
   static readonly STATUS_WARNING: ResourceColor = '#8D6A2E'
+  static readonly ORGANIZE_WARNING: ResourceColor = $r('app.color.koma_organize_warning')
+  static readonly ORGANIZE_SUCCESS: ResourceColor = $r('app.color.koma_organize_success')
+  static readonly ORGANIZE_INFO: ResourceColor = $r('app.color.koma_organize_info')
+  static readonly ORGANIZE_CATEGORY: ResourceColor = $r('app.color.koma_organize_category')
+  static readonly ORGANIZE_WARNING_FILL: ResourceColor = $r('app.color.koma_organize_warning_fill')
+  static readonly ORGANIZE_SUCCESS_FILL: ResourceColor = $r('app.color.koma_organize_success_fill')
+  static readonly ORGANIZE_INFO_FILL: ResourceColor = $r('app.color.koma_organize_info_fill')
+  static readonly ORGANIZE_CATEGORY_FILL: ResourceColor = $r('app.color.koma_organize_category_fill')
   static readonly SHADOW_CARD: ResourceColor = '#1A000000'
   static readonly SHADOW_PROMINENT: ResourceColor = '#26000000'
 

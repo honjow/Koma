@@ -118,7 +118,9 @@ const localizedStrings = {
 
 global.ObservedV2 = target => target
 global.Trace = () => {}
-const workbench = loadModel('model/ChapterOrderWorkbenchState.ets', { '../i18n/AppStrings': localizedStrings, './ChapterOrderTidy': tidy })
+const workbench = loadModel('model/ChapterOrderWorkbenchState.ets', {
+  '../i18n/AppStrings': localizedStrings, './ChapterOrderTidy': tidy, './ReaderChapterSequence': reading,
+})
 
 const service = loadModel('readerTranslation/services/ChapterOrderModelService.ets', {
   '../../i18n/AppStrings': localizedStrings,

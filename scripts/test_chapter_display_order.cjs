@@ -11,10 +11,10 @@ const source = fs.readFileSync(path.join(base, 'components/ChapterListSection.et
 const tree = ts.createSourceFile('chapter.ts', source, ts.ScriptTarget.Latest, true)
 const owner = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'ChapterListSection')
 const names = ['sortedChapterList','filteredChapterList','setSortBasis','setSortDirection','hasActiveFilters',
-  'resetFilters','normalizeMetadataValue','selectedIdsInFilter','reportDisplayOrder','storageSortDirection']
+  'resetFilters','normalizeMetadataValue','selectedIdsInFilter','reportDisplayOrder','storageSortDirection','setEditionFilter']
 const methods = owner.members.filter(n => ts.isMethodDeclaration(n) && names.includes(n.name.getText(tree)))
 const getters = owner.members.filter(n => ts.isGetAccessorDeclaration(n) &&
-  ['sortedChapters', 'sortedChapterIds', 'catalogDirection', 'defaultSortDirection'].includes(n.name.getText(tree)))
+  ['sortedChapters', 'sortedChapterIds', 'catalogDirection', 'defaultSortDirection', 'availableEditions', 'hasEditionFilter'].includes(n.name.getText(tree)))
 const presentation = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'ChapterListPresentation')
 const presentationSource = presentation.getText(tree).replace(/@(?:ObservedV2|Trace)\s+/g,'')
 const motionSource = fs.readFileSync(path.join(base, 'state/LibraryMotion.ets'), 'utf8')
@@ -40,9 +40,9 @@ const chronology = {}
 new Function('exports', ts.transpileModule(fs.readFileSync(path.join(base, 'model/SourceChapterChronology.ets'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText)(chronology)
-new Function('exports','ChapterReadFilter','compareChapterSort','sourceCatalogDirection','UIUtils','filterChapterMetadata',js)(
+new Function('exports','ChapterReadFilter','compareChapterSort','sourceCatalogDirection','UIUtils','filterChapterMetadata','projectReaderChapterOrder',js)(
   exported,readFilter,comparison.compareChapterSort,chronology.sourceCatalogDirection,{ getTarget: value => value },
-  (...args) => reading.filterChapterMetadata(...args))
+  (...args) => reading.filterChapterMetadata(...args), (...args) => reading.projectReaderChapterOrder(...args))
 const SOURCE='source_order', NUMBER='chapter_number', UPLOAD='upload_date', NAME='name', FORWARD='forward', REVERSE='reverse'
 const reading = {}
 new Function('exports', 'require', ts.transpileModule(
@@ -198,4 +198,25 @@ test('reader picker keeps all editions and locked entries while each independent
     chapter('v1a',1,{readingOrder:0,readingGroup:'g1',readingVariantSequence:'zh'})]
   assert.deepEqual(reading.readerChapterPickerChapters(variants).map(c=>c.id),['v1b','v1a','v2'])
   assert.equal(reading.readerChapterPickerChapters(rows).length,rows.length)
+})
+
+test('editions compose with the ordinary chapter filters and reset when requested', () => {
+  const rows = [chapter('one', 1), chapter('notice', 2), chapter('volume', 3, { isRead: true })]
+  const o = make(rows)
+  assert.equal(o.hasEditionFilter, false)
+  o.confirmedOrder = {
+    rank: () => undefined,
+    availableEditions: () => ['serial', 'tankobon'],
+    edition: id => id === 'volume' ? 'tankobon' : undefined,
+  }
+  assert.equal(o.hasEditionFilter, true)
+  o.setEditionFilter('serial')
+  assert.deepEqual(o.sortedChapters.map(row => row.id), ['one', 'notice'])
+  o.setEditionFilter('tankobon')
+  assert.deepEqual(o.sortedChapters.map(row => row.id), ['volume'])
+  o.presentation.readFilter = readFilter.UNREAD
+  assert.deepEqual(o.sortedChapters, [])
+  o.resetFilters()
+  assert.equal(o.hasActiveFilters(), false)
+  assert.deepEqual(o.sortedChapters, rows)
 })

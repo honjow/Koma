@@ -1422,7 +1422,15 @@ export struct MangaDetailPage {
         cloneReaderChapterDescriptor(chapter))
       this.onOpenChapterOrder(new ChapterOrderWorkbenchRoute(this.manga?.title ?? '', catalog,
         (): ReaderChapterOrderCatalog | undefined => this.currentChapterOrderCatalog(),
-        (): void => { this.chapterOrderRevision++ }))
+        (): void => { this.chapterOrderRevision++ }, this.manga === undefined ? undefined : {
+          uri: this.visibleCoverUrl(this.manga),
+          ownerId: this.currentComicId(),
+          sourceId: this.manga.sourceId ?? '',
+          sourceImageId: this.manga.sourceImageId ?? this.manga.id,
+          sourceMangaUrl: this.manga.url ?? '',
+          sourceKind: this.libraryStore?.getComicSummary(this.currentComicId())?.sourceKind,
+          remoteServerId: this.libraryStore?.getComicSummary(this.currentComicId())?.remoteServerId ?? '',
+        }))
       return
     }
     if (this.chrome.suwayomi && this.serverAction(action, this.chrome.suwayomi)) return

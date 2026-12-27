@@ -1,9 +1,10 @@
 import { AppStrings } from '../i18n/AppStrings'
 import type { ChapterOrganizationDraft } from './ChapterOrderLocalStore'
-import type { ChapterCategory, ChapterEdition, ChapterOrganizationOverride } from './ReaderChapterSequence'
+import { ChapterCategory, ChapterEdition, ChapterOrganizationOverride, canRestoreSourceChapterContinuation } from './ReaderChapterSequence'
 import {
   ChapterOrderSnapshot, ChapterOrderSnapshotEntry, chapterOrganization, chapterOrganizationMap,
-  chapterOrganizationRecord, mergeChapterOrganizationOverride, normalizeChapterOrganizationOverrides,
+  chapterOrganizationRecord, classifyChapterTitle, defaultSkipAutoContinue,
+  mergeChapterOrganizationOverride, normalizeChapterOrganizationOverrides,
 } from './ChapterOrderTidy'
 
 // A stable native drag key keeps the mounted row. Its displayed position
@@ -15,6 +16,7 @@ export class ChapterOrderRow {
   @Trace edition: ChapterEdition = 'serial'
   @Trace category: ChapterCategory = 'main'
   @Trace skipAutoContinue: boolean = false
+  @Trace sourceManualOnly: boolean = false
 
   constructor(entry: ChapterOrderSnapshotEntry) {
     this.entry = entry
@@ -26,6 +28,10 @@ export class ChapterOrderRow {
     if (this.edition !== effective.edition) this.edition = effective.edition
     if (this.category !== effective.category) this.category = effective.category
     if (this.skipAutoContinue !== effective.skipAutoContinue) this.skipAutoContinue = effective.skipAutoContinue
+    const sourceManualOnly = this.entry.continuationEligible === false &&
+      !(override?.skipAutoContinue === false && effective.category === 'main' &&
+        canRestoreSourceChapterContinuation(this.entry.readingGroup, this.entry.readingOrder))
+    if (this.sourceManualOnly !== sourceManualOnly) this.sourceManualOnly = sourceManualOnly
   }
 }
 
@@ -40,6 +46,68 @@ export function filterChapterOrderRows(rows: ChapterOrderRow[], filter: ChapterO
   }
   if (filter === 'other_cat') return rows.filter((row: ChapterOrderRow): boolean => row.category !== 'main')
   return rows.filter((row: ChapterOrderRow): boolean => row.edition === filter)
+}
+
+export interface ChapterOrderMetricFindings {
+  jump: string[]
+  edition: string[]
+  noise: string[]
+  category: string[]
+}
+
+export function chapterEditionLabel(edition: ChapterEdition): string {
+  return AppStrings.get('chapter_organize_edition_' + edition)
+}
+
+export function chapterCategoryLabel(category: ChapterCategory): string {
+  return AppStrings.get('chapter_organize_category_' + category)
+}
+
+/** The workbench counts unresolved chapters. It compares consecutive numbered
+ * serial main chapters within each source group, skipping intervening extras. */
+export function chapterOrderMetricFindings(snapshot: ChapterOrderSnapshot,
+  draft: ChapterOrganizationDraft): ChapterOrderMetricFindings {
+  const result: ChapterOrderMetricFindings = { jump: [], edition: [], noise: [], category: [] }
+  const entries = new Map<string, ChapterOrderSnapshotEntry>()
+  snapshot.entries.forEach((entry: ChapterOrderSnapshotEntry): void => { entries.set(entry.id, entry) })
+  const overrides = chapterOrganizationMap(draft.overrides)
+  const previousByGroup = new Map<string, number>()
+  for (const id of draft.orderedIds) {
+    const entry = entries.get(id)
+    if (entry === undefined) continue
+    const override = overrides.get(id)
+    const effective = chapterOrganization(entry, override)
+    const signal = classifyChapterTitle(entry.title)
+    if (effective.edition === 'serial' && signal.edition === 'tankobon') result.edition.push(id)
+    if (effective.category === 'main' && defaultSkipAutoContinue(signal.category) && !effective.skipAutoContinue) {
+      result.noise.push(id)
+    }
+    if (effective.category === 'main' && signal.category !== 'main' &&
+      !defaultSkipAutoContinue(signal.category)) result.category.push(id)
+    if (effective.edition !== 'serial' || effective.category !== 'main' || effective.skipAutoContinue ||
+      signal.edition !== 'serial' || signal.category !== 'main') continue
+    const number = signal.number ?? entry.chapterNumber
+    if (number === undefined || !Number.isFinite(number) || !entry.readingGroup) continue
+    const previous = previousByGroup.get(entry.readingGroup)
+    if (previous !== undefined && number < previous) result.jump.push(id)
+    previousByGroup.set(entry.readingGroup, number)
+  }
+  return result
+}
+
+/** Manual choices stay above suggestions when the user changes adoption.
+ * Replays begin from the analysis snapshot, so unchecking restores that base. */
+export function mergeChapterDraftOverrides(base: Record<string, ChapterOrganizationOverride>,
+  suggestions: Record<string, ChapterOrganizationOverride>,
+  manual: Map<string, ChapterOrganizationOverride>): Record<string, ChapterOrganizationOverride> {
+  const result = chapterOrganizationMap(base)
+  chapterOrganizationMap(suggestions).forEach((value: ChapterOrganizationOverride, id: string): void => {
+    result.set(id, mergeChapterOrganizationOverride(result.get(id), value))
+  })
+  manual.forEach((value: ChapterOrganizationOverride, id: string): void => {
+    result.set(id, mergeChapterOrganizationOverride(result.get(id), value))
+  })
+  return chapterOrganizationRecord(result)
 }
 
 /** Apply selected fields while retaining other decisions in the draft. An
