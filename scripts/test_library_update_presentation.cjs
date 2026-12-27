@@ -4,8 +4,8 @@ const path = require('node:path')
 const ts = require(process.env.KOMA_TYPESCRIPT_PATH || '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const root = path.resolve(__dirname, '..')
 const strings = new Map(JSON.parse(fs.readFileSync(path.join(root, 'entry/src/main/resources/zh_CN/element/string.json'))).string.map(s => [s.name, s.value]))
-function loadModel(name, dependencies = {}) {
-  const source = fs.readFileSync(path.join(root, `entry/src/main/ets/model/${name}.ets`), 'utf8')
+function loadEts(name, dependencies = {}) {
+  const source = fs.readFileSync(path.join(root, `entry/src/main/ets/${name}.ets`), 'utf8')
   const compiled = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
   }).outputText
@@ -16,12 +16,12 @@ function loadModel(name, dependencies = {}) {
   }, moduleInstance.exports)
   return moduleInstance.exports
 }
-const comicModels = loadModel('ComicModels')
+const comicModels = loadEts('model/ComicModels')
 const installedSources = new Map([['source-a', '瓜子漫画'], ['source-b', '包子漫画']])
 const { libraryUpdateComicTitle: title, libraryUpdateFailureText: failureText, libraryUpdateRowSubtitle: subtitle,
   ChapterUpdateGroups } =
-  loadModel('LibraryUpdatePresentation', {
-    './LibraryUpdateReport': loadModel('LibraryUpdateReport'),
+  loadEts('model/LibraryUpdatePresentation', {
+    './LibraryUpdateReport': loadEts('model/LibraryUpdateReport'),
     '../i18n/AppStrings': { AppStrings: { get: key => { assert.ok(strings.has(key), key); return strings.get(key) } } },
     '../sourceRuntime/SourceRuntimeAppRegistry': { sourceDisplayName: (id, fallback) => installedSources.get(id) ?? fallback },
     './ComicModels': comicModels,
@@ -80,8 +80,13 @@ assert.ok(detailStart > 0 && detailEnd > detailStart)
 const detailFunction = ts.transpileModule(detailSource.slice(detailStart, detailEnd), {
   compilerOptions: { target: ts.ScriptTarget.ES2020 },
 }).outputText
-const detail = new Function('MangaStatus', 's', 'comicDisplayAuthor', 'ComicSourceKind', detailFunction + '\nreturn mangaDetailFromComic')(
-  { UNKNOWN: 'unknown' }, key => strings.get(key), comicModels.comicDisplayAuthor, comicModels.ComicSourceKind)
+const { suwayomiTags } = loadEts('remote/SuwayomiModels', {
+  '../model/ComicModels': comicModels,
+  './PrivateLibraryRequest': loadEts('remote/PrivateLibraryRequest'),
+})
+const detail = new Function('MangaStatus', 's', 'comicDisplayAuthor', 'ComicSourceKind', 'suwayomiTags',
+  detailFunction + '\nreturn mangaDetailFromComic')({ UNKNOWN: 'unknown' }, key => strings.get(key),
+  comicModels.comicDisplayAuthor, comicModels.ComicSourceKind, suwayomiTags)
 const registry = { list: () => [{ sourceId: 'source-a', manifestName: ' Komiic ', enabled: false }] }
 assert.equal(detail(comics[0], registry).sourceName, 'Komiic', 'Disabled installed source retains its readable name')
 assert.equal(detail(comics[1], registry).sourceName, strings.get('library_source_package'))

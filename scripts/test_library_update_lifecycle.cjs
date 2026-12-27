@@ -67,6 +67,7 @@ function environment({ restoreFails = false, noPersistence = false } = {}) {
     bindRemoteProgressLibrary() {}, SuwayomiSync: class { bind() {} },
     ComicSourceKind: { LOCAL_FOLDER: "local_folder", KOMGA_REMOTE: "komga_remote", KAVITA_REMOTE: "kavita_remote" },
     applyBackgroundLibraryResults: async () => {},
+    chapterOrderLocalStore: { configure() {} }, // Chapter-order persistence is outside the update lifecycle.
     appSourceWebSessionStore: { configure() {} },
     appSourcePackageManagerCache: { prepare: async () => {}, revalidateInBackground() {} },
     connectLanguageState: () => ({ effectiveLocale: 'zh-CN' }),
@@ -300,6 +301,7 @@ async function main() {
   const records = [{ comicId: 'book', chapterId: 'new-chapter' }]
   const Updates = compile(`export class Updates {
     records = []; loading = true; error = false; failures = { results: [] }; loadRevision = 0;
+    chrome = { scroller: {} }; // The route supplies a native ListScroller.
     viewport = { motion: { reset() {} } }
     displayPage() {}
     getUIContext() { return { getHostContext: () => ({}) } }
