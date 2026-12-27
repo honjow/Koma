@@ -1120,6 +1120,13 @@ export struct KomaTranslationSourcesContent {
     }
   }
 
+  // 行尾槽只转调 @Builder，确保 ArkUI 负责实例化按钮并更新加载状态。
+  @Builder
+  private CodexConnectionCheckButton() {
+    KomaIconButton({ loading: this.checking.includes(''), accessibilityLabel: this.probeLabel(),
+      icon: this.connectionIcon(), action: () => { this.inspectConnection() } })
+  }
+
   @Builder
   private ConnectionFields() {
     Column({ space: ThemeConstants.SPACE_LG }) {
@@ -1193,10 +1200,8 @@ export struct KomaTranslationSourcesContent {
         GroupedListSection({ inModal: this.inModal }) {
           if (this.isCodexSource()) {
             ConciseListRow({ title: t('llm_check_action'), showChevron: false,
-              suffixBuilderParam: () => {
-                KomaIconButton({ loading: this.checking.includes(''), accessibilityLabel: this.probeLabel(),
-                  icon: this.connectionIcon(), action: () => { this.inspectConnection() } })
-              }, action: () => { this.inspectConnection() } })
+              suffixBuilderParam: () => { this.CodexConnectionCheckButton() },
+              action: () => { this.inspectConnection() } })
             ListDivider()
           }
           ConciseListRow({ title: t('llm_model_available'), leadingIcon: $r('sys.symbol.list_square'),
