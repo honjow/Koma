@@ -9,24 +9,66 @@ import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotio
 import { KomaActionButton } from './ui/KomaActionButton'
 import { KomaEmptyState } from './ui/KomaEmptyState'
 import { KomaMenuChip } from './ui/KomaMenuChip'
+import { KomaModalScaffold, komaModalSheetOptions } from './KomaModalScaffold'
+import { ConciseListRow, conciseCardOptions } from './ui/ConciseListRow'
+import { GroupedListSection, ListDivider, SectionHeader } from './ui/GroupedListSection'
 import { MangaDetailSectionTitle } from './MangaDetailHeader'
-import { conciseCardOptions } from './ui/ConciseListRow'
 import { ChapterSortBasis, ChapterSortDirection, MangaChapterDownloadStatus, MangaChapterItem } from '../model/MangaDetailModels'
+import { KomaChipSize, komaTagStyle, komaTagWidth } from '../theme/KomaChipSize'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { common } from '@kit.AbilityKit'
-import { UIContext, UIUtils } from '@kit.ArkUI'
-import { HdsListItemCard, SuffixCustomBuilder } from '@kit.UIDesignKit'
+import { LengthMetrics, UIContext, UIUtils } from '@kit.ArkUI'
+import { HdsListItemCard, SuffixCustomBuilder, TextStyleMode } from '@kit.UIDesignKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { ChapterListPreferencesStore, ChapterReadFilter } from '../model/ChapterListPreferencesStore'
 import { ChapterSortPolicy, compareChapterSort } from '../model/ChapterSortOrder'
 import { chapterCategoryLabel, chapterEditionLabel } from '../model/ChapterOrderWorkbenchState'
-import { ChapterEdition, ChapterMetadataFilter, defaultSkipAutoContinue, ReaderChapterOrder, filterChapterMetadata, previousUnreadChapterIds,
+import { ChapterCategory, ChapterEdition, ChapterMetadataFilter, defaultSkipAutoContinue, ReaderChapterOrder, filterChapterMetadata, previousUnreadChapterIds,
   projectReaderChapterOrder } from '../model/ReaderChapterSequence'
 import { sourceCatalogDirection } from '../model/SourceChapterChronology'
 import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
 export { ChapterReadFilter } from '../model/ChapterListPreferencesStore'
 
 const CHAPTER_MENU_HOLD_MS: number = 380
+// The funnel has a smaller ink box than the adjacent native AI glyph.
+const CHAPTER_FILTER_ICON_SIZE: number = ThemeConstants.FONT_SIZE_META
+const CHAPTER_FILTER_CATEGORIES: ChapterCategory[] = ['main', 'prequel', 'extra', 'volume_extra', 'preview',
+  'notice', 'celebration']
+const CHAPTER_FILTER_EDITIONS: ChapterEdition[] = ['serial', 'tankobon', 'other']
+
+type ChapterBookmarkFilter = 'all' | 'bookmarked' | 'unbookmarked'
+type ChapterFilterKind = 'reading' | 'bookmark' | 'category' | 'edition' | 'language' | 'group'
+
+interface ChapterFilterOption {
+  value: string
+  label: string
+}
+
+interface ChapterFilterDimension {
+  kind: ChapterFilterKind
+  title: string
+  options: ChapterFilterOption[]
+}
+
+interface ConfirmedChapterFilterCatalog {
+  comicId: string
+  categories: ChapterCategory[]
+  editions: ChapterEdition[]
+  chapterIds: Set<string>
+  order?: ReaderChapterOrder
+}
+
+interface ChapterFilterTag {
+  kind: ChapterFilterKind
+  value: string
+  label: string
+}
+
+interface ChapterOrganizationBadge {
+  label: string
+  ink: ResourceColor
+  fill: ResourceColor
+}
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -63,7 +105,11 @@ export class ChapterListPresentation implements ChapterMetadataFilter {
   @Trace languageFilter: string = ''
   @Trace groupFilter: string = ''
   @Trace editionFilter: ChapterEdition | '' = ''
-  @Trace bookmarkFilter: 'all' | 'bookmarked' | 'unbookmarked' = 'all'
+  // Local organization facets are route-local. Reading already resolves confirmed
+  // organization separately, and still consumes the existing language/group preference.
+  @Trace categoryFilters: ChapterCategory[] = []
+  @Trace confirmedFilterCatalog: ConfirmedChapterFilterCatalog | undefined = undefined
+  @Trace bookmarkFilter: ChapterBookmarkFilter = 'all'
   @Trace selectionMode: boolean = false
   readonly selectionControls = new SelectionControls()
   @Trace selectedChapterIds: Set<string> = new Set<string>()
@@ -107,6 +153,7 @@ export struct ChapterListSection {
   @Param chapterOrderAvailable: boolean = false
   @Param confirmedOrder?: ReaderChapterOrder = undefined
   @Event onEditChapterOrder: () => void = () => {}
+  @Event onChapterFiltersDismissed: () => void = () => {}
   @Local private languageState: LanguageState = connectLanguageState()
   @Param presentation: ChapterListPresentation = new ChapterListPresentation()
   @Param scroller: ListScroller = new ListScroller()
@@ -114,6 +161,9 @@ export struct ChapterListSection {
   @Event firstVisibleChapter: () => number = (): number => -1
   @Local private displayedChapters: MangaChapterItem[] = []
   private displayedComicId: string = ''
+  @Local private filtersShown: boolean = false
+  @Local private toolbarWidth: number = 0
+  @Local private filterSheetWidth: number = 0
   private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
   @Local private readStateMenuChapterId: string = ''
   @Local private downloadMenuChapterId: string = ''
@@ -174,8 +224,13 @@ export struct ChapterListSection {
     return direction === ChapterSortDirection.FORWARD ? ChapterSortDirection.REVERSE : ChapterSortDirection.FORWARD
   }
 
-  @Monitor('sortedChapters')
   private reportDisplayOrder(): void {
+    if (this.presentation.selectedChapterIds.size > 0) {
+      const kept = this.selectedIdsInFilter()
+      if (kept.length !== this.presentation.selectedChapterIds.size) {
+        this.presentation.selectedChapterIds = new Set<string>(kept)
+      }
+    }
     // Share the list's own ordering with the route. Selection operations can
     // derive IDs on demand without copying the whole catalog on first layout.
     this.onDisplayOrderChange(this.sortedChapters)
@@ -186,6 +241,7 @@ export struct ChapterListSection {
   // its actual row rectangles. Reuse never starts a new transition.
   @Monitor('sortedChapters')
   private displayChapterRows(): void {
+    this.reportDisplayOrder()
     const next = UIUtils.getTarget(this.sortedChapters)
     const first = this.firstVisibleChapter()
     if (this.displayedComicId !== this.comicId || first < 0) {
@@ -210,23 +266,34 @@ export struct ChapterListSection {
   @Monitor('chapters', 'catalogResolved', 'confirmedOrder')
   private rebuildDataSource(): void {
     this.ensureMetadataFiltersAvailable()
-    if (this.presentation.editionFilter && this.catalogResolved &&
-      (!this.hasEditionFilter || !this.availableEditions.includes(this.presentation.editionFilter))) {
-      this.presentation.editionFilter = ''
-    }
-    if (this.presentation.selectedChapterIds.size > 0) {
-      // A phone progress refresh can rebuild rows during a server preview.
-      // Preserve this selection's identity unless an ID really left the filter.
-      const kept = this.selectedIdsInFilter()
-      if (kept.length !== this.presentation.selectedChapterIds.size) {
-        this.presentation.selectedChapterIds = new Set<string>(kept)
+    if (this.catalogResolved) {
+      const categories = this.availableCategories
+      const editions = this.availableEditions
+      const chapterIds = new Set<string>()
+      if (this.hasCategoryFilter || this.hasEditionFilter || this.presentation.categoryFilters.length > 0) {
+        for (const chapter of this.chapters) chapterIds.add(chapter.id)
       }
+      this.presentation.confirmedFilterCatalog = {
+        comicId: this.comicId, categories, editions, chapterIds, order: this.confirmedOrder,
+      }
+      if (this.presentation.editionFilter &&
+        (!this.hasEditionFilter || !editions.includes(this.presentation.editionFilter))) {
+        this.presentation.editionFilter = ''
+      }
+      const kept = this.presentation.categoryFilters.filter((category: ChapterCategory): boolean =>
+        categories.includes(category))
+      if (kept.length !== this.presentation.categoryFilters.length) this.presentation.categoryFilters = kept
     }
   }
 
   private selectedIdsInFilter(): string[] {
     return Array.from(new Set<string>(this.sortedChapterIds.filter((id: string): boolean =>
       this.presentation.selectedChapterIds.has(id))))
+  }
+
+  private runChapterRowAction(chapterId: string, action: () => void): void {
+    // Rendered rows and open menus can outlive the current filter or mode.
+    if (!this.presentation.selectionMode && this.sortedChapterIdSet.has(chapterId)) action()
   }
 
   private setChapterSelected(chapterId: string, selected: boolean): void {
@@ -247,7 +314,9 @@ export struct ChapterListSection {
     const filtered = this.filteredChapterList()
     if (this.presentation.sortBasis === ChapterSortBasis.SOURCE_ORDER) {
       const order = this.confirmedOrder
-      if (order !== undefined) {
+      // Confirmed ranks use chronological order. Category-only saves keep
+      // the original source array direction, including newest-first catalogs.
+      if (order?.hasCustomSequence?.()) {
         const ordered = projectReaderChapterOrder(filtered, order, (chapter: MangaChapterItem): string => chapter.id)
         const newestFirst = this.storageSortDirection(this.presentation.sortDirection) === ChapterSortDirection.REVERSE
         return newestFirst ? ordered.slice().reverse() : ordered
@@ -281,17 +350,52 @@ export struct ChapterListSection {
     if (this.presentation.readFilter === ChapterReadFilter.DOWNLOADED) {
       filtered = filtered.filter((chapter: MangaChapterItem): boolean => chapter.isDownloaded)
     }
-    if (this.hasEditionFilter && this.presentation.editionFilter) {
+    const edition = this.presentation.editionFilter
+    const categories = this.presentation.categoryFilters
+    if (edition !== '' || categories.length > 0) {
+      const retained = this.retainedFilterCatalog
+      const order = this.catalogResolved ? this.confirmedOrder : retained?.order
+      // During an incomplete refresh, use the last confirmed classifications.
+      // Newly returned IDs must not enter an active edition or category filter.
       filtered = filtered.filter((chapter: MangaChapterItem): boolean =>
-        (this.confirmedOrder?.edition?.(chapter.id) ?? 'serial') === this.presentation.editionFilter)
+        (this.catalogResolved || retained?.chapterIds.has(chapter.id) === true) &&
+        (edition === '' || (order?.edition?.(chapter.id) ?? 'serial') === edition) &&
+        (categories.length === 0 || categories.includes(order?.category?.(chapter.id) ?? 'main')))
     }
     return filterChapterMetadata(filtered, this.presentation)
   }
 
-  private sortLabel(): string {
-    const direction = s(this.storageSortDirection(this.presentation.sortDirection) === ChapterSortDirection.FORWARD
-      ? 'chapter_list_sort_forward' : 'chapter_list_sort_reverse')
-    return s(this.sortBasisLabel(this.presentation.sortBasis)) + ' · ' + direction
+  private sortLabel(compact: boolean = false): string {
+    const forward = this.storageSortDirection(this.presentation.sortDirection) === ChapterSortDirection.FORWARD
+    const basis = s(this.sortBasisLabel(this.presentation.sortBasis))
+    return compact ? `${basis} ${forward ? '↑' : '↓'}` :
+      `${basis} · ${s(forward ? 'chapter_list_sort_forward' : 'chapter_list_sort_reverse')}`
+  }
+
+  @Computed
+  private get showOrganizeAction(): boolean {
+    // The workbench owns the complete catalog, even when the view has zero matches.
+    return this.chapterOrderAvailable && !this.presentation.selectionMode && this.chapters.length > 0
+  }
+
+  @Computed
+  private get compactSortLabel(): boolean {
+    void this.languageState.effectiveLocale
+    if (this.toolbarWidth <= 0) return false
+    const ui = this.getUIContext()
+    const textWidth = (label: string, size: number): number => Math.ceil(ui.px2vp(ui.getMeasureUtils()
+      .measureText({ textContent: label, fontSize: `${size}fp`, fontWeight: FontWeight.Medium })))
+    const sortWidth = textWidth(this.sortLabel(), ThemeConstants.FONT_SIZE_META) +
+      2 * ThemeConstants.SPACE_SM + ThemeConstants.SPACE_XS + 9
+    const filterWidth = textWidth(this.filterButtonLabel(), ThemeConstants.FONT_SIZE_META) +
+      2 * ThemeConstants.SPACE_SM + ThemeConstants.SPACE_XS + CHAPTER_FILTER_ICON_SIZE
+    const organizeWidth = this.showOrganizeAction ?
+      textWidth(s('chapter_order_tidy_short'), ThemeConstants.FONT_SIZE_BODY) +
+        3 * ThemeConstants.SPACE_SM + ThemeConstants.FONT_SIZE_HEADING : 0
+    // Fit the intrinsic widths in the actual detail column, including both
+    // gaps and rounding for native symbols. Only the sort direction shortens.
+    const gaps = (this.showOrganizeAction ? 2 : 1) * ThemeConstants.SPACE_SM
+    return sortWidth + filterWidth + organizeWidth + gaps + 4 > this.toolbarWidth
   }
 
   private sortBasisLabel(basis: ChapterSortBasis): string {
@@ -303,26 +407,39 @@ export struct ChapterListSection {
       case ChapterSortBasis.NAME:
         return 'chapter_list_sort_name'
       default:
-        return 'chapter_list_sort_source_order'
+        return this.confirmedOrder?.hasCustomSequence?.() ?
+          'chapter_list_sort_custom' : 'chapter_list_sort_source_order'
     }
   }
 
-  private filterLabel(): string {
-    if (this.presentation.readFilter === ChapterReadFilter.UNREAD) {
-      return s('chapter_list_filter_unread')
-    }
-    if (this.presentation.readFilter === ChapterReadFilter.READ) {
-      return s('chapter_list_filter_read')
-    }
-    if (this.presentation.readFilter === ChapterReadFilter.DOWNLOADED) {
-      return s('chapter_list_filter_downloaded')
-    }
-    return s('chapter_list_filter_all')
+  private filterButtonLabel(): string {
+    const count = this.activeFilterCount
+    return count === 0 ? s('common_filter') : `${s('common_filter')} · ${count}`
+  }
+
+  private get retainedFilterCatalog(): ConfirmedChapterFilterCatalog | undefined {
+    const catalog = this.presentation.confirmedFilterCatalog
+    return catalog?.comicId === this.comicId ? catalog : undefined
+  }
+
+  @Computed
+  private get availableCategories(): ChapterCategory[] {
+    if (!this.catalogResolved) return this.retainedFilterCatalog?.categories ?? []
+    const actual = this.confirmedOrder?.availableCategories?.() ?? []
+    if (actual.length === 0 && this.chapters.length > 0) return ['main']
+    return CHAPTER_FILTER_CATEGORIES.filter((category: ChapterCategory): boolean => actual.includes(category))
+  }
+
+  @Computed
+  private get hasCategoryFilter(): boolean {
+    return this.availableCategories.some((category: ChapterCategory): boolean => category !== 'main')
   }
 
   @Computed
   private get availableEditions(): ChapterEdition[] {
-    return this.confirmedOrder?.availableEditions?.() ?? []
+    if (!this.catalogResolved) return this.retainedFilterCatalog?.editions ?? []
+    const actual = this.confirmedOrder?.availableEditions?.() ?? []
+    return CHAPTER_FILTER_EDITIONS.filter((edition: ChapterEdition): boolean => actual.includes(edition))
   }
 
   @Computed
@@ -345,25 +462,6 @@ export struct ChapterListSection {
     return edition === undefined || edition === 'serial' ? '' : chapterEditionLabel(edition)
   }
 
-  private setEditionFilter(edition: ChapterEdition | ''): void {
-    this.presentation.editionFilter = edition
-    this.rebuildDataSource()
-  }
-
-  private languageFilterLabel(): string {
-    if (this.presentation.languageFilter.length === 0) {
-      return s('chapter_list_filter_language')
-    }
-    return `${s('chapter_list_filter_language')}: ${this.formatLanguage(this.presentation.languageFilter)}`
-  }
-
-  private groupFilterLabel(): string {
-    if (this.presentation.groupFilter.length === 0) {
-      return s('chapter_list_filter_group')
-    }
-    return `${s('chapter_list_filter_group')}: ${this.presentation.groupFilter}`
-  }
-
   private setSortBasis(basis: ChapterSortBasis): void {
     if (this.presentation.sortBasis === basis) return
     const displayedDirection = this.storageSortDirection(this.presentation.sortDirection)
@@ -378,53 +476,162 @@ export struct ChapterListSection {
     this.savePreferences()
   }
 
-  private setReadFilter(readFilter: ChapterReadFilter): void {
-    this.presentation.readFilter = readFilter
-    this.rebuildDataSource()
-    this.savePreferences()
+  private filterValue(kind: ChapterFilterKind): string {
+    switch (kind) {
+      case 'reading': return this.presentation.readFilter === ChapterReadFilter.ALL ? '' : this.presentation.readFilter
+      case 'bookmark': return this.presentation.bookmarkFilter === 'all' ? '' : this.presentation.bookmarkFilter
+      case 'category': return ''
+      case 'edition': return this.presentation.editionFilter
+      case 'language': return this.presentation.languageFilter
+      case 'group': return this.presentation.groupFilter
+    }
   }
 
-  private setLanguageFilter(language: string): void {
-    this.presentation.languageFilter = language
-    this.rebuildDataSource()
-    this.savePreferences()
+  private filterOptionLabel(kind: ChapterFilterKind, value: string): string {
+    if (value === '') return s('common_all')
+    switch (kind) {
+      case 'reading': return s(`chapter_list_filter_${value}`)
+      case 'bookmark': return s(`chapter_filter_${value}`)
+      case 'category': return chapterCategoryLabel(value as ChapterCategory)
+      case 'edition': return chapterEditionLabel(value as ChapterEdition)
+      case 'language': return this.formatLanguage(value)
+      case 'group': return value
+    }
   }
 
-  private setGroupFilter(group: string): void {
-    this.presentation.groupFilter = group
-    this.rebuildDataSource()
-    this.savePreferences()
+  private filterDimension(kind: ChapterFilterKind, heading: string, values: string[]): ChapterFilterDimension {
+    const options = [''].concat(values).map((value: string): ChapterFilterOption =>
+      ({ value, label: this.filterOptionLabel(kind, value) }))
+    return { kind, title: s(heading), options }
   }
 
-  private hasActiveFilters(): boolean {
-    return this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER ||
-      this.presentation.sortDirection !== this.defaultSortDirection ||
-      this.presentation.readFilter !== ChapterReadFilter.ALL ||
-      this.presentation.languageFilter.length > 0 ||
-      this.presentation.groupFilter.length > 0 || this.presentation.bookmarkFilter !== 'all' ||
-      (this.hasEditionFilter && this.presentation.editionFilter !== '')
+  @Computed
+  private get filterDimensions(): ChapterFilterDimension[] {
+    void this.languageState.effectiveLocale
+    // Options come from the complete catalog, so they're reachable even
+    // when the filters exclude every chapter.
+    const dimensions: ChapterFilterDimension[] = [
+      this.filterDimension('reading', 'library_filter_read_state_title',
+        [ChapterReadFilter.UNREAD, ChapterReadFilter.READ, ChapterReadFilter.DOWNLOADED]),
+      this.filterDimension('bookmark', 'chapter_bookmarks', ['bookmarked', 'unbookmarked']),
+    ]
+    if (this.hasCategoryFilter || (this.presentation.categoryFilters.length > 0 && this.availableCategories.length > 0)) {
+      dimensions.push(this.filterDimension('category', 'chapter_filter_category_multi_heading', this.availableCategories))
+    }
+    if (this.hasEditionFilter) dimensions.push(this.filterDimension('edition', 'chapter_list_filter_edition',
+      this.availableEditions))
+    // A narrowing catalog still needs an independent clear choice for each active facet.
+    const options = this.chapterVariantOptions
+    if (options.languages.length > 1 || this.presentation.languageFilter.length > 0) {
+      dimensions.push(this.filterDimension('language', 'chapter_list_filter_language', options.languages))
+    }
+    if (options.groups.length > 1 || this.presentation.groupFilter.length > 0) {
+      dimensions.push(this.filterDimension('group', 'chapter_list_filter_group', options.groups))
+    }
+    return dimensions
   }
 
-  private shouldShowLanguageFilter(): boolean {
-    return this.presentation.languageFilter.length > 0 || this.chapterVariantOptions.languages.length > 1
+  @Computed
+  private get activeFilterTags(): ChapterFilterTag[] {
+    void this.languageState.effectiveLocale
+    const active: ChapterFilterTag[] = []
+    const kinds: ChapterFilterKind[] = ['reading', 'bookmark', 'category', 'edition', 'language', 'group']
+    for (const kind of kinds) {
+      if (kind === 'category') {
+        for (const category of CHAPTER_FILTER_CATEGORIES) {
+          if (this.presentation.categoryFilters.includes(category)) {
+            active.push({ kind, value: category, label: this.filterOptionLabel(kind, category) })
+          }
+        }
+        continue
+      }
+      const value = this.filterValue(kind)
+      if (value === '') continue
+      const label = this.filterOptionLabel(kind, value)
+      active.push({ kind, value, label: kind === 'group' ? `${s('chapter_list_filter_group')}: ${label}` : label })
+    }
+    return active
   }
 
-  private shouldShowGroupFilter(): boolean {
-    return this.presentation.groupFilter.length > 0 || this.chapterVariantOptions.groups.length > 1
+  @Computed
+  private get activeFilterCount(): number { return this.activeFilterTags.length }
+
+  private categorySelected(value: string): boolean {
+    return value === '' ? this.presentation.categoryFilters.length === 0 :
+      this.presentation.categoryFilters.includes(value as ChapterCategory)
+  }
+
+  private setCategoryFilter(value: string): void {
+    if (value === '') {
+      if (this.presentation.categoryFilters.length === 0) return
+      this.presentation.categoryFilters = []
+    } else {
+      const category = value as ChapterCategory
+      if (this.categorySelected(category)) {
+        this.presentation.categoryFilters = this.presentation.categoryFilters.filter((entry: ChapterCategory): boolean =>
+          entry !== category)
+      } else {
+        if (!this.availableCategories.includes(category)) return
+        this.presentation.categoryFilters = this.presentation.categoryFilters.concat(category)
+      }
+    }
+    this.reportDisplayOrder()
+  }
+
+  private removeFilterTag(tag: ChapterFilterTag): void {
+    if (tag.kind === 'category') {
+      if (this.categorySelected(tag.value)) this.setCategoryFilter(tag.value)
+    } else {
+      this.setFilter(tag.kind, '')
+    }
+  }
+
+  private setFilter(kind: ChapterFilterKind, value: string): void {
+    if (kind === 'category') {
+      this.setCategoryFilter(value)
+      return
+    }
+    if (value === this.filterValue(kind)) return
+    switch (kind) {
+      case 'reading':
+        this.presentation.readFilter = value === '' ? ChapterReadFilter.ALL : value as ChapterReadFilter
+        break
+      case 'bookmark':
+        this.presentation.bookmarkFilter = value === '' ? 'all' : value as ChapterBookmarkFilter
+        break
+      case 'edition':
+        this.presentation.editionFilter = value as ChapterEdition | ''
+        break
+      case 'language':
+        this.presentation.languageFilter = value
+        break
+      case 'group':
+        this.presentation.groupFilter = value
+        break
+    }
+    this.reportDisplayOrder()
+    if (kind !== 'edition') this.savePreferences()
   }
 
   private resetFilters(): void {
-    if (!this.hasActiveFilters()) {
-      return
-    }
-    this.presentation.sortBasis = ChapterSortBasis.SOURCE_ORDER
-    this.presentation.sortDirection = this.defaultSortDirection
     this.presentation.readFilter = ChapterReadFilter.ALL
     this.presentation.languageFilter = ''
     this.presentation.groupFilter = ''
     this.presentation.bookmarkFilter = 'all'
     this.presentation.editionFilter = ''
-    this.rebuildDataSource()
+    this.presentation.categoryFilters = []
+    this.reportDisplayOrder()
+    this.savePreferences()
+  }
+
+  private isCustomSortSelection(): boolean {
+    return this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER ||
+      this.presentation.sortDirection !== this.defaultSortDirection
+  }
+
+  private resetSort(): void {
+    this.presentation.sortBasis = ChapterSortBasis.SOURCE_ORDER
+    this.presentation.sortDirection = this.defaultSortDirection
     this.savePreferences()
   }
 
@@ -543,6 +750,9 @@ export struct ChapterListSection {
   private restorePreferences(): void {
     if (this.presentation.comicId === this.comicId) return
     this.presentation.comicId = this.comicId
+    this.filtersShown = false
+    this.presentation.categoryFilters = []
+    this.presentation.confirmedFilterCatalog = undefined
     this.presentation.editionFilter = ''
     try {
       const value = new ChapterListPreferencesStore(this.getUIContext().getHostContext() as common.UIAbilityContext)
@@ -603,85 +813,134 @@ export struct ChapterListSection {
           .enabled(this.presentation.sortDirection !== this.storageSortDirection(ChapterSortDirection.REVERSE))
           .onClick(() => { this.setSortDirection(this.storageSortDirection(ChapterSortDirection.REVERSE)) })
       }
+      if (this.isCustomSortSelection()) {
+        MenuItem({ content: s('chapter_list_reset_sort') }).onClick((): void => { this.resetSort() })
+      }
     }
   }
 
   @Builder
-  private FilterMenu() {
+  private FilterOptions($$: ChapterFilterDimension, select: (action: () => void) => void) {
     Menu() {
-      MenuItem({ content: s('chapter_list_filter_all') })
-        .onClick(() => {
-          this.setReadFilter(ChapterReadFilter.ALL)
-        })
-      MenuItem({ content: s('chapter_list_filter_unread') })
-        .onClick(() => {
-          this.setReadFilter(ChapterReadFilter.UNREAD)
-        })
-      MenuItem({ content: s('chapter_list_filter_read') })
-        .onClick(() => {
-          this.setReadFilter(ChapterReadFilter.READ)
-        })
-      MenuItem({ content: s('chapter_list_filter_downloaded') })
-        .onClick(() => {
-          this.setReadFilter(ChapterReadFilter.DOWNLOADED)
-        })
+      ForEach($$.options, (option: ChapterFilterOption): void => {
+        MenuItem({ content: option.label })
+          .selected(this.filterValue($$.kind) === option.value)
+          .selectIcon(true)
+          .onClick((): void => { select((): void => { this.setFilter($$.kind, option.value) }) })
+      }, (option: ChapterFilterOption): string => JSON.stringify(option))
     }
   }
 
-  @Builder
-  private BookmarkFilterMenu() {
-    Menu() {
-      MenuItem({ content: s('common_all') }).onClick(() => { this.setBookmarkFilter('all') })
-      MenuItem({ content: s('chapter_filter_bookmarked') }).onClick(() => { this.setBookmarkFilter('bookmarked') })
-      MenuItem({ content: s('chapter_filter_unbookmarked') }).onClick(() => { this.setBookmarkFilter('unbookmarked') })
+  private filterChoiceUsesMenu(dimension: ChapterFilterDimension): boolean {
+    if (dimension.kind !== 'language' && dimension.kind !== 'group') return false
+    const width = this.filterSheetWidth - 2 * (ThemeConstants.LIST_SECTION_INSET + ThemeConstants.SPACE_SM)
+    if (width <= 0) return true
+    const ui = this.getUIContext()
+    let rowWidth = 0
+    let rows = 1
+    // Keep short dynamic choices direct when every label fits in two wrapped rows.
+    // Beyond that, the existing row previews the options and opens the full native menu.
+    for (const option of dimension.options) {
+      const chipWidth = komaTagWidth(ui, option.label)
+      if (/[\r\n]/.test(option.label) || chipWidth > width) return true
+      rowWidth = rowWidth === 0 ? chipWidth : rowWidth + KomaChipSize.TAG_GAP + chipWidth
+      if (rowWidth > width) {
+        rows += 1
+        if (rows > 2) return true
+        rowWidth = chipWidth
+      }
     }
+    return false
   }
 
-  private setBookmarkFilter(value: 'all' | 'bookmarked' | 'unbookmarked'): void {
-    this.presentation.bookmarkFilter = value
-    this.rebuildDataSource()
-    this.savePreferences()
+  private filterChoiceSelected(kind: ChapterFilterKind, value: string): boolean {
+    return kind === 'category' ? this.categorySelected(value) : this.filterValue(kind) === value
+  }
+
+  private filterOptionsPreview(dimension: ChapterFilterDimension): string {
+    const labels = dimension.options.slice(1, 4).map((option: ChapterFilterOption): string => option.label)
+    return labels.join(' · ') + (dimension.options.length > 4 ? ' …' : '')
   }
 
   @Builder
-  private LanguageFilterMenu() {
-    Menu() {
-      MenuItem({ content: s('chapter_list_filter_language_all') })
-        .onClick(() => {
-          this.setLanguageFilter('')
-        })
-      ForEach(this.chapterVariantOptions.languages, (language: string) => {
-        MenuItem({ content: this.formatLanguage(language) })
-          .onClick(() => {
-            this.setLanguageFilter(language)
-          })
-      }, (language: string) => language)
+  private FilterDirectChoices(dimension: ChapterFilterDimension) {
+    Column({ space: ThemeConstants.SPACE_XS }) {
+      Row() {
+        SectionHeader({ title: dimension.title })
+      }
+      .width('100%')
+      // SectionHeader adds eight vp on either side. Align its text with the tag text inset.
+      .padding({ left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS })
+      Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center, space: {
+        main: LengthMetrics.vp(KomaChipSize.TAG_GAP), cross: LengthMetrics.vp(ThemeConstants.SPACE_XS),
+      } }) {
+        ForEach(dimension.options, (option: ChapterFilterOption): void => {
+          Row() {
+            Text(option.label)
+              .attributeModifier(komaTagStyle())
+              .fontColor(this.filterChoiceSelected(dimension.kind, option.value)
+                ? $r('app.color.koma_action_on_accent') : ThemeConstants.TEXT_PRIMARY)
+              .backgroundColor(this.filterChoiceSelected(dimension.kind, option.value)
+                ? ThemeConstants.BRAND_PRIMARY : $r('sys.color.comp_background_tertiary'))
+              .accessibilityLevel('no')
+          }
+          .constraintSize({ minHeight: ThemeConstants.TOUCH_TARGET_SM, maxWidth: '100%' })
+          .alignItems(VerticalAlign.Center)
+          .id(`chapter-filter-${dimension.kind}-${option.value || 'all'}`)
+          .focusable(true)
+          .accessibilityText(option.label)
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilitySelected(this.filterChoiceSelected(dimension.kind, option.value))
+          .onClick((): void => { this.setFilter(dimension.kind, option.value) })
+        }, (option: ChapterFilterOption): string => option.value)
+      }
+      .width('100%')
     }
+    .width('100%')
+    .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM,
+      top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS })
   }
 
   @Builder
-  private EditionFilterMenu() {
-    Menu() {
-      MenuItem({ content: s('chapter_organize_edition_all') }).onClick(() => { this.setEditionFilter('') })
-      ForEach(this.availableEditions, (edition: ChapterEdition): void => {
-        MenuItem({ content: chapterEditionLabel(edition) }).onClick(() => { this.setEditionFilter(edition) })
-      }, (edition: ChapterEdition): string => edition)
-    }
-  }
-
-  @Builder
-  private GroupFilterMenu() {
-    Menu() {
-      MenuItem({ content: s('chapter_list_filter_group_all') })
-        .onClick(() => {
-          this.setGroupFilter('')
-        })
-      ForEach(this.chapterVariantOptions.groups, (group: string) => {
-        MenuItem({ content: group })
-          .onClick(() => {
-            this.setGroupFilter(group)
-          })
-      }, (group: string) => group)
+  private ChapterFiltersSheet() {
+    KomaModalScaffold({
+      title: s('common_filter'),
+      additionalActions: this.activeFilterCount > 0 ? [{
+        content: { label: s('common_reset'), type: TextStyleMode.NORMAL, componentId: 'chapter-filter-reset',
+          isEnabled: true, action: (): void => { this.resetFilters() } },
+      }] : [],
+      onClose: (): void => { this.filtersShown = false },
+    }) {
+      Column({ space: ThemeConstants.SPACE_MD }) {
+        GroupedListSection({ inModal: true }) {
+          ForEach(this.filterDimensions, (dimension: ChapterFilterDimension, index: number): void => {
+            if (index > 0) ListDivider()
+            if (!this.filterChoiceUsesMenu(dimension)) {
+              this.FilterDirectChoices(dimension)
+            } else {
+              ConciseListRow({
+                title: dimension.title,
+                subtitle: this.filterOptionsPreview(dimension),
+                trailingText: this.filterOptionLabel(dimension.kind, this.filterValue(dimension.kind)),
+                trailingDropdown: true,
+                dropdownMenuEnabled: true,
+                dropdownMenuBuilder: (select: (action: () => void) => void): void => {
+                  this.FilterOptions({ kind: dimension.kind, title: dimension.title, options: dimension.options }, select)
+                },
+              })
+            }
+          // ArkUI retains the option builder for an unchanged key. Remount
+          // the row when the complete directory or locale changes its options.
+          }, (dimension: ChapterFilterDimension): string => JSON.stringify(dimension))
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      .padding({ top: ThemeConstants.SPACE_LG, bottom: ThemeConstants.SPACE_LG })
+      .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+        const width = Number(size.width)
+        if (width > 0 && width !== this.filterSheetWidth) this.filterSheetWidth = width
+      })
     }
   }
 
@@ -689,43 +948,43 @@ export struct ChapterListSection {
   private ReadStateMenu(ri: RepeatItem<MangaChapterItem>) {
     Menu() {
       if (this.serverWork) {
-        MenuItem({ content: s('suwayomi_select_chapter') }).onClick(() => {
-          if (this.presentation.selectionMode || !this.sortedChapterIdSet.has(ri.item.id)) return
-          this.presentation.setSelectionMode(true, this.getUIContext())
-          this.setChapterSelected(ri.item.id, true)
-        })
+        MenuItem({ content: s('suwayomi_select_chapter') })
+          .onClick(() => this.runChapterRowAction(ri.item.id, () => {
+            this.presentation.setSelectionMode(true, this.getUIContext())
+            this.setChapterSelected(ri.item.id, true)
+          }))
       }
       if (this.serverDownloadable && this.serverDownloads?.has(ri.item.id)) {
         MenuItem({ content: s(this.serverDownloads?.get(ri.item.id) ? 'suwayomi_delete_download' : 'suwayomi_server_download') })
-          .onClick(() => { this.onServerDownload(ri.item.id, this.serverDownloads?.get(ri.item.id) === true) })
+          .onClick(() => this.runChapterRowAction(ri.item.id, () => {
+            this.onServerDownload(ri.item.id, this.serverDownloads?.get(ri.item.id) === true)
+          }))
       }
       if (this.chapterCommentsAvailable) {
-        MenuItem({ content: s('source_comments_chapter') }).onClick(() => {
-          this.onChapterComments(ri.item.id, ri.item.title)
-        })
+        MenuItem({ content: s('source_comments_chapter') })
+          .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.onChapterComments(ri.item.id, ri.item.title) }))
       }
       MenuItem({ content: s(ri.item.isBookmarked ? 'chapter_bookmark_remove' : 'chapter_bookmark_add') })
-        .onClick(() => { this.onBookmarkChapter(ri.item.id, ri.item.isBookmarked !== true) })
+        .onClick(() => this.runChapterRowAction(ri.item.id, () => {
+          this.onBookmarkChapter(ri.item.id, ri.item.isBookmarked !== true)
+        }))
       MenuItem({ content: s('chapter_list_menu_mark_read') })
-        .onClick(() => {
-          this.onMarkChapterReadState(ri.item.id, true)
-        })
+        .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.onMarkChapterReadState(ri.item.id, true) }))
       MenuItem({ content: s('chapter_list_menu_mark_unread') })
-        .onClick(() => {
-          this.onMarkChapterReadState(ri.item.id, false)
-        })
+        .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.onMarkChapterReadState(ri.item.id, false) }))
       MenuItem({ content: s('chapter_list_menu_mark_previous_read') })
         .enabled(previousUnreadChapterIds(this.chapters, ri.item.id).length > 0)
-        .onClick(() => {
+        .onClick(() => this.runChapterRowAction(ri.item.id, () => {
+          // The anchor must still be actionable; the affected chapters follow the full reading sequence.
           const ids = previousUnreadChapterIds(this.chapters, ri.item.id)
           this.onMarkFilteredChaptersReadState(ids, true, ChapterBatchScope.PREVIOUS)
-        })
+        }))
       if (ri.item.localReadingIndex !== undefined ||
         (ri.item.isDownloaded && (ri.item.downloadStatus === undefined || ri.item.downloadStatus === 'downloaded'))) {
         MenuItem({ content: s('chapter_export_cbz') }).enabled(!this.archiveBusy)
-          .onClick(() => { this.onExportChapter(ri.item.id, false) })
+          .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.onExportChapter(ri.item.id, false) }))
         MenuItem({ content: s('chapter_share_cbz') }).enabled(!this.archiveBusy)
-          .onClick(() => { this.onExportChapter(ri.item.id, true) })
+          .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.onExportChapter(ri.item.id, true) }))
       }
     }
   }
@@ -736,7 +995,7 @@ export struct ChapterListSection {
       title: this.chapters.length === 0 ? s('chapter_list_empty_title') : s('chapter_list_filtered_empty_title'),
       message: this.chapters.length === 0 ? s('chapter_list_empty_message') : s('chapter_list_filtered_empty_message'),
       actionLabel: s('common_reset'),
-      showAction: this.chapters.length > 0 && this.hasActiveFilters(),
+      showAction: this.chapters.length > 0 && this.activeFilterCount > 0,
       action: () => {
         this.resetFilters()
       },
@@ -831,7 +1090,7 @@ export struct ChapterListSection {
         .backgroundColor(Color.Transparent)
         .accessibilityText(s('common_more_actions'))
         .id(`chapter-row-more-${ri.item.id}`)
-        .onClick(() => { if (!this.presentation.selectionMode) this.readStateMenuChapterId = ri.item.id })
+        .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.readStateMenuChapterId = ri.item.id }))
         .bindContextMenu(this.readStateMenuChapterId === ri.item.id, this.ReadStateMenu(ri), komaContextMenuOptions({
           placement: Placement.BottomRight,
           hapticFeedbackMode: HapticFeedbackMode.DISABLED,
@@ -857,17 +1116,18 @@ export struct ChapterListSection {
       if (ri.item.downloadStatus !== undefined) {
         if (this.isPendingDownload(ri.item.downloadStatus!)) {
           MenuItem({ content: s('downloads_cancel_task') })
-            .onClick(() => { this.onRemoveChapterDownload(ri.item.id, true) })
+            .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.onRemoveChapterDownload(ri.item.id, true) }))
         } else {
           if (ri.item.downloadStatus !== 'downloaded') {
-            MenuItem({ content: s('common_retry') }).onClick(() => { this.onDownloadChapter(ri.item.id) })
+            MenuItem({ content: s('common_retry') })
+              .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.onDownloadChapter(ri.item.id) }))
           }
           MenuItem({ content: s(ri.item.downloadStatus === 'downloaded'
             ? 'downloads_action_delete_files' : 'downloads_clear_task') })
-            .onClick(() => { this.onRemoveChapterDownload(ri.item.id, false) })
+            .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.onRemoveChapterDownload(ri.item.id, false) }))
         }
         MenuItem({ content: s(this.serverWork ? 'suwayomi_device_downloads_title' : 'route_downloads_title') })
-          .onClick(() => { RouterHelper.pushDownloads() })
+          .onClick(() => this.runChapterRowAction(ri.item.id, () => { RouterHelper.pushDownloads() }))
       }
     }
   }
@@ -885,7 +1145,7 @@ export struct ChapterListSection {
         .height(ThemeConstants.TOUCH_TARGET_SM)
         .backgroundColor(Color.Transparent)
         .accessibilityText(this.downloadStatusLabel(ri.item.downloadStatus!))
-          .onClick(() => { if (!this.presentation.selectionMode) this.downloadMenuChapterId = ri.item.id })
+          .onClick(() => this.runChapterRowAction(ri.item.id, () => { this.downloadMenuChapterId = ri.item.id }))
         .bindMenu(this.downloadMenuChapterId === ri.item.id, this.ChapterDownloadMenu(ri), komaMenuOptions({
           placement: Placement.BottomRight,
           onDisappear: () => { if (this.downloadMenuChapterId === ri.item.id) this.downloadMenuChapterId = '' },
@@ -905,17 +1165,16 @@ export struct ChapterListSection {
       .enabled(!this.presentation.selectionMode)
       .accessibilityText(s(ri.item.isDownloaded ? 'downloads_status_downloaded' :
         this.serverWork ? 'suwayomi_device_download' : 'manga_detail_action_download_chapter'))
-      .onClick(() => {
-        if (!this.presentation.selectionMode && !ri.item.isDownloaded) {
-          this.onDownloadChapter(ri.item.id)
-        }
-      })
+      .onClick(() => this.runChapterRowAction(ri.item.id, () => {
+        if (!ri.item.isDownloaded) this.onDownloadChapter(ri.item.id)
+      }))
     }
   }
 
   @Builder
-  private OrganizationBadge(label: string, ink: ResourceColor, fill: ResourceColor) {
-    Text(label).fontSize(ThemeConstants.FONT_SIZE_TAG).fontColor(ink).backgroundColor(fill)
+  private OrganizationBadge($$: ChapterOrganizationBadge) {
+    // A recycled row can keep its badge mounted when the saved category changes.
+    Text($$.label).fontSize(ThemeConstants.FONT_SIZE_TAG).fontColor($$.ink).backgroundColor($$.fill)
       .borderRadius(ThemeConstants.RADIUS_ROUND).padding({ left: 6, right: 6, top: 2, bottom: 2 })
       .margin({ right: ThemeConstants.SPACE_XS })
   }
@@ -941,16 +1200,20 @@ export struct ChapterListSection {
       if (this.chapterCategory(ri.item) || this.confirmedOrder?.skipAutoContinue?.(ri.item.id) === true ||
         this.chapterEditionBadge(ri.item)) {
         Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-          if (this.chapterCategory(ri.item)) this.OrganizationBadge(this.chapterCategory(ri.item),
-            this.isMiscChapter(ri.item) ? ThemeConstants.ORGANIZE_WARNING : ThemeConstants.ORGANIZE_CATEGORY,
-            this.isMiscChapter(ri.item) ? ThemeConstants.ORGANIZE_WARNING_FILL : ThemeConstants.ORGANIZE_CATEGORY_FILL)
+          if (this.chapterCategory(ri.item)) {
+            this.OrganizationBadge({
+              label: this.chapterCategory(ri.item),
+              ink: this.isMiscChapter(ri.item) ? ThemeConstants.ORGANIZE_WARNING : ThemeConstants.ORGANIZE_CATEGORY,
+              fill: this.isMiscChapter(ri.item) ? ThemeConstants.ORGANIZE_WARNING_FILL : ThemeConstants.ORGANIZE_CATEGORY_FILL,
+            })
+          }
           if (this.confirmedOrder?.skipAutoContinue?.(ri.item.id) === true) {
-            this.OrganizationBadge(s('chapter_organize_skip_badge'), ThemeConstants.ORGANIZE_WARNING,
-              ThemeConstants.ORGANIZE_WARNING_FILL)
+            this.OrganizationBadge({ label: s('chapter_organize_skip_badge'), ink: ThemeConstants.ORGANIZE_WARNING,
+              fill: ThemeConstants.ORGANIZE_WARNING_FILL })
           }
           if (this.chapterEditionBadge(ri.item)) {
-            this.OrganizationBadge(this.chapterEditionBadge(ri.item), ThemeConstants.ORGANIZE_INFO,
-              ThemeConstants.ORGANIZE_INFO_FILL)
+            this.OrganizationBadge({ label: this.chapterEditionBadge(ri.item), ink: ThemeConstants.ORGANIZE_INFO,
+              fill: ThemeConstants.ORGANIZE_INFO_FILL })
           }
         }.width('100%')
       }
@@ -1002,9 +1265,11 @@ export struct ChapterListSection {
   }
 
   private openChapterMenuFromLongPress(chapterId: string): void {
-    if (this.presentation.selectionMode || this.readStateMenuChapterId.length > 0) return
-    this.readStateMenuChapterId = chapterId
-    playLongPressHaptic()
+    if (this.readStateMenuChapterId.length > 0) return
+    this.runChapterRowAction(chapterId, () => {
+      this.readStateMenuChapterId = chapterId
+      playLongPressHaptic()
+    })
   }
 
   @Builder
@@ -1016,7 +1281,9 @@ export struct ChapterListSection {
         textItem: { customBuilder: () => { this.ChapterContent(ri) } },
         suffixItem: new SuffixCustomBuilder(() => { this.ChapterRowActions(ri) }),
         onClick: () => {
-          if (!this.presentation.selectionMode && this.readStateMenuChapterId !== ri.item.id) this.onOpenChapter(ri.item.id)
+          if (this.readStateMenuChapterId !== ri.item.id) {
+            this.runChapterRowAction(ri.item.id, () => { this.onOpenChapter(ri.item.id) })
+          }
         },
       }))
     }
@@ -1028,82 +1295,93 @@ export struct ChapterListSection {
   }
 
   @Builder
+  private ActiveFilterStrip() {
+    // Reserve room between rows for the hit extension of both neighbors.
+    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center,
+      space: { main: LengthMetrics.vp(KomaChipSize.COMPACT_GAP),
+        cross: LengthMetrics.vp(2 * KomaChipSize.COMPACT_STRIP_HIT_EXTENSION) } }) {
+      ForEach(this.activeFilterTags, (tag: ChapterFilterTag): void => {
+        Row({ space: ThemeConstants.SPACE_XS }) {
+          Text(tag.label)
+            .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(ThemeConstants.BRAND_PRIMARY)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
+          SymbolGlyph($r('sys.symbol.xmark'))
+            .fontSize(ThemeConstants.FONT_SIZE_TAG)
+            .fontWeight(FontWeight.Medium)
+            .fontColor([ThemeConstants.BRAND_PRIMARY])
+            .flexShrink(0)
+            .accessibilityLevel('no')
+        }
+        .height(KomaChipSize.COMPACT_HEIGHT)
+        .padding({ left: KomaChipSize.COMPACT_REMOVABLE_START_PADDING, right: ThemeConstants.SPACE_SM })
+        .borderRadius(ThemeConstants.RADIUS_ROUND)
+        .backgroundColor(ThemeConstants.SOFT_TINT)
+        .constraintSize({ maxWidth: '100%' })
+        // Expand the hit region without turning a secondary tag into a primary action pill.
+        .responseRegion({ x: 0, y: -KomaChipSize.COMPACT_STRIP_HIT_EXTENSION, width: '100%',
+          height: KomaChipSize.COMPACT_STRIP_HIT_HEIGHT })
+        .id(tag.kind === 'category' ? `chapter-list-remove-filter-category-${tag.value}` :
+          `chapter-list-remove-filter-${tag.kind}`)
+        .focusable(true)
+        .accessibilityGroup(true)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityText(this.formatString('chapter_list_remove_filter', [tag.label]))
+        .onClick((): void => { this.removeFilterTag(tag) })
+      }, (tag: ChapterFilterTag): string => `${tag.kind}:${tag.value}`)
+      Row() {
+        Text(s('common_clear'))
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ThemeConstants.TEXT_SECONDARY)
+      }
+      .height(KomaChipSize.COMPACT_HEIGHT)
+      .padding({ left: ThemeConstants.SPACE_XS, right: ThemeConstants.SPACE_XS })
+      .responseRegion({ x: 0, y: -KomaChipSize.COMPACT_STRIP_HIT_EXTENSION, width: '100%',
+        height: KomaChipSize.COMPACT_STRIP_HIT_HEIGHT })
+      .id('chapter-list-clear-filters')
+      .focusable(true)
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .onClick((): void => { this.resetFilters() })
+    }
+    .width('100%')
+  }
+
+  @Builder
   private SectionHeader() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      MangaDetailSectionTitle(this.formatString('chapter_list_title', [this.sortedChapters.length, this.chapters.length]))
-
-      if (this.confirmedOrder !== undefined && !this.presentation.selectionMode) {
-        KomaActionButton({
-          label: s(this.presentation.sortBasis === ChapterSortBasis.SOURCE_ORDER
-            ? 'chapter_order_active' : 'chapter_order_switch'),
-          icon: $r('sys.symbol.list_bullet'), compact: true, kind: 'secondary',
-          action: (): void => {
-            if (this.presentation.sortBasis === ChapterSortBasis.SOURCE_ORDER) this.onEditChapterOrder()
-            else this.setSortBasis(ChapterSortBasis.SOURCE_ORDER)
-          },
-        })
-      }
-
+      MangaDetailSectionTitle(this.activeFilterCount === 0
+        ? this.formatString('chapter_list_title_total', [this.chapters.length])
+        : this.formatString('chapter_list_title', [this.sortedChapters.length, this.chapters.length]))
+      // The sorting and filter anchors stay together on the left. Selected
+      // values wrap below; the action row itself never wraps or scrolls.
       Row({ space: ThemeConstants.SPACE_SM }) {
-        Flex({ wrap: FlexWrap.Wrap }) {
+        Row({ space: ThemeConstants.SPACE_SM }) {
           Row() {
-            KomaMenuChip({ label: this.filterLabel(), active: this.presentation.readFilter !== ChapterReadFilter.ALL })
-          }
-          .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-          .bindMenu(this.FilterMenu(), komaMenuOptions())
-          Row() {
-            KomaMenuChip({ label: s(this.presentation.bookmarkFilter === 'all' ? 'chapter_bookmarks' :
-              this.presentation.bookmarkFilter === 'bookmarked' ? 'chapter_filter_bookmarked' : 'chapter_filter_unbookmarked'),
-              active: this.presentation.bookmarkFilter !== 'all' })
-          }
-          .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-          .bindMenu(this.BookmarkFilterMenu(), komaMenuOptions())
-          if (this.shouldShowLanguageFilter()) {
-            Row() {
-              KomaMenuChip({ label: this.languageFilterLabel(), active: this.presentation.languageFilter.length > 0 })
-            }
-            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-            .bindMenu(this.LanguageFilterMenu(), komaMenuOptions())
-          }
-          if (this.shouldShowGroupFilter()) {
-            Row() {
-              KomaMenuChip({ label: this.groupFilterLabel(), active: this.presentation.groupFilter.length > 0 })
-            }
-            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-            .bindMenu(this.GroupFilterMenu(), komaMenuOptions())
-          }
-          if (this.hasEditionFilter) {
-            Row() {
-              KomaMenuChip({ label: this.presentation.editionFilter ? chapterEditionLabel(this.presentation.editionFilter) :
-                s('chapter_organize_edition_all'), active: this.presentation.editionFilter !== '' })
-            }
-            .id('chapter-list-edition-filter')
-            .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-            .bindMenu(this.EditionFilterMenu(), komaMenuOptions())
-          }
-          Row() {
-            KomaMenuChip({ label: this.sortLabel(), active: this.presentation.sortBasis !== ChapterSortBasis.SOURCE_ORDER ||
-              this.presentation.sortDirection !== this.defaultSortDirection })
-          }
-          .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
-          .bindMenu(this.SortMenu(), komaMenuOptions())
-          if (this.hasActiveFilters()) {
-            KomaActionButton({
-              label: s('common_reset'),
-              kind: 'ghost',
-              compact: true,
-              controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
-              action: () => {
-                this.resetFilters()
-              },
+            KomaMenuChip({
+              label: this.sortLabel(this.compactSortLabel),
+              controlHeight: KomaChipSize.TOOLBAR_HEIGHT,
+              showIndicator: !this.compactSortLabel,
+              active: this.isCustomSortSelection(),
             })
-              .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
           }
-        }
-        .layoutWeight(1)
+          .id('chapter-list-sort')
+          .accessibilityText(this.sortLabel())
+          .bindMenu(this.SortMenu(), komaMenuOptions())
 
-        // Keep the shortcut at the right edge as filters wrap. More also omits chapter actions with no results.
-        if (this.chapterOrderAvailable && !this.presentation.selectionMode && this.sortedChapters.length > 0) {
+          Row() {
+            KomaMenuChip({ label: this.filterButtonLabel(), leadingIcon: $r('sys.symbol.funnel'), showIndicator: false,
+              controlHeight: KomaChipSize.TOOLBAR_HEIGHT,
+              leadingIconSize: CHAPTER_FILTER_ICON_SIZE, leadingIconWeight: FontWeight.Medium, active: this.activeFilterCount > 0, tintedWhenActive: true })
+          }
+          .id('chapter-list-filter')
+          .accessibilityText(this.filterButtonLabel())
+          .onClick((): void => { this.filtersShown = true })
+        }
+        if (this.showOrganizeAction) {
           KomaActionButton({
             componentId: 'chapter-list-ai-order',
             icon: $r('sys.symbol.AI'),
@@ -1111,17 +1389,20 @@ export struct ChapterListSection {
             accessibilityLabel: s('chapter_order_review'),
             kind: 'secondary',
             compact: true,
-            controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
+            controlHeight: KomaChipSize.TOOLBAR_HEIGHT,
             horizontalPadding: ThemeConstants.SPACE_SM,
             fillColor: $r('sys.color.comp_background_tertiary'),
             contentColor: this.confirmedOrder !== undefined ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_PRIMARY,
             action: (): void => { this.onEditChapterOrder() },
           })
-          .margin({ bottom: ThemeConstants.SPACE_SM })
         }
       }
       .width('100%')
-      .alignItems(VerticalAlign.Top)
+      .alignItems(VerticalAlign.Center)
+      .justifyContent(FlexAlign.SpaceBetween)
+      .onSizeChange((_old: SizeOptions, size: SizeOptions): void => { this.toolbarWidth = Number(size.width) })
+
+      if (this.activeFilterCount > 0) this.ActiveFilterStrip()
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
@@ -1165,6 +1446,12 @@ export struct ChapterListSection {
       }
     }
     .width('100%')
+    // Match the library filter: open at the native medium detent and expand for longer filter lists.
+    .bindSheet($$this.filtersShown, this.ChapterFiltersSheet, komaModalSheetOptions({
+      detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false,
+      enableOutsideInteractive: false, scrollSizeMode: ScrollSizeMode.CONTINUOUS,
+      onDisappear: (): void => { this.onChapterFiltersDismissed() },
+    }))
     // The native group owns separators across virtualized, independently
     // clipped cells. Chapter/open/download/selection handlers stay independent.
     .divider({ strokeWidth: 0.5, color: ThemeConstants.DIVIDER,

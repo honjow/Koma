@@ -1,10 +1,11 @@
+import { LengthMetrics } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { ChapterCategory, ChapterEdition, ChapterOrganizationOverride, defaultSkipAutoContinue } from '../model/ReaderChapterSequence'
 import { chapterCategoryLabel, chapterEditionLabel } from '../model/ChapterOrderWorkbenchState'
+import { KomaChipSize, komaTagStyle } from '../theme/KomaChipSize'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaModalScaffold } from './KomaModalScaffold'
 import { GroupedListSection, SectionHeader } from './ui/GroupedListSection'
-import { KomaActionButton } from './ui/KomaActionButton'
 import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
 
 const EDITIONS: ChapterEdition[] = ['serial', 'tankobon', 'other']
@@ -86,12 +87,29 @@ export struct ChapterOrganizeEditSheet {
           }.width('100%').alignItems(HorizontalAlign.Start)
           Column({ space: ThemeConstants.SPACE_XS }) {
             SectionHeader({ title: t('chapter_organize_category_heading') })
-            Flex({ wrap: FlexWrap.Wrap }) {
+            Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center, space: {
+              main: LengthMetrics.vp(KomaChipSize.TAG_GAP), cross: LengthMetrics.vp(ThemeConstants.SPACE_XS),
+            } }) {
               ForEach(CATEGORIES, (category: ChapterCategory) => {
-                KomaActionButton({ label: chapterCategoryLabel(category), compact: true,
-                  kind: this.category === category ? 'primary' : 'secondary',
-                  action: () => { this.setCategory(category) } })
-                  .margin({ right: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS })
+                Row() {
+                  Text(chapterCategoryLabel(category))
+                    .attributeModifier(komaTagStyle())
+                    .wordBreak(WordBreak.BREAK_WORD)
+                    .fontColor(this.category === category ?
+                      $r('app.color.koma_action_on_accent') : ThemeConstants.BRAND_PRIMARY)
+                    .backgroundColor(this.category === category ?
+                      ThemeConstants.BRAND_PRIMARY : $r('sys.color.ohos_id_color_button_normal'))
+                    .accessibilityLevel('no')
+                }
+                // The row owns its entire hit area, including any extra height needed by wrapped labels.
+                .constraintSize({ minHeight: ThemeConstants.TOUCH_TARGET_SM, maxWidth: '100%' })
+                .alignItems(VerticalAlign.Center)
+                .id('chapter-organize-category-' + category)
+                .focusable(true)
+                .accessibilityText(chapterCategoryLabel(category))
+                .accessibilityRole(AccessibilityRoleType.BUTTON)
+                .accessibilitySelected(this.category === category)
+                .onClick(() => { this.setCategory(category) })
               }, (category: ChapterCategory): string => category)
             }.width('100%')
           }.width('100%').alignItems(HorizontalAlign.Start)

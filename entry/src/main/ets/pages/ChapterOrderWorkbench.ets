@@ -36,6 +36,7 @@ import {
   CHAPTER_ORDER_MAX_ENTRIES, ChapterOrderModelError, chapterOrderDoubtText, requestChapterOrderSuggestion,
 } from '../readerTranslation/services/ChapterOrderModelService'
 import { komaAlertOptions, komaCustomDialogOptions, komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
+import { KomaChipSize } from '../theme/KomaChipSize'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { LayoutSafeAreaState, connectLayoutSafeArea } from '../state/LayoutSafeAreaState'
 
@@ -822,10 +823,20 @@ export struct ChapterOrderWorkbench {
 
   @Builder
   private FilterChip(filter: ChapterOrderFilter) {
-    Button({ type: ButtonType.Capsule }) {
-      KomaMenuChip({ label: this.filterLabel(filter), active: this.filter === filter, showIndicator: false })
-    }.id('chapter-order-filter-' + filter).padding(0).backgroundColor(Color.Transparent)
-      .onClick(() => { this.setFilter(filter) })
+    Row() {
+      KomaMenuChip({ label: this.filterLabel(filter), active: this.filter === filter, showIndicator: false,
+        controlHeight: KomaChipSize.COMPACT_HEIGHT })
+        .accessibilityLevel('no-hide-descendants')
+    }
+    // Match the detail's selected-condition surface without changing the rail or its touch targets.
+    .height(KomaChipSize.COMPACT_RAIL_HIT_HEIGHT)
+    .alignItems(VerticalAlign.Center)
+    .id('chapter-order-filter-' + filter)
+    .focusable(true)
+    .accessibilityText(this.filterLabel(filter))
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilitySelected(this.filter === filter)
+    .onClick(() => { this.setFilter(filter) })
   }
 
   @Builder
@@ -833,7 +844,7 @@ export struct ChapterOrderWorkbench {
     Column({ space: ThemeConstants.SPACE_SM }) {
       Row({ space: ThemeConstants.SPACE_SM }) {
         Scroll() {
-          Row({ space: ThemeConstants.SPACE_XS }) {
+          Row({ space: KomaChipSize.COMPACT_GAP }) {
             this.FilterChip('all')
             this.FilterChip('anomaly')
             this.FilterChip('serial')
@@ -847,7 +858,7 @@ export struct ChapterOrderWorkbench {
         .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(FILTER_EDGE_FADE) })
         .layoutWeight(1).align(Alignment.Start)
         KomaActionButton({ componentId: 'chapter-order-batch', kind: this.batch ? 'primary' : 'secondary',
-          compact: true, controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT, isEnabled: this.canEdit,
+          compact: true, controlHeight: KomaChipSize.TOOLBAR_HEIGHT, isEnabled: this.canEdit,
           label: t(this.batch ? 'chapter_organize_batch_done' : 'chapter_organize_batch'),
           action: () => { this.toggleBatch() } })
       }.width('100%')

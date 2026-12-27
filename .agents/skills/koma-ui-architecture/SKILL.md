@@ -51,6 +51,7 @@ description: 为 Koma 界面开发、改版和代码审查查找公共组件、�
 | 章节整理概览 | `KomaDiagnosticHeroCard` | — |
 | 章节整理局部变更 | `KomaChapterChangeCard` | — |
 | 单章整理半模态 | `ChapterOrganizeEditSheet` | — |
+| 标签与章节胶囊 | [`KomaChipSize` 与标签文字样式](../../../entry/src/main/ets/theme/KomaChipSize.ets)，[三档选用](../../../docs/agent-guides/ui-and-navigation.md#胶囊尺寸) | 单章类别选标准标签档，选项行末不加间隔 |
 | 普通列表行 | [`ConciseListRow`](../../../entry/src/main/ets/components/ui/ConciseListRow.ets) | — |
 | 入口列表行 | [`KomaDisclosureListRow`](../../../entry/src/main/ets/components/ui/KomaDisclosureListRow.ets) | — |
 | 分割线 | [`ListDivider`](../../../entry/src/main/ets/components/ui/GroupedListSection.ets) | — |

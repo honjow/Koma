@@ -1166,6 +1166,7 @@ class ResolvedReaderChapterOrder implements ReaderChapterOrder {
   private readonly ranks: Map<string, number>
   private readonly organization: Map<string, ChapterOrganizationOverride>
   private readonly editions: Set<ChapterEdition> = new Set<ChapterEdition>()
+  private readonly categories: Set<ChapterCategory> = new Set<ChapterCategory>()
 
   constructor(sourceId: string, workId: string, ranks: Map<string, number>,
     organization: Map<string, ChapterOrganizationOverride>) {
@@ -1175,6 +1176,7 @@ class ResolvedReaderChapterOrder implements ReaderChapterOrder {
     this.organization = organization
     organization.forEach((entry: ChapterOrganizationOverride): void => {
       if (entry.edition !== undefined) this.editions.add(entry.edition)
+      if (entry.category !== undefined) this.categories.add(entry.category)
     })
   }
 
@@ -1182,6 +1184,9 @@ class ResolvedReaderChapterOrder implements ReaderChapterOrder {
   edition(chapterId: string): ChapterEdition | undefined { return this.organization.get(chapterId)?.edition }
   category(chapterId: string): ChapterCategory | undefined { return this.organization.get(chapterId)?.category }
   skipAutoContinue(chapterId: string): boolean | undefined { return this.organization.get(chapterId)?.skipAutoContinue }
+  // An organization-only record still follows the raw source list and its display direction.
+  hasCustomSequence(): boolean { return this.ranks.size > 0 }
+  availableCategories(): ChapterCategory[] { return Array.from(this.categories) }
   availableEditions(): ChapterEdition[] { return Array.from(this.editions) }
   hasCustomOrganization(): boolean { return this.organization.size > 0 }
 }

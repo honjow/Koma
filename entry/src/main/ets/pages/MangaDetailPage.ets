@@ -74,7 +74,7 @@ import { localFolderArchiveCoverChapter, repairLocalFolderArchiveCover, repairLo
 import { isEpubArchivePath, isPdfArchivePath } from '../import/ImageSortUtils'
 import { selectComicCover, saveComicPersonalization, discardUncommittedComicCover, saveComicCoverEnhancement } from '../model/ComicPersonalization'
 import { appMotion } from '../state/AppMotion'
-import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, LoadingDialogV2, PathShape, UIUtils } from '@kit.ArkUI'
+import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, LoadingDialogV2, PathShape, UIUtils, window } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
@@ -82,7 +82,8 @@ import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { uniformTypeDescriptor as utd } from '@kit.ArkData'
 import { systemShare } from '@kit.ShareKit'
 import { MangaDescriptionSection } from '../components/MangaDescriptionSection'
-import { MANGA_TAG_VERTICAL_PADDING, MangaTagsSection } from '../components/MangaTagsSection'
+import { MangaTagsSection } from '../components/MangaTagsSection'
+import { KomaChipSize, komaTagStyle } from '../theme/KomaChipSize'
 import { KomaMenuChip } from '../components/ui/KomaMenuChip'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
@@ -305,8 +306,6 @@ enum DetailEntryStage {
 const DETAIL_ENTRY_SKELETON_SYNOPSIS_WIDTHS: string[] = ['100%', '92%', '68%']
 const DETAIL_ENTRY_SKELETON_NOTES_WIDTHS: string[] = ['68%']
 const DETAIL_ENTRY_SKELETON_UNKNOWN_TAG_WIDTHS: number[] = [50, 58, 46]
-const DETAIL_ENTRY_SKELETON_UNKNOWN_TAG_HEIGHT: number =
-  ThemeConstants.LINE_HEIGHT_CAPTION + MANGA_TAG_VERTICAL_PADDING * 2
 const DETAIL_ENTRY_SKELETON_MAX_TAGS: number = 12
 const DETAIL_ENTRY_SKELETON_CHAPTER_WIDTHS: string[] = ['52%', '46%', '57%']
 const DETAIL_ENTRY_SKELETON_CHAPTER_ROW_HEIGHT: number = ThemeConstants.TOUCH_TARGET_SM + ThemeConstants.SPACE_MD
@@ -5329,6 +5328,31 @@ export struct MangaDetailPage {
     return Math.max(320, Math.min(1600, Math.ceil(this.getUIContext().vp2px(edge) / 128) * 128))
   }
 
+  private restoreChapterFilterStatusBar(): void {
+    if (deviceInfo.deviceType === '2in1') return
+    const ui = this.getUIContext()
+    const mount = this.detailMountGeneration
+    // Native sheet dismissal can reset the foreground after the destination's
+    // style was applied. Restore the active detail's resource on its next frame.
+    ui.postFrameCallback(new DetailBodyAfterFrame((): void => {
+      if (mount !== this.detailMountGeneration || !this.chrome.visible || !this.detailForeground.active) return
+      try {
+        const windowName = ui.getWindowName()
+        if (windowName === undefined) return
+        // Window takes #AARRGGBB, while ColorMetrics.color is an ArkUI rgba string.
+        const color = componentColor(ThemeConstants.TEXT_PRIMARY, ui)
+        const statusBarContentColor = '#' + [color.alpha, color.red, color.green, color.blue]
+          .map((channel: number): string => channel.toString(16).padStart(2, '0')).join('')
+        void window.findWindow(windowName).setWindowSystemBarProperties({ statusBarContentColor })
+          .catch((error: Error): void => {
+            DiagnosticLogger.exception('manga_detail_page', 'chapter_filter_status_bar_restore_failed', error)
+          })
+      } catch (error) {
+        DiagnosticLogger.exception('manga_detail_page', 'chapter_filter_status_bar_restore_failed', error as Error)
+      }
+    }))
+  }
+
   private backdropFadeStart(): string {
     // Transparent black interpolates through grey on a light page. Keep the
     // theme background's RGB at both ends; only its alpha changes. The taller
@@ -5463,31 +5487,29 @@ export struct MangaDetailPage {
             ForEach(this.manga?.tags?.slice(0, DETAIL_ENTRY_SKELETON_MAX_TAGS) ?? [], (tag: string, index: number) => {
               // Keep the tag's actual text layout without exposing its label during loading.
               Text(tag)
-                .fontSize(ThemeConstants.FONT_SIZE_META)
-                .fontWeight(FontWeight.Medium)
+                .attributeModifier(komaTagStyle())
                 .fontColor(Color.Transparent)
-                .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
-                  top: MANGA_TAG_VERTICAL_PADDING, bottom: MANGA_TAG_VERTICAL_PADDING })
-                .borderRadius(ThemeConstants.RADIUS_ROUND)
                 .backgroundColor(ThemeConstants.DIVIDER)
                 .onAreaChange((_old: Area, area: Area): void => {
                   this.updateDetailSkeletonSweepBlock(`known-tag-${index}`, area)
                 })
                 .onDisAppear((): void => { this.updateDetailSkeletonSweepBlock(`known-tag-${index}`) })
-                .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+                .margin({ right: KomaChipSize.TAG_GAP, bottom: ThemeConstants.SPACE_SM })
             }, (tag: string, index: number): string => `${index}:${tag}`)
           } else {
             ForEach(DETAIL_ENTRY_SKELETON_UNKNOWN_TAG_WIDTHS, (width: number) => {
-              Blank()
+              // Until the labels are known, use one hidden glyph to reserve a natural tag line.
+              Text('字')
+                .attributeModifier(komaTagStyle())
                 .width(width)
-                .height(DETAIL_ENTRY_SKELETON_UNKNOWN_TAG_HEIGHT)
-                .borderRadius(ThemeConstants.RADIUS_ROUND)
+                .maxLines(1)
+                .fontColor(Color.Transparent)
                 .backgroundColor(ThemeConstants.DIVIDER)
                 .onAreaChange((_old: Area, area: Area): void => {
                   this.updateDetailSkeletonSweepBlock(`unknown-tag-${width}`, area)
                 })
                 .onDisAppear((): void => { this.updateDetailSkeletonSweepBlock(`unknown-tag-${width}`) })
-                .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+                .margin({ right: KomaChipSize.TAG_GAP, bottom: ThemeConstants.SPACE_SM })
             }, (width: number): string => `${width}`)
           }
         }
@@ -5502,9 +5524,8 @@ export struct MangaDetailPage {
   }
 
   @Builder
-  private DetailEntrySkeletonFilter(label: string, key: string) {
-    KomaMenuChip({ label, placeholder: true })
-      .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+  private DetailEntrySkeletonFilter(label: string, key: string, icon?: Resource) {
+    KomaMenuChip({ label, placeholder: true, showIndicator: false, leadingIcon: icon })
       .onAreaChange((_old: Area, area: Area): void => { this.updateDetailSkeletonSweepBlock(key, area) })
       .onDisAppear((): void => { this.updateDetailSkeletonSweepBlock(key) })
   }
@@ -5514,11 +5535,11 @@ export struct MangaDetailPage {
     Column() {
       Column({ space: ThemeConstants.SPACE_SM }) {
         MangaDetailSectionTitle(s('chapter_list_heading'))
-        Flex({ wrap: FlexWrap.Wrap }) {
-          this.DetailEntrySkeletonFilter(s('chapter_list_filter_all'), 'filter')
-          this.DetailEntrySkeletonFilter(s('chapter_bookmarks'), 'bookmarks')
-          this.DetailEntrySkeletonFilter(`${s('chapter_list_sort_source_order')} · ${s('chapter_list_sort_forward')}`,
-            'sort')
+        Row({ space: ThemeConstants.SPACE_SM }) {
+          this.DetailEntrySkeletonFilter(`${s('chapter_list_sort_source_order')} ↓`, 'sort')
+          this.DetailEntrySkeletonFilter(s('common_filter'), 'filter', $r('sys.symbol.funnel'))
+          Blank().layoutWeight(1)
+          this.DetailEntrySkeletonFilter(s('chapter_order_tidy_short'), 'organize', $r('sys.symbol.AI'))
         }
         .width('100%')
         .accessibilityLevel('no-hide-descendants')
@@ -5674,6 +5695,7 @@ export struct MangaDetailPage {
         chapterOrderAvailable: this.chrome.chapterOrderReviewAvailable,
         confirmedOrder: this.confirmedChapterOrder,
         onEditChapterOrder: (): void => { this.runTitleAction(MangaDetailTitleAction.REVIEW_CHAPTER_ORDER) },
+        onChapterFiltersDismissed: (): void => { this.restoreChapterFilterStatusBar() },
         onDisplayOrderChange: (chapters: MangaChapterItem[]) => { this.chrome.displayedChapters = chapters },
         archiveBusy: this.chapterArchiveBusy,
         chapters: this.chapters,

@@ -1,9 +1,8 @@
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
+import { KomaChipSize, komaTagStyle } from '../theme/KomaChipSize'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { MangaDetailSectionTitle } from './MangaDetailHeader'
-
-export const MANGA_TAG_VERTICAL_PADDING: number = 7
 
 function s(name: string): string {
   return AppStrings.get(name)
@@ -27,14 +26,10 @@ export struct MangaTagsSection {
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.tags, (tag: string) => {
             Text(tag)
-              .fontSize(ThemeConstants.FONT_SIZE_META)
-              .fontWeight(FontWeight.Medium)
+              .attributeModifier(komaTagStyle())
               .fontColor(ThemeConstants.BRAND_PRIMARY)
-              .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
-                top: MANGA_TAG_VERTICAL_PADDING, bottom: MANGA_TAG_VERTICAL_PADDING })
-              .borderRadius(ThemeConstants.RADIUS_ROUND)
               .backgroundColor(ThemeConstants.SOFT_TINT)
-              .margin({ right: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_SM })
+              .margin({ right: KomaChipSize.TAG_GAP, bottom: ThemeConstants.SPACE_SM })
               .onClick(() => {
                 this.onTagClick(tag)
               })

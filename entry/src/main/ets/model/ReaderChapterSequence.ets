@@ -46,6 +46,8 @@ export interface ReaderChapterOrder {
   category?(chapterId: string): ChapterCategory | undefined
   // False is an explicit local override. Ordinary defaults return undefined.
   skipAutoContinue?(chapterId: string): boolean | undefined
+  hasCustomSequence?(): boolean
+  availableCategories?(): ChapterCategory[]
   availableEditions?(): ChapterEdition[]
   hasCustomOrganization?(): boolean
 }
