@@ -536,6 +536,28 @@ test('translation configuration serializes reads with atomic secure writes and r
     'A consumer page retained before source creation must not erase the source registry')
   assert.equal(tokenCodec.CodexOAuthTokenCodec.parse((await Store.load({})).textSource().codexTokens).refreshToken,
     rotated.refreshToken)
+  const renameDraft = staleForm.copy()
+  const editedSource = renameDraft.textSource()
+  editedSource.codexTokens = '' // The source editor omits tokens from its draft.
+  editedSource.profile.displayName = 'Renamed Codex'
+  editedSource.profile.sourceRevision += 1
+  await Store.saveSources({}, renameDraft)
+  const reopened = (await Store.load({})).textSource()
+  assert.equal(reopened.profile.sourceProfileId, codex.profile.sourceProfileId)
+  assert.equal(reopened.profile.displayName, 'Renamed Codex')
+  assert.deepEqual(tokenCodec.CodexOAuthTokenCodec.parse(reopened.codexTokens), rotated,
+    'Renaming a source must preserve its latest stored credential')
+  assert.equal(reopened.profile.accountIdentityHash, staleForm.textSource().profile.accountIdentityHash)
+  assert.equal(reopened.profile.sourceRevision, editedSource.profile.sourceRevision)
+
+  const beforeLogout = await Store.load({})
+  await Store.updateSourceTokens({}, codex.profile.sourceProfileId, null)
+  await Store.saveSources({}, beforeLogout)
+  const signedOut = (await Store.load({})).textSource()
+  assert.equal(signedOut.codexTokens, '', 'A stale source save must not restore credentials cleared by logout')
+  assert.equal(signedOut.profile.accountIdentityHash, '')
+  assert.equal(signedOut.profile.sourceRevision, beforeLogout.textSource().profile.sourceRevision + 1)
+
   const removed = await Store.load({}); removed.llmSources = []
   await Store.save({}, removed)
   await assert.rejects(Store.updateSourceTokens({}, codex.profile.sourceProfileId, rotated, tokens.refreshToken), /no longer exists/)

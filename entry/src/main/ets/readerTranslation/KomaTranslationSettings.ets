@@ -324,15 +324,17 @@ export class KomaTranslationSettings {
       if (expectedIdentity.length > 0 && current.configurationIdentity() !== expectedIdentity) {
         throw new Error('comic_translation_configurations_changed')
       }
+      // Keep the stored sources for credential merging when saveSources replaces the list on current.
+      const storedSources = current.llmSources
       const value = preserveConfigurations ? current : draft
       if (preserveSources) {
-        value.llmSources = current.llmSources
+        value.llmSources = storedSources
       } else if (preserveConfigurations) {
         value.llmSources = draft.llmSources
       }
       // Ordinary form saves cannot overwrite a refresh token rotated since the form loaded.
       for (const source of value.llmSources) {
-        const existing = current.llmSources.find((item: KomaTranslationLlmSource): boolean =>
+        const existing = storedSources.find((item: KomaTranslationLlmSource): boolean =>
           item.profile.sourceProfileId === source.profile.sourceProfileId)
         if (source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL &&
           existing?.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL) {
