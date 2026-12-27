@@ -927,7 +927,8 @@ export struct LibraryPage {
 
   private onModernScroll(state: ScrollState): void {
     const body = this.activeModernPane?.offset ?? 0
-    this.modernHeader.scroll(this.modernOuterOffset, body, state === ScrollState.Scroll, this.shelfStatusInset())
+    const headerScroll = this.activeModernPane?.restoring ? ScrollState.Idle : state
+    this.modernHeader.scroll(this.modernOuterOffset, body, headerScroll, this.shelfStatusInset())
     this.onRootScroll(this.modernOuterOffset + body, state)
   }
 
@@ -1006,6 +1007,7 @@ export struct LibraryPage {
     if (previous !== undefined) previous.current = false
     if (next !== undefined) next.current = true
     this.activeModernPane = next
+    this.modernHeader.activePaneScroller = next?.scroller
   }
 
   private syncModernPanes(categories: LibraryModernCategory[]): void {
@@ -4552,9 +4554,6 @@ export struct LibraryPage {
     if (!pane.attached || pane.restoring) return
     pane.offset = offset + this.gridMotion.leading(pane.scroller)
     if (pane !== this.activeModernPane) return
-    // Reflow can recenter the same book several times without a vertical
-    // drag. Rebase each idle offset so the next gesture starts there.
-    if (state === ScrollState.Idle) this.modernHeader.setBodyOffset(pane.offset)
     this.onModernScroll(state)
   }
 

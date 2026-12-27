@@ -133,3 +133,114 @@ for (const [density, missingPx] of [[3.25, 1], [2.375, 1], [3, 0]]) {
     assert.equal(header.docked, false)
   })
 }
+
+for (const compact of [true, false]) {
+  test(`reverse fling follows the actual list offset with compact chrome ${compact}`, () => {
+    const inset = 40
+    const header = new LibraryModernHeaderState()
+    header.setHeader(true, 0, inset)
+    header.setCollapseAllChrome(compact)
+    const pane = { attached: true, offset: 0 }
+    const shelf = Object.assign(new Shelf(), {
+      modernHeader: header, activeModernPane: pane, gridMotion: { leading: () => 0 },
+      modernOuterScroller: { currentOffset: () => ({ yOffset: header.dockTarget() }), isAtEnd: () => true },
+      shelfStatusInset: () => inset, onRootScroll() {},
+    })
+    const scroll = (position, state) => shelf.paneScrolled(pane, position, state)
+    let finishSettle
+    const settle = () => header.settle({ animateTo: (options, apply) => {
+      apply()
+      finishSettle = options.onFinish
+    } }, inset)
+    shelf.outerScrolled(0, ScrollState.Scroll)
+    scroll(500, ScrollState.Scroll)
+    const hide = compact ? header.maxChromeHide() : 0
+    if (compact) assert.equal(hide, 36)
+    assert.equal(header.hideProgress(), compact ? 1 : 0)
+    assert.equal(header.chromeHideOffset, hide)
+    assert.equal(header.railDrop, 0)
+    scroll(400, ScrollState.Idle)
+    pane.restoring = true
+    scroll(100, ScrollState.Fling)
+    pane.restoring = false
+    assert.equal(header.chromeHideOffset, hide)
+    assert.equal(header.railDrop, 0)
+
+    if (compact) {
+      scroll(384, ScrollState.Fling)
+      assert.equal(header.chromeHideOffset, hide - 16)
+      assert.equal(header.hideProgress(), (hide - 16) / hide)
+      // A short fling can stop before the original halfway snap point.
+      settle()
+      assert.equal(header.hideProgress(), 0)
+      assert.equal(header.chromeSettling, true, 'input stays disabled during the final fade-in')
+      finishSettle()
+      assert.equal(header.chromeSettling, false)
+      scroll(470, ScrollState.Scroll)
+      scroll(460, ScrollState.Fling)
+      settle()
+      assert.equal(header.chromeSettling, true)
+      const interruptedFinish = finishSettle
+      header.setCollapseAllChrome(false)
+      assert.equal(header.chromeSettling, false)
+      assert.equal(header.hideProgress(), 0)
+      header.setCollapseAllChrome(true)
+      scroll(470, ScrollState.Scroll)
+      settle()
+      interruptedFinish()
+      assert.equal(header.chromeSettling, true, 'a discarded transition cannot unlock a later one')
+      finishSettle()
+      scroll(600, ScrollState.Scroll)
+      scroll(600 - hide, ScrollState.Fling)
+      assert.equal(header.chromeHideOffset, 0)
+      assert.equal(header.railDrop, 0)
+    }
+    const start = compact ? 600 - hide : 400
+    scroll(start - 8, ScrollState.Fling)
+    assert.equal(header.railDrop, 8)
+    scroll(start - 26, ScrollState.Fling)
+    assert.equal(header.railDrop, 26)
+    scroll(start - LIBRARY_CHIP_ROW_HEIGHT - 1, ScrollState.Fling)
+    assert.equal(header.railDrop, LIBRARY_CHIP_ROW_HEIGHT)
+    assert.equal(header.expandedActions, 1)
+    settle()
+    scroll(700, ScrollState.Idle)
+    scroll(0, ScrollState.Idle)
+    assert.equal(header.railDrop, LIBRARY_CHIP_ROW_HEIGHT)
+    assert.equal(header.chromeHideOffset, 0)
+    scroll(16, ScrollState.Scroll)
+    assert.equal(header.railDrop, LIBRARY_CHIP_ROW_HEIGHT - 16)
+  })
+}
+
+test('compact chrome follows drag and reverse drag over the same distance with or without a status bar', () => {
+  for (const inset of [0, 39]) {
+    const header = new LibraryModernHeaderState()
+    header.setHeader(false, LIBRARY_CHIP_ROW_HEIGHT, inset)
+    header.setCollapseAllChrome(true)
+    const scroll = (body, state = ScrollState.Scroll) => header.scroll(header.dockTarget(), body, state, inset)
+    const travel = header.maxChromeHide()
+    scroll(100, ScrollState.Idle)
+    for (const fraction of [0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0]) {
+      scroll(100 + fraction * travel)
+      assert.equal(header.hideProgress(), fraction)
+    }
+  }
+})
+
+test('leaving the compact dock cancels an in-flight hide even if nested offsets cancel out', () => {
+  const header = new LibraryModernHeaderState()
+  const inset = 39
+  header.setHeader(false, LIBRARY_CHIP_ROW_HEIGHT, inset)
+  header.setCollapseAllChrome(true)
+  const dock = header.dockTarget()
+  header.scroll(dock, 100, ScrollState.Idle, inset)
+  header.scroll(dock, 120, ScrollState.Scroll, inset)
+  header.settle({ animateTo: (_, apply) => apply() }, inset)
+  assert.equal(header.hideProgress(), 1)
+  assert.equal(header.chromeSettling, true)
+
+  header.scroll(dock - 1, 121, ScrollState.Scroll, inset)
+  assert.equal(header.hideProgress(), 0)
+  assert.equal(header.chromeSettling, false)
+})

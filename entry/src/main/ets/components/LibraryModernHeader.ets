@@ -4,7 +4,7 @@ import { resumeLabel } from './ResumeCardContent'
 import { Chip, ChipSize, ColorMetrics, LengthMetrics, SymbolGlyphModifier, UIContext, uiMaterial } from '@kit.ArkUI'
 import { i18n } from '@kit.LocalizationKit'
 import { HdsNavigation, HdsNavigationMenuItemOptions, HdsNavigationTitleBarOptions,
-  HdsNavigationTitleMode } from '@kit.UIDesignKit'
+  HdsNavigationTitleMode, HideMode, NestedScrollInfo } from '@kit.UIDesignKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { ContinueReadingCardViewModel } from '../model/MockLibraryData'
 import type { LibraryViewMode } from '../model/LibraryFilterStore'
@@ -42,6 +42,10 @@ const RAIL_LEFT_PAINT_ROOM = 12
 const ACTION_PAINT_WIDTH = 192
 const ACTION_HANDOFF = 40
 const SEARCH_FADE = 22
+const COMPACT_CHROME_SCROLL_DISTANCE = 36
+const COMPACT_CHROME_LIFT = 18
+// The glass on the native buttons starts just below the status icons.
+const COMPACT_CHROME_STATUS_CLEARANCE = 6
 const REVEAL_THRESHOLD = 20
 const REVEAL_SETTLE_MS = 160
 const CHIP_SCROLL_MS = 240
@@ -67,6 +71,7 @@ interface ShelfToolLabels {
 @ObservedV2
 export class LibraryModernHeaderState {
   @Trace shelfScroller?: Scroller = undefined
+  @Trace activePaneScroller?: Scroller = undefined
   @Trace enabled: boolean = false
   @Trace continueReadingEnabled: boolean = true
   @Trace categories: LibraryModernCategory[] = []
@@ -89,6 +94,7 @@ export class LibraryModernHeaderState {
   @Trace docked: boolean = false
   @Trace collapseAllChrome: boolean = false
   @Trace chromeHideOffset: number = 0
+  @Trace chromeSettling: boolean = false
   @Trace edgeProgress: number = 0
   @Trace pullOffset: number = 0
   @Trace heroExitOffset: number = 0
@@ -100,9 +106,10 @@ export class LibraryModernHeaderState {
   private feedOffset: number = 0
   private bodyOffset: number = 0
   private revealDrop: number = 0
+  private reversingFling: boolean = false
   private dockOffset: number = LIBRARY_CHIP_ROW_HEIGHT
   private inlineTitle: boolean = true
-  private lastStatusInset: number = 0
+  private chromeSettleRevision: number = 0
 
   selectCategory(id: string): void {
     if (this.categoryId === id) return
@@ -113,48 +120,77 @@ export class LibraryModernHeaderState {
   setCollapseAllChrome(enabled: boolean): void {
     if (this.collapseAllChrome === enabled) return
     this.collapseAllChrome = enabled
-    if (!enabled && this.chromeHideOffset !== 0) {
-      this.chromeHideOffset = 0
+    if (!enabled) {
+      this.resetChromeHide()
     }
   }
 
-  maxChromeHide(statusInset: number = this.lastStatusInset): number {
-    return Math.max(LIBRARY_RAIL_HEIGHT, statusInset + LIBRARY_RAIL_HEIGHT)
+  maxChromeHide(): number {
+    return COMPACT_CHROME_SCROLL_DISTANCE
+  }
+
+  hideProgress(): number {
+    return unit(this.chromeHideOffset / this.maxChromeHide())
+  }
+
+  cancelChromeSettle(): void {
+    if (!this.chromeSettling) return
+    this.chromeSettleRevision++
+    this.chromeSettling = false
+  }
+
+  private resetChromeHide(): void {
+    this.cancelChromeSettle()
+    this.chromeHideOffset = 0
   }
 
   setHeader(hasCards: boolean, offset: number, statusInset: number,
     titleHeight: number = LIBRARY_CHIP_ROW_HEIGHT): void {
-    this.lastStatusInset = statusInset
     this.inlineTitle = titleHeight > 0
     this.dockOffset = titleHeight + (hasCards ? LIBRARY_RESUME_CAROUSEL_HEIGHT : 0)
     this.feedOffset = offset
     this.revealDrop = 0
-    if (offset < this.dockOffset) this.chromeHideOffset = 0
+    this.reversingFling = false
+    if (offset < this.dockOffset) {
+      this.resetChromeHide()
+    }
     this.update(statusInset)
   }
 
   setBodyOffset(offset: number): void {
     this.bodyOffset = offset
-    if (offset <= 0 && this.chromeHideOffset !== 0) this.chromeHideOffset = 0
+    this.reversingFling = false
+    if (offset <= 0) {
+      this.resetChromeHide()
+    }
   }
 
-  scroll(offset: number, body: number, drag: boolean, statusInset: number): void {
-    this.lastStatusInset = statusInset
+  scroll(offset: number, body: number, state: ScrollState, statusInset: number): void {
     // A rebased fractional offset must give exactly zero. Rounding a sum
     // before subtracting can leave the visible actions just short of 1.
-    const delta = (offset - this.feedOffset) + (body - this.bodyOffset)
+    const delta = (Math.max(0, offset) - Math.max(0, this.feedOffset)) +
+      (Math.max(0, body) - Math.max(0, this.bodyOffset))
     const wasDocked = this.feedOffset >= this.dockOffset
     const wasChromeHidden = this.chromeHideOffset > 0
     this.feedOffset = offset
     this.bodyOffset = body
-    // Only the first title-bar height of a reverse drag is used to reveal
-    // the tools. On compact windows, continued scrolling also slides the
-    // docked rail and floating controls completely out of the viewport.
+    // Keep the feed position current during layout, but spend only actual
+    // drag and fling deltas on directional hiding and revealing.
+    if (state === ScrollState.Idle) {
+      this.update(statusInset)
+      return
+    }
+    if (delta !== 0) {
+      this.cancelChromeSettle()
+      this.reversingFling = delta < 0 && state === ScrollState.Fling
+    }
+    // Only the first title-bar height after the dock reappears is used
+    // to reveal the tools.
     if (!this.inlineTitle || offset <= this.dockOffset - LIBRARY_CHIP_ROW_HEIGHT) {
       this.revealDrop = 0
-      this.chromeHideOffset = 0
+      this.resetChromeHide()
     } else if (this.collapseAllChrome && offset >= this.dockOffset && body > 0) {
-      const maxHide = this.maxChromeHide(statusInset)
+      const maxHide = this.maxChromeHide()
       if (delta > 0) {
         let rest = delta
         if (this.revealDrop > 0) {
@@ -165,20 +201,20 @@ export class LibraryModernHeaderState {
         if (rest > 0) {
           this.chromeHideOffset = Math.min(maxHide, this.chromeHideOffset + rest)
         }
-      } else if (delta < 0 && (drag || body <= 6)) {
+      } else if (delta < 0) {
         let rest = -delta
         if (this.chromeHideOffset > 0) {
           const used = Math.min(this.chromeHideOffset, rest)
           this.chromeHideOffset -= used
           rest -= used
         }
-        if (rest > 0 && (wasDocked || wasChromeHidden || this.revealDrop > 0) && drag) {
+        if (rest > 0 && (wasDocked || wasChromeHidden || this.revealDrop > 0)) {
           this.revealDrop = Math.min(LIBRARY_CHIP_ROW_HEIGHT, this.revealDrop + rest)
         }
       }
     } else {
-      this.chromeHideOffset = 0
-      if ((wasDocked || this.revealDrop > 0) && (delta > 0 || (delta < 0 && drag))) {
+      this.resetChromeHide()
+      if (wasDocked || this.revealDrop > 0) {
         this.revealDrop = Math.max(0, Math.min(LIBRARY_CHIP_ROW_HEIGHT, this.revealDrop - delta))
       }
     }
@@ -186,13 +222,20 @@ export class LibraryModernHeaderState {
   }
 
   settle(context: UIContext, statusInset: number, outer?: Scroller): void {
-    this.lastStatusInset = statusInset
-    const maxHide = this.maxChromeHide(statusInset)
+    const maxHide = this.maxChromeHide()
+    // A reverse fling has already started revealing the chrome. Finish
+    // in that direction even if the list ran out of distance mid-reveal.
+    const revealing = this.reversingFling
     if (this.collapseAllChrome && this.chromeHideOffset > 0 && this.chromeHideOffset < maxHide) {
-      const target = this.chromeHideOffset >= maxHide / 2 ? maxHide : 0
-      context.animateTo({ duration: REVEAL_SETTLE_MS, curve: Curve.EaseOut }, (): void => {
-        this.chromeHideOffset = target
-      })
+      const target = !revealing && this.chromeHideOffset >= maxHide / 2 ? maxHide : 0
+      const revision = ++this.chromeSettleRevision
+      this.chromeSettling = true
+      context.animateTo({
+        duration: REVEAL_SETTLE_MS, curve: Curve.EaseOut,
+        onFinish: (): void => {
+          if (revision === this.chromeSettleRevision) this.chromeSettling = false
+        },
+      }, (): void => { this.chromeHideOffset = target })
       return
     }
     // On a short server category a pull can leave the outer Scroll between
@@ -207,7 +250,7 @@ export class LibraryModernHeaderState {
     }
     if (this.revealDrop <= 0 || this.revealDrop >= LIBRARY_CHIP_ROW_HEIGHT) return
     context.animateTo({ duration: REVEAL_SETTLE_MS, curve: Curve.EaseOut }, (): void => {
-      this.revealDrop = this.revealDrop >= REVEAL_THRESHOLD ? LIBRARY_CHIP_ROW_HEIGHT : 0
+      this.revealDrop = revealing || this.revealDrop >= REVEAL_THRESHOLD ? LIBRARY_CHIP_ROW_HEIGHT : 0
       this.update(statusInset)
     })
   }
@@ -280,27 +323,41 @@ export struct LibraryModernHeader {
   aboutToAppear(): void {
     this.setActiveCategory(this.state.categoryId)
     this.chipRailDocked = this.state.docked
-    this.state.setCollapseAllChrome(this.collapseAllChrome)
+    this.syncCollapseAllChrome()
     this.updateChipDirection()
     this.state.onCategorySelected = (id: string): void => { this.animateSelection(id) }
   }
 
-  @Monitor('collapseAllChrome')
+  @Monitor('collapseAllChrome', 'selecting')
   private syncCollapseAllChrome(): void {
-    this.state.setCollapseAllChrome(this.collapseAllChrome)
+    // Selection owns its title and hit targets. Leave it with an actionable
+    // shelf header even when selection started from the fully hidden state.
+    this.state.setCollapseAllChrome(this.collapseAllChrome && !this.selecting)
   }
 
-  private effectiveChromeHideOffset(): number {
-    return this.selecting || !this.collapseAllChrome ? 0 : this.state.chromeHideOffset
+  private hideProgress(): number {
+    return this.selecting || !this.collapseAllChrome ? 0 : this.state.hideProgress()
   }
 
-  private chromeFullyHidden(): boolean {
-    const hide = this.effectiveChromeHideOffset()
-    return hide > 0 && hide >= this.state.maxChromeHide(this.topInset)
+  private chromeInteractive(): boolean {
+    return this.hideProgress() === 0 && (this.selecting || !this.collapseAllChrome || !this.state.chromeSettling)
+  }
+
+  private chromeForegroundVisible(): boolean {
+    // Keep the native nodes mounted through the fade. At zero alpha,
+    // remove them from the visible tree so the hidden search has no focus target.
+    return this.hideProgress() < 1 || this.state.chromeSettling
+  }
+
+  private chromeLift(): number {
+    const travel = this.topInset > 0 ? COMPACT_CHROME_STATUS_CLEARANCE : COMPACT_CHROME_LIFT
+    return travel * this.hideProgress()
   }
 
   aboutToDisappear(): void {
     this.revealTicket++
+    // This state outlives the title nodes and their animation callbacks.
+    this.state.cancelChromeSettle()
     this.state.onCategorySelected = (_id: string): void => {}
   }
 
@@ -799,26 +856,26 @@ export struct LibraryModernHeader {
   private readonly expandedSearchAction: HdsNavigationMenuItemOptions = {
     content: { label: AppStrings.get('tab_search'), icon: $r('sys.symbol.magnifyingglass'),
       componentId: 'library-title-search',
-      action: (): void => { if (this.state.expandedActions === 1) this.onSearch() } },
+      action: (): void => { if (this.chromeInteractive() && this.state.expandedActions === 1) this.onSearch() } },
   }
   private readonly dockedSearchAction: HdsNavigationMenuItemOptions = {
     content: { label: AppStrings.get('tab_search'), icon: $r('sys.symbol.magnifyingglass'),
       componentId: 'library-title-docked-search',
-      action: (): void => { if (this.state.singleSearch === 1) this.onSearch() } },
+      action: (): void => { if (this.chromeInteractive() && this.state.singleSearch === 1) this.onSearch() } },
   }
   private readonly updateAction: HdsNavigationMenuItemOptions = {
     content: { label: AppStrings.get('library_updates_title'), icon: $r('sys.symbol.bell'),
       componentId: 'library-title-updates',
-      action: (): void => { if (this.state.expandedActions === 1) this.onUpdates() } },
+      action: (): void => { if (this.chromeInteractive() && this.state.expandedActions === 1) this.onUpdates() } },
   }
   private readonly moreAction: HdsNavigationMenuItemOptions = {
     content: { label: AppStrings.get('common_more_actions'), icon: komaTitleMoreIcon(), componentId: 'library-title-more',
-      action: (): void => { if (this.state.expandedActions === 1) this.onMore() } },
+      action: (): void => { if (this.chromeInteractive() && this.state.expandedActions === 1) this.onMore() } },
   }
   private readonly destinationMoreAction: HdsNavigationMenuItemOptions = {
     content: { label: AppStrings.get('common_more_actions'), icon: komaTitleMoreIcon(),
       componentId: PRIVATE_SHELF_MODERN_MORE_BUTTON,
-      action: (): void => { if (this.state.expandedActions === 1) this.onMore() } },
+      action: (): void => { if (this.chromeInteractive() && this.state.expandedActions === 1) this.onMore() } },
   }
 
   private expandedMenu(): HdsNavigationMenuItemOptions[] {
@@ -833,6 +890,10 @@ export struct LibraryModernHeader {
   private shelfTitleOptions(): HdsNavigationTitleBarOptions {
     const text = componentColor(ThemeConstants.TEXT_PRIMARY, this.getUIContext())
     const color = ColorMetrics.rgba(text.red, text.green, text.blue, this.state.titleOpacity).color
+    const style = this.collapseAllChrome ? komaTitleActionsStyle() : komaTitleBarStyle(color)
+    if (this.collapseAllChrome && style.originalStyle !== undefined) {
+      style.originalStyle.contentStyle = { titleStyle: { mainTitleColor: color } }
+    }
     return {
       avoidLayoutSafeArea: true,
       enableComponentSafeArea: false,
@@ -840,10 +901,10 @@ export struct LibraryModernHeader {
         title: { mainTitle: this.title },
         backIcon: this.showBackButton ? {
           componentId: PRIVATE_BACK_ID,
-          label: AppStrings.get('common_back'), action: (): void => { this.onClose() },
+          label: AppStrings.get('common_back'), action: (): void => { if (this.chromeInteractive()) this.onClose() },
         } : undefined,
       },
-      style: komaTitleBarStyle(color),
+      style: style,
     }
   }
 
@@ -869,42 +930,71 @@ export struct LibraryModernHeader {
     .position({ right: 0, top: 0 })
     .responseRegion({ x: expanded ? 0 : ACTION_PAINT_WIDTH - SEARCH_WIDTH, y: this.topInset,
       width: expanded ? ACTION_PAINT_WIDTH : SEARCH_WIDTH, height: LIBRARY_CHIP_ROW_HEIGHT })
-    .hitTestBehavior(this.actionProgress(expanded) === 1 && this.effectiveChromeHideOffset() === 0 ?
+    .hitTestBehavior(this.actionProgress(expanded) === 1 && this.chromeInteractive() ?
       HitTestMode.Default : HitTestMode.BLOCK_DESCENDANTS)
     .onTouchIntercept((event: TouchEvent): HitTestMode => {
       const point = event.touches[0]
-      if (this.actionProgress(expanded) !== 1 || this.effectiveChromeHideOffset() > 0 ||
+      if (this.actionProgress(expanded) !== 1 || !this.chromeInteractive() ||
         (!expanded && point !== undefined && point.x < ACTION_PAINT_WIDTH - SEARCH_WIDTH)) {
         return HitTestMode.BLOCK_DESCENDANTS
       }
       return HitTestMode.Default
     })
-    .accessibilityLevel(this.actionProgress(expanded) === 1 && this.effectiveChromeHideOffset() === 0 ? 'auto' : 'no-hide-descendants')
-    .visibility(this.actionProgress(expanded) > 0 && !this.chromeFullyHidden() ? Visibility.Visible : Visibility.Hidden)
-    .translate({ x: (expanded ? 36 : 8) * (1 - this.actionProgress(expanded)), y: -this.effectiveChromeHideOffset() })
+    .accessibilityLevel(this.actionProgress(expanded) === 1 && this.chromeInteractive() ? 'auto' : 'no-hide-descendants')
+    .visibility(this.actionProgress(expanded) > 0 && this.chromeForegroundVisible() ? Visibility.Visible : Visibility.Hidden)
+    .translate({ x: (expanded ? 36 : 8) * (1 - this.actionProgress(expanded)), y: -this.chromeLift() })
     .scale({ x: 0.86 + 0.14 * this.actionProgress(expanded), y: 0.86 + 0.14 * this.actionProgress(expanded),
       centerX: '100%', centerY: this.topInset + LIBRARY_CHIP_ROW_HEIGHT / 2 })
-    .opacity(this.actionProgress(expanded))
+    .opacity(this.actionProgress(expanded) * (1 - this.hideProgress()))
+  }
+
+  private compactBackgroundScrollers(): NestedScrollInfo[] {
+    const pane = this.state.activePaneScroller
+    return pane === undefined ? [] : [{ parent: this.shelfScroller, child: pane }]
+  }
+
+  @Builder
+  private CompactChromeBackground() {
+    // HDS keeps the same gradient under the status icons as Browse. The
+    // empty title area follows the nested lists and paints no foreground.
+    HdsNavigation() {}
+      .mode(NavigationMode.Stack).titleMode(HdsNavigationTitleMode.MINI).hideBackButton(true)
+      .titleBar({
+        avoidLayoutSafeArea: true, enableComponentSafeArea: false,
+        content: { title: { mainTitle: '' } },
+        style: komaTitleBarStyle(),
+      })
+      .dynamicHideTitleBar({ hideTitleArea: true, hideBottomBuilder: true, hideStatusBar: false, mode: HideMode.SCROLL_UP })
+      .bindToScrollable(this.state.activePaneScroller === undefined ? [this.shelfScroller] : [])
+      .bindToNestedScrollable(this.compactBackgroundScrollers())
+      .width('100%').height(this.topInset + LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
+      .backgroundColor(Color.Transparent)
+      .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
+      .opacity(this.topInset > 0 ? 1 : 1 - this.hideProgress())
+      .hitTestBehavior(HitTestMode.BLOCK_DESCENDANTS)
+      .accessibilityLevel('no-hide-descendants')
   }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       if (!this.selecting) {
+        if (this.collapseAllChrome) this.CompactChromeBackground()
         HdsNavigation() {}
           .mode(NavigationMode.Stack).titleMode(HdsNavigationTitleMode.MINI)
           .hideBackButton(!this.showBackButton)
           .titleBar(this.shelfTitleOptions())
           .id(this.showBackButton ? PRIVATE_HEADER_ID : '')
           .onAreaChange((): void => this.updateBackReserve())
-          .bindToScrollable([this.shelfScroller])
+          .bindToScrollable(this.collapseAllChrome ? [] : [this.shelfScroller])
           .width('100%').height(this.topInset + LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
           .backgroundColor(Color.Transparent)
           .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
-          .translate({ y: -this.effectiveChromeHideOffset() })
-          .visibility(this.chromeFullyHidden() ? Visibility.Hidden : Visibility.Visible)
-          .hitTestBehavior(this.showBackButton && this.effectiveChromeHideOffset() === 0 ?
-            HitTestMode.Transparent : HitTestMode.None)
-          .accessibilityLevel(!this.chromeFullyHidden() && (this.showBackButton || this.state.titleOpacity > 0) ?
+          .translate({ y: -this.chromeLift() })
+          .opacity(1 - this.hideProgress())
+          .visibility(this.chromeForegroundVisible() ? Visibility.Visible : Visibility.Hidden)
+          .hitTestBehavior(!this.chromeInteractive() ? HitTestMode.BLOCK_DESCENDANTS :
+            this.showBackButton ? HitTestMode.Transparent : HitTestMode.None)
+          .accessibilityLevel(this.chromeInteractive() && (this.showBackButton || this.state.titleOpacity > 0) ?
             'auto' : 'no-hide-descendants')
         this.TitleActions(true)
         this.TitleActions(false)
@@ -926,7 +1016,7 @@ export struct LibraryModernHeader {
       .height(LIBRARY_RAIL_HEIGHT + PAINT_ROOM)
       .clip(true)
       .onTouchIntercept((event: TouchEvent): HitTestMode =>
-        this.effectiveChromeHideOffset() > 0 ? HitTestMode.BLOCK_DESCENDANTS : this.railHitTest(event))
+        this.chromeInteractive() ? this.railHitTest(event) : HitTestMode.BLOCK_DESCENDANTS)
       .parallelGesture(
         PanGesture({ direction: PanDirection.Vertical })
           .onActionStart((): void => { this.railDrag = 0 })
@@ -937,11 +1027,12 @@ export struct LibraryModernHeader {
           .onActionEnd((): void => { this.state.settle(this.getUIContext(), this.topInset) })
           .onActionCancel((): void => { this.state.settle(this.getUIContext(), this.topInset) })
       )
-      .visibility(this.chromeFullyHidden() ? Visibility.Hidden : Visibility.Visible)
-      .accessibilityLevel(this.chromeFullyHidden() ? 'no-hide-descendants' : 'auto')
+      .hitTestBehavior(this.chromeInteractive() ? HitTestMode.Default : HitTestMode.BLOCK_DESCENDANTS)
+      .accessibilityLevel(this.chromeInteractive() ? 'auto' : 'no-hide-descendants')
       .translate({ y: this.topInset + this.state.pullOffset +
-        Math.max(this.selecting ? LIBRARY_CHIP_ROW_HEIGHT : 0, this.state.railDrop) -
-        this.effectiveChromeHideOffset() })
+        Math.max(this.selecting ? LIBRARY_CHIP_ROW_HEIGHT : 0, this.state.railDrop) - this.chromeLift() })
+      .opacity(1 - this.hideProgress())
+      .visibility(this.chromeForegroundVisible() ? Visibility.Visible : Visibility.Hidden)
     }
     .width('100%').height('100%')
     .hitTestBehavior(HitTestMode.Transparent)
