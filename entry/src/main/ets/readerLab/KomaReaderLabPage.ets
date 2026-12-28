@@ -32,10 +32,13 @@ import { ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResoluti
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
 import { LibraryAutomationPreferencesStore } from '../model/LibraryAutomationPreferencesStore'
 import { common } from '@kit.AbilityKit'
+import { pasteboard } from '@kit.BasicServicesKit'
+import { fileIo } from '@kit.CoreFileKit'
+import { image } from '@kit.ImageKit'
 import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { resumeCoverPlaceholder } from '../components/ResumeCardContent'
 import { HdsNavDestination } from '@kit.UIDesignKit'
-import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageSaveHost, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
+import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageSaveChoice, ReaderImageSaveHost, ReaderImageSaveTarget, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
   ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderUnit, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
   ReaderProcessingState } from '@reader-kit/core'
 import { ReaderActivitySink, ReaderAutoReadControlParams, ReaderAutoReadPolicy, ReaderCenterAction, ReaderCropPolicy, ReaderChapterNavigation, ReaderHostAction, ReaderHostActionBadge, ReaderHostSettings, ReaderObservationSink, ReaderPreferenceSink, ReaderHostActions, ReaderMediaActions, ReaderKeepScreenOn, ReaderLabRequest, ReaderLabSurface, ReaderSurface, ReaderTrialLayoutCommit, ReaderTrialWindow,
@@ -247,6 +250,10 @@ export struct KomaReaderLabPage {
   @Event readInitialPage: (work: string, unit: string) => number = () => {
     throw new Error('reader_lab_progress_owner_unavailable')
   }
+  @Event isChapterRead: (work: string, unit: string) => boolean = () => false
+  @Event canSetPageCover: (work: string) => boolean = () => false
+  @Event setPageCover: (work: string, uri: string, current: () => boolean) => Promise<boolean> =
+    async (): Promise<boolean> => false
   @Event persistObserved: (position: ReaderObservedPosition, column: ReaderColumnMode) => void = () => {}
   @Event observeReadingPages: (work: string, chapter: string, pages: number[]) => void = () => {}
   @Event flushObserved: () => void = () => {}
@@ -469,6 +476,10 @@ export struct KomaReaderLabPage {
   // remains the default. The Kit owns the actual auto-read timer.
   @Local private gazeTurnOverride: boolean | null = null
   @Local private autoReadStopRevision: number = 0
+  @Local private autoScrollEnabled: boolean = false
+  @Local private autoScrollSpeed: number = 66
+  @Local private skipReadChapters: boolean = false
+  @Local private pageImageActionBusy: boolean = false
   private turnAssistMenuShown: boolean = false
   @Local private gazeUiState: GazeTurnUiState = {
     tracking: false, phase: GazePhase.CALIBRATING, errorMessage: null
@@ -642,6 +653,7 @@ export struct KomaReaderLabPage {
     this.preparingEntryPreferences = false
     // A replaced entry is a new reading session, even when this component is retained.
     this.translationAutoEnabled = false
+    this.autoScrollEnabled = false
     this.translationRequestedPages = []
     this.translationHiddenPages = []
     this.translationAutoFailedPages = []
@@ -691,6 +703,8 @@ export struct KomaReaderLabPage {
         (page: ReaderPage, cancellation: ReaderCancellation): Promise<ReaderAsset> => adapter.load(page, 'original', cancellation, false))
       this.translationProvider = translation
       const session = new ReaderPagedSession(adapter, translation, adapter, adapter)
+      adapter.skipChapter = (work: string, chapter: string): boolean =>
+        this.skipReadChapters && this.isChapterRead(work, chapter)
       adapter.automaticPaging = (): boolean => this.hostPreferences?.pageMode === 'auto_page'
       adapter.onAutomaticPageSize = (page: ReaderPage): void => { session.reportAutomaticPageSize(page) }
       adapter.onSequenceReady = (): void => {
@@ -1064,19 +1078,28 @@ export struct KomaReaderLabPage {
   private selectTurnAssist(mode: ReaderTurnAssist, params: ReaderAutoReadControlParams): void {
     if (!this.routeActive || !this.labVisibility.foreground || this.readerClosed) return
     if (mode !== 'auto') params.onSetEnabled(false)
+    this.autoScrollEnabled = mode === 'scroll' && this.verticalContinuous()
     this.gazeTurnOverride = mode === 'gaze'
     if (mode === 'gaze' && this.gazeUiState.errorMessage !== null) this.gazePageTurn.stopTracking()
     this.syncEyeGazePageTurn()
     if (mode === 'auto') params.onSetEnabled(true)
   }
 
+  private verticalContinuous(): boolean {
+    const policy = this.session?.displayPolicyForUnit(this.observedCatalogUnit ?? this.unitKey)
+    return policy?.layout === 'continuous' && policy.continuousAxis === 'vertical'
+  }
+
   @Builder
   private HostAutoReadControl(params: ReaderAutoReadControlParams) {
     ReaderTurnAssistControl({
-      mode: params.enabled ? 'auto' : this.gazeRequested() ? 'gaze' : 'off',
+      mode: params.enabled ? 'auto' : this.autoScrollEnabled ? 'scroll' : this.gazeRequested() ? 'gaze' : 'off',
       gazeTracking: this.gazeUiState.tracking,
       controlEnabled: params.active && (params.ready || params.enabled || this.gazeRequested()),
       autoAvailable: params.available,
+      scrollAvailable: params.ready && this.verticalContinuous(),
+      scrollSpeed: this.autoScrollSpeed,
+      onScrollSpeed: (speed: number): void => { this.autoScrollSpeed = speed },
       gazeAvailable: params.ready,
       onSelect: (mode: ReaderTurnAssist): void => { this.selectTurnAssist(mode, params) },
       onMenuVisible: (shown: boolean): void => {
@@ -1100,6 +1123,7 @@ export struct KomaReaderLabPage {
 
   @Monitor('routeActive', 'labVisibility.foreground')
   onChapterActivityChanged(): void {
+    if (!this.routeActive || !this.labVisibility.foreground) this.autoScrollEnabled = false
     // A trip to the extension manager deliberately hides this route.
     // Keep only its explicit chapter request. Every other hide still cancels.
     if (this.managerRequest && this.chapterRequest === this.managerRequest && !this.routeActive) return
@@ -1413,6 +1437,16 @@ export struct KomaReaderLabPage {
       const config = this.adapter?.sessionConfig(position.anchor.unit) ?? null
       if (config !== null) this.catalogHost?.commit(position.anchor.unit, config)
       this.observedCatalogUnit = position.anchor.unit.copy()
+      if (chapterChanged) {
+        this.autoScrollEnabled = false
+        if (this.skipReadChapters) {
+          const unit = position.anchor.unit.copy()
+          setTimeout((): void => {
+            if (this.session === session && this.skipReadChapters && !this.readerClosed &&
+              session.snapshot().unit?.key.equals(unit) === true) session.refreshAdjacency(true)
+          }, 0)
+        }
+      }
       if (chapterChanged) void this.adapter?.retryChapterCatalog(position.anchor.unit)
       if (chapterChanged && !this.chapterBusy) {
         const title = this.adapter?.chapterTitle(position.anchor.unit).trim() ?? ''
@@ -1485,6 +1519,7 @@ export struct KomaReaderLabPage {
   }
 
   private onPolicyChanged(policy: ReaderDisplayPolicy): void {
+    if (policy.layout !== 'continuous' || policy.continuousAxis !== 'vertical') this.autoScrollEnabled = false
     const current = this.hostPreferences
     if (!this.request.preferencesReadWrite || current === null || this.readerClosed || !this.routeActive ||
       !this.labVisibility.foreground || this.session === null) return
@@ -1851,6 +1886,16 @@ export struct KomaReaderLabPage {
 
   private availableHostActions(): ReaderHostAction[] {
     const actions = this.hostActionDispatch.items().concat(this.translationActions())
+    if (this.productionEntry) {
+      actions.push(new ReaderHostAction('skip_read_chapters', AppStrings.get('reader_skip_read_chapters'),
+        !this.chapterBusy, this.skipReadChapters, false, 'reading'))
+      actions.push(new ReaderHostAction('copy_page_image', AppStrings.get('reader_copy_page_image'),
+        !this.pageImageActionBusy, false, false, 'page'))
+      if (this.request.progressReadWrite && this.canSetPageCover(this.unitKey.work)) {
+        actions.push(new ReaderHostAction('set_page_cover', AppStrings.get('reader_set_page_cover'),
+          !this.pageImageActionBusy, false, false, 'page'))
+      }
+    }
     // Re-evaluate at a chapter change. The session's exact unit, not its
     // displayed chapter number, identifies the provider's discussion.
     if (this.currentChapterUnit.length === 0) return actions
@@ -1886,6 +1931,16 @@ export struct KomaReaderLabPage {
   }
 
   private handleHostAction(id: string, source: ReaderUnitKey, navigation: number, index: number): void {
+    if (id === 'skip_read_chapters' && !this.chapterBusy && this.translationTargetCurrent(source, navigation, index)) {
+      this.skipReadChapters = !this.skipReadChapters
+      this.clearBookEnd()
+      this.session?.refreshAdjacency(true)
+      return
+    }
+    if (id === 'copy_page_image' || id === 'set_page_cover') {
+      if (this.translationTargetCurrent(source, navigation, index)) void this.performPageImageAction(id === 'set_page_cover')
+      return
+    }
     if (id === 'chapter_comments') { this.openChapterComments(source, navigation); return }
     if (!id.startsWith('translate_')) { this.hostActionDispatch.request(id, source, navigation, index); return }
     if (!this.translationTargetCurrent(source, navigation, index) || !this.admitTranslationAction()) return
@@ -1934,6 +1989,67 @@ export struct KomaReaderLabPage {
     this.translationErrorPage = -1
     this.translationRevision += 1
     this.refreshTranslationPresentation()
+  }
+
+  private async performPageImageAction(setCover: boolean): Promise<void> {
+    const session = this.session
+    if (session === null || this.pageImageActionBusy) return
+    const snapshot = session.snapshot()
+    const work = snapshot.unit?.key.work
+    if (work === undefined || (setCover && (!this.request.progressReadWrite || !this.canSetPageCover(work)))) return
+    this.pageImageActionBusy = true
+    try {
+      let choice: ReaderImageSaveChoice = 'current'
+      if (snapshot.policy.layout === 'spread' && snapshot.frames.length === 2) {
+        let selected: number
+        try {
+          const result = await this.getUIContext().getPromptAction().showActionMenu({
+            title: setCover ? $r('app.string.reader_set_page_cover') : $r('app.string.reader_copy_page_image'),
+            buttons: [{ text: AppStrings.get('reader_image_left_page'), color: '' },
+              { text: AppStrings.get('reader_image_right_page'), color: '' }],
+          })
+          selected = result.index
+        } catch (_) { return }
+        if (selected !== 0 && selected !== 1) return
+        choice = selected === 0 ? 'left' : 'right'
+      }
+      const target = ReaderImageSaveTarget.from(snapshot, choice)
+      const current = (): boolean => {
+        if (!this.routeActive || !this.labVisibility.foreground || this.readerClosed || this.session !== session || target === null) return false
+        const live = ReaderImageSaveTarget.from(session.snapshot(), choice)
+        return live !== null && live.equals(target)
+      }
+      if (target === null) throw new Error('reader_page_image_not_ready')
+      if (!current()) return
+      if (setCover) {
+        if (!await this.setPageCover(work, target.items[0].uri, current)) return
+      } else {
+        const file = await fileIo.open(target.items[0].uri, fileIo.OpenMode.READ_ONLY)
+        try {
+          const decoder = image.createImageSource(file.fd)
+          try {
+            const pixelMap = await decoder.createPixelMap()
+            try {
+              if (!current()) return
+              const data = pasteboard.createData(pasteboard.MIMETYPE_PIXELMAP, pixelMap)
+            const property = data.getProperty()
+            property.shareOption = pasteboard.ShareOption.LOCALDEVICE
+            data.setProperty(property)
+              await pasteboard.getSystemPasteboard().setData(data)
+            } finally { await pixelMap.release() }
+          } finally { await decoder.release() }
+        } finally { await fileIo.close(file) }
+      }
+      if (current()) komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get(
+        setCover ? 'reader_page_cover_set' : 'reader_page_image_copied') }))
+    } catch (error) {
+      DiagnosticLogger.exception('reader', 'page_image_action_failed', error as Error)
+      if (this.routeActive && this.labVisibility.foreground && this.session === session) {
+        komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('reader_page_image_action_failed') }))
+      }
+    } finally {
+      this.pageImageActionBusy = false
+    }
   }
 
   private translationStatus(): ReaderHostStatus | null {
@@ -2182,6 +2298,9 @@ export struct KomaReaderLabPage {
     if (session === null) return
     this.hostPreferences = next
     this.onWorkDisplayChange(next.displaySettings)
+    if (previous?.pageMode !== next.pageMode || previous?.readingDirection !== next.readingDirection) {
+      this.autoScrollEnabled = false
+    }
     if (previous !== null && previous.eyeGazePageTurnEnabled !== next.eyeGazePageTurnEnabled) {
       this.gazeTurnOverride = null
       if (next.eyeGazePageTurnEnabled) this.autoReadStopRevision += 1
@@ -2407,6 +2526,8 @@ export struct KomaReaderLabPage {
               tapZonePreviewRevision: this.tapZonePreviewRevision,
               autoReadControl: (params: ReaderAutoReadControlParams): void => { this.HostAutoReadControl(params) },
               autoReadStopRevision: this.autoReadStopRevision,
+              autoScrollSpeed: this.autoScrollEnabled && !this.pageImageActionBusy ? this.autoScrollSpeed : 0,
+              onAutoScrollStop: (): void => { this.autoScrollEnabled = false },
               bottomStatusVisible: this.gazeUiState.tracking || this.gazeUiState.errorMessage !== null,
               bottomStatus: (): void => { this.GazeStatus() },
               autoReadPolicy: new ReaderAutoReadPolicy(true,

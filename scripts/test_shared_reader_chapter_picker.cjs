@@ -60,6 +60,29 @@ test('manual picker keeps the complete host catalog and aligned titles', () => {
     [['A', 'Alpha'], ['B', 'Beta'], ['C', 'Gamma']])
 })
 
+test('skip read chapters applies in both directions within the verified sequence and leaves manual choices intact', () => {
+  class ReaderUnitKey {
+    constructor(scope, work, unit) { Object.assign(this, { scope, work, unit }) }
+  }
+  const Adapter = subject('KomaReaderLabAdapter.ets', 'KomaReaderLabAdapter',
+    ['unitId', 'readingChapterIds', 'adjacent', 'chapterChoices'], { ReaderUnitKey, KomaReaderLabChapterChoice: Choice })
+  const adapter = new Adapter()
+  const current = new ReaderUnitKey('koma-local', 'work', 'C')
+  adapter.configs = new Map([[adapter.unitId(current), {
+    chapterIds: ['A', 'B', 'C', 'D', 'E', 'other-edition'], continuationChapterIds: ['A', 'B', 'C', 'D', 'E'],
+  }]])
+  adapter.archiveBookmarks = new Map()
+  adapter.skipChapter = () => false
+  assert.equal(adapter.adjacent({ key: current }, 'next').unit, 'D')
+  const read = new Set(['B', 'D'])
+  adapter.skipChapter = (work, chapter) => work === 'work' && read.has(chapter)
+  assert.equal(adapter.adjacent({ key: current }, 'previous').unit, 'A')
+  assert.equal(adapter.adjacent({ key: current }, 'next').unit, 'E')
+  read.add('E')
+  assert.equal(adapter.adjacent({ key: current }, 'next'), null)
+  assert.deepEqual(Array.from(adapter.chapterChoices(current), value => value.key.unit), ['A', 'B', 'C', 'D', 'E', 'other-edition'])
+})
+
 test('picker opens only for an exact current unit/navigation and dismisses before switching', () => {
   const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
     ['syncChapterControls', 'syncChapterChoices', 'chapterControlLabel', 'openChapterPicker', 'selectChapterFromPicker',

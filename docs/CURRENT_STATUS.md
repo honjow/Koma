@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-28T13:41:44+08:00",
+  "updatedAt": "2026-12-28T20:09:32+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -84,6 +84,28 @@
   "scope": "Koma 应用；当前人类纠正、既定设计和原WIP边界继续有效。 用户本轮明确持续授权197和237本项目验收，无需重复询问：包括唤醒、非通知区解锁、临时常亮、同签候选安装、Koma内验收及结束恢复和释租；197本轮验收和恢复可继续。 用户最新明确197是开发机，后续验收保留最新开发包，不再例行降级回装；临时电源状态仍恢复，数据保护继续。",
   "numberFloor": 486,
   "items": [
+    {
+      "id": "READER_FEATURE_GAP_FIRST_BATCH",
+      "number": 511,
+      "title": "阅读器第一批功能补齐",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
+      "owner": "Koma 阅读器",
+      "priority": "用户选定第一批",
+      "reportedDate": "2026-12-28",
+      "reportedAtSource": "Koma 开发群 g-koma#15，用户选定对标报告第一批。",
+      "registeredAt": "2026-12-28T19:33:00+08:00",
+      "updatedAt": "2026-12-28T20:09:32+08:00",
+      "status": "试用候选已在 197 安装，条漫播放与暂停、跳章开关和封面写入已核对。",
+      "result": "跳过已读沿用现有版别与章序，仅作用于当前阅读会话的相邻章节和预载。条漫翻页辅助提供三档速度及暂停，手动移动、切章或退后台后停止。图片菜单支持复制及设为封面，双页先选要用的一侧。197 正常书架续读进入独立样本，首包自动滚动开关生效但画面静止，修正后正文实际移动，暂停后间隔三秒正文像素一致。跳章开关的勾选已实机读回，独立样本的封面写入从详情的恢复原封面入口读回。 已移出测试作品并删除转入文件，197 恢复原 10000ms 超时和息屏状态，保留试用包。",
+      "remaining": "多章实机跨章、跨应用粘贴图片、双页选择及三档逐档测速待核。Koma 候选尚未发布。",
+      "evidence": [
+        ".hvigor/outputs/reader-first-batch-20261228/197-reinstall/run-metadata.json",
+        ".hvigor/outputs/reader-first-batch-20261228/197-auto-scroll-v2/run-metadata.json",
+        ".hvigor/outputs/reader-first-batch-20261228/197-image-actions-run/skip-selected.png",
+        ".hvigor/outputs/reader-first-batch-20261228/197-cover-readback/layout.json"
+      ]
+    },
     {
       "id": "LIBRARY_RANDOM_READING",
       "number": 510,
@@ -15853,6 +15875,20 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "reader-feature-gap-first-batch-candidate-20261228",
+      "itemId": "READER_FEATURE_GAP_FIRST_BATCH",
+      "at": "2026-12-28T20:09:32+08:00",
+      "kind": "verification",
+      "title": "第一批试用候选与 197 原路径核对",
+      "detail": "default/release 1.8.6(46)，签名校验通过。HAP SHA-256 0e8cd080d10c1c804c16f15bf0fe72e7b7e6ccd32a5e052eae21c3e538cddc7d。共享阅读器使用 81481e1，远端主分支和公共依赖地址均已读回。宿主与共享逻辑回归通过。",
+      "evidence": [
+        ".hvigor/outputs/reader-first-batch-20261228/197-reinstall/run-metadata.json",
+        ".hvigor/outputs/reader-first-batch-20261228/197-auto-scroll-v2/run-metadata.json",
+        ".hvigor/outputs/reader-first-batch-20261228/197-image-actions-run/skip-selected.png",
+        ".hvigor/outputs/reader-first-batch-20261228/197-cover-readback/layout.json"
+      ]
+    },
     {
       "id": "browse-recent-toggle-237-20261228",
       "at": "2026-12-28T13:41:44+08:00",

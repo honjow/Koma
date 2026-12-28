@@ -2617,6 +2617,20 @@
       "name": "reader_turn_assist_auto",
       "value": "자동 페이지 이동"
     },
+    {"name": "reader_skip_read_chapters", "value": "읽은 회차 건너뛰기"},
+    {"name": "reader_auto_scroll_start", "value": "자동 스크롤 시작"},
+    {"name": "reader_auto_scroll_pause", "value": "자동 스크롤 일시 정지"},
+    {"name": "reader_auto_scroll_speed", "value": "자동 스크롤 속도"},
+    {"name": "reader_auto_scroll_slow", "value": "느리게"},
+    {"name": "reader_auto_scroll_normal", "value": "보통"},
+    {"name": "reader_auto_scroll_fast", "value": "빠르게"},
+    {"name": "reader_copy_page_image", "value": "현재 페이지 이미지 복사"},
+    {"name": "reader_set_page_cover", "value": "페이지를 표지로 설정"},
+    {"name": "reader_image_left_page", "value": "왼쪽 페이지"},
+    {"name": "reader_image_right_page", "value": "오른쪽 페이지"},
+    {"name": "reader_page_image_copied", "value": "페이지 이미지를 복사했습니다"},
+    {"name": "reader_page_cover_set", "value": "표지를 설정했습니다"},
+    {"name": "reader_page_image_action_failed", "value": "페이지 이미지를 사용할 수 없습니다"},
     {
       "name": "settings_row_reader_eye_gaze_page_turn_title",
       "value": "눈을 따라가며 페이지 넘기기"

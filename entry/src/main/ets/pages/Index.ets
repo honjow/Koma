@@ -4,6 +4,7 @@ import { SuwayomiSelectionFilters } from './SuwayomiFilters'
 import { SuwayomiWork } from '../model/SuwayomiWork'
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { privateLibraryFailureMessage } from '../model/PrivateLibraryFeedback'
+import { copyCustomCover, discardUncommittedComicCover, saveComicPersonalization } from '../model/ComicPersonalization'
 import { komaDeviceMaterialPreset, komaHdsMaterial, komaBlurDisabled, komaTitleBarStyle } from '../theme/KomaMaterial'
 import { CachedCoverImage } from '../components/CachedCoverImage'
 import { ReadButtonBounds, ReaderCardBounds, ReaderCardEntry, ReaderEntrySurface, readerCardBounds } from '../state/ReaderEntrySurface'
@@ -5904,6 +5905,32 @@ struct Index {
     return this.readerRouteTransition.transition(this.getUIContext(), (_success: boolean): void => {})
   }
 
+  private canSetReaderPageCover(work: string): boolean {
+    return this.readerSessionConfig.comicId === work && !this.incognito.isSourceEnabled(this.readerSessionConfig.sourceRuntimeId) &&
+      !this.incognito.enabled && this.canOpenLibraryComic(work) && this.libraryStore.getComic(work) !== undefined
+  }
+
+  private async setReaderPageCover(work: string, uri: string, current: () => boolean): Promise<boolean> {
+    const baseline = this.libraryStore.getComic(work)
+    const persistence = this.ensureLibraryPersistenceService()
+    if (baseline === undefined || persistence === undefined || !current() || !this.canSetReaderPageCover(work)) return false
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    const original = copyComicShell(baseline)
+    const cover = await copyCustomCover(context, uri)
+    let committed = false
+    try {
+      const latest = this.libraryStore.getComic(work)
+      if (!current() || !this.canSetReaderPageCover(work) || latest === undefined ||
+        latest.customCoverUri !== original.customCoverUri || latest.enhancedCoverUri !== original.enhancedCoverUri) return false
+      saveComicPersonalization(this.libraryStore, persistence, original, undefined, cover)
+      committed = true
+      this.refreshLibrarySnapshot()
+      return true
+    } finally {
+      if (!committed) await discardUncommittedComicCover(context, cover)
+    }
+  }
+
   @Builder
   private ReaderDestination() {
     KomaReaderLabPage({
@@ -5934,6 +5961,9 @@ struct Index {
         readInitialPage: (work: string, unit: string): number =>
           this.readerSessionConfig.comicId === work && this.readerSessionConfig.chapterId === unit
             ? this.readerPageIndex : this.readReaderLabInitialPage(work, unit),
+        isChapterRead: (work: string, unit: string): boolean => this.readerSessionStore.isChapterRead(work, unit),
+        canSetPageCover: (work: string): boolean => this.canSetReaderPageCover(work),
+        setPageCover: (work: string, uri: string, current: () => boolean): Promise<boolean> => this.setReaderPageCover(work, uri, current),
         persistObserved: (position: ReaderObservedPosition, column: 'odd_left' | 'even_left'): void => {
           this.persistReaderLabObserved(position, column)
           if (!this.continuationRuntime.continuedAway &&
@@ -8974,6 +9004,8 @@ struct Index {
         work.push({ label: AppStrings.get('manga_cover_change'), children: covers,
           isEnabled: !chrome.personalizationBusy, action: (): void => {} })
         if (chrome.coverEnhancementAvailable) add(work, 'cover_sr_title', MangaDetailTitleAction.ENHANCE_COVER, !chrome.personalizationBusy)
+      } else if (chrome.customCoverAvailable && chrome.personalDataAvailable) {
+        add(work, 'manga_cover_restore', MangaDetailTitleAction.RESTORE_COVER, !chrome.personalizationBusy)
       }
       if (chrome.suwayomi ? chrome.suwayomi.canMigrate : chrome.migrationAvailable) {
         add(work, 'migration_title', MangaDetailTitleAction.MIGRATE)

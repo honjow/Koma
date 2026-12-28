@@ -129,6 +129,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   private preparingSequences: Set<string> = new Set()
   private resolvedSequences: Map<string, string[]> = new Map()
   onSequenceReady: () => void = (): void => {}
+  skipChapter?: (work: string, chapter: string) => boolean
   private preparationCancellation: ReaderCancellation = new ReaderCancellation()
   private sourceRequests: Map<string, KomaReaderSourceFileRequest> = new Map()
   private fetchedSourceImages: WeakMap<ReaderPageRenderSource, () => void> = new WeakMap()
@@ -564,9 +565,14 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
     // the detail page's selected edition/language scope.
     const chapterIds = this.readingChapterIds(config)
     const index = chapterIds.indexOf(unit.key.unit)
-    const target = index + (direction === 'next' ? 1 : -1)
-    if (index < 0 || target < 0 || target >= chapterIds.length) return null
-    return new ReaderUnitKey(unit.key.scope, unit.key.work, chapterIds[target])
+    if (index < 0) return null
+    const step = direction === 'next' ? 1 : -1
+    for (let target = index + step; target >= 0 && target < chapterIds.length; target += step) {
+      if (this.skipChapter?.(unit.key.work, chapterIds[target]) !== true) {
+        return new ReaderUnitKey(unit.key.scope, unit.key.work, chapterIds[target])
+      }
+    }
+    return null
   }
 
   private readingChapterIds(config: ReaderSessionConfig): string[] {
@@ -673,6 +679,7 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
       cancellation.check()
       if (!this.remotePreloadAllowed() && config?.sourceKind !== ComicSourceKind.LOCAL_FOLDER &&
         config?.sourceKind !== ComicSourceKind.LOCAL_ARCHIVE) break
+      if (this.skipChapter?.(unit.key.work, sequence[chapter]) === true) continue
       const next = new ReaderUnitKey(unit.key.scope, unit.key.work, sequence[chapter])
       const prepared = await this.prepareShared(next, cancellation, false)
       const count = Math.min(remaining, prepared.pageCount)
