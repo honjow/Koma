@@ -38,7 +38,7 @@ import { image } from '@kit.ImageKit'
 import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { resumeCoverPlaceholder } from '../components/ResumeCardContent'
 import { HdsNavDestination, HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
-import { KomaMenuController, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
+import { KomaMenuController, KomaMenuGroup, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
 import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageMenuTarget, ReaderImageSaveChoice, ReaderImageSaveHost, ReaderImageSaveTarget, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
   ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderUnit, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
   ReaderProcessingState } from '@reader-kit/core'
@@ -490,6 +490,7 @@ export struct KomaReaderLabPage {
   private preferenceWrites: Promise<void> = Promise.resolve()
   private chapterPickerTarget: ReaderUnitKey | null = null
   private chapterPickerTargetPage: number | undefined = undefined
+  private chapterPickerTargetReason: 'picker' | 'previous' | 'next' = 'picker'
   private chapterChoiceIdentity: string = ''
   @Local private chapterCatalogIncomplete: boolean = false
   @Local private observedCatalogUnit: ReaderUnitKey | null = null
@@ -1381,6 +1382,17 @@ export struct KomaReaderLabPage {
   private selectChapterFromPicker(choice: KomaReaderLabChapterChoice): void {
     this.chapterPickerTarget = choice.key.copy()
     this.chapterPickerTargetPage = choice.pageIndex
+    this.chapterPickerTargetReason = 'picker'
+    this.chapterPickerShown = false
+  }
+
+  private selectAdjacentChapterFromPicker(unit: ReaderUnit, direction: 'previous' | 'next'): void {
+    const target = this.adapter?.adjacent(unit, direction)
+    if (target === null || target === undefined) return
+    this.autoReadStopRevision += 1
+    this.chapterPickerTarget = target.copy()
+    this.chapterPickerTargetPage = undefined
+    this.chapterPickerTargetReason = direction
     this.chapterPickerShown = false
   }
 
@@ -1390,8 +1402,10 @@ export struct KomaReaderLabPage {
     this.chapterPickerLayoutRevision++
     const target = this.chapterPickerTarget
     const targetPage = this.chapterPickerTargetPage
+    const reason = this.chapterPickerTargetReason
     this.chapterPickerTarget = null
     this.chapterPickerTargetPage = undefined
+    this.chapterPickerTargetReason = 'picker'
     this.chapterPickerShown = false
     this.syncKeepScreenOn()
     this.syncVolumeKeys()
@@ -1400,7 +1414,7 @@ export struct KomaReaderLabPage {
       if (targetPage !== undefined && snapshot.unit.key.equals(target)) {
         this.session?.seekSource(targetPage, target, snapshot.navigationRevision)
       } else if (!snapshot.unit.key.equals(target)) {
-        void this.openChapterTarget(target, snapshot.unit.key.copy(), 'picker')
+        void this.openChapterTarget(target, snapshot.unit.key.copy(), reason)
       }
     }
   }
@@ -2425,30 +2439,50 @@ export struct KomaReaderLabPage {
   }
 
   private chapterPickerActions(): HdsNavigationMenuItemOptions[] {
-    if (!this.productionEntry || this.chapterPickerKind !== 'chapters') return []
+    if (!this.productionEntry || this.chapterPickerKind === '') return []
+    const offerSkip = this.chapterPickerKind === 'chapters'
+    if (!offerSkip) {
+      const snapshot = this.session?.snapshot()
+      if (snapshot?.canPreviousUnit !== true && snapshot?.canNextUnit !== true) return []
+    }
     const anchor = 'reader-chapter-picker-more'
     return [{ content: {
       componentId: anchor, label: AppStrings.get('common_more_actions'), icon: komaTitleMoreIcon(),
       isEnabled: !this.chapterBusy,
       action: (): void => {
         const opened = this.session?.snapshot()
+        const unit = opened?.unit
         const current = (): boolean => {
           const live = this.session?.snapshot()
           return this.chapterPickerShown && !this.chapterBusy && !this.readerClosed && this.routeActive &&
-            this.labVisibility.foreground && opened?.phase === 'ready' && opened.unit !== null &&
-            live?.phase === 'ready' && live.unit?.key.equals(opened.unit.key) === true &&
+            this.labVisibility.foreground && opened?.phase === 'ready' && unit !== null && unit !== undefined &&
+            live?.phase === 'ready' && live.unit?.key.equals(unit.key) === true &&
             live.navigationRevision === opened.navigationRevision
         }
-        this.chapterPickerMenu.open(this.getUIContext(), anchor, () => current() ? [{
-          id: 'chapter-reading',
-          items: [{ label: AppStrings.get('reader_skip_read_chapters'), selected: this.skipReadChapters,
-            action: (): void => {
-              if (!current()) return
-              this.skipReadChapters = !this.skipReadChapters
-              this.clearBookEnd()
-              this.session?.refreshAdjacency(true)
-            } }],
-        }] : [], () => {})
+        this.chapterPickerMenu.open(this.getUIContext(), anchor, (): KomaMenuGroup[] => {
+          if (!current() || opened === undefined || unit === null || unit === undefined) return []
+          const groups: KomaMenuGroup[] = []
+          if (opened.canPreviousUnit || opened.canNextUnit) {
+            groups.push({ id: 'chapter-navigation', items: [
+              { label: AppStrings.get('reader_action_previous_chapter'), isEnabled: opened.canPreviousUnit,
+                action: (): void => { if (current()) this.selectAdjacentChapterFromPicker(unit, 'previous') } },
+              { label: AppStrings.get('reader_action_next_chapter'), isEnabled: opened.canNextUnit,
+                action: (): void => { if (current()) this.selectAdjacentChapterFromPicker(unit, 'next') } },
+            ] })
+          }
+          if (offerSkip) {
+            groups.push({ id: 'chapter-reading',
+              items: [{ label: AppStrings.get('reader_skip_read_chapters'), selected: this.skipReadChapters,
+                action: (): void => {
+                  if (!current()) return
+                  this.skipReadChapters = !this.skipReadChapters
+                  this.clearBookEnd()
+                  this.session?.refreshAdjacency(true)
+                } }],
+            })
+          }
+          return groups
+        }, () => {})
       },
     } }]
   }

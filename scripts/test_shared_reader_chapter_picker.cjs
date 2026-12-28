@@ -110,6 +110,43 @@ test('picker opens only for an exact current unit/navigation and dismisses befor
   assert.deepEqual(opened, [['B', 'A', 'picker']])
 })
 
+test('chapter menu moves after dismissal with the original adjacent direction', () => {
+  const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
+    ['chapterPickerActions', 'selectAdjacentChapterFromPicker', 'finishChapterPickerDismissal'],
+    { AppStrings: { get: key => key }, komaTitleMoreIcon: () => 'more' })
+  const page = new Page()
+  const source = key('B')
+  const unit = { key: source }
+  const opened = []
+  let groups
+  const snapshot = { phase: 'ready', unit, navigationRevision: 4, canPreviousUnit: true, canNextUnit: true }
+  Object.assign(page, {
+    productionEntry: true, chapterPickerKind: 'chapters', chapterPickerShown: true,
+    chapterBusy: false, readerClosed: false, routeActive: true, labVisibility: { foreground: true },
+    autoReadStopRevision: 0, session: { snapshot: () => ({ ...snapshot }) },
+    adapter: { adjacent: (_, direction) => key(direction === 'previous' ? 'A' : 'C') },
+    chapterPickerMenu: { open: (_, __, createGroups) => { groups = createGroups() } },
+    getUIContext() {}, syncKeepScreenOn() {}, syncVolumeKeys() {},
+    openChapterTarget: (...args) => opened.push(args.map(value => value?.unit ?? value)),
+  })
+  page.chapterPickerActions()[0].content.action()
+  const [previous, next] = groups[0].items
+  snapshot.navigationRevision += 1
+  next.action()
+  assert.equal(page.chapterPickerShown, true)
+  assert.equal(page.autoReadStopRevision, 0)
+
+  page.chapterPickerActions()[0].content.action()
+  groups[0].items[0].action()
+  assert.equal(page.chapterPickerShown, false)
+  assert.equal(page.autoReadStopRevision, 1)
+  assert.equal(opened.length, 0)
+  page.finishChapterPickerDismissal()
+  page.finishChapterPickerDismissal()
+  assert.deepEqual(opened, [['A', 'B', 'previous']])
+  assert.equal(previous.isEnabled, true)
+})
+
 test('a newer picker target cancels preparation and is the only chapter opened', async () => {
   class ReaderCancellation {
     constructor() { this.cancelled = false }
