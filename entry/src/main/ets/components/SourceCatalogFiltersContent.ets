@@ -25,6 +25,7 @@ export struct SourceCatalogFiltersContent {
   @Param filters: SourceCatalogFilterState = appSourceCatalogFilters
   @Param languages: string[] = []
   @Param showAllLanguages: boolean = false
+  @Param showRecentSourcesOption: boolean = false
   @Param ratingChoices?: SourceCatalogRating[] = undefined
   @Event ratingLabel: (rating: SourceCatalogRating) => string = sourceCatalogRatingLabel
   @Param hasAdultSources: boolean = false
@@ -93,6 +94,16 @@ export struct SourceCatalogFiltersContent {
             trailingText: sourceCatalogListStyleLabel(this.filters.listStyle), trailingDropdown: true,
             dropdownMenuEnabled: true, isEnabled: this.filters.loaded,
             dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ListStyleMenu(select) } })
+          if (this.showRecentSourcesOption && this.filters.loaded) {
+            ListDivider()
+            ConciseListRow({ title: AppStrings.get('browse_show_recent_sources'), hasSwitch: true,
+              checked: this.filters.showRecentSources, switchAction: (enabled: boolean): void => {
+                void this.filters.setShowRecentSources(enabled).catch((): void => {
+                  this.getUIContext().getPromptAction().showToast(
+                    komaToastOptions({ message: AppStrings.get('source_catalog_filter_save_failed') }))
+                })
+              } })
+          }
           ListDivider()
           ConciseListRow({ title: AppStrings.get('source_pkg_content_rating'),
             trailingText: this.ratingLabel(this.displayedRating), trailingDropdown: true, dropdownMenuEnabled: true,

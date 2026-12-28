@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-28T09:59:28+08:00",
+  "updatedAt": "2026-12-28T12:43:30+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -6306,16 +6306,19 @@
       "id": "BROWSE_RECENT_SOURCES",
       "number": 302,
       "title": "浏览页顶部最近使用的书源",
-      "kind": "accepted",
+      "kind": "pending_verification",
+      "progressPhase": "verification",
       "priority": "用户明确要求",
       "owner": "Root",
       "reportedAt": null,
       "reportedDate": "2026-11-15",
       "reportedAtSource": "用户在本会话提出，原始时刻未核实。",
-      "status": "用户测试通过",
+      "updatedAt": "2026-12-28T12:43:30+08:00",
+      "status": "原最近使用分组已获用户验收。新增显示开关通过本地回归，待独立验机。",
       "result": "浏览页最上方复用现有分组和书源行显示最近打开的两个不同已安装阅读源。按最近优先，沿用启用状态、筛选及原分组。无记录时隐藏分组，无痕不更新。本地核对多次打开、去重、重启读回、写入失败恢复以及置顶和备份边界。 用户在本会话测试后确认无问题。",
-      "remaining": "用户未说明设备型号及分项覆盖范围。",
+      "remaining": "原验收未注明设备及分项。新增开关待从浏览的书源分段打开筛选，实测宽窄布局、重排、切页和冷启动，核对其他入口。",
       "evidence": [
+        ".hvigor/outputs/browse-recent-visibility-20261228/021d049e924e/report.md",
         ".hvigor/outputs/browse-recent-sources/hvigor.log"
       ]
     },
@@ -15837,6 +15840,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "browse-recent-visibility-20261228",
+      "at": "2026-12-28T12:43:30+08:00",
+      "itemId": "BROWSE_RECENT_SOURCES",
+      "kind": "verification",
+      "title": "浏览页书源筛选增加「显示最近使用」",
+      "detail": "开关默认开启，关闭后隐藏整组，继续记录非无痕访问。离线核对旧值、冷读、连续修改、写入失败回滚及备份恢复隔离。普通同签 release 包 021d049e924e 已保存，本次未操作设备。",
+      "evidence": [".hvigor/outputs/browse-recent-visibility-20261228/021d049e924e/report.md"]
+    },
     {
       "id": "chapter-order-glm-errors-offline-20261228",
       "at": "2026-12-28T09:59:28+08:00",

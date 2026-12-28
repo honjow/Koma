@@ -3153,6 +3153,7 @@
     {"name": "source_catalog_no_matches", "value": "没有符合筛选的源"},
     {"name": "source_catalog_no_matches_hint", "value": "请调整语言和内容评级筛选"},
     {"name": "source_catalog_list_style", "value": "列表样式"},
+    {"name": "browse_show_recent_sources", "value": "显示最近使用"},
     {"name": "source_catalog_list_compact", "value": "简洁"},
     {"name": "source_catalog_list_detailed", "value": "详细"},
     {"name": "source_catalog_list_style_save_failed", "value": "列表样式未保存"},
