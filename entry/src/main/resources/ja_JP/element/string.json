@@ -2624,6 +2624,7 @@
       "value": "自動ページフリップ"
     },
     {"name": "reader_skip_read_chapters", "value": "既読の話をスキップ"},
+    {"name": "reader_skip_read_chapters_session_detail", "value": "今回の閲覧中のみ有効"},
     {"name": "reader_auto_scroll_start", "value": "自動スクロールを開始"},
     {"name": "reader_auto_scroll_pause", "value": "自動スクロールを一時停止"},
     {"name": "reader_auto_scroll_speed", "value": "自動スクロール速度"},

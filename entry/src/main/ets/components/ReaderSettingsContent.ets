@@ -125,6 +125,8 @@ export struct ReaderSettingsContent {
   @Provider('koma.modal.groupedCards') private modalGroupedCards: boolean = true
   @Param readerMode: ReaderMode = ReaderMode.SINGLE_PAGE
   @Param verticalWebtoon: boolean = false
+  @Param skipReadChapters: boolean | undefined = undefined
+  @Event onSkipReadChaptersChange: (enabled: boolean) => void = () => {}
   @Param preferences: ReaderPreferences = DEFAULT_READER_PREFERENCES
   @Event onPreferencesChange: (preferences: ReaderPreferences) => void = (_preferences: ReaderPreferences) => {}
   @Event onClose: () => void = () => {}
@@ -589,7 +591,9 @@ export struct ReaderSettingsContent {
   }
 
   private navigationSettingKeys(): string[] {
-    return this.smartKeyAvailable ? NAVIGATION_SETTINGS.concat(['settings_row_reader_smart_key_title']) : NAVIGATION_SETTINGS
+    const keys = this.skipReadChapters === undefined ? NAVIGATION_SETTINGS :
+      ['reader_skip_read_chapters'].concat(NAVIGATION_SETTINGS)
+    return this.smartKeyAvailable ? keys.concat(['settings_row_reader_smart_key_title']) : keys
   }
 
   private toggleFavorite(key: string): void {
@@ -607,7 +611,9 @@ export struct ReaderSettingsContent {
   }
 
   private shownSettingKeys(keys: string[], favoritesOnly: boolean): string[] {
-    return favoritesOnly ? keys.filter((key: string): boolean => this.favoriteKeys.includes(key)) : keys
+    return favoritesOnly
+      ? keys.filter((key: string): boolean => key !== 'reader_skip_read_chapters' && this.favoriteKeys.includes(key))
+      : keys
   }
 
   @Builder
@@ -620,7 +626,8 @@ export struct ReaderSettingsContent {
             ListDivider()
           }
           ReaderSettingOption({ settingKey: key,
-            onFavorite: this.bookSettingsAvailable ? (setting: string): void => { this.toggleFavorite(setting) } : undefined }) {
+            onFavorite: this.bookSettingsAvailable && key !== 'reader_skip_read_chapters'
+              ? (setting: string): void => { this.toggleFavorite(setting) } : undefined }) {
             this.PreferenceRow(key)
           }
         }, (key: string, index: number): string => key + ':' + (index === 0 ? 'first' : 'rest'))
@@ -700,6 +707,11 @@ export struct ReaderSettingsContent {
       ConciseListRow({ title: s('reader_fullscreen_title'), hasSwitch: true, checked: this.preferences.fullscreen, showChevron: false, switchAction: (value: boolean) => { this.setToggle('fullscreen', value) } })
     } else if (key === 'settings_row_reader_keep_screen_awake_title') {
       ConciseListRow({ title: s('settings_row_reader_keep_screen_awake_title'), hasSwitch: true, checked: this.preferences.keepScreenAwake, showChevron: false, switchAction: (value: boolean) => { this.setToggle('awake', value) } })
+    } else if (key === 'reader_skip_read_chapters') {
+      ConciseListRow({ title: s(key), subtitle: s('reader_skip_read_chapters_session_detail'), hasSwitch: true,
+        checked: this.skipReadChapters ?? false, showChevron: false,
+        switchAction: (value: boolean): void => { this.onSkipReadChaptersChange(value) } })
+        .id('reader-skip-read-chapters-switch-row')
     } else if (key === 'reader_auto_page_title') {
       ConciseListRow({ title: s('reader_auto_page_title'), trailingText: `${this.preferences.autoPageSeconds}s`, trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.AutoPageMenu(select) } })
     } else if (key === 'reader_preload_pages_title') {

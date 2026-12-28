@@ -2624,6 +2624,7 @@
       "value": "자동 페이지 이동"
     },
     {"name": "reader_skip_read_chapters", "value": "읽은 회차 건너뛰기"},
+    {"name": "reader_skip_read_chapters_session_detail", "value": "현재 읽기 세션에만 적용"},
     {"name": "reader_auto_scroll_start", "value": "자동 스크롤 시작"},
     {"name": "reader_auto_scroll_pause", "value": "자동 스크롤 일시 정지"},
     {"name": "reader_auto_scroll_speed", "value": "자동 스크롤 속도"},

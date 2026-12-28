@@ -863,6 +863,7 @@
     { "name": "reader_turn_assist", "value": "翻页辅助" },
     { "name": "reader_turn_assist_auto", "value": "自动翻页" },
     {"name": "reader_skip_read_chapters", "value": "跳过已读章节"},
+    {"name": "reader_skip_read_chapters_session_detail", "value": "仅本次阅读生效"},
     {"name": "reader_auto_scroll_start", "value": "开始自动滚动"},
     {"name": "reader_auto_scroll_pause", "value": "暂停自动滚动"},
     {"name": "reader_auto_scroll_speed", "value": "自动滚动速度"},

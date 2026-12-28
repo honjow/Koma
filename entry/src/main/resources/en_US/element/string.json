@@ -865,6 +865,7 @@
     { "name": "reader_turn_assist", "value": "Page turn assistance" },
     { "name": "reader_turn_assist_auto", "value": "Auto page turn" },
     {"name": "reader_skip_read_chapters", "value": "Skip read chapters"},
+    {"name": "reader_skip_read_chapters_session_detail", "value": "Only for this reading session"},
     {"name": "reader_auto_scroll_start", "value": "Start auto-scroll"},
     {"name": "reader_auto_scroll_pause", "value": "Pause auto-scroll"},
     {"name": "reader_auto_scroll_speed", "value": "Auto-scroll speed"},
