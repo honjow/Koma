@@ -18,8 +18,8 @@ import { util } from '@kit.ArkTS'
 import { sha256Hex } from '../Sha256'
 import { KomaReaderTranslationConfiguration, KomaReaderTranslationProvider } from './KomaReaderTranslationProvider'
 import { KomaTranslationSettings, KomaTranslationSettingsSnapshot, KomaTranslationSettingsState, connectKomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
-import { komaSheetOptions, komaToastOptions, komaMenuOptions, komaReaderMenuTextColor, komaShowToast,
-  komaAlertOptions, applyKomaInformationDialogSurface } from '../theme/KomaPopupOptions'
+import { komaSheetOptions, komaToastOptions, komaReaderMenuOptions, komaReaderMenuTextColor, komaShowToast,
+  komaAlertOptions, komaReaderContextMenuOptions, applyKomaInformationDialogSurface } from '../theme/KomaPopupOptions'
 import { Binding, FrameCallback, LengthMetrics, window } from '@kit.ArkUI'
 import { ReaderTitleContent } from '../components/ReaderTitleContent'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -217,7 +217,8 @@ export struct KomaReaderLabPage {
       topActionSpacing: ThemeConstants.SPACE_XS, fixedCounterSides: false, mediaActionsInMenu: true,
       groupMoreActions: true, compactMoreActions: this.productionEntry,
       disableControlBlur: komaBlurDisabled(),
-      resolveMenuOptions: komaMenuOptions,
+      resolveMenuOptions: komaReaderMenuOptions,
+      resolveImageContextMenuOptions: this.productionEntry ? komaReaderContextMenuOptions : undefined,
       applyInformationDialogSurface: applyKomaInformationDialogSurface,
       resolveMoreMenuTextColor: komaReaderMenuTextColor,
       spreadControlsLeading: true,

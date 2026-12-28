@@ -1,4 +1,4 @@
-import { komaMenuOptions, komaReaderMenuTextColor } from '../theme/KomaPopupOptions'
+import { komaReaderMenuOptions, komaReaderMenuTextColor } from '../theme/KomaPopupOptions'
 import { ReaderDirectionChoice } from '../model/ReaderControlChoices'
 import { ReaderDirectionMenuItems, readerDirectionIcon } from './ReaderDirectionMenu'
 export { ReaderDirectionChoice } from '../model/ReaderControlChoices'
@@ -48,7 +48,7 @@ export struct ReaderDirectionControl {
       this.menuTextColor = komaReaderMenuTextColor()
       this.menuShown = true
     })
-    .bindMenu(this.menuShown, this.DirectionMenu, komaMenuOptions({
+    .bindMenu(this.menuShown, this.DirectionMenu, komaReaderMenuOptions({
       placement: Placement.TopRight,
       aboutToAppear: (): void => { this.onMenuVisible(true) },
       onDisappear: (): void => { this.menuShown = false; this.onMenuVisible(false) },

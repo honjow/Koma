@@ -14,10 +14,15 @@ function load(available, uiMaterial, state = { materialLevel: 'adaptive' }, hdsM
   const cache = new Map()
   function evaluate(name) {
     if (cache.has(name)) return cache.get(name)
-    if (name === '@kit.ArkUI') return { uiMaterial }
+    if (name === '@kit.ArkUI') return { uiMaterial, uiAppearance: {
+      DarkMode: { ALWAYS_DARK: 1 }, getDarkMode: () => 0
+    } }
+    if (name === '@kit.AbilityKit') return { ConfigurationConstant: { ColorMode: {
+      COLOR_MODE_DARK: 0, COLOR_MODE_LIGHT: 1, COLOR_MODE_NOT_SET: -1
+    } } }
     if (name === '@kit.UIDesignKit') return { hdsMaterial }
     if (name === '../state/AppearanceState') return { connectAppearanceState: () => state }
-    if (name === './ThemeConstants') return { ThemeConstants: { POPUP_FILL: 'translucent' } }
+    if (name === './ThemeConstants') return { ThemeConstants: { POPUP_FILL: 'translucent', TEXT_PRIMARY: 'app-ink' } }
     if (name === '../diagnostics/DiagnosticLogger') return { DiagnosticLogger: { warn: () => {} } }
     if (name === '@kit.BasicServicesKit') return { deviceInfo: { apiAvailable: version => {
       assert.equal(version, '26.0.0')
@@ -28,8 +33,9 @@ function load(available, uiMaterial, state = { materialLevel: 'adaptive' }, hdsM
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText
     const exports = {}
-    new Function('exports', 'require', 'Color', 'BlurStyle', '$r', js)(
-      exports, evaluate, { Transparent: 'transparent' }, { NONE: 'none', COMPONENT_REGULAR: 'frost' }, key => key)
+    new Function('exports', 'require', 'Color', 'BlurStyle', '$r', 'AnchoredColorMode', 'ThemeColorMode', js)(
+      exports, evaluate, { Transparent: 'transparent' }, { NONE: 'none', COMPONENT_REGULAR: 'frost' }, key => key,
+      available ? { FOLLOW_TARGET: 'target' } : undefined, { DARK: 'dark', LIGHT: 'light' })
     cache.set(name, exports)
     return exports
   }
@@ -103,6 +109,26 @@ test('API23 startup never reads the absent material enum for menus, context menu
   state.materialLevel = 'off'
   assert.equal(api.komaLoadingDialogOptions({}).backgroundColor, 'translucent')
   assert.equal(api.komaAlertOptions({}).backgroundBlurStyle, 'none')
+})
+
+test('reader foreground and frosting follow the anchored theme with system fallback', () => {
+  const state = { materialLevel: 'adaptive', colorMode: 0 }
+  const material = { Material: { empty: {} }, ImmersiveStyle: { THICK: 'thick' },
+    ImmersiveMaterial: class {} }
+  const api = load(true, material, state)
+  assert.equal(api.komaReaderMenuTextColor(), '#F1F3F1')
+  assert.equal(api.komaReaderMenuOptions().colorMode, 'target')
+  state.materialLevel = 'light'
+  assert.equal(api.komaReaderMenuOptions().backgroundBlurStyleOptions.colorMode, 'dark')
+  assert.equal(api.komaReaderContextMenuOptions().backgroundBlurStyleOptions.colorMode, 'dark')
+  state.colorMode = 1
+  assert.equal(api.komaReaderMenuTextColor(), '#181A18')
+  assert.equal(api.komaReaderMenuOptions().backgroundBlurStyleOptions.colorMode, 'light')
+  state.colorMode = -1
+  assert.equal(api.komaReaderMenuTextColor(), '#181A18')
+  state.materialLevel = 'off'
+  assert.equal(api.komaReaderMenuTextColor(), 'app-ink')
+  assert.equal(api.komaReaderMenuOptions().backgroundColor, 'translucent')
 })
 
 test('API26 keeps the adopted thick menus and ultra-thick sheets', () => {

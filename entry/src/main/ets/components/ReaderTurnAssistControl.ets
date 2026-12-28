@@ -1,5 +1,6 @@
 import { SymbolGlyphModifier } from '@kit.ArkUI'
-import { komaMenuOptions, komaReaderMenuTextColor } from '../theme/KomaPopupOptions'
+import { deviceInfo } from '@kit.BasicServicesKit'
+import { komaReaderMenuOptions, komaReaderMenuTextColor } from '../theme/KomaPopupOptions'
 import { ThemeConstants } from '../theme/ThemeConstants'
 
 const GAZE_SYMBOL: Resource = $r('sys.symbol.eye_viewfinder')
@@ -8,6 +9,18 @@ export type ReaderTurnAssist = 'off' | 'auto' | 'scroll' | 'gaze'
 export const READER_AUTO_SCROLL_SPEEDS: number[] = [36, 66, 108]
 const READER_AUTO_SCROLL_SPEED_LABELS: Resource[] = [$r('app.string.reader_auto_scroll_slow'),
   $r('app.string.reader_auto_scroll_normal'), $r('app.string.reader_auto_scroll_fast')]
+
+class ReaderScrollSpeedMenuSurface implements AttributeModifier<MenuAttribute> {
+  applyNormalAttribute(menu: MenuAttribute): void {
+    // ArkUI gives native child menus their own surface.
+    const options = komaReaderMenuOptions()
+    menu.backgroundColor(options.backgroundColor)
+    menu.backgroundBlurStyle(options.backgroundBlurStyle, options.backgroundBlurStyleOptions)
+    if (deviceInfo.apiAvailable('26.0.0')) menu.systemMaterial(options.systemMaterial)
+  }
+}
+
+const SCROLL_SPEED_MENU_SURFACE = new ReaderScrollSpeedMenuSurface()
 
 /** The existing clock slot: opening is passive, and tapping the checked item returns to manual paging. */
 @ComponentV2
@@ -35,10 +48,11 @@ export struct ReaderTurnAssistControl {
     Menu() {
       ForEach(READER_AUTO_SCROLL_SPEEDS, (speed: number, index: number) => {
         MenuItem({ content: READER_AUTO_SCROLL_SPEED_LABELS[index],
-          symbolEndIcon: this.scrollSpeed === speed ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
+          symbolEndIcon: this.scrollSpeed === speed ?
+            new SymbolGlyphModifier($r('sys.symbol.checkmark')).fontColor([this.menuColor]) : undefined })
           .onClick((): void => { this.onScrollSpeed(speed); this.menuShown = false })
       }, (speed: number): string => speed.toString())
-    }
+    }.fontColor(this.menuColor).attributeModifier(SCROLL_SPEED_MENU_SURFACE)
   }
 
   @Builder
@@ -58,7 +72,9 @@ export struct ReaderTurnAssistControl {
         symbolStartIcon: new SymbolGlyphModifier(GAZE_SYMBOL),
         symbolEndIcon: this.mode === 'gaze' ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
         .enabled(this.gazeAvailable || this.mode === 'gaze').onClick((): void => { this.choose('gaze') })
-    }.fontColor(this.menuColor)
+    // The speed list uses the same native stack as the reader's other
+    // submenus so it does not cover the end of the parent labels.
+    }.fontColor(this.menuColor).subMenuExpandingMode(SubMenuExpandingMode.STACK_EXPAND)
   }
 
   build() {
@@ -76,7 +92,7 @@ export struct ReaderTurnAssistControl {
       this.menuColor = komaReaderMenuTextColor()
       this.menuShown = true
     })
-    .bindMenu(this.menuShown, this.TurnAssistMenu, komaMenuOptions({
+    .bindMenu(this.menuShown, this.TurnAssistMenu, komaReaderMenuOptions({
       placement: Placement.TopRight,
       aboutToAppear: (): void => { this.onMenuVisible(true) },
       onDisappear: (): void => { this.menuShown = false; this.onMenuVisible(false) },

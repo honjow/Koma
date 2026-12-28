@@ -1,7 +1,9 @@
 import { komaGlass, komaBlurDisabled, komaPopupBlurStyle } from './KomaMaterial'
 import { promptAction, UIContext, uiAppearance, uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
+import { ConfigurationConstant } from '@kit.AbilityKit'
 import { ThemeConstants } from './ThemeConstants'
+import { connectAppearanceState } from '../state/AppearanceState'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 
 // Use the same surface policy for bound and imperative popups. Callers keep
@@ -147,12 +149,46 @@ export function komaModalContentBackground(fallback: ResourceColor): ResourceCol
   return komaSheetOwnsBackground() ? Color.Transparent : fallback
 }
 
-// Native glass follows the system even with a fixed app theme. The unblurred
-// menu uses the app's own translucent fill, so the foreground must follow it.
+function readerMenuDark(): boolean {
+  const mode = connectAppearanceState().colorMode
+  if (mode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK) return true
+  if (mode === ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT) return false
+  return uiAppearance.getDarkMode() === uiAppearance.DarkMode.ALWAYS_DARK
+}
+
+function applyReaderMenuColor(options: ContextMenuOptions): void {
+  if (!deviceInfo.apiAvailable('26.0.0')) return
+  // Adaptive material is anchored to the target's actual theme. For ordinary
+  // frosting, apply the same theme explicitly to the component blur.
+  options.colorMode = AnchoredColorMode.FOLLOW_TARGET
+  if (options.backgroundBlurStyle === BlurStyle.COMPONENT_REGULAR) {
+    try {
+      options.backgroundBlurStyleOptions = { colorMode: readerMenuDark() ? ThemeColorMode.DARK : ThemeColorMode.LIGHT }
+    } catch (_error) {
+      DiagnosticLogger.warn('reader', 'menu_appearance_failed', 'reason=unavailable')
+    }
+  }
+}
+
+export function komaReaderMenuOptions(options: MenuOptions = {}): MenuOptions {
+  komaMenuOptions(options)
+  applyReaderMenuColor(options)
+  return options
+}
+
+export function komaReaderContextMenuOptions(options: ContextMenuOptions = {}): ContextMenuOptions {
+  komaContextMenuOptions(options)
+  applyReaderMenuColor(options)
+  return options
+}
+
+// Resolve outside the popup theme. The unblurred branch already shares Koma's
+// foreground and fill resources. With follow-system selected, keep the native
+// system fallback for glass.
 export function komaReaderMenuTextColor(): ResourceColor {
   if (komaBlurDisabled()) return ThemeConstants.TEXT_PRIMARY
   try {
-    return uiAppearance.getDarkMode() === uiAppearance.DarkMode.ALWAYS_DARK ? '#F1F3F1' : '#181A18'
+    return readerMenuDark() ? '#F1F3F1' : '#181A18'
   } catch (_error) {
     DiagnosticLogger.warn('reader', 'menu_appearance_failed', 'reason=unavailable')
     // Match the controls' existing initial color when system appearance cannot be read.
