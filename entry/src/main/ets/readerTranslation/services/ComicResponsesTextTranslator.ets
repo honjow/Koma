@@ -305,9 +305,10 @@ export class ComicTextTranslatorFactory {
       return new ExperimentalCodexComicTextTranslator(context, settings.apiModel, transport,
         source.profile.sourceProfileId, settings.revision, inputMode, settings.reasoningEffort)
     }
-    return new OpenAiApiComicTextTranslator(source.profile.baseUrl, source.apiKey, settings.apiModel,
+    const route = LlmModelRoutes.generation(source.profile, settings.apiModel)
+    return new OpenAiApiComicTextTranslator(route.baseUrl, source.apiKey, settings.apiModel,
       transport, 'llm-source:' + source.profile.sourceProfileId, settings.revision, inputMode, settings.reasoningEffort,
-      LlmModelRoutes.api(source.profile, settings.apiModel) === 'chat',
+      route.api === 'chat',
       allowsKeylessLlmSource(source.profile))
   }
 }

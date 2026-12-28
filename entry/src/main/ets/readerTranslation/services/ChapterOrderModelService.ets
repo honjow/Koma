@@ -328,31 +328,9 @@ export async function requestChapterOrderSuggestionWithTransport(
       options.bindingCurrent,
     )
     responseBody = extractResponsesText(response.body, true)
-  } else if (!LlmModelRoutes.api(profile, normalizedModel, hint)) {
-    throw new ChapterOrderModelError('Unsupported model endpoint', ['invalidModel'])
-  } else if (LlmModelRoutes.api(profile, normalizedModel, hint) === 'responses') {
-    const settings = await KomaTranslationSettings.load(context)
-    const source = settings.llmSources.find((item): boolean =>
-      item.profile.sourceProfileId === profile.sourceProfileId)
-    if (source === undefined) {
-      throw new ChapterOrderModelError('LLM source credential is missing', ['missingCredential'])
-    }
-    verifySourceProfile(source, profile, normalizedModel)
-    if (source.apiKey.trim().length === 0 && !allowsKeylessLlmSource(source.profile)) {
-      throw new ChapterOrderModelError('LLM source credential is missing', ['missingCredential'])
-    }
-    const requestBody: string = JSON.stringify(buildPublicResponsesBody(normalizedModel, catalogJson, instructions, reasoningEffort))
-    const endpoint = configuredEndpoint(profile.baseUrl, '/responses')
-    const response: AxiosTextResponse = await sendOnce(
-      transport,
-      endpoint,
-      publicHeaders(source.apiKey, endpoint),
-      requestBody,
-      options.bindingCurrent,
-      profile.providerPresetId,
-    )
-    responseBody = extractResponsesText(response.body, false)
   } else {
+    const route = LlmModelRoutes.generation(profile, normalizedModel, hint)
+    if (!route.api) throw new ChapterOrderModelError('Unsupported model endpoint', ['invalidModel'])
     const settings = await KomaTranslationSettings.load(context)
     const source = settings.llmSources.find((item): boolean =>
       item.profile.sourceProfileId === profile.sourceProfileId)
@@ -363,8 +341,11 @@ export async function requestChapterOrderSuggestionWithTransport(
     if (source.apiKey.trim().length === 0 && !allowsKeylessLlmSource(source.profile)) {
       throw new ChapterOrderModelError('LLM source credential is missing', ['missingCredential'])
     }
-    const requestBody: string = JSON.stringify(buildChatCompletionsBody(normalizedModel, catalogJson, instructions, reasoningEffort))
-    const endpoint = configuredEndpoint(profile.baseUrl, '/chat/completions')
+    const responses = route.api === 'responses'
+    const requestBody = JSON.stringify(responses ?
+      buildPublicResponsesBody(normalizedModel, catalogJson, instructions, reasoningEffort) :
+      buildChatCompletionsBody(normalizedModel, catalogJson, instructions, reasoningEffort))
+    const endpoint = configuredEndpoint(route.baseUrl, responses ? '/responses' : '/chat/completions')
     const response: AxiosTextResponse = await sendOnce(
       transport,
       endpoint,
@@ -373,7 +354,7 @@ export async function requestChapterOrderSuggestionWithTransport(
       options.bindingCurrent,
       profile.providerPresetId,
     )
-    responseBody = extractChatCompletionsText(response.body)
+    responseBody = responses ? extractResponsesText(response.body, false) : extractChatCompletionsText(response.body)
   }
   return parseProposal(responseBody, snapshot, catalog)
 }
@@ -559,6 +540,12 @@ function chapterOrderHttpCode(response: AxiosTextResponse, presetId: string): st
     // Never forward JSON diagnostics, provider messages or identifiers.
   }
   return fallback
+}
+
+// Only this verified Chat failure can offer a change. Never infer it from localized text.
+export function canOfferGlmSwitch(error: Error, profile: LlmSourceProfile, model: string): boolean {
+  return error instanceof ChapterOrderModelError && error.codes[0] === 'http_429_glm_1113' &&
+    LlmModelRoutes.canSwitchGlm(profile, model)
 }
 
 export function chapterOrderHttpErrorText(code: string): string {

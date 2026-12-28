@@ -58,12 +58,12 @@ export class LlmConnectionCheck {
     if (!model) return this.checkKey(source, headers, transport)
     let url = ''
     let body = ''
-    const protocol = LlmModelRoutes.api(p, model)
-    const responses = protocol === 'responses'
+    const route = LlmModelRoutes.generation(p, model)
+    const responses = route.api === 'responses'
     try {
       if (LlmSourceProfileContract.canonicalText(model, MAX_LLM_MODEL_ID_CHARS) !== model ||
-        p.modelDisabled(model) || !protocol) return 'invalid'
-      url = resolveOpenAiEndpoint(p.baseUrl, responses ? '/responses' : '/chat/completions')
+        p.modelDisabled(model) || !route.api) return 'invalid'
+      url = resolveOpenAiEndpoint(route.baseUrl, responses ? '/responses' : '/chat/completions')
       const prompt = 'Reply only with OK.'
       const chat: ChatProbe = { model: model, messages: [{ role: 'user', content: prompt }], max_tokens: 32 }
       const input: ResponsesProbe = { model: model, input: prompt, store: false, max_output_tokens: 32 }

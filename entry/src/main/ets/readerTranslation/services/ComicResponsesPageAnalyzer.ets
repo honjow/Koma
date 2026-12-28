@@ -659,10 +659,11 @@ export class ComicPageAnalyzerFactory {
         new DefaultComicResponsesHttpTransport(settings.revision), source.profile.sourceProfileId,
         settings.revision, settings.reasoningEffort)
     }
-    return new OpenAiApiComicPageAnalyzer(source.profile.baseUrl, source.apiKey, settings.apiModel,
+    const route = LlmModelRoutes.generation(source.profile, settings.apiModel)
+    return new OpenAiApiComicPageAnalyzer(route.baseUrl, source.apiKey, settings.apiModel,
       new DefaultComicResponsesHttpTransport(settings.revision),
       'llm-source:' + source.profile.sourceProfileId, settings.reasoningEffort,
-      LlmModelRoutes.api(source.profile, settings.apiModel) === 'chat',
+      route.api === 'chat',
       allowsKeylessLlmSource(source.profile))
   }
 }

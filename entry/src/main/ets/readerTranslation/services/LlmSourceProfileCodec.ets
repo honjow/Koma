@@ -22,6 +22,7 @@ class RawLlmSourceProfile {
   sourceType: string = ''
   baseUrl: string = ''
   providerPresetId?: string
+  glmGeneral?: boolean
   disabledModelIds?: string[]
   sourceRevision: number = 0
   capabilities: RawLlmSourceCapabilities | null = null
@@ -86,6 +87,7 @@ export class LlmSourceProfileCodec {
     // without ever adopting an old hand-entered URL as a managed connection.
     const preset = findLlmProviderPreset(value.providerPresetId)
     if (preset && preset.baseUrl === value.baseUrl) {
+      if (preset.id === 'glm-cn' && raw.glmGeneral === true) value.glmGeneral = true
       value.capabilities.modelCatalog = preset.modelCatalog
       value.capabilities.responses = preset.responses
       value.capabilities.imageInput = preset.imageInput

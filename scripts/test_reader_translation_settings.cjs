@@ -208,6 +208,11 @@ test('preset changes preserve the connection and alias but never transfer keys o
   editor.capability('image-input',false)
   assert.equal(profile.supportsMangaTranslation(editor.editing.profile,true),false)
   assert.equal(profile.supportsMangaTranslation(editor.editing.profile,false),true)
+  editor.savedConnection = false
+  editor.chooseProvider(presets.findLlmProviderPreset('glm-cn'))
+  assert.equal(testModelRoutes.LlmModelRoutes.generation(editor.editing.profile, 'glm-4.7').baseUrl,
+    'https://open.bigmodel.cn/api/v1')
+  assert.equal(editor.editing.apiKey, '')
 })
 
 test('an in-flight source save or deletion retains its original identity after leaving the editor', async () => {
@@ -565,6 +570,58 @@ test('translation configuration serializes reads with atomic secure writes and r
   assert.equal(switched.configurationId, 'default')
   assert.equal(switched.toriiApiKey, 'existing-torii')
   assert.equal(switched.otherConfigurations[0].koharuUrl, koharu.koharuUrl)
+
+  // Old wire data has no route field. A failed commit or a late click cannot opt it in.
+  const glm = new source.KomaTranslationLlmSource()
+  glm.apiKey = 'offline-test'
+  Object.assign(glm.profile, { providerPresetId: 'glm-cn', baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    sourceProfileId: 'glm-one', displayName: 'Old', sourceRevision: 1, disabledModelIds: ['glm-5'] })
+  glm.profile.capabilities.chatCompletions = true
+  const other = glm.copy()
+  other.profile.sourceProfileId = 'glm-two'
+  other.apiKey = 'second'
+  switched.llmSources = [glm, other]
+  switched.sourceProfileId = 'glm-one'
+  switched.apiModel = 'glm-5.4'
+  await Store.save({}, switched)
+  const legacy = await Store.load({})
+  const first = legacy.textSource().profile
+  const change = (expected, check = () => true) => Store.switchGlmGeneral(expected, 'glm-5.4', check)
+  const rename = legacy.copy()
+  rename.textSource().profile.displayName = 'Renamed'
+  rename.textSource().profile.sourceRevision++
+  await Store.saveSources({}, rename)
+  assert.equal(await change(first), false)
+  const saved = await Store.load({})
+  const old = saved.textSource().profile
+  assert.equal(routing.api(old, saved.apiModel), 'chat')
+  assert.equal(await Store.switchGlmGeneral(old, 'glm-5', () => true), false)
+  fail = true
+  await assert.rejects(change(old), /write_failed/)
+  fail = false
+  let valid = true
+  await assert.rejects(change(old, () => { const was = valid; valid = false; return was }), /write_failed/)
+  assert.equal((await Store.load({})).revision, saved.revision)
+  assert.deepEqual(await Promise.all([change(old), change(old)]), [true, false])
+  await assert.rejects(Store.saveSources({}, saved), /configuration_changed/)
+  const reopenedGlm = await Store.load({})
+  assert.equal(routing.api(reopenedGlm.textSource().profile, 'glm-5.4'), 'responses')
+  assert.equal(reopenedGlm.configurationIdentity(), saved.configurationIdentity())
+  assert.equal(reopenedGlm.textSource().apiKey, 'offline-test')
+  assert.equal(reopenedGlm.textSource().profile.displayName, 'Renamed')
+  assert.deepEqual(reopenedGlm.textSource().profile.disabledModelIds, ['glm-5'])
+  assert.deepEqual(reopenedGlm.llmSources[1], saved.llmSources[1])
+
+  // The editor opened before the switch, then loaded the latest registry before replacing its row.
+  const retained = saved.textSource().copy()
+  retained.profile.displayName = 'Late rename'
+  retained.profile.sourceRevision = reopenedGlm.textSource().profile.sourceRevision + 1
+  reopenedGlm.llmSources[0] = retained
+  await Store.saveSources({}, reopenedGlm)
+  const renamed = await Store.load({})
+  assert.equal(renamed.textSource().profile.displayName, 'Late rename')
+  assert.equal(routing.api(renamed.textSource().profile, renamed.apiModel), 'responses')
+  assert.deepEqual(renamed.llmSources[1], saved.llmSources[1])
 })
 
 test('model no-progress failure destroys transport and removes only its incomplete file', async () => {
@@ -933,6 +990,15 @@ test('connection checks distinguish credentials, public catalogs and one deliber
     assert.equal(requests.length,start+1)
   }
   use('glm-cn')
+  p.glmGeneral = true
+  reply = { statusCode: 200, body: '{"output":[{"type":"message","content":[{"type":"output_text","text":"OK"}]}]}' }
+  assert.equal(await run('glm-4.7'), 'model')
+  assert.equal(requests.at(-1).url, 'https://open.bigmodel.cn/api/v1/responses')
+  assert.equal(JSON.parse(requests.at(-1).body).model, 'glm-4.7')
+  p.disabledModelIds = ['glm-4.7']
+  const beforeBlocked = requests.length
+  assert.equal(await run('glm-4.7'), 'invalid')
+  assert.equal(requests.length, beforeBlocked)
   for (const error of [{code:1001,success:false},{error:{code:'1003'}}]) {
     const sent = requests.length
     reply = {statusCode:403, body:JSON.stringify(error)}
@@ -948,6 +1014,7 @@ test('connection checks distinguish credentials, public catalogs and one deliber
   assert.equal(result,'verified')
   assert.deepEqual(fallback.map(r=>r.url),['https://open.bigmodel.cn/api/paas/v4/users/me/balance',
     'https://open.bigmodel.cn/api/paas/v4/models','https://open.bigmodel.cn/api/paas/v4/models'])
+  delete p.glmGeneral
   use('gemini')
   reply = {statusCode:400,body:'{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}'}
   assert.equal(await run(),'auth')
@@ -1438,7 +1505,7 @@ test('explicit custom keyless connections omit Authorization across readiness an
     '../network/AxiosHttpClient': { AxiosHttpClient: fakeHttp }, '../network/OpenAiEndpoint': endpoints,
     './ComicPageAnalysisParser': { ComicPageAnalysisParser: { validateRequest() {}, validateAnalyzerIdentity() {}, parse: () => ({}) } },
     './ComicPageAnalyzer': { ComicPageAnalyzerCapabilities: class {} },
-    './ComicResponsesProtocol': { ComicResponsesProtocol: { buildPrompt: () => 'p', extractChatJson: () => '{}' } },
+    './ComicResponsesProtocol': { ComicResponsesProtocol: { buildPrompt: () => 'p', extractChatJson: () => '{}', extractAssistantJson: () => '{}' } },
     './ComicResponsesImagePayload': { ComicResponsesImagePayload: { dataUrl: () => 'data:image/png;base64,AA==' } },
   })
   const textMod = moduleFrom('readerTranslation/services/ComicResponsesTextTranslator.ets', {
@@ -1466,6 +1533,18 @@ test('explicit custom keyless connections omit Authorization across readiness an
   await translator.translate({ source: { pageIndex: 0, imageWidth: 1, imageHeight: 1 }, document: { blocks: [] } })
   assert.equal(sent.length, 2)
   assert.ok(sent.every(r => !Object.prototype.hasOwnProperty.call(r.headers, 'Authorization')))
+
+  active.current = make('glm', { preset: 'glm-cn', url: endpoints.GLM_CHAT_BASE_URL, key: 'offline-test' })
+  active.current.apiModel = 'glm-5.4'
+  active.current.textSource().profile.glmGeneral = true
+  const glmAnalyzer = await analyzerMod.ComicPageAnalyzerFactory.create({})
+  await glmAnalyzer.analyze({ imageFilePath: '/p', imageHash: 'h', imagePreparationProfile: { mimeType: 'image/png' } })
+  const glmText = await textMod.ComicTextTranslatorFactory.create({}, 'text_only', -1, fakeHttp)
+  await glmText.translate({ source: { pageIndex: 0, imageWidth: 1, imageHeight: 1 }, document: { blocks: [] } })
+  assert.deepEqual(sent.slice(2).map(r => r.url), Array(2).fill('https://open.bigmodel.cn/api/v1/responses'))
+  active.current.multimodal = false
+  await assert.rejects(analyzerMod.ComicPageAnalyzerFactory.create({}), /image input/)
+  assert.equal(sent.length, 4)
 
   active.current = make('preset', { preset: 'command-code', url: endpoints.COMMAND_CODE_BASE_URL, key: '   ' })
   await assert.rejects(analyzerMod.ComicPageAnalyzerFactory.create({}), /not configured/)
