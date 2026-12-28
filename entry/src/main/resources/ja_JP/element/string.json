@@ -98,7 +98,7 @@
     {"name": "chapter_order_glm_1222", "value": "指定のAPIが存在しません"},
     {"name": "chapter_order_glm_1261", "value": "入力プロンプトが長すぎます"},
     {"name": "chapter_order_glm_1301", "value": "入力または出力がコンテンツの安全性チェックに抵触しました"},
-    {"name": "chapter_order_glm_1113", "value": "アカウントに未払い料金があります"},
+    {"name": "chapter_order_glm_1113", "value": "このAPIでの課金が拒否されました。接続先を確認してください"},
     {"name": "chapter_order_glm_1302", "value": "アカウントのリクエスト頻度が制限されています"},
     {"name": "chapter_order_glm_1305", "value": "このモデルへのアクセスが集中しています"},
     {"name": "chapter_order_glm_1308", "value": "今期の利用上限に達しました"},

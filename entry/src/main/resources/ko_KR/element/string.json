@@ -98,7 +98,7 @@
     {"name": "chapter_order_glm_1222", "value": "API 엔드포인트가 존재하지 않습니다"},
     {"name": "chapter_order_glm_1261", "value": "입력 프롬프트가 너무 깁니다"},
     {"name": "chapter_order_glm_1301", "value": "입력 또는 출력이 콘텐츠 안전 검사에서 감지되었습니다"},
-    {"name": "chapter_order_glm_1113", "value": "계정에 미납 요금이 있습니다"},
+    {"name": "chapter_order_glm_1113", "value": "이 API의 과금이 거부되었습니다. 엔드포인트를 확인하세요"},
     {"name": "chapter_order_glm_1302", "value": "계정의 요청 속도가 제한되었습니다"},
     {"name": "chapter_order_glm_1305", "value": "현재 모델에 요청이 몰리고 있습니다"},
     {"name": "chapter_order_glm_1308", "value": "이번 주기의 사용 한도에 도달했습니다"},

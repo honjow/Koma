@@ -98,7 +98,7 @@
     {"name": "chapter_order_glm_1222", "value": "The API endpoint does not exist"},
     {"name": "chapter_order_glm_1261", "value": "The input prompt is too long"},
     {"name": "chapter_order_glm_1301", "value": "A content safety check flagged the input or output"},
-    {"name": "chapter_order_glm_1113", "value": "The account has an overdue balance"},
+    {"name": "chapter_order_glm_1113", "value": "Billing was declined for this API. Check the endpoint"},
     {"name": "chapter_order_glm_1302", "value": "The account’s request rate is limited"},
     {"name": "chapter_order_glm_1305", "value": "The model is experiencing high traffic"},
     {"name": "chapter_order_glm_1308", "value": "The usage limit for this period has been reached"},

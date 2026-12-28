@@ -98,7 +98,7 @@
     {"name": "chapter_order_glm_1222", "value": "介面不存在"},
     {"name": "chapter_order_glm_1261", "value": "輸入提示過長"},
     {"name": "chapter_order_glm_1301", "value": "輸入或輸出觸發內容安全檢查"},
-    {"name": "chapter_order_glm_1113", "value": "帳戶欠費"},
+    {"name": "chapter_order_glm_1113", "value": "目前介面計費遭拒，請核對所用介面"},
     {"name": "chapter_order_glm_1302", "value": "帳戶請求速率受限"},
     {"name": "chapter_order_glm_1305", "value": "模型目前存取量過大"},
     {"name": "chapter_order_glm_1308", "value": "已達本週期用量上限"},

@@ -800,6 +800,7 @@ test('GLM notices show the localized reason, HTTP status and verified provider n
     appLocale = locale
     assert.equal(service.chapterOrderHttpErrorText('http_400_glm_1214'), expected)
   }
+  assert.equal(service.chapterOrderHttpErrorText('http_429_glm_1113'), '当前接口计费被拒，请核对所用接口（HTTP 429，智谱 1113）')
   assert.equal(service.chapterOrderHttpErrorText('http_429_glm_1302'), '账户请求速率受限（HTTP 429，智谱 1302）')
   assert.equal(service.chapterOrderHttpErrorText('http_429'), '供应商返回HTTP 429')
   assert.equal(service.chapterOrderHttpErrorText('http_429_glm_1214'), '供应商返回HTTP 429')

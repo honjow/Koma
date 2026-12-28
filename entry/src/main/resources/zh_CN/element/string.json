@@ -98,7 +98,7 @@
     {"name": "chapter_order_glm_1222", "value": "接口不存在"},
     {"name": "chapter_order_glm_1261", "value": "输入提示过长"},
     {"name": "chapter_order_glm_1301", "value": "输入或输出触发内容安全检查"},
-    {"name": "chapter_order_glm_1113", "value": "账户欠费"},
+    {"name": "chapter_order_glm_1113", "value": "当前接口计费被拒，请核对所用接口"},
     {"name": "chapter_order_glm_1302", "value": "账户请求速率受限"},
     {"name": "chapter_order_glm_1305", "value": "模型当前访问量过大"},
     {"name": "chapter_order_glm_1308", "value": "已达到本周期用量上限"},
