@@ -8,6 +8,7 @@ import { CatalogLanguageChoice, SourceCatalogFilters, SourceCatalogRating, sourc
 
 const STORE: string = 'koma_source_catalog_filters_v1'
 const RECENT_SOURCE_IDS_KEY: string = 'browse.recentSourceIds'
+const SHOW_RECENT_SOURCES_KEY: string = 'browse.showRecentSources'
 const COLLAPSED_LANGUAGES_KEY: string = 'catalog.collapsedLanguages'
 const LIST_STYLE_FIELD: string = 'listStyle'
 const AVAILABLE_LANGUAGE_PREFIX: string = 'available/'
@@ -90,6 +91,7 @@ export class SourceCatalogFilterState {
   @Trace listStyle: SourceCatalogListStyle = DEFAULT_LIST_STYLE
   @Trace pinnedSourceIds: string[] = []
   @Trace recentSourceIds: string[] = []
+  @Trace showRecentSources: boolean = true
   @Trace collapsedLanguages: string[] = []
   @Trace loaded: boolean = false
   // A server catalogue can expose languages absent from the phone.
@@ -105,6 +107,8 @@ export class SourceCatalogFilterState {
   private edit: number = 0
   private collapseEdit: number = 0
   private styleEdit: number = 0
+  private recentVisibilityEdit: number = 0
+  private persistedShowRecentSources: boolean = true
   private persistedListStyle: SourceCatalogListStyle = DEFAULT_LIST_STYLE
   private persistedCollapsedLanguages: string[] = []
   private persisted: SourceCatalogPresentationPreferences = { rating: 'all' }
@@ -115,7 +119,9 @@ export class SourceCatalogFilterState {
       const generation = this.generation
       const edit = this.edit
       const styleEdit = this.styleEdit
-      const loading = preferences.getPreferences(context, STORE).then(async (store: preferences.Preferences): Promise<void> => {
+      // A reload after invalidation must not read a pending put before its flush or rollback.
+      const loading = this.writes.then(async (): Promise<void> => {
+        const store = await preferences.getPreferences(context, STORE)
         // An extension ID belongs to one configured account. Store its
         // device-only view choices with that account's browse layouts, not
         // among the phone source preferences exported by application backup.
@@ -123,6 +129,7 @@ export class SourceCatalogFilterState {
         const value = normalizedFilters(scoped ?
           readBrowseFields<SourceCatalogPresentationPreferences>(scoped.entries(), this.deviceScope + 'display/') :
           JSON.parse(await catalogFilterRecords.readBackupValue(context) ?? '{}') as SourceCatalogPresentationPreferences)
+        const showRecent = scoped !== undefined || await store.get(SHOW_RECENT_SOURCES_KEY, true) !== false
         const recent = readRecentSourceIds(scoped ? scoped.get(this.deviceScope + RECENT_SOURCE_IDS_KEY) ?? '[]' :
           await store.get(RECENT_SOURCE_IDS_KEY, '[]') as string)
         const collapsed = readCollapsedLanguages(scoped ? scoped.get(this.deviceScope + COLLAPSED_LANGUAGES_KEY) ?? '[]' :
@@ -132,6 +139,8 @@ export class SourceCatalogFilterState {
           if (edit === this.edit) this.publish(value)
           this.persistedListStyle = value.listStyle ?? DEFAULT_LIST_STYLE
           if (styleEdit === this.styleEdit) this.listStyle = this.persistedListStyle
+          this.persistedShowRecentSources = showRecent
+          this.showRecentSources = showRecent
           this.recentSourceIds = recent
           this.persistedCollapsedLanguages = collapsed
           this.collapsedLanguages = collapsed
@@ -360,6 +369,39 @@ export class SourceCatalogFilterState {
             selected.has(id) ? visibleOrder[visibleIndex++] : id)
         }
       })
+    })
+    this.writes = run.catch((): void => {})
+    return run
+  }
+
+  // Only Browse hides shortcuts. Neither the visit order nor the portable catalog filters change.
+  setShowRecentSources(enabled: boolean): Promise<void> {
+    const context = this.context
+    if (this.deviceScope || context === undefined) return Promise.reject(new Error('source_filter_not_ready'))
+    if (!this.loaded) return this.prepare(context).then(() => this.setShowRecentSources(enabled))
+    if (enabled === this.showRecentSources) return Promise.resolve()
+    const generation = this.generation
+    const edit = ++this.recentVisibilityEdit
+    this.showRecentSources = enabled
+    const run = this.writes.then(() => BackupRestoreActivity.runWrite(async (): Promise<void> => {
+      if (generation !== this.generation) return
+      const store = await preferences.getPreferences(context, STORE)
+      const existed = await store.has(SHOW_RECENT_SOURCES_KEY)
+      try {
+        await store.put(SHOW_RECENT_SOURCES_KEY, enabled)
+        await store.flush()
+      } catch (error) {
+        if (existed) await store.put(SHOW_RECENT_SOURCES_KEY, this.persistedShowRecentSources)
+        else await store.delete(SHOW_RECENT_SOURCES_KEY)
+        await store.flush()
+        throw error as Error
+      }
+      if (generation === this.generation) this.persistedShowRecentSources = enabled
+    })).catch((error: Error): void => {
+      if (generation === this.generation && edit === this.recentVisibilityEdit) {
+        this.showRecentSources = this.persistedShowRecentSources
+      }
+      throw error
     })
     this.writes = run.catch((): void => {})
     return run

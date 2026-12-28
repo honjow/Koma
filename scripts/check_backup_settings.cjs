@@ -351,6 +351,9 @@ async function verifyRoundTrip() {
     'backup.automatic.lastRunAt': 123,
   })
   stores.get('koma_source_browse_preferences_v1')['sourceBrowse.rootSection'] = 'sources'
+  Object.assign(stores.get('koma_source_catalog_filters_v1'), {
+    'browse.showRecentSources': true, 'browse.recentSourceIds': '["source-a"]',
+  })
   stores.get('koma_appearance_preferences_v1')['appearance.materialLevel'] = 'off'
   const exported = JSON.parse(JSON.stringify(await backup.exportApplicationSettings({ filesDir: "/source" })))
   const destination = { filesDir: "/destination" }
@@ -359,6 +362,8 @@ async function verifyRoundTrip() {
   assert.equal(mutations, 0, 'Export must not change local settings')
   for (const store of Object.keys(valuesForStore)) stores.set(store, { 'test.deviceOnly': 'destination' })
   stores.get('koma_source_browse_preferences_v1')['sourceBrowse.rootSection'] = 'libraries'
+  const localShortcuts = { 'browse.showRecentSources': false, 'browse.recentSourceIds': '["source-b"]' }
+  Object.assign(stores.get('koma_source_catalog_filters_v1'), localShortcuts)
   stores.get('koma_appearance_preferences_v1')['appearance.materialLevel'] = 'light'
   download = { foregroundConcurrencyLimit: 9, wifiOnly: true, pause: false }
   await assert.rejects(backup.importApplicationSettings(destination, exported), /backup_restore_not_active/)
@@ -385,6 +390,7 @@ async function verifyRoundTrip() {
     const preferenceFields = policy.rdbApplicationSettings[store] === undefined ? values : {}
     const expected = { ...preferenceFields, 'test.deviceOnly': 'destination' }
     if (store === 'koma_source_browse_preferences_v1') expected['sourceBrowse.rootSection'] = 'libraries'
+    if (store === 'koma_source_catalog_filters_v1') Object.assign(expected, localShortcuts)
     if (store === 'koma_appearance_preferences_v1') expected['appearance.materialLevel'] = 'light'
     assert.deepEqual(stores.get(store), expected)
   }

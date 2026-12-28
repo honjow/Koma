@@ -3157,6 +3157,7 @@
     {"name": "source_catalog_no_matches", "value": "No matching sources"},
     {"name": "source_catalog_no_matches_hint", "value": "Adjust the language and content rating filters"},
     {"name": "source_catalog_list_style", "value": "List style"},
+    {"name": "browse_show_recent_sources", "value": "Show recently used"},
     {"name": "source_catalog_list_compact", "value": "Compact"},
     {"name": "source_catalog_list_detailed", "value": "Detailed"},
     {"name": "source_catalog_list_style_save_failed", "value": "List style was not saved"},

@@ -44,8 +44,9 @@ const { SourceCatalogStyle } = productionModule('state/SourceCatalogMotion.ets',
 const { ListDisclosureMotion } = productionModule('components/ui/ListDisclosureContent.ets',
   { FrameCallback: class {} },
   ['LIST_DISCLOSURE_MS', 'SOURCE_ROW_HEIGHT', 'DisclosureLayoutFrame', 'ListDisclosureMotion'])
+const scrollBindings = { Scroller: class {} }
 const { SourceCatalogPageChrome } = productionModule('state/SourceCatalogPageChrome.ets',
-  { ...productionModule('state/SearchRouteChromeState.ets'), Scroller: class {} })
+  { ...productionModule('state/SearchRouteChromeState.ets', scrollBindings), ...scrollBindings })
 
 test('source notices require confirmation for each first-use action and survive reopen', async () => {
   let confirmed = 0
@@ -1853,6 +1854,83 @@ test('language group disclosure persists independently of filters and search tem
   await reopened.toggleLanguageGroup('en')
   assert.equal(reopened.languageGroupExpanded('en', ''), true)
   assert.equal(reopened.languageGroupExpanded('ja', ''), false)
+})
+
+test('Browse hides the whole recent section without losing visits, filters or the first body row', async () => {
+  const saved = new Map([['browse.recentSourceIds', '["a","b"]']])
+  let flush = async () => {}
+  const store = {
+    get: async (key, fallback) => saved.get(key) ?? fallback, has: async key => saved.has(key),
+    put: async (key, value) => saved.set(key, value), delete: async key => saved.delete(key),
+    flush: () => flush(),
+  }
+  const { SourceCatalogFilterState } = productionModule('state/SourceCatalogFilterState.ets', {
+    ...globals, preferences: { getPreferences: async () => store },
+    catalogFilterRecords: { readBackupValue: async () => '{"languages":["en"],"rating":"safe"}' },
+  })
+  const open = async () => { const state = new SourceCatalogFilterState(); await state.prepare({}); return state }
+  const page = subject('pages/BrowsePage.ets', 'BrowsePage',
+    ['runtimeSourcesInOrder', 'appendShortcutRows', 'pairRows', 'pairRowKey', 'runtimeSourceSignature'], {
+      ...globals, ...rowLayout, ThemeConstants: { SPACE_SM: 8, SPACE_XS: 4 },
+      appSourceRuntimeRegistry: {}, sourceDisplayName: id => id,
+      resolveSourceLocalizedName: name => name, compareSourceNames: (a, _, b) => a.localeCompare(b),
+    })
+  const state = await open()
+  Object.assign(page, { rootSection: 'sources', catalogFilters: state, languageMotion: new ListDisclosureMotion(),
+    languageState: { effectiveLocale: 'en' }, installedSources: ['a', 'b', 'c'].map(sourceId => ({
+      sourceId, displayName: sourceId, enabled: true, language: 'en', contentRating: 'safe',
+    })) })
+  const recent = () => Array.from(page.recentRuntimeSources, source => source.sourceId)
+  const body = () => Array.from(page.catalogRows.filter(row => !row.shortcut), row => row.key)
+  const original = body()
+  assert.deepEqual(recent(), ['a', 'b'])
+  const hide = state.setShowRecentSources(false)
+  assert.equal(page.catalogRows[0].leadingSpace, 0)
+  assert.ok(page.catalogRows.every(row => !row.shortcut))
+  assert.deepEqual(body(), original)
+  await Promise.all([hide, state.recordSourceUse('c'), state.recordSourceUse('c'), state.toggleLanguageGroup('ja')])
+  page.catalogFilters = await open()
+  assert.deepEqual(recent(), [])
+  assert.equal(page.catalogFilters.languageGroupExpanded('ja', ''), false)
+  await page.catalogFilters.setShowRecentSources(true)
+  assert.deepEqual(recent(), ['c', 'a'])
+  page.chrome.search.query = 'a'
+  assert.deepEqual(recent(), ['a'])
+  page.chrome.search.query = ''
+
+  // The first flush fails after another two taps. Neither a stale rollback nor
+  // another field's write may replace the last tap or commit the failed value.
+  let rejectFirst
+  flush = () => new Promise((_, reject) => { rejectFirst = reject })
+  const first = page.catalogFilters.setShowRecentSources(false)
+  const second = page.catalogFilters.setShowRecentSources(true)
+  const last = page.catalogFilters.setShowRecentSources(false)
+  await new Promise(setImmediate)
+  flush = async () => {}
+  rejectFirst(Error('disk'))
+  await assert.rejects(first, /disk/)
+  assert.deepEqual(recent(), [])
+  await Promise.all([second, last])
+  flush = async () => { flush = async () => {}; throw Error('disk') }
+  await assert.rejects(page.catalogFilters.setShowRecentSources(true), /disk/)
+  assert.deepEqual(recent(), [])
+  page.catalogFilters = await open()
+  assert.deepEqual(recent(), [])
+  assert.deepEqual(Array.from(page.catalogFilters.recentSourceIds), ['c', 'a'])
+
+  // A restore invalidates the shared state. Reload must wait for a pending
+  // Preferences put to settle, even if its cached value is already visible.
+  flush = () => new Promise((_, reject) => { rejectFirst = reject })
+  const pending = page.catalogFilters.setShowRecentSources(true)
+  await new Promise(setImmediate)
+  page.catalogFilters.invalidate()
+  const reload = page.catalogFilters.prepare({})
+  await new Promise(setImmediate)
+  flush = async () => {}
+  rejectFirst(Error('disk'))
+  await assert.rejects(pending, /disk/)
+  await reload
+  assert.deepEqual(recent(), [])
 })
 
 test('shared source list style survives reload and its failed write leaves catalog filters intact', async () => {

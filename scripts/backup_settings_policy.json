@@ -98,6 +98,7 @@
     ],
     "state/SourceCatalogFilterState.ets": [
       "browse.recentSourceIds",
+      "browse.showRecentSources",
       "catalog.collapsedLanguages"
     ],
     "diagnostics/DiagnosticsSettings.ets": [
