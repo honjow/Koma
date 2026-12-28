@@ -106,6 +106,7 @@ let appLocale = 'en-US'
 const localizedStrings = {
   AppStrings: {
     effectiveLocale: () => appLocale,
+    get(name) { return this.format(name) },
     format(name, ...args) {
       const folder = { 'zh-Hans': 'zh_CN', 'zh-Hant': 'zh_Hant', 'ja-JP': 'ja_JP', 'ko-KR': 'ko_KR',
         'en-US': 'en_US' }[appLocale] || 'base'
@@ -735,6 +736,74 @@ test('single request is not retried on transport or HTTP failures', async () => 
   await assertRejects(service.requestChapterOrderSuggestionWithTransport(
     {}, snapshot, profile, 'model-a', transportFailure), ['transport'])
   assert.equal(transportFailure.calls.length, 1)
+})
+
+test('chapter analysis distinguishes only documented GLM status/code pairs without exposing the response', async () => {
+  resetState()
+  const baseUrl = 'https://open.bigmodel.cn/api/paas/v4'
+  const profile = sourceProfile({ chat: true, baseUrl })
+  profile.providerPresetId = 'glm-cn'
+  const snapshot = snapshotFixture()
+  const envelope = code => JSON.stringify({ error: { code, message: 'private-detail' }, request_id: 'private-id' })
+  async function failure(status, body, expected, source = profile) {
+    settingsState.sources = [storedSource(source)]
+    const transport = fakeTransport(response(status, body))
+    await assert.rejects(service.requestChapterOrderSuggestionWithTransport(
+      {}, snapshot, source, 'glm-test', transport), error => {
+      assert.deepEqual(error.codes, [expected])
+      assert.doesNotMatch(error.message + JSON.stringify(error), /private-|api-key-secret|raw-chapter-id/)
+      return true
+    })
+    assert.equal(transport.calls.length, 1)
+    return transport.calls[0]
+  }
+  const original = await failure(400, '', 'http_400')
+  for (const [status, codes] of [
+    [400, [1210, 1211, 1212, 1213, 1214, 1215, 1221, 1222, 1261, 1301]],
+    [429, [1113, 1302, 1305, 1308, 1309, 1310, 1311, 1313, 1314, 1315, 1316]],
+  ]) {
+    for (const code of codes) {
+      const expected = `http_${status}_glm_${code}`
+      assert.deepEqual(await failure(status, envelope(code), expected), original)
+      assert.deepEqual(await failure(status, envelope(String(code)), expected), original)
+      const other = status === 400 ? 429 : 400
+      await failure(other, envelope(code), 'http_' + other)
+    }
+  }
+  for (const body of ['{', 'null', '{"code":1302}', '{"error":{"message":"1302"}}',
+    ...[null, [1302], 1312, '1302private-detail', ' 1302'].map(envelope)]) {
+    await failure(429, body, 'http_429')
+  }
+  await failure(503, envelope(1302), 'http_503')
+  await failure(429, envelope(1302), 'http_429', sourceProfile({ chat: true, baseUrl }))
+  const zai = sourceProfile({ chat: true, baseUrl: 'https://api.z.ai/api/paas/v4' })
+  zai.providerPresetId = 'zai'
+  await failure(429, envelope(1302), 'http_429', zai)
+  const invalid = sourceProfile({ chat: true })
+  invalid.providerPresetId = 'glm-cn'
+  const transport = fakeTransport(response(429, envelope(1302)))
+  settingsState.sources = [storedSource(invalid)]
+  await assert.rejects(service.requestChapterOrderSuggestionWithTransport(
+    {}, snapshot, invalid, 'glm-test', transport), /preset source URL is invalid/)
+  assert.equal(transport.calls.length, 0)
+})
+
+test('GLM notices show the localized reason, HTTP status and verified provider number together', () => {
+  for (const [locale, expected] of [
+    ['system-default', 'Invalid parameter value (HTTP 400, Zhipu 1214)'],
+    ['en-US', 'Invalid parameter value (HTTP 400, Zhipu 1214)'],
+    ['zh-Hant', '參數值無效（HTTP 400，智譜 1214）'],
+    ['ja-JP', 'パラメータの値が無効です（HTTP 400、智譜 1214）'],
+    ['ko-KR', '매개변수 값이 올바르지 않습니다 (HTTP 400, Zhipu 1214)'],
+    ['zh-Hans', '参数值无效（HTTP 400，智谱 1214）'],
+  ]) {
+    appLocale = locale
+    assert.equal(service.chapterOrderHttpErrorText('http_400_glm_1214'), expected)
+  }
+  assert.equal(service.chapterOrderHttpErrorText('http_429_glm_1302'), '账户请求速率受限（HTTP 429，智谱 1302）')
+  assert.equal(service.chapterOrderHttpErrorText('http_429'), '供应商返回HTTP 429')
+  assert.equal(service.chapterOrderHttpErrorText('http_429_glm_1214'), '供应商返回HTTP 429')
+  resetState()
 })
 
 test('default transport disables redirects, limits response size and destroys the client', async () => {
