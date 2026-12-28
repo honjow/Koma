@@ -37,8 +37,9 @@ import { fileIo } from '@kit.CoreFileKit'
 import { image } from '@kit.ImageKit'
 import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { resumeCoverPlaceholder } from '../components/ResumeCardContent'
-import { HdsNavDestination } from '@kit.UIDesignKit'
-import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageSaveChoice, ReaderImageSaveHost, ReaderImageSaveTarget, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
+import { HdsNavDestination, HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
+import { KomaMenuController, komaTitleMoreIcon } from '../components/ui/KomaMenuController'
+import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageMenuTarget, ReaderImageSaveChoice, ReaderImageSaveHost, ReaderImageSaveTarget, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
   ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderUnit, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
   ReaderProcessingState } from '@reader-kit/core'
 import { ReaderActivitySink, ReaderAutoReadControlParams, ReaderAutoReadPolicy, ReaderCenterAction, ReaderCropPolicy, ReaderChapterNavigation, ReaderHostAction, ReaderHostActionBadge, ReaderHostSettings, ReaderObservationSink, ReaderPreferenceSink, ReaderHostActions, ReaderMediaActions, ReaderKeepScreenOn, ReaderLabRequest, ReaderLabSurface, ReaderSurface, ReaderTrialLayoutCommit, ReaderTrialWindow,
@@ -215,9 +216,9 @@ export struct KomaReaderLabPage {
       bottomHeight: 104, sliderHeight: 32, controlsHeight: 52,
       controlsPadding: ThemeConstants.SPACE_LG, columnSpacing: 0,
       topActionSpacing: ThemeConstants.SPACE_XS, fixedCounterSides: false, mediaActionsInMenu: true,
-      groupMoreActions: true,
+      groupMoreActions: true, compactMoreActions: this.productionEntry,
       disableControlBlur: komaBlurDisabled(),
-      resolveMenuOptions: komaMenuOptions,
+      resolveMenuOptions: komaMenuOptions, submenuBackground: ThemeConstants.CARD,
       applyInformationDialogSurface: applyKomaInformationDialogSurface,
       resolveMoreMenuTextColor: komaReaderMenuTextColor,
       spreadControlsLeading: true,
@@ -413,6 +414,7 @@ export struct KomaReaderLabPage {
   private hdrAvailable: boolean = false
   @Local private tapZonePreviewRevision: number = 0
   @Local private chapterPickerShown: boolean = false
+  private chapterPickerMenu: KomaMenuController = new KomaMenuController()
   @Local private commentsShown: boolean = false
   @Local private commentsTarget?: SourceCommentsTarget = undefined
   @Local private chapterChoices: KomaReaderLabChapterChoice[] = []
@@ -1863,13 +1865,15 @@ export struct KomaReaderLabPage {
   private translationActions(): ReaderHostAction[] {
     if (!this.translationActionsAvailable || !this.request.preferencesReadWrite) return []
     const allowed = this.membership.hasProAccess()
+    const group = this.productionEntry ? 'translation' : ''
     const badge = this.membership.shouldShowVipBadges() ? new ReaderHostActionBadge('VIP',
       $r('app.color.koma_membership_button_text'), $r('app.color.koma_membership_button_fill')) : undefined
     return [new ReaderHostAction('translate_page', AppStrings.get('reader_comic_translation_action'), true,
-      false, allowed && this.translationVisibleBusy, '', badge),
+      false, allowed && this.translationVisibleBusy, group, badge),
       new ReaderHostAction('translate_auto', AppStrings.get('reader_comic_translation_auto'), true,
-        allowed && this.translationAutoEnabled, false, '', badge),
-      new ReaderHostAction('translate_original', AppStrings.get('reader_comic_translation_show_original'), this.translationOriginalAvailable)]
+        allowed && this.translationAutoEnabled, false, group, badge),
+      new ReaderHostAction('translate_original', AppStrings.get('reader_comic_translation_show_original'),
+        this.translationOriginalAvailable, false, false, group)]
   }
 
   private admitTranslationAction(): boolean {
@@ -1887,13 +1891,11 @@ export struct KomaReaderLabPage {
   private availableHostActions(): ReaderHostAction[] {
     const actions = this.hostActionDispatch.items().concat(this.translationActions())
     if (this.productionEntry) {
-      actions.push(new ReaderHostAction('skip_read_chapters', AppStrings.get('reader_skip_read_chapters'),
-        !this.chapterBusy, this.skipReadChapters, false, 'reading'))
       actions.push(new ReaderHostAction('copy_page_image', AppStrings.get('reader_copy_page_image'),
         !this.pageImageActionBusy, false, false, 'page'))
       if (this.request.progressReadWrite && this.canSetPageCover(this.unitKey.work)) {
         actions.push(new ReaderHostAction('set_page_cover', AppStrings.get('reader_set_page_cover'),
-          !this.pageImageActionBusy, false, false, 'page'))
+          !this.pageImageActionBusy, false, false, 'page-secondary'))
       }
     }
     // Re-evaluate at a chapter change. The session's exact unit, not its
@@ -1930,15 +1932,13 @@ export struct KomaReaderLabPage {
     }
   }
 
-  private handleHostAction(id: string, source: ReaderUnitKey, navigation: number, index: number): void {
-    if (id === 'skip_read_chapters' && !this.chapterBusy && this.translationTargetCurrent(source, navigation, index)) {
-      this.skipReadChapters = !this.skipReadChapters
-      this.clearBookEnd()
-      this.session?.refreshAdjacency(true)
-      return
-    }
+  private handleHostAction(id: string, source: ReaderUnitKey, navigation: number, index: number,
+    imageTarget?: ReaderImageMenuTarget): void {
     if (id === 'copy_page_image' || id === 'set_page_cover') {
-      if (this.translationTargetCurrent(source, navigation, index)) void this.performPageImageAction(id === 'set_page_cover')
+      const target = imageTarget === undefined ? undefined : this.session?.imageMenuSnapshot(imageTarget)
+      const current = imageTarget === undefined ? this.translationTargetCurrent(source, navigation, index) :
+        target?.unit?.key.equals(source) === true && target.anchor?.sourceIndexHint === index
+      if (current) void this.performPageImageAction(id === 'set_page_cover', imageTarget)
       return
     }
     if (id === 'chapter_comments') { this.openChapterComments(source, navigation); return }
@@ -1991,12 +1991,13 @@ export struct KomaReaderLabPage {
     this.refreshTranslationPresentation()
   }
 
-  private async performPageImageAction(setCover: boolean): Promise<void> {
+  private async performPageImageAction(setCover: boolean, imageTarget?: ReaderImageMenuTarget): Promise<void> {
     const session = this.session
     if (session === null || this.pageImageActionBusy) return
-    const snapshot = session.snapshot()
-    const work = snapshot.unit?.key.work
-    if (work === undefined || (setCover && (!this.request.progressReadWrite || !this.canSetPageCover(work)))) return
+    const currentSnapshot = () => imageTarget === undefined ? session.snapshot() : session.imageMenuSnapshot(imageTarget)
+    const snapshot = currentSnapshot()
+    const work = snapshot?.unit?.key.work
+    if (snapshot === null || work === undefined || (setCover && (!this.request.progressReadWrite || !this.canSetPageCover(work)))) return
     this.pageImageActionBusy = true
     try {
       let choice: ReaderImageSaveChoice = 'current'
@@ -2016,7 +2017,8 @@ export struct KomaReaderLabPage {
       const target = ReaderImageSaveTarget.from(snapshot, choice)
       const current = (): boolean => {
         if (!this.routeActive || !this.labVisibility.foreground || this.readerClosed || this.session !== session || target === null) return false
-        const live = ReaderImageSaveTarget.from(session.snapshot(), choice)
+        const liveSnapshot = currentSnapshot()
+        const live = liveSnapshot === null ? null : ReaderImageSaveTarget.from(liveSnapshot, choice)
         return live !== null && live.equals(target)
       }
       if (target === null) throw new Error('reader_page_image_not_ready')
@@ -2422,6 +2424,35 @@ export struct KomaReaderLabPage {
       .fontColor([ThemeConstants.BRAND_PRIMARY])
   }
 
+  private chapterPickerActions(): HdsNavigationMenuItemOptions[] {
+    if (!this.productionEntry || this.chapterPickerKind !== 'chapters') return []
+    const anchor = 'reader-chapter-picker-more'
+    return [{ content: {
+      componentId: anchor, label: AppStrings.get('common_more_actions'), icon: komaTitleMoreIcon(),
+      isEnabled: !this.chapterBusy,
+      action: (): void => {
+        const opened = this.session?.snapshot()
+        const current = (): boolean => {
+          const live = this.session?.snapshot()
+          return this.chapterPickerShown && !this.chapterBusy && !this.readerClosed && this.routeActive &&
+            this.labVisibility.foreground && opened?.phase === 'ready' && opened.unit !== null &&
+            live?.phase === 'ready' && live.unit?.key.equals(opened.unit.key) === true &&
+            live.navigationRevision === opened.navigationRevision
+        }
+        this.chapterPickerMenu.open(this.getUIContext(), anchor, () => current() ? [{
+          id: 'chapter-reading',
+          items: [{ label: AppStrings.get('reader_skip_read_chapters'), selected: this.skipReadChapters,
+            action: (): void => {
+              if (!current()) return
+              this.skipReadChapters = !this.skipReadChapters
+              this.clearBookEnd()
+              this.session?.refreshAdjacency(true)
+            } }],
+        }] : [], () => {})
+      },
+    } }]
+  }
+
   @Builder
   private ReaderHostChapterPickerSheet() {
     KomaModalScaffold({
@@ -2429,6 +2460,7 @@ export struct KomaReaderLabPage {
         ? $r('app.string.reader_control_contents') : $r('app.string.reader_control_chapter'),
       modalSurfaceColor: ThemeConstants.BG_SUB,
       contentOwnsScrolling: true,
+      additionalActions: this.chapterPickerActions(),
       onClose: (): void => { this.chapterPickerShown = false },
     }) {
       List({ scroller: this.chapterPickerScroller, space: ThemeConstants.SPACE_SM,
@@ -2556,8 +2588,9 @@ export struct KomaReaderLabPage {
               hostSettings: this.request.preferencesReadWrite
                 ? new ReaderHostSettings((): void => { this.openHostSettings() }) : null,
               hostActions: new ReaderHostActions(this.availableHostActions(),
-                (id: string, source: ReaderUnitKey, navigation: number, index: number): void => {
-                  this.handleHostAction(id, source, navigation, index)
+                (id: string, source: ReaderUnitKey, navigation: number, index: number,
+                  imageTarget?: ReaderImageMenuTarget): void => {
+                  this.handleHostAction(id, source, navigation, index, imageTarget)
                 }),
               hostStatus: this.translationStatus(),
               active: this.routeActive && this.labVisibility.foreground && !this.inputLocked && !this.authenticationShown &&
@@ -2603,7 +2636,10 @@ export struct KomaReaderLabPage {
                   this.chapterPickerOpening = false
                   this.restoreChapterPickerPosition()
                 },
-                onDisappear: (): void => { this.finishChapterPickerDismissal() },
+                onDisappear: (): void => {
+                  this.chapterPickerMenu.close()
+                  this.finishChapterPickerDismissal()
+                },
               }))
           } else {
             ReaderLabSurface({ session: entry.session, initialUnit: entry.unit, initialIndex: entry.initialIndex,
