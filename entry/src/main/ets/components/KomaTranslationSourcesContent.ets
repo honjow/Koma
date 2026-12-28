@@ -390,6 +390,9 @@ export struct KomaTranslationSourcesContent {
       this.openCodexLoginPage()
       await ExperimentalCodexOAuthService.completeSourceDeviceLogin(this.context(), id, session)
       if (!this.editorCurrent(id, lifetime)) return
+      // Each explicit login/logout commits one revision. Advance only our own write,
+      // never adopt a concurrent edit from the registry (even after switching providers).
+      this.editing.profile.sourceRevision++
       this.toast('comic_translation_codex_login_success')
       await this.load()
       await this.loadCodexAccount(lifetime)
@@ -422,6 +425,7 @@ export struct KomaTranslationSourcesContent {
     try {
       await LlmSourceSecretStore.clearCodexTokens(this.context(), id)
       if (this.editorCurrent(id, lifetime)) {
+        this.editing.profile.sourceRevision++
         this.stopProbe()
         this.resetQuota()
         this.codexRequest = undefined
@@ -548,6 +552,7 @@ export struct KomaTranslationSourcesContent {
     const lifetime = this.editorLifetime
     const source = this.editing.copy()
     const receipts = this.receipts
+    const revision = this.savedConnection ? source.profile.sourceRevision : 0
     // Resolve the optional connection name from this draft before the editor can change.
     source.profile.displayName = source.profile.displayName.trim() || this.presetName()
     this.stopProbe()
@@ -558,13 +563,14 @@ export struct KomaTranslationSourcesContent {
       const index = next.llmSources.findIndex((item: KomaTranslationLlmSource): boolean =>
         item.profile.sourceProfileId === source.profile.sourceProfileId)
       source.profile.updatedAt = Date.now()
-      source.profile.sourceRevision = index < 0 ? 1 : next.llmSources[index].profile.sourceRevision + 1
+      source.profile.sourceRevision = revision + 1
       if (index < 0) next.llmSources.push(source)
       else next.llmSources[index] = source
-      await KomaTranslationSettings.saveSources(this.context(), next)
+      await KomaTranslationSettings.saveSources(this.context(), next, { id, revision })
       LlmCheckHistory.save(this.context(), source, receipts)
       if (this.editorCurrent(id, lifetime)) {
         this.savedConnection = true
+        this.editing.profile.sourceRevision = source.profile.sourceRevision
         this.savedGlmGeneral = source.profile.glmGeneral === true
         this.savedCheckIdentity = LlmCheckHistory.identity(source)
       }
@@ -603,6 +609,7 @@ export struct KomaTranslationSourcesContent {
     if (this.busy) return
     const id = this.editing.profile.sourceProfileId
     const lifetime = this.editorLifetime
+    const revision = this.editing.profile.sourceRevision
     this.stopProbe()
     this.busy = true
     const closeLoading = await openKomaBlockingLoading(this.getUIContext(), () => { this.OperationLoading(t('server_status_removing')) })
@@ -611,7 +618,7 @@ export struct KomaTranslationSourcesContent {
       next.llmSources = next.llmSources.filter((source: KomaTranslationLlmSource): boolean =>
         source.profile.sourceProfileId !== id)
       // As in NextE, keep the missing binding explicit. Never silently use the first remaining source.
-      await KomaTranslationSettings.saveSources(this.context(), next)
+      await KomaTranslationSettings.saveSources(this.context(), next, { id, revision })
       if (this.editorCurrent(id, lifetime)) this.resetQuota()
       LlmCheckHistory.clear(this.context(), id)
       await LlmQuotaCache.write(this.context(), id)

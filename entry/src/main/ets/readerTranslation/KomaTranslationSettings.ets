@@ -150,6 +150,11 @@ const MAX_CONFIGURATION_CHARS: number = MAX_LLM_SOURCE_PROFILE_STORE_CHARS +
   MAX_LLM_SOURCE_PROFILES * (CODEX_OAUTH_TOKEN_STORE_MAX_CHARS + 16 * 1024) +
     MAX_COMIC_TRANSLATION_CONFIGURATIONS * 64 * 1024
 
+interface SourceEdit {
+  id: string
+  revision: number
+}
+
 class KomaTranslationManifest {
   format: string = 'koma-reader-translation-chunks-v1'
   id: string = ''
@@ -312,8 +317,9 @@ export class KomaTranslationSettings {
     return KomaTranslationSettings.enqueueSave(next, true, false, expectedIdentity)
   }
 
-  static saveSources(_context: common.UIAbilityContext, next: KomaTranslationSettingsSnapshot): Promise<void> {
-    return KomaTranslationSettings.enqueueSave(next, false, true)
+  static saveSources(_context: common.UIAbilityContext, next: KomaTranslationSettingsSnapshot,
+    edit?: SourceEdit): Promise<void> {
+    return KomaTranslationSettings.enqueueSave(next, false, true, '', edit)
   }
 
   // Compare the exact connection that failed, not the translation configuration or a shared host.
@@ -344,15 +350,26 @@ export class KomaTranslationSettings {
   }
 
   private static enqueueSave(next: KomaTranslationSettingsSnapshot, preserveSources: boolean,
-    preserveConfigurations: boolean = false, expectedIdentity: string = ''): Promise<void> {
+    preserveConfigurations: boolean = false, expectedIdentity: string = '', edit?: SourceEdit): Promise<void> {
     const draft = next.copy()
     const task = KomaTranslationSettings.writes.then(async (): Promise<void> => {
       const current = await KomaTranslationSettings.read()
       if (expectedIdentity.length > 0 && current.configurationIdentity() !== expectedIdentity) {
         throw new Error('comic_translation_configurations_changed')
       }
-      // A queued editor save may have read the registry just before a confirmed route change.
-      if (preserveConfigurations && draft.revision !== current.revision &&
+      // An editor owns one row. A switch, token refresh or edit on a different connection
+      // must survive even when it was queued after the editor read the registry.
+      if (edit) {
+        const index = current.llmSources.findIndex(item => item.profile.sourceProfileId === edit.id)
+        const replacement = draft.llmSources.find(item => item.profile.sourceProfileId === edit.id)
+        if ((index < 0 ? 0 : current.llmSources[index].profile.sourceRevision) !== edit.revision) {
+          throw new Error('reader_translation_configuration_changed')
+        }
+        draft.llmSources = current.llmSources.slice()
+        if (index < 0 && replacement) draft.llmSources.push(replacement)
+        else if (replacement) draft.llmSources[index] = replacement
+        else if (index >= 0) draft.llmSources.splice(index, 1)
+      } else if (preserveConfigurations && draft.revision !== current.revision &&
         current.llmSources.some(item => item.profile.glmGeneral &&
           !draft.llmSources.some(next => next.profile.sourceProfileId === item.profile.sourceProfileId &&
             next.profile.glmGeneral))) throw new Error('reader_translation_configuration_changed')
