@@ -609,6 +609,7 @@ function openChapterOrderFixture(t, tidy, rejectWrite = () => false) {
 
   const openStore = () => {
     const { chapterOrderLocalStore } = loadHostModel('ChapterOrderLocalStore', {
+      '@kit.ArkTS': { buffer: { byteLength: Buffer.byteLength } },
       './ChapterOrderTidy': tidy,
       '@kit.CoreFileKit': { fileIo: {
         accessSync: file => fs.existsSync(file),
@@ -1723,4 +1724,24 @@ test('confirmed classifications reach shelf and source adjacency and preload whi
   await adapter.preloadNextUnit(current, 1, new sharedCore.ReaderCancellation())
   assert.deepEqual(prepared, ['fixed'])
   adapter.close()
+})
+
+test('a long draft saves every ID within the byte quota, reopens and restores the source', t => {
+  const tidy = loadHostModel('ChapterOrderTidy', { './ReaderChapterSequence': chapterSequence() })
+  const { openStore } = openChapterOrderFixture(t, tidy)
+  const chapters = Array.from({ length: 3874 }, (_, i) => ({
+    id: 'a'.repeat(96) + i, title: '第' + i + '话', readingGroup: 'group', readingOrder: i, continuationEligible: true,
+  }))
+  const catalog = { sourceId: 'source', workId: 'book', scope: 'complete', chapters }
+  const snapshot = tidy.createChapterOrderSnapshot(chapters, catalog)
+  const ids = Array.from(snapshot.originalIds).reverse()
+  assert.ok(JSON.stringify(ids).length * 3 > 1024 * 1024)
+  const changes = { [ids[0]]: { category: 'notice' } }
+  assert.equal(openStore().saveOrganization(catalog, snapshot.snapshotId, ids, changes), true)
+  const reopened = openStore()
+  const draft = reopened.draftOrganization(catalog, snapshot)
+  assert.deepEqual(Array.from(draft.orderedIds), ids)
+  assert.equal(draft.overrides[ids[0]].category, 'notice')
+  assert.equal(reopened.saveOrganization(catalog, snapshot.snapshotId, snapshot.originalIds, {}), true)
+  assert.equal(openStore().saved('source', 'book'), undefined)
 })

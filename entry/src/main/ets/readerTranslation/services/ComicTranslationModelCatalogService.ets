@@ -20,6 +20,7 @@ const MODEL_CATALOG_MAX_ENTRIES: number = 2048
 const MODEL_IDENTIFIER_MAX_CHARS: number = 160
 
 class ApiModelEntry {
+  context_length?: number
   id: string = ''
 }
 
@@ -28,6 +29,7 @@ class ApiModelsEnvelope {
 }
 
 class CodexModelEntry {
+  context_window?: number
   slug: string = ''
   supported_in_api: boolean | null = null
   visibility: string = ''
@@ -86,7 +88,7 @@ export class ComicTranslationModelCatalogService {
       throw new Error('Selected LLM source does not provide a model catalog')
     }
     return source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL
-      ? ComicTranslationModelCatalogService.fetchCodex(context, sourceProfileId, transport)
+      ? ComicTranslationModelCatalogService.fetchCodex(context, sourceProfileId, transport, LlmModelRoutes.scope(source.profile))
       : ComicTranslationModelCatalogService.fetchApi(source, transport, context)
   }
 
@@ -114,7 +116,7 @@ export class ComicTranslationModelCatalogService {
     return models
   }
 
-  static parseCodexModels(rawText: string): string[] {
+  static parseCodexModels(rawText: string, scope: string = ''): string[] {
     ComicTranslationModelCatalogService.requireBoundedBody(rawText)
     const envelope: CodexModelsEnvelope = JSON.parse(rawText) as CodexModelsEnvelope
     if (!Array.isArray(envelope.models)) {
@@ -122,6 +124,7 @@ export class ComicTranslationModelCatalogService {
     }
     ComicTranslationModelCatalogService.requireBoundedEntries(envelope.models.length)
     const ranked: RankedModel[] = []
+    const windows = new Map<string, number>()
     for (let index: number = 0; index < envelope.models.length; index++) {
       const item: CodexModelEntry | null = envelope.models[index]
       if (item === null) {
@@ -134,6 +137,10 @@ export class ComicTranslationModelCatalogService {
       if (slug.length === 0 || item.supported_in_api === false ||
         visibility === 'hide' || visibility === 'hidden') {
         continue
+      }
+      const size = item.context_window
+      if (size !== undefined && Number.isSafeInteger(size) && size > 0) {
+        windows.set(slug, Math.min(windows.get(slug) ?? size, size))
       }
       if (ComicTranslationModelCatalogService.containsRanked(ranked, slug)) {
         continue
@@ -152,6 +159,11 @@ export class ComicTranslationModelCatalogService {
     const models: string[] = []
     for (let index: number = 0; index < ranked.length; index++) {
       models.push(ranked[index].id)
+    }
+    if (scope) {
+      const hints: ApiModelEntry[] = []
+      windows.forEach((size: number, id: string): void => { hints.push({ id, context_length: size }) })
+      LlmModelRoutes.observe(scope, hints)
     }
     return models
   }
@@ -188,6 +200,7 @@ export class ComicTranslationModelCatalogService {
     context: common.UIAbilityContext,
     sourceProfileId: string,
     transport: ComicModelCatalogHttpTransport,
+    scope: string,
   ): Promise<string[]> {
     let tokens: CodexOAuthTokenSet = await ExperimentalCodexOAuthService.usableSourceTokens(
       context,
@@ -208,7 +221,7 @@ export class ComicTranslationModelCatalogService {
     if (response.statusCode !== 200) {
       throw new Error('Codex model catalog failed (HTTP ' + response.statusCode + ')')
     }
-    return ComicTranslationModelCatalogService.parseCodexModels(response.body)
+    return ComicTranslationModelCatalogService.parseCodexModels(response.body, scope)
   }
 
   private static requestCodex(

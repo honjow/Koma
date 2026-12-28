@@ -1,3 +1,4 @@
+import { buffer } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import {
@@ -272,8 +273,9 @@ class ChapterOrderLocalStore {
     if (this.path.length === 0 || this.loadFailed) throw new Error('chapter_order_storage_unavailable')
     const document: ChapterOrderDocument = { version: FILE_VERSION, orders: orders }
     const json = JSON.stringify(document)
-    // The document mostly stores stable IDs. Bound UTF-8 conservatively.
-    if (json.length * 3 > MAX_DOCUMENT_BYTES) throw new Error('chapter_order_storage_limit')
+    // Count actual bytes so thousands of ASCII IDs can round-trip under
+    // the same limit that protects reads. Do not widen the storage quota.
+    if (buffer.byteLength(json, 'utf-8') > MAX_DOCUMENT_BYTES) throw new Error('chapter_order_storage_limit')
     writeAppTextFile(this.path, json)
     this.records = orders
   }

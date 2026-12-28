@@ -100,6 +100,8 @@ export interface ChapterOrderOperation extends ChapterOrganizationOverride {
 }
 
 export interface ChapterOrderProposal {
+  // Local merge provenance only. The wire parser never accepts this field.
+  segmentCount?: number
   protocolVersion?: number
   snapshotId?: string
   generation?: string
@@ -637,42 +639,31 @@ export function detectChapterOrderIssues(snapshot: ChapterOrderSnapshot,
   }
 }
 
-function neighborView(order: string[], entries: Map<string, ChapterOrderSnapshotEntry>,
-  targetId: string): ChapterOrderNeighborView {
-  const view: ChapterOrderNeighborView = {
-    pickerPrev: undefined,
-    pickerNext: undefined,
-    continuationPrev: undefined,
-    continuationNext: undefined,
-  }
-  const pickerIndex = order.indexOf(targetId)
-  if (pickerIndex > 0) {
-    view.pickerPrev = order[pickerIndex - 1]
-  }
-  if (pickerIndex >= 0 && pickerIndex < order.length - 1) {
-    view.pickerNext = order[pickerIndex + 1]
-  }
-  const entry = entries.get(targetId)
-  const organized = entry !== undefined && hasChapterOrganizationOverride(entry)
-  if (entry !== undefined && entry.readingGroup !== undefined && entry.readingGroup.length > 0 &&
-    entry.continuationEligible === true && (!organized || !chapterOrganization(entry).skipAutoContinue)) {
-    const stream = order.filter((id: string): boolean => {
-      const other = entries.get(id)
-      return other !== undefined && other.readingGroup === entry.readingGroup &&
-        other.continuationEligible === true &&
-        ((!organized && !hasChapterOrganizationOverride(other)) ||
-          (!chapterOrganization(other).skipAutoContinue &&
-            chapterOrganization(other).edition === chapterOrganization(entry).edition))
-    })
-    const continuationIndex = stream.indexOf(targetId)
-    if (continuationIndex > 0) {
-      view.continuationPrev = stream[continuationIndex - 1]
+// The implicit edition of an unannotated chapter is serial. Index each
+// continuation stream in two directions instead of filtering the book per ID.
+function neighborViews(order: string[], entries: Map<string, ChapterOrderSnapshotEntry>):
+  Map<string, ChapterOrderNeighborView> {
+  const views = new Map<string, ChapterOrderNeighborView>()
+  const last = new Map<string, string>()
+  order.forEach((id: string, index: number): void => {
+    const view: ChapterOrderNeighborView = {
+      pickerPrev: order[index - 1], pickerNext: order[index + 1],
+      continuationPrev: undefined, continuationNext: undefined,
     }
-    if (continuationIndex >= 0 && continuationIndex < stream.length - 1) {
-      view.continuationNext = stream[continuationIndex + 1]
+    views.set(id, view)
+    const entry = entries.get(id)!
+    if (!entry.readingGroup || entry.continuationEligible !== true) return
+    const organization = chapterOrganization(entry)
+    if (organization.skipAutoContinue) return
+    const key = organization.edition + ':' + entry.readingGroup
+    const previous = last.get(key)
+    if (previous !== undefined) {
+      views.get(previous)!.continuationNext = id
+      view.continuationPrev = previous
     }
-  }
-  return view
+    last.set(key, id)
+  })
+  return views
 }
 
 function sameNeighbors(left: ChapterOrderNeighborView, right: ChapterOrderNeighborView): boolean {
@@ -814,7 +805,9 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
       message: '提议缺少 operations 数组',
     })
   }
-  if (operations.length > CHAPTER_ORDER_MAX_OPERATIONS) {
+  const segments = proposal.segmentCount ?? 1
+  if (!Number.isSafeInteger(segments) || segments < 1 || segments > Math.max(1, snapshot.entries.length) ||
+    operations.length > CHAPTER_ORDER_MAX_OPERATIONS * segments) {
     return rejectedPreview(snapshot, {
       code: 'operationLimit',
       message: '超过单次建议的移动数量上限',
@@ -931,9 +924,9 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
       return rejectedPreview(snapshot, { code: 'repeatedMove', message: '同一章节不能在一份建议中重复移动', ids: ids })
     }
     ids.forEach((id: string): void => { movedIds.add(id) })
-    const positions = ids.map((id: string): number => order.indexOf(id))
-    for (let index = 1; index < positions.length; index += 1) {
-      if (positions[index] !== positions[index - 1] + 1) {
+    const first = order.indexOf(ids[0])
+    for (let index = 1; index < ids.length; index += 1) {
+      if (order[first + index] !== ids[index]) {
         return rejectedPreview(snapshot, {
           code: 'nonContiguousBlock',
           message: '被移动块必须按当前顺序连续，且 ids 顺序与当前顺序一致',
@@ -1026,8 +1019,8 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
       ordinals.add(ordinal)
     }
     const anchorPosition = order.indexOf(after)
-    const start = Math.min(positions[0], anchorPosition)
-    const end = Math.max(positions[positions.length - 1], anchorPosition)
+    const start = Math.min(first, anchorPosition)
+    const end = Math.max(first + ids.length - 1, anchorPosition)
     for (let index = start; index <= end; index += 1) {
       if (entryMap.get(order[index])?.readingGroup !== blockGroup) {
         return rejectedPreview(snapshot, {
@@ -1066,14 +1059,16 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
         })
       }
     }
+    const afterPositions = new Map<string, number>()
+    candidate.forEach((id: string, index: number): void => { afterPositions.set(id, index) })
     for (let index = 0; index < order.length; index += 1) {
       const entry = entryMap.get(order[index]) as ChapterOrderSnapshotEntry
       if (entry.continuationEligible === true) {
         continue
       }
-      const before = neighborView(order, entryMap, entry.id)
-      const afterView = neighborView(candidate, entryMap, entry.id)
-      if (!sameNeighbors(before, afterView)) {
+      // Manual-only entries have no continuation neighbors.
+      const target = afterPositions.get(entry.id)!
+      if (order[index - 1] !== candidate[target - 1] || order[index + 1] !== candidate[target + 1]) {
         return rejectedPreview(snapshot, {
           code: 'manualOnlyContextChanged',
           message: '操作会改变 manual-only 条目的相邻上下文，manual-only 仅保持手动打开',
@@ -1081,13 +1076,11 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
         })
       }
     }
-    const oldIndex = positions[0]
+    const oldIndex = first
     const newIndex = candidate.indexOf(ids[0])
     if (oldIndex !== newIndex) {
       const moved: ChapterOrderMovedItem[] = []
       const shifted: ChapterOrderMovedItem[] = []
-      const afterPositions = new Map<string, number>()
-      candidate.forEach((id: string, index: number): void => { afterPositions.set(id, index) })
       order.forEach((id: string, index: number): void => {
         const target = afterPositions.get(id) as number
         if (index === target) return
@@ -1110,10 +1103,12 @@ export function previewChapterOrderProposal(snapshot: ChapterOrderSnapshot,
   const changed = !sameChapterIds(order, originalIds) || classifications.length > 0
   const affected: ChapterOrderAffectedItem[] = []
   if (changed) {
+    const beforeViews = neighborViews(originalIds, originalEntries)
+    const afterViews = neighborViews(order, entryMap)
     originalIds.forEach((id: string): void => {
       const entry = entryMap.get(id) as ChapterOrderSnapshotEntry
-      const before = neighborView(originalIds, originalEntries, id)
-      const afterView = neighborView(order, entryMap, id)
+      const before = beforeViews.get(id)!
+      const afterView = afterViews.get(id)!
       if (!sameNeighbors(before, afterView)) {
         affected.push({
           id: entry.id,

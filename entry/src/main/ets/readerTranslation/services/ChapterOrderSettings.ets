@@ -62,7 +62,9 @@ export class ChapterOrderSettings {
       const binding = ChapterOrderSettings.load(context)
       return binding.sourceProfileId === selected.sourceProfileId && binding.modelId === selected.modelId &&
         binding.sourceRevision === selected.sourceRevision && binding.routeHint?.api === selected.routeHint?.api &&
-        binding.routeHint?.textOnly === selected.routeHint?.textOnly && binding.reasoningEffort === selected.reasoningEffort
+        binding.routeHint?.textOnly === selected.routeHint?.textOnly &&
+        binding.routeHint?.contextLength === selected.routeHint?.contextLength &&
+        binding.reasoningEffort === selected.reasoningEffort
     } catch (_error) {
       return false
     }
@@ -80,7 +82,7 @@ export class ChapterOrderSettings {
 
   static selection(source: KomaTranslationLlmSource, modelId: string, reasoningEffort?: string): ChapterOrderBinding {
     const profile = source.profile
-    const routeHint = LlmModelRoutes.catalogHint(profile, modelId)
+    const routeHint = LlmModelRoutes.chapterOrderHint(profile, modelId)
     return { sourceProfileId: profile.sourceProfileId, modelId: modelId,
       sourceRevision: routeHint === undefined ? undefined : profile.sourceRevision, routeHint: routeHint,
       reasoningEffort: ChapterOrderSettings.explicitEffort(reasoningEffort) }
@@ -94,7 +96,7 @@ export class ChapterOrderSettings {
   /** The selected route belongs to this consumer. A later catalog entry wins,
    * and a connection revision change invalidates the saved restriction. */
   static bindingProblem(source: KomaTranslationLlmSource | undefined, binding: ChapterOrderBinding): string {
-    if (source && binding.routeHint && source.profile.sourceRevision !== binding.sourceRevision &&
+    if (source && (binding.routeHint?.api || binding.routeHint?.textOnly) && source.profile.sourceRevision !== binding.sourceRevision &&
       !source.profile.modelDisabled(binding.modelId) && source.profile.capabilities.responses &&
       source.profile.capabilities.chatCompletions && !LlmModelRoutes.catalogHint(source.profile, binding.modelId)) {
       return 'chapter_order_binding_changed'

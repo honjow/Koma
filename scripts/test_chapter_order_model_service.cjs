@@ -132,6 +132,9 @@ const service = loadModel('readerTranslation/services/ChapterOrderModelService.e
   '../KomaTranslationSettings': settingsModule,
   './ExperimentalCodexOAuthService': codexModule,
   './ResponsesTextProtocol': responsesProtocol,
+  './ChapterOrderSegments': loadModel('readerTranslation/services/ChapterOrderSegments.ets', {
+    '@kit.ArkTS': { buffer: { byteLength: Buffer.byteLength } }, '../../model/ChapterOrderTidy': tidy,
+  }),
   '../network/AxiosHttpClient': axiosModule,
   '../constants/TranslationHttpIdentity': {
     TranslationHttpIdentity: { USER_AGENT: 'Koma/0.1 ReaderTranslation' },
@@ -232,8 +235,11 @@ function fakeTransport(responder) {
 
 function parseCatalogRequest(catalogText) {
   const body = JSON.parse(catalogText)
-  assert.deepEqual(Object.keys(body).sort(), ['catalog', 'protocolVersion'])
+  const keys = ['catalog', 'protocolVersion', 'start']
+  if (body.defaults) keys.push('defaults')
+  assert.deepEqual(Object.keys(body).sort(), keys.sort())
   assert.equal(body.protocolVersion, 2)
+  assert.ok(Number.isSafeInteger(body.start) && body.start >= 1)
   return body
 }
 
@@ -249,21 +255,15 @@ function assertCatalogWhitelist(request, rows) {
   const catalogText = catalogTextFromRequest(request)
   const body = parseCatalogRequest(catalogText)
   assert.equal(body.catalog.length, rows.length)
-  const groups = new Set()
-  for (let index = 0; index < rows.length; index += 1) {
-    const entry = body.catalog[index]
-    assert.deepEqual(Object.keys(entry).sort(),
-      ['continuationEligible', 'group', 'id', 'position', 'title'])
-    assert.equal(entry.id, 'c' + (index + 1))
-    assert.equal(entry.title, rows[index].title)
-    assert.equal(entry.position, index)
-    assert.equal(typeof entry.continuationEligible, 'boolean')
-    assert.match(entry.group, /^g\d+$/)
-    groups.add(entry.group)
+  assert.equal(body.start, 1)
+  const groups = new Map()
+  const codes = new Set()
+  for (const [index, row] of rows.entries()) {
+    if (!groups.has(row.readingGroup)) groups.set(row.readingGroup, 'g' + (groups.size + 1))
+    assert.deepEqual(body.catalog[index], ['c' + (index + 1), row.title, groups.get(row.readingGroup), row.continuationEligible ?? null])
+    codes.add('c' + (body.start + index))
   }
-  assert.deepEqual(Array.from(groups), ['g1', 'g2'])
-  const tempIds = body.catalog.map(entry => entry.id)
-  assert.equal(new Set(tempIds).size, tempIds.length)
+  assert.equal(codes.size, rows.length)
   assert.ok(!request.body.includes('raw-chapter-id-'))
   assert.ok(!request.body.includes('raw-generation-7'))
   assert.ok(!request.body.includes('source-raw-id-9'))
@@ -900,7 +900,9 @@ test('input and response limits fail before partial acceptance', async () => {
   resetState()
   const profile = sourceProfile({ responses: true })
   settingsState.sources = [storedSource(profile)]
-  const longTitle = 'x'.repeat(501)
+  // #201 removes the old 500-character cutoff. Reject only when one
+  // complete escaped row cannot fit, before sending any earlier segment.
+  const longTitle = '漢\\\"'.repeat(60000)
   const oversizedSnapshot = snapshotFixture([
     { id: 'raw-too-long', title: longTitle, readingGroup: 'main', readingOrder: 0,
       continuationEligible: true },
@@ -1055,6 +1057,9 @@ test('Command Code chat catalog route parses fenced multi-step JSON and honors c
   assert.equal(settings.bindingProblem(custom, reopened), '')
   assert.equal(routes.api(custom.profile, 'flash', settings.routeHint(custom, reopened)), 'chat')
   assert.equal(routes.api(custom.profile, 'flash'), 'responses', 'another consumer keeps its own route selection')
+  routes.observe('custom:test-cold-scope', [{ id: 'flash', context_length: 65536 }])
+  assert.equal(routes.api(custom.profile, 'flash', settings.routeHint(custom, reopened)), 'chat')
+  assert.equal(routes.contextLength(custom.profile, 'flash'), 65536)
   custom.profile.sourceRevision++
   routes.bind(custom.profile, 'test-edited-scope')
   assert.equal(settings.bindingProblem(custom, reopened), 'chapter_order_binding_changed')
@@ -1079,12 +1084,7 @@ test('v2 mixed operations use only temporary codes and optional organization met
   const proposal = await service.requestChapterOrderSuggestionWithTransport({}, snapshot, profile, 'model-a', transport)
   const text = catalogTextFromRequest(transport.calls[0])
   const catalog = parseCatalogRequest(text).catalog
-  assert.deepEqual(Object.keys(catalog[1]).sort(),
-    ['category', 'continuationEligible', 'edition', 'group', 'id', 'position', 'skipAutoContinue', 'title'])
-  assert.equal(catalog[1].id, 'c2')
-  assert.equal(catalog[1].edition, 'serial')
-  assert.equal(catalog[1].category, 'main')
-  assert.equal(catalog[1].skipAutoContinue, false)
+  assert.deepEqual(catalog[1], ['c2', source.entries[1].title, 'g1', true, 'serial', 'main', false])
   assert.ok(!text.includes(source.originalIds[1]))
   assert.ok(!text.includes(snapshot.snapshotId))
   assert.deepEqual(proposal.operations[1].ids, [source.originalIds[1]])
@@ -1340,4 +1340,273 @@ test('chapter settings preserve their own depth through legacy load, model picke
   next.profile.disabledModelIds.push('other-model')
   assert.equal(settings.bindingProblem(next, settings.load(context)), 'llm_model_blocked')
   assert.deepEqual(JSON.parse(files.get(otherFile)), translation)
+})
+
+function longCatalog(count, suffix = '') {
+  return snapshotFixture(Array.from({ length: count }, (_, i) => ({
+    id: 'private-' + i, title: (i >= count - 2 ? '公告' : '第' + (count - i) + '话') + suffix,
+    readingGroup: 'secret-group', readingOrder: i, continuationEligible: true,
+  })))
+}
+
+test('long catalogs keep explicit codes, exact windows and a single charge when they fit', async () => {
+  resetState()
+  const routes = testModelRoutes.LlmModelRoutes
+  const glm = sourceProfile({ chat: true, baseUrl: 'https://open.bigmodel.cn/api/paas/v4' })
+  glm.providerPresetId = 'glm-cn'
+  glm.glmGeneral = true
+  const gateway = sourceProfile({ responses: true, baseUrl: glm.baseUrl })
+  const deepseek = sourceProfile({ responses: true, baseUrl: 'https://api.deepseek.com' })
+  deepseek.providerPresetId = 'deepseek'
+  assert.equal(routes.contextLength(gateway, 'glm-5.4'), undefined)
+  assert.equal(routes.contextLength(glm, 'glm-5.4'), 1000000)
+  for (const name of ['glm-5.1', 'glm-4.7']) assert.equal(routes.contextLength(glm, name), 200000)
+  for (const name of ['deepseek-v4-pro', 'deepseek-v4-flash', 'deepseek-flash']) {
+    assert.equal(routes.contextLength(deepseek, name), 1000000)
+  }
+  for (const [profile, count] of [[gateway, 36], [gateway, 1000], [gateway, 1001], [gateway, 3874], [glm, 3874]]) {
+    const snapshot = longCatalog(count)
+    settingsState.sources = [storedSource(profile)]
+    const transport = fakeTransport((_n, _url, _method, _headers, body) => {
+      const rows = JSON.parse(catalogTextFromRequest({ body })).catalog
+      return response(200, responsesJson(JSON.stringify({ operations: [
+        { op: 'classify', ids: [rows.at(-1)[0]], category: 'notice' },
+      ] })))
+    })
+    const result = await service.requestChapterOrderSuggestionWithTransport({}, snapshot, profile, 'glm-5.4', transport)
+    assert.equal(transport.calls.length, 1)
+    const text = catalogTextFromRequest(transport.calls[0])
+    const input = parseCatalogRequest(text)
+    assert.deepEqual(input.defaults, ['g1', true])
+    assert.deepEqual(input.catalog, snapshot.entries.map((e, i) => ['c' + (i + 1), e.title]))
+    assert.deepEqual(result.operations[0].ids, [snapshot.originalIds.at(-1)])
+    assert.ok(!text.includes('private-') && !text.includes('secret-group'))
+    if (count === 3874) assert.ok(text.length < 111000)
+  }
+  const sample = longCatalog(2)
+  sample.entries[0].continuationEligible = undefined
+  sample.entries[1].continuationEligible = false
+  sample.entries[1].skipAutoContinue = false
+  sample.entries[1].title = '話'.repeat(501)
+  const transport = fakeTransport(response(200, responsesJson('{"operations":[]}')))
+  await service.requestChapterOrderSuggestionWithTransport({}, sample, glm, 'glm-5.4', transport)
+  assert.deepEqual(parseCatalogRequest(catalogTextFromRequest(transport.calls[0])).catalog,
+    [['c1', '公告', 'g1', null], ['c2', sample.entries[1].title, 'g1', false, null, null, false]])
+})
+
+test('confirmed segments cover escaped titles, merge overlap once and validate the whole draft beyond 16 actions', async () => {
+  resetState()
+  const profile = sourceProfile({ responses: true })
+  const routes = testModelRoutes.LlmModelRoutes
+  routes.bind(profile, 'segments')
+  routes.observe('custom:segments', [{ id: 'model', context_length: 131072, top_provider: { context_length: 65536 } }])
+  const source = storedSource(profile)
+  settingsState.sources = [source]
+  const snapshot = longCatalog(3874, '章"\\\n🌙')
+  const progress = []
+  let approved = 0
+  let active = 0
+  const transport = fakeTransport(async (n, _url, _method, _headers, body) => {
+    active++
+    await Promise.resolve()
+    const { catalog } = JSON.parse(catalogTextFromRequest({ body }))
+    const operations = catalog.slice(4, 11).map(([id]) => ({ op: 'classify', ids: [id], category: 'extra' }))
+    if (n <= 2) {
+      const overlap = n === 1 ? catalog.slice(-4) : catalog.slice(0, 4)
+      operations.push({ op: 'classify', ids: [overlap[0][0]], category: 'notice' })
+      operations.push({ op: 'moveBlock', ids: [overlap[3][0]], after: overlap[1][0] })
+    }
+    if (n === approved) operations.push({ op: 'classify', ids: [catalog.at(-1)[0]], category: 'notice' })
+    active--
+    return response(200, responsesJson(JSON.stringify({ operations, doubt: 'review ' + n })))
+  })
+  const result = await service.requestChapterOrderSuggestionWithTransport({}, snapshot, profile, 'model', transport,
+    undefined, {
+      confirmSegments: async count => {
+        assert.equal(transport.calls.length, 0)
+        assert.equal(approved, 0)
+        approved = count
+        return true
+      },
+      onProgress: (n, total) => { assert.equal(active, 0); progress.push([n, total]) },
+    })
+  assert.equal(transport.calls.length, approved)
+  assert.ok(approved >= 3 && approved <= 5)
+  const covered = new Map()
+  for (const [i, call] of transport.calls.entries()) {
+    const text = catalogTextFromRequest(call)
+    const input = parseCatalogRequest(text)
+    assert.deepEqual(progress[i], [i + 1, approved])
+    assert.equal(input.start, i ? covered.size - 3 : 1)
+    assert.ok(Buffer.byteLength(text + JSON.parse(call.body).instructions) + 512 <= 65536 * 0.75)
+    input.catalog.forEach(([id, title], j) => {
+      assert.equal(id, 'c' + (input.start + j))
+      assert.equal(title, snapshot.entries[input.start + j - 1].title)
+      covered.set(id, title)
+    })
+  }
+  assert.equal(covered.size, 3874)
+  assert.match(result.doubt, /review 1/)
+  assert.ok(result.doubt.includes('review ' + approved))
+  const preview = tidy.previewChapterOrderProposal(snapshot, result)
+  assert.ok(preview.accepted)
+  assert.equal(preview.moves.length, 1)
+  assert.equal(preview.classifications.length, approved * 7 + 2)
+  assert.equal(preview.suggestedOverrides[snapshot.originalIds.at(-1)].category, 'notice')
+  assert.equal(new Set(preview.suggestedIds).size, 3874)
+  // No discovered context. Split solely at the serialized JSON guard.
+  const larger = longCatalog(16000)
+  const empty = fakeTransport(response(200, responsesJson('{"operations":[],"doubt":"uncertain"}')))
+  const noMoves = await service.requestChapterOrderSuggestionWithTransport({}, larger, profile, 'unknown', empty,
+    undefined, { confirmSegments: async count => count === 2 })
+  assert.equal(empty.calls.length, 2)
+  assert.ok(empty.calls.every(call => catalogTextFromRequest(call).length <= 262144))
+  assert.equal(JSON.parse(catalogTextFromRequest(empty.calls[1])).catalog.at(-1)[0], 'c16000')
+  assert.match(noMoves.doubt, /uncertain/)
+})
+
+test('a cancelled, stale, conflicting or failed window never publishes partial advice or retries', async () => {
+  resetState()
+  const snapshot = longCatalog(3874)
+  const profile = sourceProfile({ chat: true })
+  const hint = { id: 'test', api: 'chat', textOnly: false, contextLength: 32768 }
+  for (const [scenario, expected, calls] of [
+    ['decline', 'cancelled', 0], ['unknown', 'unknownId', 1], ['cancel', 'sourceChanged', 1],
+    ['key', 'sourceChanged', 1], ['conflict', 'segmentConflict', 2], ['anchor', 'segmentConflict', 2],
+    ['timeout', 'transport', 2], ['capacity', 'http_400_context', 2], ['widen', 'continuationWidening', 2],
+  ]) {
+    let current = true
+    settingsState.sources = [storedSource(profile)]
+    const transport = fakeTransport((n, _url, _method, _headers, body) => {
+      const rows = JSON.parse(catalogTextFromRequest({ body })).catalog
+      const border = n === 1 ? rows.slice(-4) : rows.slice(0, 4)
+      if (scenario === 'key') settingsState.sources = [storedSource(profile, 'new-key')]
+      if (scenario === 'cancel') current = false
+      if (scenario === 'timeout' && n === 2) throw Error('offline')
+      if (scenario === 'capacity' && n === 2) {
+        return response(400, '{"error":{"code":"context_length_exceeded","message":"private"}}')
+      }
+      let op = { op: 'classify', ids: [border[0][0]], category: n === 1 ? 'extra' : 'notice' }
+      if (scenario === 'unknown') op.ids = ['c3874']
+      if (scenario === 'anchor') op = { op: 'moveBlock', ids: [border[3][0]], after: border[n - 1][0] }
+      if (scenario === 'widen' && n === 2) op.skipAutoContinue = false
+      return response(200, chatJson(JSON.stringify({ operations: [op] })))
+    })
+    await assertRejects(service.requestChapterOrderSuggestionWithTransport({}, snapshot, profile, 'test', transport,
+      hint, { confirmSegments: async () => scenario !== 'decline', bindingCurrent: () => current }), [expected])
+    assert.equal(transport.calls.length, calls, scenario)
+  }
+})
+
+test('only an explicit context rejection offers a smaller, consented whole-catalog retry', async () => {
+  resetState()
+  const profile = sourceProfile({ responses: true })
+  settingsState.sources = [storedSource(profile)]
+  const snapshot = longCatalog(3874)
+  const transport = fakeTransport(n => n === 1
+    ? response(400, JSON.stringify({ error: { code: 'context_length_exceeded' } }))
+    : response(200, responsesJson('{"operations":[]}')))
+  const analyze = options => service.requestChapterOrderSuggestionWithTransport(
+    {}, snapshot, profile, 'unknown', transport, undefined, options)
+  let retryBytes
+  await assert.rejects(analyze(), error => {
+    retryBytes = error.retryBytes
+    return error.codes[0] === 'http_400_context' && retryBytes > 0
+  })
+  assert.equal(transport.calls.length, 1)
+  const prompts = []
+  await assertRejects(analyze({ retryBytes, confirmSegments: async n => { prompts.push(n); return false } }), ['cancelled'])
+  assert.equal(transport.calls.length, 1)
+  const retry = await analyze({ retryBytes, confirmSegments: async n => { prompts.push(n); return true } })
+  assert.deepEqual(prompts, [2, 2])
+  assert.equal(retry.segmentCount, 2)
+  assert.equal(transport.calls.length, 3)
+  const covered = new Set()
+  for (const call of transport.calls.slice(1)) {
+    const text = catalogTextFromRequest(call)
+    assert.ok(Buffer.byteLength(text) <= retryBytes)
+    for (const [id] of JSON.parse(text).catalog) covered.add(id)
+  }
+  assert.equal(covered.size, 3874)
+  const single = fakeTransport(response(400, '{"error":{"code":"context_length_exceeded"}}'))
+  await assertRejects(service.requestChapterOrderSuggestionWithTransport(
+    {}, longCatalog(1), profile, 'unknown', single), ['inputTooLarge'])
+  for (const status of [400, 429]) {
+    const other = fakeTransport(response(status, '{"error":{"message":"context_length_exceeded","code":1113}}'))
+    await assert.rejects(service.requestChapterOrderSuggestionWithTransport({}, snapshot, profile, 'unknown', other),
+      error => error.codes[0] === 'http_' + status && !error.retryBytes)
+    assert.equal(other.calls.length, 1)
+  }
+})
+
+test('cross-window moves must commute, repeated advice keeps notes and partially new classifications', async () => {
+  resetState()
+  const profile = sourceProfile({ responses: true })
+  settingsState.sources = [storedSource(profile)]
+  const snapshot = snapshotFixture(Array.from({ length: 9 }, (_, i) => ({
+    id: 'real-' + (i + 1), title: '第' + (i + 1) + '话', readingGroup: 'main',
+    readingOrder: i, continuationEligible: true,
+  })))
+  const move = (id, after) => ({ op: 'moveBlock', ids: ['c' + id], after: 'c' + after })
+  const classify = ids => ({ op: 'classify', ids, category: 'extra' })
+  const run = async (first, second) => {
+    const transport = fakeTransport(n => response(200, responsesJson(JSON.stringify({ operations: n === 1 ? first : second }))))
+    const result = await service.requestChapterOrderSuggestionWithTransport({}, snapshot, profile, 'unknown', transport,
+      undefined, { retryBytes: 185, confirmSegments: async count => count === 2 })
+    assert.deepEqual(transport.calls.map(call => JSON.parse(catalogTextFromRequest(call)).catalog.map(row => row[0])),
+      [['c1','c2','c3','c4','c5','c6','c7'], ['c4','c5','c6','c7','c8','c9']])
+    return result
+  }
+  const result = await run([move(7, 4)], [move(5, 6)])
+  assert.deepEqual(tidy.previewChapterOrderProposal(snapshot, result).suggestedIds,
+    [1,2,3,4,7,6,5,8,9].map(i => 'real-' + i))
+  await assertRejects(run([move(7, 4)], [move(5, 4)]), ['segmentConflict'])
+  await assertRejects(run([move(7, 4)], [move(7, 5)]), ['segmentConflict'])
+  await assertRejects(run([move(7, 4)], [move(4, 6)]), ['segmentConflict'])
+  await assertRejects(run([classify(['c5'])], [{ ...classify(['c5']), skipAutoContinue: false }]), ['segmentConflict'])
+  const combined = await run([move(7, 4), { ...classify(['c5']), reason: 'first' }], [
+    { ...move(7, 4), doubt: 'check order' },
+    { ...classify(['c5','c9']), reason: 'second', doubt: 'check editions' },
+  ])
+  assert.equal(combined.operations.length, 3)
+  assert.equal(combined.operations[0].doubt, 'check order')
+  assert.equal(combined.operations[1].reason, 'first\nsecond')
+  assert.equal(combined.operations[1].doubt, 'check editions')
+  assert.deepEqual(combined.operations[2].ids, ['real-9'])
+})
+
+test('existing Codex discovery scopes the active window to the login and all windows retain streaming and depth', async () => {
+  resetState()
+  const catalog = loadModel('readerTranslation/services/ComicTranslationModelCatalogService.ets', {
+    '../KomaTranslationSettings': settingsModule,
+    '../constants/TranslationHttpIdentity': { TranslationHttpIdentity: { USER_AGENT: 'test' } },
+    '../model/LlmSourceProfile': llmProfile,
+    '../network/AxiosHttpClient': axiosModule,
+    '../network/OpenAiEndpoint': loadModel('readerTranslation/network/OpenAiEndpoint.ets', {}),
+    './ExperimentalCodexOAuthService': codexModule,
+  }).ComicTranslationModelCatalogService
+  const profile = sourceProfile({ responses: true, type: 'codex_oauth_experimental', baseUrl: '' })
+  profile.capabilities.modelCatalog = true
+  settingsState.sources = [storedSource(profile)]
+  codexState.tokens = { accessToken: 'offline', accountId: 'test', expiresAt: 9999999999999 }
+  const discovery = fakeTransport(response(200, JSON.stringify({ models: [
+    { slug: 'model', context_window: 65536, max_context_window: 1000000 },
+    { slug: 'unknown', max_context_window: 65536 },
+  ] })))
+  assert.deepEqual(await catalog.fetchSource({}, profile.sourceProfileId, discovery), ['model', 'unknown'])
+  assert.equal(discovery.calls.length, 1)
+  const routes = testModelRoutes.LlmModelRoutes
+  assert.equal(routes.contextLength(profile, 'model'), 65536)
+  assert.equal(routes.contextLength(profile, 'unknown'), undefined)
+  const transport = fakeTransport(response(200, responsesSse('{"operations":[]}')))
+  await service.requestChapterOrderSuggestionWithTransport({}, longCatalog(3874), profile, 'model', transport,
+    undefined, { reasoningEffort: 'high', confirmSegments: async n => n === 2 })
+  assert.equal(transport.calls.length, 2)
+  for (const call of transport.calls) {
+    const wire = JSON.parse(call.body)
+    assert.equal(wire.stream, true)
+    assert.equal(wire.reasoning.effort, 'high')
+  }
+  profile.sourceRevision++
+  assert.equal(routes.contextLength(profile, 'model'), undefined)
 })

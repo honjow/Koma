@@ -7,9 +7,9 @@ import {
 import { KomaTranslationLlmSource } from '../readerTranslation/KomaTranslationLlmSource'
 import { ChapterOrderBinding, ChapterOrderSettings } from '../readerTranslation/services/ChapterOrderSettings'
 import {
-  CHAPTER_ORDER_CONNECT_TIMEOUT_MS, CHAPTER_ORDER_MAX_ENTRIES, CHAPTER_ORDER_MAX_INPUT_CHARS,
+  CHAPTER_ORDER_CONNECT_TIMEOUT_MS, CHAPTER_ORDER_MAX_INPUT_CHARS,
   CHAPTER_ORDER_MAX_RESPONSE_BYTES, CHAPTER_ORDER_MAX_RESPONSE_CHARS, CHAPTER_ORDER_MAX_TEXT_CHARS,
-  CHAPTER_ORDER_MAX_TITLE_CHARS, CHAPTER_ORDER_READ_TIMEOUT_MS, supportsChapterOrderModel,
+  CHAPTER_ORDER_READ_TIMEOUT_MS, supportsChapterOrderModel,
 } from '../readerTranslation/services/ChapterOrderModelService'
 import { CHAPTER_ORDER_MAX_OPERATIONS } from '../model/ChapterOrderTidy'
 import { komaAlertOptions } from '../theme/KomaPopupOptions'
@@ -121,8 +121,7 @@ export struct ChapterOrderSettingsContent {
     const timeAndSize = AppStrings.format('chapter_order_request_limits_receive',
       CHAPTER_ORDER_CONNECT_TIMEOUT_MS / 1000, CHAPTER_ORDER_READ_TIMEOUT_MS / 1000,
       CHAPTER_ORDER_MAX_RESPONSE_BYTES / (1024 * 1024), CHAPTER_ORDER_MAX_RESPONSE_CHARS)
-    const catalog = AppStrings.format('chapter_order_request_limits_catalog', CHAPTER_ORDER_MAX_ENTRIES,
-      CHAPTER_ORDER_MAX_INPUT_CHARS, CHAPTER_ORDER_MAX_TITLE_CHARS,
+    const catalog = AppStrings.format('chapter_order_request_limits_catalog', CHAPTER_ORDER_MAX_INPUT_CHARS,
       CHAPTER_ORDER_MAX_OPERATIONS, CHAPTER_ORDER_MAX_TEXT_CHARS)
     this.getUIContext().showAlertDialog(komaAlertOptions({
       title: AppStrings.get('chapter_order_request_limits'),

@@ -15,7 +15,10 @@ const GLM_GENERAL_MODELS: string[] = [
 ]
 
 interface Modalities { input?: string[]; input_modalities?: string[]; output_modalities?: string[] }
+interface ProviderContext { context_length?: number }
 interface RouteEntry {
+  context_length?: number
+  top_provider?: ProviderContext
   id: string
   supported_endpoints?: string[]
   endpoints?: string[]
@@ -23,7 +26,7 @@ interface RouteEntry {
   modalities?: Modalities
   architecture?: Modalities
 }
-export interface RouteHint { id: string; api: string; textOnly: boolean }
+export interface RouteHint { id: string; api: string; textOnly: boolean; contextLength?: number }
 interface SavedHints { updated: number; hints: RouteHint[] }
 
 // A gateway may advertise Responses for one model and only Chat for another.
@@ -50,6 +53,9 @@ export class LlmModelRoutes {
   }
 
   static scope(profile: LlmSourceProfile): string {
+    if (profile.sourceType === 'codex_oauth_experimental') {
+      return 'codex:' + profile.sourceProfileId + ':' + String(profile.sourceRevision)
+    }
     return profile.providerPresetId || LlmModelRoutes.custom.get(profile) || ''
   }
 
@@ -60,7 +66,8 @@ export class LlmModelRoutes {
     if (!scope) return []
     const table = LlmModelRoutes.tables.get(scope)
     if (!table) return []
-    return Array.from(table.values()).filter((hint: RouteHint): boolean => models.includes(hint.id))
+    return Array.from(table.values()).filter((hint: RouteHint): boolean =>
+      models.includes(hint.id) && (!!hint.api || hint.textOnly))
   }
 
   static restoreSelected(profile: LlmSourceProfile, models: string[], hints?: RouteHint[]): void {
@@ -73,9 +80,18 @@ export class LlmModelRoutes {
 
   private static install(preset: string, hints: RouteHint[]): void {
     const map = new Map<string, RouteHint>()
-    for (const hint of hints) map.set(hint.id, hint)
-    if (preset.startsWith('custom:') && LlmModelRoutes.tables.size >= 32) {
-      const oldest = Array.from(LlmModelRoutes.tables.keys()).find((key: string) => key.startsWith('custom:'))
+    for (const hint of hints) {
+      const previous = map.get(hint.id)
+      if (previous?.contextLength !== undefined || hint.contextLength !== undefined) {
+        const retained = !hint.api && !hint.textOnly && previous ? previous : hint
+        const size = Math.min(previous?.contextLength ?? Number.POSITIVE_INFINITY,
+          hint.contextLength ?? Number.POSITIVE_INFINITY)
+        map.set(hint.id, { id: hint.id, api: retained.api, textOnly: retained.textOnly, contextLength: size })
+      } else map.set(hint.id, hint)
+    }
+    if ((preset.startsWith('custom:') || preset.startsWith('codex:')) && LlmModelRoutes.tables.size >= 32) {
+      const oldest = Array.from(LlmModelRoutes.tables.keys()).find((key: string) =>
+        key.startsWith('custom:') || key.startsWith('codex:'))
       if (oldest) LlmModelRoutes.tables.delete(oldest)
     }
     LlmModelRoutes.tables.set(preset, map)
@@ -99,7 +115,8 @@ export class LlmModelRoutes {
 
   static observe(preset: string, entries: RouteEntry[], context?: common.Context): void {
     const custom = preset.startsWith('custom:')
-    if (!custom && !LlmModelRoutes.presets.includes(preset)) return
+    const windowsOnly = preset.startsWith('codex:') || preset === 'glm-cn' || preset === 'deepseek'
+    if (!windowsOnly && !custom && !LlmModelRoutes.presets.includes(preset)) return
     const hints: RouteHint[] = []
     for (const item of entries) {
       if (!item || typeof item.id !== 'string' || !item.id || item.id.length > 160) continue
@@ -120,10 +137,27 @@ export class LlmModelRoutes {
       if (Array.isArray(outputs) && !outputs.includes('text')) api = 'unsupported'
       const textOnly = Array.isArray(inputs) && !inputs.some((x: string): boolean =>
         typeof x === 'string' && (x === 'image' || x.startsWith('image/')))
-      if (api || textOnly) hints.push({ id: item.id.trim(), api: api, textOnly: textOnly })
+      // OpenRouter documents both model and top-provider windows. Treat a
+      // smaller declared window as binding. Custom hints stay connection-scoped.
+      const windows = [item.context_length, item.top_provider?.context_length]
+      let contextLength: number | undefined = undefined
+      for (const size of windows) {
+        if (size !== undefined && Number.isSafeInteger(size) && size > 0) {
+          contextLength = Math.min(contextLength ?? size, size)
+        }
+      }
+      if (windowsOnly) {
+        if (contextLength !== undefined) {
+          hints.push({ id: item.id.trim(), api: '', textOnly: false, contextLength: contextLength })
+        }
+      } else if (api || textOnly || contextLength !== undefined) {
+        const hint: RouteHint = { id: item.id.trim(), api: api, textOnly: textOnly }
+        if (contextLength !== undefined) hint.contextLength = contextLength
+        hints.push(hint)
+      }
     }
     LlmModelRoutes.install(preset, hints)
-    if (custom || !context) return
+    if (custom || windowsOnly || !context) return
     try {
       const store = preferences.getPreferencesSync(context, { name: LlmModelRoutes.store })
       const data: SavedHints = { updated: Date.now(), hints: hints }
@@ -133,6 +167,12 @@ export class LlmModelRoutes {
   }
 
   static catalogHint(p: LlmSourceProfile, model: string): RouteHint | undefined {
+    // Context-only metadata must never supersede a consumer's saved API.
+    const hint = LlmModelRoutes.chapterOrderHint(p, model)
+    return hint?.api || hint?.textOnly ? hint : undefined
+  }
+
+  static chapterOrderHint(p: LlmSourceProfile, model: string): RouteHint | undefined {
     return LlmModelRoutes.tables.get(LlmModelRoutes.scope(p))?.get(model)
   }
 
@@ -142,6 +182,21 @@ export class LlmModelRoutes {
 
   private static supportsGlmGeneral(p: LlmSourceProfile, model: string): boolean {
     return p.providerPresetId === 'glm-cn' && p.baseUrl === GLM_CHAT_BASE_URL && GLM_GENERAL_MODELS.includes(model)
+  }
+
+  static contextLength(p: LlmSourceProfile, model: string, savedHint?: RouteHint): number | undefined {
+    // https://docs.bigmodel.cn/cn/update/new-releases (2026-12-02).
+    // 1M context, not the separate 128K output limit. Never infer by hostname.
+    let known: number | undefined = undefined
+    if (LlmModelRoutes.supportsGlmGeneral(p, model)) {
+      if (model === 'glm-5.4') known = 1000000
+      if (model === 'glm-5.1' || model === 'glm-4.7') known = 200000
+    }
+    if (p.providerPresetId === 'deepseek' && p.baseUrl === 'https://api.deepseek.com' &&
+      ['deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4-flash'].includes(model)) known = 1000000
+    const hint = LlmModelRoutes.chapterOrderHint(p, model) ?? (savedHint?.id === model ? savedHint : undefined)
+    const size = hint?.contextLength
+    return size !== undefined && Number.isSafeInteger(size) && size > 0 ? Math.min(known ?? size, size) : known
   }
 
   static canSwitchGlm(p: LlmSourceProfile, model: string): boolean {

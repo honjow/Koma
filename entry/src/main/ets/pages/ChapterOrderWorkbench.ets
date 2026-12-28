@@ -38,7 +38,7 @@ import { KomaTranslationSettings, KomaTranslationSettingsSnapshot } from '../rea
 import type { LlmSourceProfile } from '../readerTranslation/model/LlmSourceProfile'
 import { ChapterOrderBinding, ChapterOrderSettings } from '../readerTranslation/services/ChapterOrderSettings'
 import {
-  CHAPTER_ORDER_MAX_ENTRIES, ChapterOrderModelError, canOfferGlmSwitch, chapterOrderDoubtText, chapterOrderHttpErrorText,
+  ChapterOrderModelError, canOfferGlmSwitch, chapterOrderDoubtText, chapterOrderHttpErrorText,
   requestChapterOrderSuggestion,
 } from '../readerTranslation/services/ChapterOrderModelService'
 import { komaAlertOptions, komaCustomDialogOptions, komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
@@ -53,6 +53,16 @@ interface GlmFailure {
   revision: number
   switchable: boolean
   displayed: boolean
+}
+
+interface ChapterOrderRetry {
+  binding: ChapterOrderBinding
+  revision: number
+  sourceRevision: number
+  identity: string
+  snapshotId: string
+  bytes: number
+  message: string
 }
 
 const FILTER_EDGE_FADE = 34
@@ -107,8 +117,13 @@ export struct ChapterOrderWorkbench {
   @Local private loadingBinding: boolean = true
   @Local private catalogProblem: string = ''
   @Local private noSuggestion: string = ''
+  @Local private analysisDoubt: string = ''
   @Local private switchingGlm: boolean = false
   @Local private analysisError: string = ''
+  @Local private segmentProgress: string = ''
+  private retryPlan?: ChapterOrderRetry
+  private abortRequest?: () => void
+  private dismissPlan?: () => void
   @Local private dirtyCount: number = 0
   @Local private issues: ChapterOrderMetricFindings = { jump: [], edition: [], noise: [], category: [] }
   @Local private cards: KomaChapterChangeView[] = []
@@ -185,11 +200,22 @@ export struct ChapterOrderWorkbench {
     void this.refreshBinding()
   }
 
+  private cancelAnalysis(): void {
+    this.undoRevision++
+    this.route.busy = false
+    this.segmentProgress = ''
+    this.dismissPlan?.()
+    this.dismissPlan = undefined
+    this.abortRequest?.()
+    this.abortRequest = undefined
+  }
+
   private invalidateAnalysis(): void {
+    this.cancelAnalysis()
+    this.retryPlan = undefined
     this.lifetime++
     this.bindingRead++
     this.glmFailure = undefined
-    this.route.busy = false
   }
 
   aboutToDisappear(): void {
@@ -208,6 +234,18 @@ export struct ChapterOrderWorkbench {
     this.route.requestRestore = () => {}
   }
 
+  private checkRetry(profile?: LlmSourceProfile, snapshotId?: string): void {
+    const retry = this.retryPlan
+    if (!retry) return
+    if (!profile || profile.sourceProfileId !== retry.binding.sourceProfileId ||
+      profile.sourceRevision !== retry.sourceRevision || profile.requestIdentity() !== retry.identity ||
+      !ChapterOrderSettings.isCurrent(this.context(), retry.binding, retry.revision) ||
+      (snapshotId !== undefined && snapshotId !== retry.snapshotId)) {
+      this.retryPlan = undefined
+      this.analysisError = ''
+    }
+  }
+
   private async refreshBinding(): Promise<void> {
     const id = ++this.bindingRead
     try {
@@ -216,6 +254,7 @@ export struct ChapterOrderWorkbench {
       const registry = await KomaTranslationSettings.load(context)
       if (id !== this.bindingRead) return
       const source = registry.llmSources.find(item => item.profile.sourceProfileId === binding.sourceProfileId)
+      this.checkRetry(source?.profile)
       this.modelProblem = ChapterOrderSettings.bindingProblem(source, binding)
       this.modelLabel = source && binding.modelId ? source.profile.displayName + ' · ' + binding.modelId : ''
       if (this.route.visible && this.glmFailure && !this.switchingGlm) this.publishGlmFailure(this.glmFailure, registry)
@@ -418,11 +457,21 @@ export struct ChapterOrderWorkbench {
   }
 
   private rebuild(selection: number[], nativeMoved: boolean = false): boolean {
+    if (this.retryPlan) {
+      this.retryPlan = undefined
+      this.analysisError = ''
+    }
+    // An approved multi-request plan belongs to the exact input draft.
+    // Stop before publishing a manual edit. Single replies still replay edits.
+    if (this.segmentProgress || this.dismissPlan) {
+      this.cancelAnalysis()
+      this.toast(t('chapter_order_plan_changed'))
+    }
     const result = this.proposal
     let preview: ChapterOrderPreview | undefined
     if (this.aiSnapshot !== undefined && result !== undefined) {
       const partial: ChapterOrderProposal = {
-        protocolVersion: result.protocolVersion, snapshotId: result.snapshotId, generation: result.generation,
+        segmentCount: result.segmentCount, protocolVersion: result.protocolVersion, snapshotId: result.snapshotId, generation: result.generation,
         operations: result.operations?.filter((_operation: ChapterOrderOperation, index: number): boolean =>
           selection.includes(index)),
       }
@@ -599,9 +648,11 @@ export struct ChapterOrderWorkbench {
   private undoDraft(): void {
     if (!this.canEdit) return
     // An explicit undo also rejects an outstanding response to the discarded draft.
-    this.undoRevision++
+    this.cancelAnalysis()
+    this.retryPlan = undefined
     this.glmFailure = undefined
     this.noSuggestion = ''
+    this.analysisDoubt = ''
     this.analysisError = ''
     this.moves = []
     this.manuallyMoved.clear()
@@ -643,9 +694,11 @@ export struct ChapterOrderWorkbench {
     if (current !== undefined && this.route.catalog.workId === current.workId &&
       this.route.catalog.sourceId === current.sourceId &&
       createChapterOrderSnapshot(current.chapters, current).snapshotId === this.snapshot?.snapshotId) return true
+    this.retryPlan = undefined
     this.catalogEditable = false
     this.glmFailure = undefined
     this.noSuggestion = ''
+    this.analysisDoubt = ''
     this.analysisError = ''
     this.retireSuggestions()
     this.catalogProblem = 'chapter_order_stale'
@@ -661,6 +714,24 @@ export struct ChapterOrderWorkbench {
     this.route.chrome.tabs!.counts = [0, 0]
   }
 
+  private confirmSegments(count: number, model: string, current: () => boolean): Promise<boolean> {
+    return new Promise<boolean>((resolve): void => {
+      if (!current()) {
+        resolve(false)
+        return
+      }
+      const dismiss = (): void => { resolve(false) }
+      this.dismissPlan = dismiss
+      this.getUIContext().showAlertDialog(komaAlertOptions({
+        title: t('chapter_order_split_title'),
+        message: AppStrings.format('chapter_order_split_notice', model, count, count),
+        autoCancel: true, cancel: dismiss,
+        primaryButton: { value: t('common_cancel'), action: dismiss },
+        secondaryButton: { value: t('chapter_order_generate'), action: (): void => { resolve(current()) } },
+      }))
+    })
+  }
+
   private async analyze(): Promise<void> {
     const sourceSnapshot = this.snapshot
     if (!this.canAnalyze || !sourceSnapshot || this.modelProblem || this.loadingBinding || !this.catalogCurrent()) return
@@ -669,6 +740,7 @@ export struct ChapterOrderWorkbench {
     const undoAtStart = this.undoRevision
     const draft = chapterOrderDraftSnapshot(sourceSnapshot, baseline.orderedIds, baseline.overrides)
     this.noSuggestion = ''
+    this.analysisDoubt = ''
     this.analysisError = ''
     this.glmFailure = undefined
     this.route.busy = true
@@ -687,6 +759,7 @@ export struct ChapterOrderWorkbench {
       const current = await KomaTranslationSettings.load(context)
       if (lifetime !== this.lifetime || undoAtStart !== this.undoRevision) return
       const source = current.llmSources.find(item => item.profile.sourceProfileId === binding.sourceProfileId)
+      this.checkRetry(source?.profile, draft.snapshotId)
       const problem = ChapterOrderSettings.bindingProblem(source, binding)
       if (!source || problem) {
         this.modelProblem = problem
@@ -701,10 +774,25 @@ export struct ChapterOrderWorkbench {
       requestedProfile = source.profile
       requestedBinding = binding
       requestedRevision = revision
+      const active = (): boolean => lifetime === this.lifetime && undoAtStart === this.undoRevision
+      let segmented = false
+      const planCurrent = (): boolean => active() && this.route.visible && this.draft === baseline
       const result = await requestChapterOrderSuggestion(context, draft, source.profile, binding.modelId,
         ChapterOrderSettings.routeHint(source, binding), {
+          retryBytes: this.retryPlan?.bytes,
           reasoningEffort: binding.reasoningEffort,
-          bindingCurrent: (): boolean => lifetime === this.lifetime && undoAtStart === this.undoRevision &&
+          confirmSegments: async (count: number): Promise<boolean> => {
+            segmented = true
+            const approved = await this.confirmSegments(count, source.profile.displayName + ' · ' + binding.modelId,
+              planCurrent)
+            if (active()) this.dismissPlan = undefined
+            return approved
+          },
+          registerCancel: (cancel: () => void): void => { this.abortRequest = cancel },
+          onProgress: (index: number, total: number): void => {
+            if (active()) this.segmentProgress = AppStrings.format('chapter_order_split_progress', index, total)
+          },
+          bindingCurrent: (): boolean => active() && (!segmented || planCurrent()) &&
             bindingCurrent() && this.catalogCurrent(),
         })
       if (lifetime !== this.lifetime || undoAtStart !== this.undoRevision) return
@@ -721,16 +809,20 @@ export struct ChapterOrderWorkbench {
         this.toast(this.analysisError)
         return
       }
+      this.segmentProgress = ''
+      this.retryPlan = undefined
       const preview = previewChapterOrderProposal(draft, result)
       DiagnosticLogger.info('chapter_order', 'analysis_completed',
         'elapsed_ms=' + String(Date.now() - started) + ' chapters=' + String(draft.entries.length) +
-        ' protocol=' + String(result.protocolVersion) + ' moves=' + String(preview.moves.length) +
+        ' segments=' + String(result.segmentCount ?? 1) + ' protocol=' + String(result.protocolVersion) +
+        ' moves=' + String(preview.moves.length) +
         ' classifications=' + String(preview.classifications.length))
+      this.analysisDoubt = chapterOrderDoubtText(result.doubt)
       if (!preview.changed) {
         this.editBase = this.draft
         this.moves = []
         this.retireSuggestions()
-        this.noSuggestion = result.reason || t('chapter_order_no_change')
+        if (!this.analysisDoubt) this.noSuggestion = result.reason || t('chapter_order_no_change')
         return
       }
       // The request already includes the edits made before it started. Only
@@ -756,6 +848,31 @@ export struct ChapterOrderWorkbench {
       if (lifetime !== this.lifetime || undoAtStart !== this.undoRevision || !this.catalogCurrent()) return
       const code = currentBindingCheck !== undefined && !currentBindingCheck() ?
         'sourceChanged' : (error as ChapterOrderModelError).codes?.[0] ?? ''
+      if (code === 'cancelled') {
+        this.analysisError = this.retryPlan?.message ?? ''
+        return
+      }
+      const bytes = (error as ChapterOrderModelError).retryBytes
+      if (code === 'sourceChanged' || code === 'inputTooLarge') this.retryPlan = undefined
+      if (bytes && this.draft !== baseline) {
+        this.analysisError = t('chapter_order_plan_changed')
+        return
+      }
+      if (bytes && code !== 'sourceChanged' && requestedProfile && requestedBinding) {
+        const registry = await KomaTranslationSettings.load(this.context()).catch(() => undefined)
+        if (lifetime !== this.lifetime || undoAtStart !== this.undoRevision || !this.catalogCurrent()) return
+        const target = requestedBinding.sourceProfileId
+        const profile = registry?.llmSources.find(item => item.profile.sourceProfileId === target)?.profile
+        if (this.draft !== baseline || !currentBindingCheck?.() || !profile ||
+          requestedProfile.sourceRevision !== profile.sourceRevision ||
+          requestedProfile.requestIdentity() !== profile.requestIdentity()) {
+          this.retryPlan = undefined
+          this.analysisError = t('chapter_order_binding_changed')
+          return
+        }
+        this.retryPlan = { binding: requestedBinding, revision: requestedRevision, sourceRevision: profile.sourceRevision,
+          identity: profile.requestIdentity(), snapshotId: draft.snapshotId, bytes, message: this.errorText(code) }
+      }
       DiagnosticLogger.error('chapter_order', 'analysis_failed', 'elapsed_ms=' + String(Date.now() - started) +
         (code ? ' code=' + code : ''))
       if (requestedProfile && requestedBinding && (error as ChapterOrderModelError).codes?.[0] === 'http_429_glm_1113') {
@@ -768,7 +885,12 @@ export struct ChapterOrderWorkbench {
       this.analysisError = this.errorText(code)
       this.toast(this.analysisError)
     } finally {
-      if (lifetime === this.lifetime) this.route.busy = false
+      if (lifetime === this.lifetime && undoAtStart === this.undoRevision) {
+        this.route.busy = false
+        this.segmentProgress = ''
+        this.abortRequest = undefined
+        this.dismissPlan = undefined
+      }
     }
   }
 
@@ -832,7 +954,9 @@ export struct ChapterOrderWorkbench {
 
   private errorText(code: string): string {
     if (code.startsWith('http_')) return chapterOrderHttpErrorText(code)
-    if (code === 'inputTooLarge') return AppStrings.format('chapter_order_input_limit', CHAPTER_ORDER_MAX_ENTRIES)
+    if (code === 'contextExceeded') return t('chapter_order_context_limit')
+    if (code === 'inputTooLarge') return t('chapter_order_input_limit')
+    if (code === 'segmentConflict') return t('chapter_order_split_conflict')
     if (code === 'modelDisabled') return t('llm_model_blocked')
     if (code === 'missingCredential') return t('chapter_order_connection_credentials')
     if (code === 'timeout') return t('chapter_order_timeout')
@@ -946,7 +1070,11 @@ export struct ChapterOrderWorkbench {
   @Builder
   private AnalysisActions() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      if (this.rows.length <= CHAPTER_ORDER_MAX_ENTRIES) {
+      if (this.segmentProgress) {
+        this.SmallText(this.segmentProgress)
+        KomaActionButton({ componentId: 'chapter-order-cancel', fullWidth: true, label: t('common_cancel'),
+          kind: 'ghost', action: () => { this.cancelAnalysis() } })
+      } else {
         KomaActionButton({ componentId: 'chapter-order-analyze', fullWidth: true, icon: $r('sys.symbol.AI'),
           label: t(this.route.busy ? 'chapter_order_generating' : 'chapter_order_generate'),
           kind: 'primary', busy: this.route.busy, isEnabled: this.canAnalyze, action: () => { void this.analyze() } })
@@ -954,10 +1082,8 @@ export struct ChapterOrderWorkbench {
       if (this.analysisError) {
         Text(this.analysisError).fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.DANGER)
       }
+      if (this.analysisDoubt) this.SmallText(AppStrings.format('chapter_order_doubt', this.analysisDoubt))
       this.SmallText(t('chapter_order_send_notice'))
-      if (this.rows.length > CHAPTER_ORDER_MAX_ENTRIES) {
-        this.SmallText(AppStrings.format('chapter_order_input_limit', CHAPTER_ORDER_MAX_ENTRIES))
-      }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 

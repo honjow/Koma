@@ -526,7 +526,7 @@ function workbenchRuntime(extra = []) {
   const ast = ts.createSourceFile('workbench.ts', controllerSource, ts.ScriptTarget.ES2020, true)
   const controller = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'ChapterOrderWorkbench')
   const methods = new Set([...extra, 'canEdit', 'canAnalyze', 'analyze', 'saveChapter', 'move', 'undoDraft', 'catalogCurrent',
-    'invalidateAnalysis', 'retireSuggestions', 'errorText', 'rebuild', 'updateCards'])
+    'invalidateAnalysis', 'cancelAnalysis', 'checkRetry', 'confirmSegments', 'retireSuggestions', 'errorText', 'rebuild', 'updateCards'])
   const sourceMethods = controller.members.filter(member => methods.has(member.name?.getText(ast)))
     .map(member => member.getText(ast).replace(/^@(?:Computed|Monitor\([^)]*\))\s+/, '')).join('\n')
   const js = ts.transpileModule('class Workbench {\n' + sourceMethods + '\n}', {
@@ -783,6 +783,49 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
   assert.equal(ui.draft, draft)
   await deny() // Only another deliberate tap can send a new request.
   assert.equal(requests.length, count + 1)
+
+  // Reuse the real controller and native dialog callbacks after a structured
+  // denial. A dismissed plan cannot turn into consent or invalidate a new run.
+  const start = async () => {
+    const pending = ui.analyze()
+    await Promise.resolve()
+    return { pending, request: requests.at(-1) }
+  }
+  const rejected = await start()
+  rejected.request.reject({ codes: ['http_400_context'], retryBytes: 25000 })
+  await rejected.pending
+  const declined = await start()
+  assert.equal(declined.request.options.retryBytes, 25000)
+  const confirmation = declined.request.options.confirmSegments(3)
+  const dialog = prompts.pop()
+  assert.ok(dialog.message.endsWith(':3:3'))
+  dialog.primaryButton.action()
+  dialog.secondaryButton.action()
+  assert.equal(await confirmation, false)
+  declined.request.reject({ codes: ['cancelled'] })
+  await declined.pending
+  const approved = await start()
+  assert.equal(approved.request.options.retryBytes, 25000)
+  const consent = approved.request.options.confirmSegments(3)
+  prompts.pop().secondaryButton.action()
+  assert.equal(await consent, true)
+  approved.request.options.onProgress(2, 3)
+  assert.equal(ui.segmentProgress, 'chapter_order_split_progress:2:3')
+  let aborted = false
+  approved.request.options.registerCancel(() => { aborted = true })
+  ui.saveChapter({ category: 'prequel' })
+  assert.equal(aborted, true)
+  assert.equal(approved.request.options.bindingCurrent(), false)
+  assert.equal(ui.retryPlan, undefined)
+  const newer = await start()
+  approved.request.resolve(proposal(snapshot, [], { reason: 'stale' }))
+  await approved.pending
+  assert.equal(ui.route.busy, true)
+  newer.request.resolve(proposal(snapshot, [], { doubt: 'uncertain' }))
+  await newer.pending
+  assert.equal(ui.analysisDoubt, 'uncertain')
+  assert.equal(ui.noSuggestion, '')
+  assert.equal(ui.draft.overrides['4'].category, 'prequel')
 })
 
 test('manual draft, empty undo and native drag publish coherent rows on their own clocks', () => {
