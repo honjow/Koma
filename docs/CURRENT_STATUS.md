@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-28T13:03:00+08:00",
+  "updatedAt": "2026-12-28T13:41:44+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -6306,21 +6306,30 @@
       "id": "BROWSE_RECENT_SOURCES",
       "number": 302,
       "title": "浏览页顶部最近使用的书源",
-      "kind": "pending_verification",
-      "progressPhase": "verification",
+      "kind": "done",
+      "progressPhase": "completed",
       "priority": "用户明确要求",
       "owner": "Root",
       "reportedAt": null,
       "reportedDate": "2026-11-15",
       "reportedAtSource": "用户在本会话提出，原始时刻未核实。",
-      "updatedAt": "2026-12-28T12:43:30+08:00",
-      "status": "原最近使用分组已获用户验收。新增显示开关通过本地回归，待独立验机。",
-      "result": "浏览页最上方复用现有分组和书源行显示最近打开的两个不同已安装阅读源。按最近优先，沿用启用状态、筛选及原分组。无记录时隐藏分组，无痕不更新。本地核对多次打开、去重、重启读回、写入失败恢复以及置顶和备份边界。 用户在本会话测试后确认无问题。",
-      "remaining": "原验收未注明设备及分项。新增开关待从浏览的书源分段打开筛选，实测宽窄布局、重排、切页和冷启动，核对其他入口。",
+      "updatedAt": "2026-12-28T13:41:44+08:00",
+      "status": "「显示最近使用」已合入，197 和 237 竖屏单栏独立验机通过。",
+      "result": "原「最近使用」分组已获用户验收，显示最近两个不同的已启用书源，沿用当前筛选。新增开关位于浏览 → 书源 → 右上角更多 → 筛选的「列表样式」下，默认开启。关闭后标题、卡片和占位一起收起。197 详细与简洁样式、切页和冷启均保留选择。隐藏期间访问的书源会在重开后排到最前，原顺序已恢复。私有书库和书源管理均不显示开关。237 的两个最近项均已置顶，关闭后仍在原置顶位置，置顶成为第一组，重开后最近组归位。开关和记录仅保存在本机。原有去重、写入失败恢复和备份边界已离线核对。",
+      "remaining": "两机均为单栏，双栏和无痕仅做代码回放。原分组验收未注明设备和分项。11 月 15 日构建日志保留原引用，主仓未找到原件，本次验机依据另列。",
       "evidence": [
         ".hvigor/outputs/browse-recent-visibility-20261228/021d049e924e/report.md",
-        ".hvigor/outputs/browse-recent-sources/hvigor.log"
-      ]
+        ".hvigor/outputs/browse-recent-sources/hvigor.log",
+        ".hvigor/outputs/browse-recent-visibility-20261228/d8cd935efdcf/report.md",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/device-evidence.json",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/replay.cjs",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/replay.json",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/237-summary.json",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/237-screenshots.json",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/acceptance.md",
+        ".hvigor/outputs/keep-glm-general-followup-merged/report.md"
+      ],
+      "closedAt": "2026-12-28T13:41:44+08:00"
     },
     {
       "id": "SETTINGS_ROOT_ADAPTIVE_PAIR",
@@ -13016,14 +13025,14 @@
       "priority": "P3（后续增强）",
       "kind": "active",
       "progressPhase": "verification",
-      "status": "章节整理界面已重写，237 普通文本输入待验证。智谱旧连接确认、冷启和主动分析已在 237 验证原正式候选，后续七项修正已离线复核，其他 400 原因待核",
-      "updatedAt": "2026-12-28T13:03:00+08:00",
-      "stage": "v1.8.7 发版暂停，隔离工作树保留候选与真机证据",
+      "status": "237 在原候选上确认切换接口，冷启后主动分析成功。综合包保留原连接，取消连接菜单后正常返回，未再次分析。普通文本输入和其他 HTTP 400 原因待核。",
+      "updatedAt": "2026-12-28T13:35:42+08:00",
+      "stage": "v1.8.7 发版暂停，智谱修正已合入，保留候选包及验机证据",
       "owner": "Root：入口与验收；DSH：模型请求",
       "dependencies": [],
       "relatedItems": [],
-      "result": "Orca #22 接入详情「更多」和本机对照预览。真实《鬼畜英雄》目录确认后重开仍为 91→92，双向跨章和预载一致，撤销为 91→16。构建和 113 项本地行为回归通过，单章下载保持原路径。197 用包子漫画《劍尊歸來》198 章复核菜单与预览，关闭后保留原倒序。 模型供应商、漫画翻译选连接与选模型已在 197 竖屏验证，匿名获取列表和凭据验证分别提示，列表失败后仍可重试。 连接检查覆盖十个预设、自定义和 Codex。十家匿名实网响应均未判为验证通过，197 复验预设空 Key 及自定义匿名拒绝与公开列表。197 已另验 Command Code 凭据、额度和指定 Flash 模型，ATX 自定义连接免 Key 调用指定 Qwen。本机用翻译代码发出单次纯文本请求并成功解析。12-27 的隔离候选将章节整理独立设置、选择性 AI 建议和手动调整落入同一份本机章序。237 用真实 Command Code + DeepSeek V4.1 Flash 对同一部 112 章真实作品的受控倒跳返回移动建议。实测应用、切回已保存排序、同签覆盖冷启动、读者 02→04 及反向、纯手动 02→05 和恢复原序。解除临时无痕后原续读仍为 02 话第 4 页。界面重写后，237 已核对横屏同排分段、112 章原生拖拽、撤销、中文 AI 理由、保存后冷启与原序恢复。两种原生渲染块在 112 章和 1000 章对照中落点一致。 12 月 28 日 13:03，总管在 237 验证原正式候选 b5623597f / d6a9511a5（签名包 a4bbf8986e8c）。原连接 glm-5.4 默认走旧接口，收到一次 429/1113。原生确认改用通用接口后观察 147.2 秒，新增分析事件为零。冷启动读回通用选址，主动再次分析同一份 36 章目录一次，耗时 63.994 秒，建议 3/3。放弃草稿未写回，已恢复原绑定与现场，保留通用选址。此次实机验证未包含 06fcec793。",
-      "remaining": "06fcec793 仅离线复核，设置覆盖期间连接不变与换 Key、取消后换模型等路径待总管安排真机复验。旧连接取消及新连接默认行为仍待实机核对。新包待真机复验有缓存时刷新失败和随后恢复，核对删除按钮位置。其余预设的实账、Codex 会话及 197 阅读器整页翻译仍未实测。197 未安装端侧 OCR 包。硅基流动旧余额接口的替代方案待确认。新界面的普通搜索键入与指定位次确认受当前真机输入通道阻断。章节整理仍待原书源天然乱序、断网和其他书源扩展验证。尚缺自定义模型跨进程和跨机恢复、双栏等全入口、转场及原主线对照。",
+      "result": "Orca #22 接入详情「更多」和本机对照预览。真实《鬼畜英雄》目录确认后重开仍为 91→92，双向跨章和预载一致，撤销为 91→16。构建和 113 项本地行为回归通过，单章下载保持原路径。197 用包子漫画《劍尊歸來》198 章复核菜单与预览，关闭后保留原倒序。 模型供应商、漫画翻译选连接与选模型已在 197 竖屏验证，匿名获取列表和凭据验证分别提示，列表失败后仍可重试。 连接检查覆盖十个预设、自定义和 Codex。十家匿名实网响应均未判为验证通过，197 复验预设空 Key 及自定义匿名拒绝与公开列表。197 已另验 Command Code 凭据、额度和指定 Flash 模型，ATX 自定义连接免 Key 调用指定 Qwen。本机用翻译代码发出单次纯文本请求并成功解析。12-27 的隔离候选将章节整理独立设置、选择性 AI 建议和手动调整落入同一份本机章序。237 用真实 Command Code + DeepSeek V4.1 Flash 对同一部 112 章真实作品的受控倒跳返回移动建议。实测应用、切回已保存排序、同签覆盖冷启动、读者 02→04 及反向、纯手动 02→05 和恢复原序。解除临时无痕后原续读仍为 02 话第 4 页。界面重写后，237 已核对横屏同排分段、112 章原生拖拽、撤销、中文 AI 理由、保存后冷启与原序恢复。两种原生渲染块在 112 章和 1000 章对照中落点一致。 12 月 28 日 13:03，总管在 237 验证原正式候选 b5623597f / d6a9511a5（签名包 a4bbf8986e8c）。原连接 glm-5.4 默认走旧接口，收到一次 429/1113。原生确认改用通用接口后观察 147.2 秒，新增分析事件为零。冷启动读回通用选址，主动再次分析同一份 36 章目录一次，耗时 63.994 秒，建议 3/3。放弃草稿未写回，已恢复原绑定与现场，保留通用选址。此次实机验证未包含 06fcec793。 237 同签覆盖综合包后，已保存的智谱连接仍可见，新增智谱预设隐藏协议和地址。原章节绑定、模型及思考档保持不变。从作品详情进入整理章节 → 设置，打开连接菜单后取消，原值保留，返回工作台仍为空闲，再返回原详情。观察期内未见分析事件，未主动刷新余额或远程探测已存选址。",
+      "remaining": "06fcec793 的七项修正已离线复核。仍需实测分析报错时设置页遮住工作台的两种情况（保留连接或更换 Key），以及取消计费确认后换模型的情况。旧连接取消计费切换和新连接默认选址仍待实测。新包待真机复验有缓存时刷新失败和随后恢复，核对删除按钮位置。其余预设的实账、Codex 会话及 197 阅读器整页翻译仍未实测。197 未安装端侧 OCR 包。硅基流动旧余额接口的替代方案待确认。新界面的普通搜索键入与指定位次确认受当前真机输入通道阻断。章节整理仍待原书源天然乱序、断网和其他书源扩展验证。尚缺自定义模型跨进程和跨机恢复、双栏等全入口、转场及原主线对照。",
       "remainingActions": [],
       "boundaries": [
         "作品详情打开本地预览。仅用户主动请求时发送认可字段，确认后按本机单本作品保存。源目录、已有进度、备份和设备同步行为保持。章节整理绑定独立于漫画翻译，显式排序仍可选，详情提供一键切回已保存章序。"
@@ -13047,7 +13056,10 @@
         ".hvigor/outputs/llm-197-1225-atx3",
         ".hvigor/outputs/quota-footer-197-1225",
         ".hvigor/outputs/chapter-order-glm-738a0d8a",
-        ".hvigor/outputs/keep-glm-general-followup/summary.json"
+        ".hvigor/outputs/keep-glm-general-followup/summary.json",
+        ".hvigor/outputs/keep-glm54-5ba461f38/backup/chapter-order-glm-738a0d8a",
+        ".hvigor/outputs/keep-glm-general-followup-merged/report.md",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/237-summary.json"
       ]
     },
     {
@@ -15841,6 +15853,54 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "browse-recent-toggle-237-20261228",
+      "at": "2026-12-28T13:41:44+08:00",
+      "itemId": "BROWSE_RECENT_SOURCES",
+      "kind": "verified",
+      "title": "237 关闭最近使用后置顶成为首组，恢复后顺序不变",
+      "detail": "13:28:36 起，237 同签覆盖 8ee808807 综合包 f30cf78360b6，竖屏单栏 1320×2120。开关由开到关再恢复，两项最近书源始终保留原置顶位置。关闭后无最近标题、卡片或留白，关闭与重开后的前四项置顶顺序一致。已滚至语言组并返回顶部。13:41:26 核实开关、原前台、锁屏及超时恢复，13:41:44 释租，包留机。总管复核四张整屏图，交接 ho-b6eff471ef9b。浏览开关已合入远端 99c143ed1。",
+      "evidence": [
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/237-summary.json",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/237-screenshots.json"
+      ]
+    },
+    {
+      "id": "chapter-order-glm-merged-237-20261228",
+      "at": "2026-12-28T13:35:42+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "237 综合包保留智谱连接及章节设置，取消菜单后工作台空闲",
+      "detail": "8ee808807 同签包 f30cf78360b6，字节码 e953e3d43356。已核对保存项、新增预设和作品整理入口。13:33:11 至 13:35:42 的日志中未见分析事件。未重跑付费分析，原成功记录属于此前候选。交接 ho-b6eff471ef9b。远端修正 a7860313f 的 Build OHOS #52229595378 成功，未发布商店。",
+      "evidence": [
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/237-summary.json",
+        ".hvigor/outputs/keep-glm-general-followup-merged/report.md"
+      ]
+    },
+    {
+      "id": "browse-recent-pins-routing-20261228",
+      "at": "2026-12-28T13:34:42+08:00",
+      "itemId": "BROWSE_RECENT_SOURCES",
+      "kind": "verification",
+      "title": "单栏和双栏回放保留置顶顺序，浏览和搜索均遵守无痕设置",
+      "detail": "8ee808807 在 390 和 800 vp 执行生产分组、宽度判断及单元格回调。无记录不显示最近组。关闭后置顶顺序和语言组不变，首组无额外间距，重开按最新访问排序。RouterHelper 的浏览与单源搜索入口在全局无痕时均不记录，单源无痕只跳过该源。使用内存偏好和模拟路由栈，未验证实机双栏绘制。",
+      "evidence": [
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/replay.cjs",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/replay.json"
+      ]
+    },
+    {
+      "id": "browse-recent-toggle-197-20261228",
+      "at": "2026-12-28T13:24:28+08:00",
+      "itemId": "BROWSE_RECENT_SOURCES",
+      "kind": "verification",
+      "title": "197 实测「显示最近使用」隐藏整组，冷启保留选择",
+      "detail": "13:06 至 13:24:28，197 竖屏单栏 1260×2720，66c0bdfec 同签包 d8cd935efdcf。详细和简洁样式均可隐藏整组，切页及冷启后仍隐藏。隐藏期间访问的书源会在重开后排到最前，原顺序已恢复。连续切换及第二次冷启后读回原状态。现场无置顶，未改无痕。已恢复原偏好、前台、超时及锁屏并释租。总管复核整页和结构记录，交接 ho-f4829734745f。",
+      "evidence": [
+        ".hvigor/outputs/browse-recent-visibility-20261228/d8cd935efdcf/report.md",
+        ".hvigor/outputs/keep-koma-browse-verification-20261228/device-evidence.json"
+      ]
+    },
     {
       "id": "chapter-order-glm-237-20261228",
       "at": "2026-12-28T13:03:00+08:00",
