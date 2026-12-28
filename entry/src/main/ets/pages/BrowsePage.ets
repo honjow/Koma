@@ -248,6 +248,7 @@ export struct BrowsePage {
   private get recentRuntimeSources(): SourceRuntimeCatalogItem[] {
     // This shortcut group shares the live catalog filters. Pins and language
     // groups continue to own their existing rows regardless of the last visit.
+    if (!this.catalogFilters.showRecentSources) return []
     return this.runtimeSourcesInOrder(this.catalogFilters.recentSourceIds)
   }
 
@@ -329,7 +330,7 @@ export struct BrowsePage {
   @Builder
   private CatalogFilters() {
     SourceCatalogFiltersContent({ filters: this.catalogFilters, languages: this.catalogLanguages,
-      hasAdultSources: this.hasAdultSources,
+      hasAdultSources: this.hasAdultSources, showRecentSourcesOption: this.rootSection === 'sources',
       onClose: (): void => { this.filtersShown = false } })
   }
 

@@ -10364,6 +10364,7 @@
       "value": "フィルタリングとコンテンツの評価を調整してください"
     },
     {"name": "source_catalog_list_style", "value": "リストの表示形式"},
+    {"name": "browse_show_recent_sources", "value": "「最近使用」を表示"},
     {"name": "source_catalog_list_compact", "value": "シンプル"},
     {"name": "source_catalog_list_detailed", "value": "詳細"},
     {"name": "source_catalog_list_style_save_failed", "value": "リストの表示形式を保存できませんでした"},
