@@ -33,7 +33,8 @@ import { ChapterOrganizationDraft, chapterOrderLocalStore } from '../model/Chapt
 import { KomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
 import { ChapterOrderSettings } from '../readerTranslation/services/ChapterOrderSettings'
 import {
-  CHAPTER_ORDER_MAX_ENTRIES, ChapterOrderModelError, chapterOrderDoubtText, requestChapterOrderSuggestion,
+  CHAPTER_ORDER_MAX_ENTRIES, ChapterOrderModelError, chapterOrderDoubtText, chapterOrderHttpErrorText,
+  requestChapterOrderSuggestion,
 } from '../readerTranslation/services/ChapterOrderModelService'
 import { komaAlertOptions, komaCustomDialogOptions, komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
 import { KomaChipSize } from '../theme/KomaChipSize'
@@ -619,7 +620,7 @@ export struct ChapterOrderWorkbench {
   }
 
   private errorText(code: string): string {
-    if (code.startsWith('http_')) return AppStrings.format('chapter_order_http_error', code.slice(5))
+    if (code.startsWith('http_')) return chapterOrderHttpErrorText(code)
     if (code === 'inputTooLarge') return AppStrings.format('chapter_order_input_limit', CHAPTER_ORDER_MAX_ENTRIES)
     if (code === 'modelDisabled') return t('llm_model_blocked')
     if (code === 'missingCredential') return t('chapter_order_connection_credentials')

@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-25T03:59:27+08:00",
+  "updatedAt": "2026-12-28T09:59:28+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -13009,8 +13009,8 @@
       "priority": "P3（后续增强）",
       "kind": "active",
       "progressPhase": "verification",
-      "status": "章节整理界面已重写，237 普通文本输入待验证",
-      "updatedAt": "2026-12-27T02:11:19+08:00",
+      "status": "章节整理界面已重写，237 普通文本输入待验证。智谱分析错误提示已有离线候选，实际 400/429 原因未确认",
+      "updatedAt": "2026-12-28T09:59:28+08:00",
       "stage": "v1.8.7 发版暂停，隔离工作树保留候选与真机证据",
       "owner": "Root：入口与验收；DSH：模型请求",
       "dependencies": [],
@@ -13038,9 +13038,9 @@
         ".hvigor/outputs/llm-197-1225-atx",
         ".hvigor/outputs/llm-197-1225-atx2",
         ".hvigor/outputs/llm-197-1225-atx3",
-        ".hvigor/outputs/quota-footer-197-1225"
-      ],
-      "updatedAt": "2026-12-27T00:52:29+08:00"
+        ".hvigor/outputs/quota-footer-197-1225",
+        ".hvigor/outputs/chapter-order-glm-738a0d8a"
+      ]
     },
     {
       "id": "SOURCE_INSTALL_PIPELINE_SERIAL",
@@ -15833,6 +15833,18 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "chapter-order-glm-errors-offline-20261228",
+      "at": "2026-12-28T09:59:28+08:00",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "kind": "verification",
+      "title": "整理章节的智谱错误提示通过离线对照",
+      "detail": "41ab85f789 的单次请求只保留 HTTP，400 下的 1210 与 1301、429 下的 1302 与 1113 均无法区分。隔离候选在原提示显示本地原因、HTTP 与智谱编号。六套资源、21 个已核对编号经默认传输模拟对照，每次只请求一次，地址、选项和请求体与基线一致。未知、错配和其他来源沿用 HTTP 提示。项目原配置 CompileArkTS 通过，隔离树 lexbor 已有检出差异未纳入。未操作设备、真实账号或外部服务，实际拒绝原因及真机展示仍待独立核验，未合入主仓。",
+      "evidence": [
+        "scripts/test_chapter_order_model_service.cjs",
+        ".hvigor/outputs/chapter-order-glm-738a0d8a"
+      ]
+    },
     {
       "id": "chapter-order-hds-workbench-237-20261227",
       "at": "2026-12-27T02:11:19+08:00",

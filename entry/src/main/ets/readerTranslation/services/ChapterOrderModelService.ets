@@ -349,6 +349,7 @@ export async function requestChapterOrderSuggestionWithTransport(
       publicHeaders(source.apiKey, endpoint),
       requestBody,
       options.bindingCurrent,
+      profile.providerPresetId,
     )
     responseBody = extractResponsesText(response.body, false)
   } else {
@@ -370,6 +371,7 @@ export async function requestChapterOrderSuggestionWithTransport(
       publicHeaders(source.apiKey, endpoint),
       requestBody,
       options.bindingCurrent,
+      profile.providerPresetId,
     )
     responseBody = extractChatCompletionsText(response.body)
   }
@@ -522,12 +524,58 @@ function codexHeaders(accessToken: string, accountId: string): Record<string, st
   return headers
 }
 
+interface GlmErrorBody {
+  error?: GlmErrorDetail
+}
+
+interface GlmErrorDetail {
+  code?: number | string
+}
+
+// Only exact pairs from https://docs.bigmodel.cn/cn/api/api-code may reach UI/logs.
+function knownGlmError(status: string, code: string): boolean {
+  if (status === '400') {
+    return ['1210', '1211', '1212', '1213', '1214', '1215', '1221', '1222', '1261', '1301'].includes(code)
+  }
+  return status === '429' &&
+    ['1113', '1302', '1305', '1308', '1309', '1310', '1311', '1313', '1314', '1315', '1316'].includes(code)
+}
+
+function chapterOrderHttpCode(response: AxiosTextResponse, presetId: string): string {
+  const status = response.statusCode
+  const fallback = 'http_' + String(status)
+  // validateProfile checks the preset URL and verifySourceProfile checks the saved binding.
+  // A custom URL (even the same one) never opts in.
+  if (presetId !== 'glm-cn' || (status !== 400 && status !== 429)) return fallback
+  try {
+    if (typeof response.body !== 'string' || buffer.byteLength(response.body, 'utf-8') > CHAPTER_ORDER_MAX_RESPONSE_BYTES) {
+      return fallback
+    }
+    const body = JSON.parse(response.body) as GlmErrorBody
+    const code = body?.error?.code
+    if (typeof code !== 'number' && typeof code !== 'string') return fallback
+    if (knownGlmError(String(status), String(code))) return fallback + '_glm_' + String(code)
+  } catch (_error) {
+    // Never forward JSON diagnostics, provider messages or identifiers.
+  }
+  return fallback
+}
+
+export function chapterOrderHttpErrorText(code: string): string {
+  const parts = code.slice(5).split('_glm_')
+  if (parts.length === 2 && knownGlmError(parts[0], parts[1])) {
+    return AppStrings.format('chapter_order_glm_error', AppStrings.get('chapter_order_glm_' + parts[1]), parts[0], parts[1])
+  }
+  return AppStrings.format('chapter_order_http_error', parts[0])
+}
+
 async function sendOnce(
   transport: ChapterOrderHttpTransport,
   url: string,
   headers: Record<string, string>,
   body: string,
   bindingCurrent?: () => boolean,
+  presetId: string = '',
 ): Promise<AxiosTextResponse> {
   // Credential lookup can yield before this point. Check just before the single send.
   if (bindingCurrent !== undefined && !bindingCurrent()) {
@@ -549,7 +597,7 @@ async function sendOnce(
   }
   if (response.statusCode !== 200) {
     throw new ChapterOrderModelError('Chapter order model request failed (HTTP ' +
-      String(response.statusCode) + ')', ['http_' + String(response.statusCode)])
+      String(response.statusCode) + ')', [chapterOrderHttpCode(response, presetId)])
   }
   if (buffer.byteLength(response.body, 'utf-8') > CHAPTER_ORDER_MAX_RESPONSE_BYTES) {
     throw new ChapterOrderModelError('Chapter order model response is too large', ['responseTooLarge'])
