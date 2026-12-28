@@ -1,3 +1,5 @@
+import { ChapterChoiceText, CONTROL_CHANGE_MS, KomaChangingText } from './KomaChangingText'
+import { LibraryContentMotion } from '../../state/LibraryMotion'
 import { komaMenuOptions } from '../../theme/KomaPopupOptions'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 
@@ -92,6 +94,11 @@ function actionButtonTrailingContent(content: Resource | string | undefined, for
   }
 }
 
+export interface ChapterBatchLabels {
+  idle: string
+  active: string
+}
+
 @ComponentV2
 export struct KomaActionButton {
   @Param componentId: string = ''
@@ -114,7 +121,31 @@ export struct KomaActionButton {
   @Param fillColor: ResourceColor | undefined = undefined
   @Param strokeColor: ResourceColor | undefined = undefined
   @Param compact: boolean = false
+  @Param animateContent: boolean = false
+  @Param chapterBatch: ChapterBatchLabels | undefined = undefined
   @Event action: () => void = () => {}
+  @Local private ink?: ResourceColor
+  @Local private fillInk?: ResourceColor
+  private readonly feedback: LibraryContentMotion = new LibraryContentMotion()
+
+  aboutToAppear(): void {
+    if (this.animateContent) this.paintButton()
+  }
+
+  aboutToDisappear(): void { this.feedback.cancel() }
+
+  private paintButton(): void {
+    this.ink = this.buttonForegroundColor()
+    this.fillInk = this.buttonBackgroundColor()
+  }
+
+  @Monitor('kind', 'contentColor', 'isEnabled')
+  private changeButton(): void {
+    if (this.animateContent) {
+      this.feedback.update(this.getUIContext(), CONTROL_CHANGE_MS, (): boolean => this.isEnabled,
+        (): void => { this.paintButton() })
+    }
+  }
 
   private buttonForegroundColor(): ResourceColor {
     if (!this.isEnabled) {
@@ -189,15 +220,20 @@ export struct KomaActionButton {
       if (this.icon !== undefined) {
         SymbolGlyph(this.icon)
           .fontSize(ThemeConstants.FONT_SIZE_HEADING)
-          .fontColor([this.buttonForegroundColor()])
+          .fontColor([this.ink ?? this.buttonForegroundColor()])
       }
-      Text(this.label)
-        .fontSize(ThemeConstants.FONT_SIZE_BODY)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.buttonForegroundColor())
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .flexShrink(this.trailingContent === undefined ? 0 : 1)
+      if (this.animateContent && typeof this.label === 'string') {
+        KomaChangingText({ value: this.label, textSize: ThemeConstants.FONT_SIZE_BODY, weight: FontWeight.Medium,
+          ink: this.ink ?? this.buttonForegroundColor() }).flexShrink(0)
+      } else {
+        Text(this.label)
+          .fontSize(ThemeConstants.FONT_SIZE_BODY)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.buttonForegroundColor())
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .flexShrink(this.trailingContent === undefined ? 0 : 1)
+      }
       if (typeof this.trailingContent === 'string') {
         Text(this.trailingContent)
           .fontSize(ThemeConstants.FONT_SIZE_TITLE)
@@ -252,7 +288,14 @@ export struct KomaActionButton {
     } else {
       Button({ type: ButtonType.Normal, stateEffect: true }) {
         if (this.isEnabled && !this.busy) {
-          this.ButtonContent()
+          if (this.chapterBatch !== undefined) {
+            ChapterChoiceText({ label: this.chapterBatch.idle, activeLabel: this.chapterBatch.active,
+              selected: this.kind === 'primary',
+              idleInk: ThemeConstants.BRAND_PRIMARY, idleFill: $r('sys.color.ohos_id_color_button_normal'),
+              buttonHeight: this.controlHeight, buttonInset: this.buttonHorizontalPadding() })
+          } else {
+            this.ButtonContent()
+          }
         }
       }
         .width(this.fullWidth ? '100%' : undefined)
@@ -260,7 +303,8 @@ export struct KomaActionButton {
         .responseRegion(this.hitRegion)
         .id(this.componentId)
         .layoutWeight(this.fill ? 1 : 0)
-        .backgroundColor(this.isEnabled && !this.busy ? this.buttonBackgroundColor() : undefined)
+        .backgroundColor(this.isEnabled && !this.busy ?
+          (this.chapterBatch ? Color.Transparent : (this.fillInk ?? this.buttonBackgroundColor())) : undefined)
         .border({ width: this.buttonBorderWidth(), color: this.buttonBorderColor() })
         .borderRadius(this.buttonCornerRadius())
         .opacity(1)

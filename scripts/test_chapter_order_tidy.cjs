@@ -501,7 +501,7 @@ test('notice evidence distinguishes publication headings from story titles', () 
   for (const entry of snapshot.entries) assert.equal(tidy.chapterOrganization(entry).skipAutoContinue, false)
 })
 
-test('workbench keeps one delayed analysis across tabs and preserves manual edits and route identity', async () => {
+function workbenchRuntime(extra = []) {
   const appStrings = { get: key => key, format: (key, ...args) => [key, ...args].join(':') }
   const previousObserved = global.ObservedV2
   const previousTrace = global.Trace
@@ -525,13 +525,18 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
   const controllerSource = source.slice(0, source.indexOf('\n  @Builder')).replace('struct ChapterOrderWorkbench', 'class ChapterOrderWorkbench')
   const ast = ts.createSourceFile('workbench.ts', controllerSource, ts.ScriptTarget.ES2020, true)
   const controller = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'ChapterOrderWorkbench')
-  const methods = new Set(['canEdit', 'canAnalyze', 'analyze', 'saveChapter', 'move', 'undoDraft', 'catalogCurrent',
+  const methods = new Set([...extra, 'canEdit', 'canAnalyze', 'analyze', 'saveChapter', 'move', 'undoDraft', 'catalogCurrent',
     'invalidateAnalysis', 'retireSuggestions', 'errorText', 'rebuild', 'updateCards'])
   const sourceMethods = controller.members.filter(member => methods.has(member.name?.getText(ast)))
-    .map(member => member.getText(ast).replace(/^@Computed\s+/, '')).join('\n')
+    .map(member => member.getText(ast).replace(/^@(?:Computed|Monitor\([^)]*\))\s+/, '')).join('\n')
   const js = ts.transpileModule('class Workbench {\n' + sourceMethods + '\n}', {
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText
+  return { js, workbench, appStrings }
+}
+
+test('workbench keeps one delayed analysis across tabs and preserves manual edits and route identity', async () => {
+  const { js, workbench, appStrings } = workbenchRuntime()
   const requests = []
   let binding = { sourceProfileId: 'bound-source', modelId: 'bound-model', reasoningEffort: 'low' }
   let bindingRevision = 0
@@ -647,4 +652,99 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
   assert.equal(ui.noSuggestion, '')
   assert.equal(ui.catalogProblem, 'chapter_order_stale')
   assert.equal(ui.draft.overrides['4'].category, 'celebration')
+})
+
+test('manual draft, empty undo and native drag publish coherent rows on their own clocks', () => {
+  const { js, workbench } = workbenchRuntime(['projectDraft', 'refreshManualList', 'paintRow', 'publishRows',
+    'filterRows', 'filteredRows', 'interactiveIds', 'setFilter', 'manualOffset', 'canDrag', 'drag', 'batchToolbar',
+    'batchAction', 'toolbarActions', 'applyBatch', 'selectChapter', 'toggleBatch'])
+  const frames = []
+  const timings = []
+  const layout = () => ({ layoutMotion: 'on' })
+  const deps = { ...tidy, ...workbench, Edge: {}, t: key => key, $r: key => key, connectLibraryCoverLayout: layout,
+    removeRetainedKeys: () => {}, Curve: {}, appMotion: () => ({ duration: ms => ms }),
+    beginAppMotion: () => () => {}, LibraryGridFrame: class { constructor(fn) { this.onFrame = fn } } }
+  const motion = fs.readFileSync(path.join(base, 'state/LibraryMotion.ets'), 'utf8')
+    .replace(/^import .*$/gm, '').replace(/@(?:ObservedV2|Trace)\s+/g, '')
+  const library = {}
+  new Function('exports', ...Object.keys(deps), ts.transpileModule(motion, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText)(library, ...Object.values(deps))
+  const Workbench = new Function(...Object.keys(deps), js + '\nreturn Workbench')(...Object.values(deps))
+  const ui = new Workbench()
+  const catalog = { sourceId: 's', workId: 'w', scope: 'complete',
+    chapters: [chapter('A', '番外', 'main', 0), chapter('B', '第1话', 'main', 1)] }
+  const snapshot = tidy.createChapterOrderSnapshot(catalog.chapters, catalog)
+  const saved = { orderedIds: ['A', 'B'], overrides: { A: { category: 'extra' } } }
+  const native = new workbench.ChapterOrderRowSource()
+  const drain = () => { while (frames.length) frames.shift().onFrame() }
+  const painted = () => ui.paintedRows.map(row => [row.entry.id, row.position, row.category])
+  let reloads = 0
+  native.registerDataChangeListener({ onDataReloaded() { reloads++ } })
+  Object.assign(ui, {
+    route: { catalog, currentCatalog: () => catalog, chrome: { availableScroller: { scrollEdge() {} }, tabs: { selected: 1 }, search: { query: '' } } },
+    getUIContext: () => ({ postFrameCallback: frame => frames.push(frame),
+      animateTo(options, publish) { timings.push(options.duration); publish(); options.onFinish() } }),
+    manualMotion: { reset() {}, cancelReorder() {}, reorder(_ui, _view, _first, publish) { frames.push({ onFrame: publish }) } },
+    manualSource: native, checks: new library.SelectionControls(), emptyMotion: new library.LibraryContentMotion(),
+    snapshot, saved, editBase: saved, editing: { id: 'A' }, catalogEditable: true, toast() {},
+    rowSlots: new Map(snapshot.entries.map(entry => [entry.id, new workbench.ChapterOrderRow(entry)])),
+    paintedSlots: new Map(), paintedRows: [], nativeMoveRevision: 0, manual: new Map(), moves: [], manuallyMoved: new Set(),
+    chosen: [], selected: [], filter: 'all', batch: false, undoRevision: 0,
+  })
+  ui.projectDraft(saved)
+  const original = [['A', 0, 'extra'], ['B', 1, 'main']]
+  assert.deepEqual(painted(), original)
+  assert.equal(ui.saveChapter({ category: 'notice' }, 1), '')
+  assert.deepEqual(ui.draft.orderedIds, ['B', 'A'])
+  assert.equal(ui.rows[1].category, 'notice')
+  assert.deepEqual(painted(), original)
+  drain()
+  assert.deepEqual(painted(), [['B', 0, 'main'], ['A', 1, 'notice']])
+  ui.toolbarActions[0].onClick()
+  drain()
+  assert.deepEqual(painted(), original)
+  ui.setFilter('other_cat')
+  drain()
+  ui.toggleBatch()
+  ui.selectChapter('A')
+  ui.toolbarActions.find(action => action.id === 'chapter_organize_batch_main').onClick()
+  assert.equal(ui.interactiveIds.size, 0)
+  assert.deepEqual(painted(), [original[0]])
+  drain()
+  assert.deepEqual(painted(), [])
+  timings.length = 0
+  ui.toolbarActions[0].onClick()
+  assert.deepEqual(painted(), [])
+  drain()
+  assert.deepEqual(painted(), [original[0]])
+  assert.ok(timings.some(ms => ms > 0))
+  ui.setFilter('all')
+  drain()
+  reloads = 0
+  ui.drag(0, 1)
+  assert.deepEqual(ui.draft.orderedIds, ['B', 'A'])
+  assert.equal(native.getData(0).entry.id, 'B')
+  assert.equal(reloads, 0)
+  assert.equal(frames.length, 0)
+
+  // Run the floating toolbar's real publication against the same frame queue.
+  const toolbar = fs.readFileSync(path.join(base, 'components/ui/KomaSelectionToolbar.ets'), 'utf8')
+    .replace('struct KomaSelectionToolbar', 'class KomaSelectionToolbar')
+  const tree = ts.createSourceFile('toolbar.ts', toolbar, ts.ScriptTarget.ES2020, true)
+  const controls = tree.statements.find(n => ts.isClassDeclaration(n) && n.name.text === 'KomaSelectionToolbar')
+  const body = controls.members.filter(n => ['aboutToAppear', 'publishCount', 'updateCount'].includes(n.name?.getText(tree)))
+    .map(n => n.getText(tree).replace(/^@Monitor\([^)]*\)\s+/, '')).join('\n')
+  const Bar = new Function(ts.transpileModule('class Bar {' + body + '} return Bar', {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText)()
+  const bar = Object.assign(new Bar(), { countValue: '2', countCaption: '已选', getUIContext: ui.getUIContext,
+    countMotion: new library.LibraryContentMotion() })
+  bar.aboutToAppear()
+  bar.countValue = '3'
+  bar.countCaption = '变更'
+  bar.updateCount()
+  assert.deepEqual([bar.drawnCount, bar.drawnCaption], ['2', '已选'])
+  drain()
+  assert.deepEqual([bar.drawnCount, bar.drawnCaption], ['3', '变更'])
 })

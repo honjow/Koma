@@ -12,9 +12,10 @@ const tree = ts.createSourceFile('chapter.ts', source, ts.ScriptTarget.Latest, t
 const owner = tree.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'ChapterListSection')
 const names = ['sortedChapterList', 'filteredChapterList', 'setSortBasis', 'setSortDirection',
   'resetSort', 'isCustomSortSelection', 'resetFilters', 'normalizeMetadataValue', 'selectedIdsInFilter',
-  'reportDisplayOrder', 'storageSortDirection', 'sortLabel', 'sortBasisLabel', 'filterButtonLabel',
+  'reportDisplayOrder', 'storageSortDirection', 'sortLabel', 'sortBasisLabel', 'filterButtonLabel', 'needsCompactSort',
   'filterValue', 'filterOptionLabel', 'filterDimension', 'formatLanguage', 'rebuildDataSource',
   'ensureMetadataFiltersAvailable', 'setFilter', 'setCategoryFilter', 'categorySelected', 'removeFilterTag',
+  'tagGeneration', 'retireTag', 'tagCurrent', 'filterChoiceSelected',
   'setChapterSelected', 'restorePreferences', 'filterChoiceUsesMenu', 'filterOptionsPreview',
   'runChapterRowAction', 'openChapterMenuFromLongPress', 'isPendingDownload']
 const methods = owner.members.filter(n => ts.isMethodDeclaration(n) && names.includes(n.name.getText(tree)))
@@ -110,6 +111,7 @@ new Function('exports', 'require', ts.transpileModule(
   })
 function make(chapters) {
   const o=exported.make();o.chapters=chapters
+  o.tagGenerations = new Map()
   o.languageState={effectiveLocale:'zh-CN'}
   o.presentation.selectedChapterIds = new Set()
   o.onDisplayOrderChange = () => {}
@@ -129,7 +131,7 @@ function rowClicks(ownerInstance, builderName, row) {
       const compiled = ts.transpileModule(`return (${callback});`, {
         compilerOptions: { target: ts.ScriptTarget.ES2020 },
       }).outputText
-      callbacks.push(new Function('ri', compiled).call(ownerInstance, { item: row }))
+      callbacks.push(new Function('ri', 'tag', compiled).call(ownerInstance, { item: row }, row))
     }
     ts.forEachChild(node, visit)
   }
@@ -649,4 +651,35 @@ test('dynamic groups wrap short options and keep long or crowded options in the 
   assert.equal(o.filterChoiceUsesMenu(crowded), true)
   const category = o.filterDimension('category', 'chapter_organize_category_heading', ['main', 'extra', 'notice'])
   assert.equal(o.filterChoiceUsesMenu(category), false)
+})
+
+test('retired filter callbacks stay retired across reversal while retained and current chips still work', () => {
+  const o = make([chapter('a', 1), chapter('b', 2, { isRead: true })])
+  o.confirmedOrder = { category: id => id === 'a' ? 'main' : 'extra', availableCategories: () => ['main', 'extra'] }
+  const tag = value => o.activeFilterTags.find(item => item.value === value)
+  const click = item => rowClicks(o, 'ActiveFilterStrip', item)[0]
+  o.setFilter('reading', 'unread')
+  const old = tag('unread')
+  const remove = click(old)
+  o.setFilter('reading', 'read')
+  remove()
+  assert.equal(o.filterValue('reading'), 'read')
+  o.setFilter('reading', 'unread')
+  assert.equal(o.tagCurrent(old), false)
+  remove()
+  assert.equal(o.filterValue('reading'), 'unread')
+  const current = click(tag('unread'))
+  o.setFilter('category', 'main')
+  const firstMain = click(tag('main'))
+  o.setFilter('category', 'extra')
+  const retained = click(tag('extra'))
+  firstMain()
+  o.setFilter('category', 'main')
+  firstMain()
+  assert.deepEqual(o.presentation.categoryFilters, ['extra', 'main'])
+  retained()
+  assert.deepEqual(o.presentation.categoryFilters, ['main'])
+  current()
+  assert.equal(o.filterValue('reading'), '')
+  assert.deepEqual(o.activeFilterTags.map(item => item.value), ['main'])
 })

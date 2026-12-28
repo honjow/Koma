@@ -11,6 +11,10 @@ export struct KomaRollingNumber {
   @Require @Param digits: string
   @Require @Param color: ResourceColor
   @Require @Param digitSize: number
+  @Param leading: Length | undefined = undefined
+  // A freshly mounted ratio already inherits its parent's transition.
+  // Never start an independent delayed digit entrance on bind or reuse.
+  @Param inheritTiming: boolean = false
   @Param minSize: number | undefined = undefined
   @Param weight: FontWeight = FontWeight.Normal
   @Local private layout: LibraryCoverLayoutState = connectLibraryCoverLayout()
@@ -19,6 +23,7 @@ export struct KomaRollingNumber {
 
   private leadingDigitTransition(): TransitionEffect {
     if (this.layout.layoutMotion === 'off') return TransitionEffect.IDENTITY
+    if (this.inheritTiming) return TransitionEffect.OPACITY
     // Leading digits leave while their space is still available and enter
     // once the other digits have made room. Never squash or crop a glyph.
     const half = appMotion().duration(LIBRARY_COUNT_DURATION / 2)
@@ -37,7 +42,7 @@ export struct KomaRollingNumber {
         Stack() {
           ForEach([this.digits.charAt(this.digits.length - place - 1)], (digit: string) => {
             Text(digit)
-              .fontSize(this.digitSize).fontWeight(this.weight)
+              .fontSize(this.digitSize).fontWeight(this.weight).lineHeight(this.leading)
               .minFontSize(this.minSize).maxFontSize(this.minSize === undefined ? undefined : this.digitSize)
               .fontColor(this.color).maxLines(1)
               .transition(this.layout.layoutMotion === 'off' ? TransitionEffect.IDENTITY : this.digitRoll)

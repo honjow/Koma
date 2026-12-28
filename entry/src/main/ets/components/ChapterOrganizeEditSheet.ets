@@ -2,10 +2,11 @@ import { LengthMetrics } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { ChapterCategory, ChapterEdition, ChapterOrganizationOverride, defaultSkipAutoContinue } from '../model/ReaderChapterSequence'
 import { chapterCategoryLabel, chapterEditionLabel } from '../model/ChapterOrderWorkbenchState'
-import { KomaChipSize, komaTagStyle } from '../theme/KomaChipSize'
+import { KomaChipSize } from '../theme/KomaChipSize'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaModalScaffold } from './KomaModalScaffold'
 import { GroupedListSection, SectionHeader } from './ui/GroupedListSection'
+import { ChapterChoiceText, controlFeedback } from './ui/KomaChangingText'
 import { KomaSegmentedControl } from './ui/KomaSegmentedControl'
 
 const EDITIONS: ChapterEdition[] = ['serial', 'tankobon', 'other']
@@ -92,14 +93,9 @@ export struct ChapterOrganizeEditSheet {
             } }) {
               ForEach(CATEGORIES, (category: ChapterCategory) => {
                 Row() {
-                  Text(chapterCategoryLabel(category))
-                    .attributeModifier(komaTagStyle())
-                    .wordBreak(WordBreak.BREAK_WORD)
-                    .fontColor(this.category === category ?
-                      $r('app.color.koma_action_on_accent') : ThemeConstants.BRAND_PRIMARY)
-                    .backgroundColor(this.category === category ?
-                      ThemeConstants.BRAND_PRIMARY : $r('sys.color.ohos_id_color_button_normal'))
-                    .accessibilityLevel('no')
+                  ChapterChoiceText({ label: chapterCategoryLabel(category), selected: this.category === category,
+                    breakWords: true, idleInk: ThemeConstants.BRAND_PRIMARY,
+                    idleFill: $r('sys.color.ohos_id_color_button_normal') })
                 }
                 // The row owns its entire hit area, including any extra height needed by wrapped labels.
                 .constraintSize({ minHeight: ThemeConstants.TOUCH_TARGET_SM, maxWidth: '100%' })
@@ -140,7 +136,10 @@ export struct ChapterOrganizeEditSheet {
                 .onChange((value: string) => { this.draftPosition = value; this.error = '' })
             }.width('100%').padding(ThemeConstants.SPACE_MD)
           }
-          if (this.error) this.Hint(this.error, ThemeConstants.DANGER)
+          if (this.error) {
+            Text(this.error).fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.DANGER)
+              .transition(TransitionEffect.OPACITY.animation(controlFeedback()))
+          }
         }.width('100%').alignItems(HorizontalAlign.Start)
       }
     }

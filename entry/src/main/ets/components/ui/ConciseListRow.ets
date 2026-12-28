@@ -20,6 +20,7 @@ import { ColorMetrics, ImageModifier, LengthMetrics, ProgressButtonV2, ProgressB
   SymbolGlyphModifier, TextModifier } from '@kit.ArkUI'
 import { connectLanguageState } from '../../state/LanguageState'
 import { AppearanceState, connectAppearanceState } from '../../state/AppearanceState'
+import { KomaChangingText } from './KomaChangingText'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 import { componentColor } from '../../theme/OptionalColor'
 import { AppStrings } from '../../i18n/AppStrings'
@@ -280,6 +281,7 @@ export struct ConciseListRow {
   @Param destructive: boolean = false
   @Param showChevron: boolean = true
   @Param trailingSwatchColor: ResourceColor | undefined = undefined
+  @Param animateDropdownText: boolean = false
   @Param trailingDropdown: boolean = false
   @Param dropdownMenuEnabled: boolean = false
   @Local private dropdownMenuShown: boolean = false
@@ -908,7 +910,10 @@ export struct ConciseListRow {
       Row() {}.width(16).height(16).borderRadius(ThemeConstants.RADIUS_ROUND)
         .backgroundColor(this.trailingSwatchColor)
     }
-    if (this.trailingText) {
+    if (this.animateDropdownText && typeof this.trailingText === 'string' && this.trailingText.length > 0) {
+      KomaChangingText({ value: this.trailingText, textSize: ThemeConstants.FONT_SIZE_BODY,
+        ink: this.secondaryColor ?? $r('sys.color.font_secondary') })
+    } else if (this.trailingText) {
       Text(this.trailingText)
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontColor(this.secondaryColor ?? $r('sys.color.font_secondary'))

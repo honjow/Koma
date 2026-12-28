@@ -1,4 +1,5 @@
 import { CachedCoverImage } from '../CachedCoverImage'
+import { controlFeedback, KomaChangingText } from './KomaChangingText'
 import { ListDivider } from './GroupedListSection'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 import { ComicSourceKind } from '../../model/ComicModels'
@@ -57,29 +58,31 @@ export struct KomaDiagnosticHeroCard {
           Text(this.title).fontSize(ThemeConstants.FONT_SIZE_TITLE).fontWeight(FontWeight.Medium)
             .fontColor(ThemeConstants.TEXT_PRIMARY).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(this.subtitle).fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
-          Text(this.health).fontSize(ThemeConstants.FONT_SIZE_TAG).fontWeight(FontWeight.Medium)
-            .fontColor(this.healthInk).backgroundColor(this.healthFill).borderRadius(ThemeConstants.RADIUS_ROUND)
+          KomaChangingText({ value: this.health, textSize: ThemeConstants.FONT_SIZE_TAG, weight: FontWeight.Medium,
+            ink: this.healthInk, lines: undefined })
+            .backgroundColor(this.healthFill).borderRadius(ThemeConstants.RADIUS_ROUND).animation(controlFeedback())
             .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM, top: 3, bottom: 3 })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%')
       Row({ space: ThemeConstants.SPACE_XS }) {
-        ForEach(this.metrics, (metric: KomaDiagnosticMetric) => {
-          Button({ type: ButtonType.Normal, stateEffect: metric.count > 0 }) {
+        Repeat<KomaDiagnosticMetric>(this.metrics).each((ri: RepeatItem<KomaDiagnosticMetric>) => {
+          Button({ type: ButtonType.Normal, stateEffect: ri.item.count > 0 }) {
             Column({ space: 3 }) {
-              Text(String(metric.count)).fontSize(ThemeConstants.FONT_SIZE_H2).fontWeight(FontWeight.Medium)
-                .fontFamily('monospace')
-                .fontColor(metric.count > 0 ? metric.ink : ThemeConstants.TEXT_TERTIARY)
-              Text(metric.label).fontSize(ThemeConstants.FONT_SIZE_TAG).textAlign(TextAlign.Center)
-                .fontColor(metric.count > 0 ? metric.ink : ThemeConstants.TEXT_SECONDARY).maxLines(2)
+              KomaChangingText({ value: String(ri.item.count), textSize: ThemeConstants.FONT_SIZE_H2, counter: true,
+                family: 'monospace', weight: FontWeight.Medium,
+                ink: ri.item.count > 0 ? ri.item.ink : ThemeConstants.TEXT_TERTIARY })
+              Text(ri.item.label).fontSize(ThemeConstants.FONT_SIZE_TAG).textAlign(TextAlign.Center)
+                .fontColor(ri.item.count > 0 ? ri.item.ink : ThemeConstants.TEXT_SECONDARY).maxLines(2)
             }
           }
           .layoutWeight(1).height(62).padding({ left: 2, right: 2 })
           .borderRadius(ThemeConstants.RADIUS_THUMB)
-          .backgroundColor(metric.count > 0 ? metric.fill : ThemeConstants.BG_SUB)
-          .accessibilityText(metric.label + ' ' + metric.count)
-          .id('chapter-order-metric-' + metric.id)
-          .onClick(() => { if (metric.count > 0) this.onMetric(metric.id) })
-        }, (metric: KomaDiagnosticMetric): string => metric.id + '/' + metric.count)
+          .backgroundColor(ri.item.count > 0 ? ri.item.fill : ThemeConstants.BG_SUB)
+          .animation(controlFeedback())
+          .accessibilityText(ri.item.label + ' ' + ri.item.count)
+          .id('chapter-order-metric-' + ri.item.id)
+          .onClick(() => { if (ri.item.count > 0) this.onMetric(ri.item.id) })
+        }).key((metric: KomaDiagnosticMetric): string => metric.id)
       }.width('100%')
       if (this.loading || this.model) {
         ListDivider()

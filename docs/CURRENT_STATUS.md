@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-25T03:59:27+08:00",
+  "updatedAt": "2026-12-28T06:43:36+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -1128,11 +1128,15 @@
         "LIBRARY_GRID_REFLOW",
         "RESUME_MINIBAR_COVER_AND_PLAY"
       ],
-      "updatedAt": "2026-12-14T17:50:59+08:00",
-      "status": "第 1、2、3、5A、4 阶段已接入并在 237 核对。",
-      "result": "外观提供优雅、均衡、快速三档，默认均衡。布局切换、底栏、详情、迷你栏进出阅读器、书源与搜索新结果及收藏和书签反馈统一调速。迷你栏由用户手动收放，返回时重测目标。书架和历史复用已有布局动效，按实际位置直接移动，没绘制的作品在落点淡入，不动的保持原位。集中更新先走完当前移动，再衔接最新顺序。可延后任务避开转场。主动排序和筛选也沿用这套位置匹配。屏内作品和章节从原位接续，移出项先淡出，没绘制过的项目在目标处淡入。筛选面板完全挡住内容时在关闭后重排。更新页支持新增、日期换组与已读标签原位变化。 续读卡按用户选定的整张卡面放大、裁切并交给阅读器。书架、迷你栏与详情阅读按钮按实际展开进度共用 #359 亮度区间，四边和内容一起压暗。237 本次已能加载并返回当前公开续读作品正文，替代此前同一路径未确认的记录。 多选保留书架卡片及原行，章节标题和日期同步让位，更新行的尾部控件原位替换。 历史和更新封面进详情，正文进阅读器。返回按当前记录身份、可见性、位置和分组圆角交接，记录不在原页面可见范围时走系统返回。背景层裁掉越界绘制，详情重拍后只让前景投影。 浏览和书源管理按入口位置重排，最近使用独立换位。保留项从原位置衔接，整屏替换与空结果一次交接。简洁与详细共用图标和名称，可安装行收到已安装结果后再退出。",
-      "remaining": "列表增减、跨源结果、图标反馈、历史跨日、更新变动和多选、权限变化及独立隐私书架用隔离样例，未改真实收藏或批量标读。未在真机覆盖远端书库、Mihon 重定向和所有来源组合。迷你栏展开已验，收起落点有逻辑覆盖。书源置顶与最近使用采用临时偏好，安装结果为隔离样例。未实际安装书源，未在宽屏双栏真机验收。第 5B 阶段下载反馈待评估。",
+      "updatedAt": "2026-12-28T06:43:36+08:00",
+      "progressPhase": "verification",
+      "status": "080e65dc 已在 237 核对筛选、手动提示、批量整词和单章切换。c6368504 计数和排序正反实拍未见同位叠印，排序后缀整段定宽待新包复验。第 1、2、3、5A、4 阶段已接入并在 237 核对。",
+      "result": "详情条件按本次选中身份失效，手动整理草稿和绘制行分开交接。原操作边界见 #201。外观提供优雅、均衡、快速三档，默认均衡。布局切换、底栏、详情、迷你栏进出阅读器、书源与搜索新结果及收藏和书签反馈统一调速。迷你栏由用户手动收放，返回时重测目标。书架和历史复用已有布局动效，按实际位置直接移动，没绘制的作品在落点淡入，不动的保持原位。集中更新先走完当前移动，再衔接最新顺序。可延后任务避开转场。主动排序和筛选也沿用这套位置匹配。屏内作品和章节从原位接续，移出项先淡出，没绘制过的项目在目标处淡入。筛选面板完全挡住内容时在关闭后重排。更新页支持新增、日期换组与已读标签原位变化。 续读卡按用户选定的整张卡面放大、裁切并交给阅读器。书架、迷你栏与详情阅读按钮按实际展开进度共用 #359 亮度区间，四边和内容一起压暗。237 本次已能加载并返回当前公开续读作品正文，替代此前同一路径未确认的记录。 多选保留书架卡片及原行，章节标题和日期同步让位，更新行的尾部控件原位替换。 历史和更新封面进详情，正文进阅读器。返回按当前记录身份、可见性、位置和分组圆角交接，记录不在原页面可见范围时走系统返回。背景层裁掉越界绘制，详情重拍后只让前景投影。 浏览和书源管理按入口位置重排，最近使用独立换位。保留项从原位置衔接，整屏替换与空结果一次交接。简洁与详细共用图标和名称，可安装行收到已安装结果后再退出。",
+      "remaining": "237 须用新同签包实拍筛选计数和排序方向正反向，复查首末让位及清除直达，能快速折返时核对中断。旧回调仅有主机反例，读屏与关动效未验。列表增减、跨源结果、图标反馈、历史跨日、更新变动和多选、权限变化及独立隐私书架用隔离样例，未改真实收藏或批量标读。未在真机覆盖远端书库、Mihon 重定向和所有来源组合。迷你栏展开已验，收起落点有逻辑覆盖。书源置顶与最近使用采用临时偏好，安装结果为隔离样例。未实际安装书源，未在宽屏双栏真机验收。第 5B 阶段下载反馈待评估。",
       "evidence": [
+        "docs/plans/active/continuous-motion.md",
+        "scripts/test_chapter_display_order.cjs",
+        "scripts/test_chapter_order_tidy.cjs",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/catalog-motion.html",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/58-catalog-entries.gif",
         ".hvigor/outputs/koma-continue-1214/device237__VDE-AL00/unfolded/portrait-1320x2120/media/62-catalog-search-final.gif",
@@ -15833,6 +15837,82 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "chapter-motion-sort-suffix-20261228",
+      "at": "2026-12-28T06:43:36+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "verification",
+      "title": "恢复详情排序后缀的原生整段测量",
+      "detail": "237 同一作品《鏢人》七组布局中，080e65dc 的「 · 倒序」占 119 物理像素，c6368504 的分隔符和方向分开占 41 和 79，筛选因此右移 1 像素。按完整后缀留位，仍只绘制固定分隔符和一个方向词。首末计数保持原节奏，实机快反未打断上一动画。",
+      "evidence": [
+        "docs/plans/active/continuous-motion.md",
+        "entry/src/main/ets/components/ui/KomaMenuChip.ets"
+      ]
+    },
+    {
+      "id": "chapter-motion-sort-reset-width-20261228",
+      "at": "2026-12-28T06:17:00+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "verification",
+      "title": "按章节工具行实际余量选择排序重置的换字顺序",
+      "detail": "5ba18595 生成物在主机英文样本中重置名称倒序，301 vp 列宽能容纳两端，先换依据会短暂需要 308 vp。只在两个长档端点之间、原中间组合放不下且另一组合放得下时先换方向。该包未装机，英文窄屏和新包实拍均未验。",
+      "evidence": [
+        "docs/plans/active/continuous-motion.md",
+        "entry/src/main/ets/components/ChapterListSection.ets",
+        "entry/src/main/ets/components/ui/KomaMenuChip.ets"
+      ]
+    },
+    {
+      "id": "chapter-motion-detail-captions-20261228",
+      "at": "2026-12-28T06:01:43+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "verification",
+      "title": "保留 080e65dc 实拍结论，分开交接详情计数与排序文字",
+      "detail": "237《鏢人》已核对面板、标题与首章让位、清除、整理进退、手动长提示、批量双击和单章退出不保存。080e65dc 第 228、257 帧筛选计数叠印，547bf01d 的 f547 第 808 帧排序方向叠印。只调整详情两个入口，手动顶部和清除轨迹保留。新包待定向实拍。",
+      "evidence": [
+        "docs/plans/active/continuous-motion.md",
+        "entry/src/main/ets/components/ChapterListSection.ets",
+        "entry/src/main/ets/components/ui/KomaMenuChip.ets"
+      ]
+    },
+    {
+      "id": "chapter-motion-batch-labels-20261228",
+      "at": "2026-12-28T05:25:38+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "verification",
+      "title": "批量和完成分别保留原词与底色，长文案单层交接",
+      "detail": "88bb5f7d 未编译通过。37302b60 的主机绘制回调复现批量进退时旧底已换新词。614cecd5 分开两词并衔接英文不等宽端点，但横向裁剪能拼出假词。现保留宽度进度，单层整词先退后入，底色独立交接。全选、语言或组摘要与诊断状态沿用手动提示的单层交接。新包普通路径凭独立整屏实拍验收，未覆盖的语言和建议状态不能据此判定。",
+      "evidence": [
+        "docs/plans/active/continuous-motion.md",
+        "entry/src/main/ets/components/ui/KomaChangingText.ets"
+      ]
+    },
+    {
+      "id": "chapter-motion-contrast-20261228",
+      "at": "2026-12-28T05:08:30+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "verification",
+      "title": "保留 547bf01d 普通路径，修正反色控件与手动页长提示",
+      "detail": "237《鏢人》已核对标题分子与斜杠、首章让位和间距、筛选计数、排序恢复、多选退出、整理入口、空态返回和单章退出不保存。筛选、单章类别和批量按钮在中间帧撞色，手动提示叠字。四处改动待新包实拍。快速反向与中项移除未在该样本证实，改位和撤销只验主机。",
+      "evidence": [
+        "docs/plans/active/continuous-motion.md",
+        "entry/src/main/ets/components/ui/KomaChangingText.ets",
+        "entry/src/main/ets/pages/ChapterOrderWorkbench.ets"
+      ]
+    },
+    {
+      "id": "chapter-motion-replay-20261228",
+      "at": "2026-12-28T04:35:55+08:00",
+      "itemId": "APP_MOTION_AND_RESUME",
+      "kind": "verification",
+      "title": "详情筛选与整理补齐交接，保留中间包反例",
+      "detail": "237 中间包 32f78fff 的首枚标签已跟随列表让位，但首加和末清时标题出现数字连写，无条件间距缩小，进入整理后失去前台。主机执行四处编译后正文槽均抛 TypeError。候选改为实例构建器，标题先留位再显现，序号只在挂载后的非拖动变更时交接。真机原因尚未证实，新包普通路径待验。",
+      "evidence": [
+        "docs/plans/active/continuous-motion.md",
+        "scripts/test_chapter_display_order.cjs",
+        "scripts/test_chapter_order_tidy.cjs"
+      ]
+    },
     {
       "id": "chapter-order-hds-workbench-237-20261227",
       "at": "2026-12-27T02:11:19+08:00",

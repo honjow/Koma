@@ -1,4 +1,8 @@
 import { common } from '@kit.AbilityKit'
+import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
+import { LibraryContentMotion, SelectionControls } from '../state/LibraryMotion'
+import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotion'
+import { CONTROL_CHANGE_MS, KomaChangingText } from '../components/ui/KomaChangingText'
 import { LengthMetrics } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
@@ -21,7 +25,7 @@ import { KomaChapterChangeCard, KomaChapterChangeTone, KomaChapterChangeView,
   KomaChapterClassificationRow } from '../components/ui/KomaChapterChangeCard'
 import { ChapterOrganizeEdit, ChapterOrganizeEditSheet } from '../components/ChapterOrganizeEditSheet'
 import { KomaManagedSheet, KomaSheetPresentation } from '../components/KomaManagedSheet'
-import { ChapterOrganizationOverride, defaultSkipAutoContinue } from '../model/ReaderChapterSequence'
+import { ChapterCategory, ChapterEdition, ChapterOrganizationOverride, defaultSkipAutoContinue } from '../model/ReaderChapterSequence'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import {
   ChapterOrderOperation, ChapterOrderPreview, ChapterOrderProposal, ChapterOrderSnapshot, ChapterOrderSnapshotEntry,
@@ -115,6 +119,20 @@ export struct ChapterOrderWorkbench {
   private proposal?: ChapterOrderProposal
   private chosen: number[] = []
   private readonly manualSource: ChapterOrderRowSource = new ChapterOrderRowSource()
+  private readonly manualMotion: LibraryGridMotion = new LibraryGridMotion()
+  private readonly emptyMotion: LibraryContentMotion = new LibraryContentMotion()
+  private readonly handles: LibraryContentMotion = new LibraryContentMotion()
+  private readonly checks: SelectionControls = new SelectionControls()
+  @Local private paintedRows: ChapterOrderRow[] = []
+  @Local private showHandle: boolean = false
+  @Local private pendingRows: boolean = false
+  private firstManual: number = 0
+  private manualScrolling: boolean = false
+  // The draft is live even while the old order is still on screen. Never
+  // lend its mutable positions or classification to a retained LazyForEach cell.
+  private readonly paintedSlots: Map<string, ChapterOrderRow> = new Map()
+  private loadedRows: boolean = false
+  @Local private nativeMoveRevision: number = 0
   private readonly rowSlots: Map<string, ChapterOrderRow> = new Map()
   private readonly onNativeMove: OnMoveHandler = (from: number, to: number): void => { this.drag(from, to) }
   private lifetime: number = 0
@@ -145,6 +163,7 @@ export struct ChapterOrderWorkbench {
     this.route.chrome.tabs!.iconMenuSlots = this.route.hasSaved ? 3 : 2
     this.editBase = this.saved
     this.projectDraft(this.saved)
+    this.showHandle = this.canDrag
     if (snapshot.duplicateIds.length > 0) this.catalogProblem = 'chapter_order_ambiguous'
     else if (record?.proposal !== undefined && sameChapterIds(snapshot.originalIds, this.saved.orderedIds)) {
       this.catalogProblem = 'chapter_order_stale'
@@ -158,6 +177,12 @@ export struct ChapterOrderWorkbench {
   }
 
   aboutToDisappear(): void {
+    this.loadedRows = false
+    this.paintedSlots.clear()
+    this.manualMotion.reset()
+    this.emptyMotion.cancel()
+    this.handles.cancel()
+    this.checks.show(false, new Set<string>())
     this.invalidateAnalysis()
     this.bindingRead++
     this.editSheet.requestClose()
@@ -251,17 +276,100 @@ export struct ChapterOrderWorkbench {
 
   @Monitor('route.chrome.search.queryChangeSeq', 'route.chrome.search.querySubmitSeq')
   private updateSearch(): void {
-    this.refreshManualList()
+    this.refreshManualList(true)
     if (!this.focusId) this.route.chrome.availableScroller.scrollEdge(Edge.Top)
   }
 
-  private refreshManualList(): void {
+  @Computed
+  private get manualOffset(): number { return this.catalogProblem ? 3 : 2 }
+
+  @Computed
+  private get paintedIndices(): Map<string, number> {
+    const indices = new Map<string, number>()
+    this.paintedRows.forEach((row: ChapterOrderRow, index: number): void => {
+      indices.set(row.entry.id, index + this.manualOffset)
+    })
+    return indices
+  }
+
+  @Computed
+  private get interactiveIds(): Set<string> {
+    return new Set<string>(this.filteredRows.map((row: ChapterOrderRow): string => row.entry.id))
+  }
+
+  @Monitor('canDrag')
+  private updateHandle(): void {
+    this.handles.update(this.getUIContext(), 200, (): boolean => this.route.chrome.tabs?.selected === 1,
+      (): void => { this.showHandle = this.canDrag })
+  }
+
+  private paintRow(current: ChapterOrderRow): ChapterOrderRow {
+    let row = this.paintedSlots.get(current.entry.id)
+    if (!row) {
+      row = new ChapterOrderRow(current.entry)
+      this.paintedSlots.set(current.entry.id, row)
+    }
+    row.position = current.position
+    row.edition = current.edition
+    row.category = current.category
+    row.skipAutoContinue = current.skipAutoContinue
+    row.sourceManualOnly = current.sourceManualOnly
+    return row
+  }
+
+  private publishRows(rows: ChapterOrderRow[], nativeMoved: boolean = false): number {
+    this.pendingRows = false
+    const painted = rows.map((row: ChapterOrderRow): ChapterOrderRow => this.paintRow(row))
+    this.paintedRows = painted
+    this.manualSource.replace(painted, nativeMoved)
+    return rows.length + this.manualOffset
+  }
+
+  private refreshManualList(interactive: boolean = false): void {
     const visible = this.filterRows(this.rows)
-    this.manualSource.replace(visible)
     if (this.batch) {
       const ids = new Set<string>(visible.map((row: ChapterOrderRow): string => row.entry.id))
       this.selected = this.selected.filter((id: string): boolean => ids.has(id))
     }
+    this.emptyMotion.cancel()
+    const same = this.loadedRows && visible.length === this.paintedRows.length && visible.every((row: ChapterOrderRow,
+      index: number): boolean => row.entry.id === this.paintedRows[index].entry.id)
+    const animate = interactive && !this.focusId && !this.manualScrolling && this.route.chrome.tabs?.selected === 1
+    // Keep LazyForEach mounted when a filter changes just the controls. A
+    // native drag has already moved these slots and never enters this path.
+    if (same) {
+      this.manualMotion.cancelReorder()
+      this.pendingRows = false
+      const changed = visible.filter((row: ChapterOrderRow, index: number): boolean => {
+        const old = this.paintedRows[index]
+        return old.position !== row.position || old.edition !== row.edition || old.category !== row.category ||
+          old.skipAutoContinue !== row.skipAutoContinue || old.sourceManualOnly !== row.sourceManualOnly
+      })
+      if (changed.length) {
+        this.emptyMotion.update(animate ? this.getUIContext() : undefined, 200, (): boolean => !this.manualScrolling,
+          (): void => { changed.forEach((row: ChapterOrderRow): void => { this.paintRow(row) }) })
+      }
+      return
+    }
+    if (!animate) {
+      this.manualMotion.reset()
+      this.publishRows(visible)
+      return
+    }
+    this.pendingRows = true
+    if (!visible.length || !this.paintedRows.length) {
+      this.manualMotion.reset()
+      this.emptyMotion.update(this.getUIContext(), 220, (): boolean => !this.manualScrolling,
+        (): void => { this.publishRows(visible) })
+      return
+    }
+    const offset = this.manualOffset
+    this.manualMotion.reorder(this.getUIContext(), {
+      scroller: this.route.chrome.availableScroller, itemCount: this.paintedRows.length + offset,
+      motion: connectLibraryCoverLayout().layoutMotion,
+      comicIdAt: (index: number): string | undefined => this.paintedRows[index - offset]?.entry.id,
+      removeRetained: removeRetainedKeys(visible, (row: ChapterOrderRow): string => row.entry.id, offset),
+    }, Math.max(offset, this.firstManual), (): number => this.publishRows(visible))
   }
 
   private projectDraft(draft: ChapterOrganizationDraft, nativeMoved: boolean = false): void {
@@ -274,8 +382,11 @@ export struct ChapterOrderWorkbench {
     this.dirtyCount = summarizeChapterOrganizationDraft(snapshot, this.saved, draft).dirtyCount
     // ArkUI expects the native moved block to update in the same dispatch.
     this.rows = rows
-    if (nativeMoved) this.manualSource.replace(rows, true)
-    else this.refreshManualList()
+    if (nativeMoved) {
+      this.nativeMoveRevision++
+      this.publishRows(rows, true)
+    } else this.refreshManualList(this.loadedRows)
+    this.loadedRows = true
   }
 
   private toast(message: string): void {
@@ -395,7 +506,7 @@ export struct ChapterOrderWorkbench {
   }
 
   private drag(from: number, to: number): void {
-    const row = this.canDrag ? chapterOrderDragRow(this.rows, from, to) : undefined
+    const row = this.canDrag && !this.pendingRows ? chapterOrderDragRow(this.rows, from, to) : undefined
     if (row !== undefined && this.move(row.entry.id, to, true)) return
     if (row !== undefined) this.toast(t('chapter_order_move_boundary'))
     // Native drop may have moved the cached cells even when the move was rejected.
@@ -406,7 +517,7 @@ export struct ChapterOrderWorkbench {
   private setFilter(filter: ChapterOrderFilter, issue: string = ''): void {
     this.filter = filter
     this.issueFilter = issue
-    this.refreshManualList()
+    this.refreshManualList(true)
     this.route.chrome.availableScroller.scrollEdge(Edge.Top)
   }
 
@@ -414,6 +525,7 @@ export struct ChapterOrderWorkbench {
     this.route.chrome.closeSearch()
     this.route.chrome.tabs!.selected = 1
     this.batch = false
+    this.checks.show(false, new Set<string>())
     this.selected = []
     this.focusId = id
     this.setFilter(issue ? 'anomaly' : 'all', issue)
@@ -423,7 +535,7 @@ export struct ChapterOrderWorkbench {
       if (this.lifetime !== lifetime || this.focusId !== id || this.route.chrome.tabs?.selected !== 1) return
       const index = this.filteredRows.findIndex((row: ChapterOrderRow): boolean => row.entry.id === id)
       // The native list has a title reserve and the filter row before the chapter block.
-      if (index >= 0) this.route.chrome.availableScroller.scrollToIndex(index + 2 + (this.catalogProblem ? 1 : 0),
+      if (index >= 0) this.route.chrome.availableScroller.scrollToIndex(index + this.manualOffset,
         true, ScrollAlign.CENTER)
       this.focusTimer = setTimeout((): void => { this.focusId = '' }, 1800)
     }, 65)
@@ -431,10 +543,12 @@ export struct ChapterOrderWorkbench {
 
   private toggleBatch(): void {
     this.batch = !this.batch
+    this.checks.show(this.batch, new Set<string>(this.selected), this.getUIContext())
     this.selected = []
   }
 
   private selectChapter(id: string): void {
+    if (!this.batch || !this.canEdit || !this.interactiveIds.has(id)) return
     this.selected = this.selected.includes(id) ? this.selected.filter((other: string): boolean => other !== id) :
       this.selected.concat([id])
   }
@@ -789,10 +903,9 @@ export struct ChapterOrderWorkbench {
       ListItem() {
         Row() {
           Column() {
-            SectionHeader({ title: AppStrings.format('chapter_order_suggestions',
-              this.route.chrome.tabs!.counts[0], this.cards.length) })
+            SuggestionCount({ count: this.route.chrome.tabs!.counts[0], total: this.cards.length })
           }.layoutWeight(1)
-          KomaActionButton({ label: t(this.route.chrome.tabs!.counts[0] === this.cards.length ?
+          KomaActionButton({ animateContent: true, label: t(this.route.chrome.tabs!.counts[0] === this.cards.length ?
             'chapter_organize_unselect_all' : 'library_action_select_all'), kind: 'ghost', compact: true, isEnabled: this.canAnalyze,
             action: () => {
               if (!this.canAnalyze) return
@@ -825,7 +938,7 @@ export struct ChapterOrderWorkbench {
   private FilterChip(filter: ChapterOrderFilter) {
     Row() {
       KomaMenuChip({ label: this.filterLabel(filter), active: this.filter === filter, showIndicator: false,
-        controlHeight: KomaChipSize.COMPACT_HEIGHT })
+        motionPrefix: this.filterLabel(filter), controlHeight: KomaChipSize.COMPACT_HEIGHT })
         .accessibilityLevel('no-hide-descendants')
     }
     // Match the detail's selected-condition surface without changing the rail or its touch targets.
@@ -858,88 +971,76 @@ export struct ChapterOrderWorkbench {
         .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(FILTER_EDGE_FADE) })
         .layoutWeight(1).align(Alignment.Start)
         KomaActionButton({ componentId: 'chapter-order-batch', kind: this.batch ? 'primary' : 'secondary',
+          chapterBatch: { idle: t('chapter_organize_batch'), active: t('chapter_organize_batch_done') },
           compact: true, controlHeight: KomaChipSize.TOOLBAR_HEIGHT, isEnabled: this.canEdit,
           label: t(this.batch ? 'chapter_organize_batch_done' : 'chapter_organize_batch'),
+          accessibilityLabel: t(this.batch ? 'chapter_organize_batch_done' : 'chapter_organize_batch'),
           action: () => { this.toggleBatch() } })
       }.width('100%')
-      Text(t(this.batch ? 'chapter_organize_batch_hint' :
-        this.canDrag ? 'chapter_organize_manual_hint' : 'chapter_organize_filtered_hint'))
-        .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
-        .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION + 2)
+      KomaChangingText({ value: t(this.batch ? 'chapter_organize_batch_hint' :
+        this.canDrag ? 'chapter_organize_manual_hint' : 'chapter_organize_filtered_hint'),
+        textSize: ThemeConstants.FONT_SIZE_CAPTION, leading: ThemeConstants.LINE_HEIGHT_CAPTION + 2,
+        lines: undefined, ink: ThemeConstants.TEXT_SECONDARY })
     }.width('100%').alignItems(HorizontalAlign.Start)
       .padding({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_MD })
   }
 
+  @Computed
+  private get checkedIds(): Set<string> { return new Set<string>(this.selected) }
+
   @Builder
   private PositionPrefix(row: ChapterOrderRow) {
-    if (this.batch) {
-      Checkbox({ name: row.entry.id }).select(this.selected.includes(row.entry.id))
+    if (this.checks.visible) {
+      Checkbox({ name: row.entry.id }).select(this.checks.checked(row.entry.id, this.checkedIds))
+        .enabled(this.batch && this.interactiveIds.has(row.entry.id))
+        .accessibilityLevel(this.batch ? 'yes' : 'no')
+        .transition(TransitionEffect.OPACITY)
         .selectedColor(ThemeConstants.BRAND_PRIMARY).width(24).height(24).margin(0)
         .accessibilityText(row.entry.title)
         .onChange((selected: boolean) => {
           if (selected !== this.selected.includes(row.entry.id)) this.selectChapter(row.entry.id)
         })
     } else {
-      Text(String(row.position + 1)).width(26).textAlign(TextAlign.Center).fontFamily('monospace')
-        .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
+      ManualPosition({ ordinal: row.position + 1, nativeMoveRevision: this.nativeMoveRevision })
+        .transition(TransitionEffect.OPACITY)
+        .accessibilityText(String((this.rowSlots.get(row.entry.id)?.position ?? row.position) + 1))
     }
-  }
-
-  @Builder
-  private Tag(text: string, ink: ResourceColor, fill: ResourceColor) {
-    Text(text).fontSize(ThemeConstants.FONT_SIZE_TAG).fontColor(ink).borderRadius(ThemeConstants.RADIUS_ROUND)
-      .backgroundColor(fill).padding({ left: 6, right: 6, top: 2, bottom: 2 })
-      .margin({ right: ThemeConstants.SPACE_XS, top: 2 })
-  }
-
-  @Builder
-  private RowText(row: ChapterOrderRow) {
-    Column({ space: ThemeConstants.SPACE_XS }) {
-      Text(row.entry.title).fontSize(ThemeConstants.FONT_SIZE_META).fontWeight(FontWeight.Medium)
-        .fontColor(defaultSkipAutoContinue(row.category) ? ThemeConstants.TEXT_SECONDARY : ThemeConstants.TEXT_PRIMARY)
-        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (row.edition !== 'serial' || row.category !== 'main' || row.skipAutoContinue ||
-        row.sourceManualOnly) {
-        Flex({ wrap: FlexWrap.Wrap }) {
-          if (row.edition !== 'serial') {
-            this.Tag(chapterEditionLabel(row.edition), ThemeConstants.ORGANIZE_INFO, ThemeConstants.ORGANIZE_INFO_FILL)
-          }
-          if (row.category !== 'main') {
-            this.Tag(chapterCategoryLabel(row.category),
-              defaultSkipAutoContinue(row.category) ? ThemeConstants.ORGANIZE_WARNING : ThemeConstants.ORGANIZE_CATEGORY,
-              defaultSkipAutoContinue(row.category) ? ThemeConstants.ORGANIZE_WARNING_FILL : ThemeConstants.ORGANIZE_CATEGORY_FILL)
-          }
-          if (row.skipAutoContinue) {
-            this.Tag(t('chapter_organize_skip_badge'), ThemeConstants.ORGANIZE_WARNING, ThemeConstants.ORGANIZE_WARNING_FILL)
-          } else if (row.sourceManualOnly) {
-            this.SmallText(t('chapter_order_manual_only'))
-          }
-        }.width('100%')
-      }
-    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   private DragHandle() {
-    if (this.canDrag) {
+    if (this.showHandle) {
       SymbolGlyph($r('sys.symbol.line_3_horizontal')).fontSize(20).fontColor([ThemeConstants.TEXT_SECONDARY])
         .accessibilityText(t('library_category_drag_to_sort'))
+        .accessibilityLevel(this.canDrag && !this.pendingRows ? 'yes' : 'no')
+        .transition(TransitionEffect.OPACITY)
     }
+  }
+
+  // ConciseListRow invokes the slot as a plain function. Only the builder
+  // supplies the ArkUI construction context for this ViewV2 child.
+  @Builder
+  private ChapterDescription(row: ChapterOrderRow) {
+    ManualChapterText({ row })
   }
 
   @Builder
   private EditorRow(row: ChapterOrderRow) {
-    GroupedListRowSurface({ first: this.filteredRows[0] === row,
-      last: this.filteredRows[this.filteredRows.length - 1] === row, movingCells: this.canDrag }) {
+    GroupedListRowSurface({ first: this.paintedRows[0] === row,
+      last: this.paintedRows[this.paintedRows.length - 1] === row, movingCells: this.canDrag && !this.pendingRows }) {
       ConciseListRow({ title: row.entry.title, showChevron: false, isEnabled: this.canEdit,
         prefixActsAsLeading: true, prefixBuilderParam: (): void => { this.PositionPrefix(row) },
-        textBuilderParam: (): void => { this.RowText(row) },
+        textBuilderParam: (): void => { this.ChapterDescription(row) },
         suffixBuilderParam: (): void => { this.DragHandle() },
-        action: (): void => { if (this.batch) this.selectChapter(row.entry.id); else this.editChapter(row) },
+        action: (): void => {
+          if (!this.interactiveIds.has(row.entry.id)) return
+          if (this.batch) this.selectChapter(row.entry.id)
+          else this.editChapter(this.rowSlots.get(row.entry.id)!)
+        },
       })
         .backgroundColor(this.focusId === row.entry.id ? ThemeConstants.SOFT_TINT : Color.Transparent)
         .accessibilityDescription(this.batch ? t('chapter_organize_batch') : t('chapter_organize_edit'))
-      if (this.filteredRows[this.filteredRows.length - 1] !== row) ListDivider()
+      if (this.paintedRows[this.paintedRows.length - 1] !== row) ListDivider()
     }
   }
 
@@ -947,15 +1048,21 @@ export struct ChapterOrderWorkbench {
   private ManualContent() {
     this.CatalogProblem()
     ListItem() { this.ManualFilters() }
-    if (this.filteredRows.length === 0) {
+    if (this.paintedRows.length === 0) {
       ListItem() {
         KomaEmptyState({ icon: $r('sys.symbol.magnifyingglass'), title: t('chapter_order_search_empty') })
       }
     } else {
       LazyForEach(this.manualSource, (row: ChapterOrderRow): void => {
         ListItem() { this.EditorRow(row) }
+          .hitTestBehavior(this.interactiveIds.has(row.entry.id) ? HitTestMode.Default : HitTestMode.None)
+          .accessibilityLevel(this.interactiveIds.has(row.entry.id) ? 'auto' : 'no-hide-descendants')
+          .attributeModifier(this.manualMotion.item(this.route.chrome.availableScroller,
+            this.paintedIndices.get(row.entry.id) ?? -1))
+          .zIndex(this.manualMotion.itemZIndex(this.route.chrome.availableScroller,
+            this.paintedIndices.get(row.entry.id) ?? -1))
       }, (row: ChapterOrderRow): string => row.entry.id)
-        .onMove(this.canDrag ? this.onNativeMove : undefined)
+        .onMove(this.canDrag && !this.pendingRows ? this.onNativeMove : undefined)
     }
   }
 
@@ -971,6 +1078,9 @@ export struct ChapterOrderWorkbench {
         .visibility(this.route.chrome.tabs?.selected === 0 ? Visibility.Visible : Visibility.Hidden)
       Stack() {
         SecondaryListScaffold({ scroller: this.route.chrome.availableScroller, listSpace: 0,
+          onVisibleContentChange: (start: VisibleListContentInfo): void => { this.firstManual = start.index },
+          onScrollStart: (): void => { this.manualScrolling = true },
+          onScrollStop: (): void => { this.manualScrolling = false },
           reserveTitleBar: true, includeTopSafeArea: true, includeKeyboardPadding: true,
           pinnedOverlayHeight: this.route.chrome.inlineSections ? 0 : SOURCE_MANAGER_SECTIONS_HEIGHT,
           bottomPadding: ThemeConstants.SPACE_XL + (this.showsFloatingToolbar ? SELECTION_TOOLBAR_CLEARANCE : 0),
@@ -996,5 +1106,118 @@ export struct ChapterOrderWorkbench {
         }
       }
     }.width('100%').height('100%')
+  }
+}
+
+// Grid reorders commit in a zero-duration transaction. Animate only the
+// mounted number after that commit. Native drops already own the movement.
+@ComponentV2
+struct ManualPosition {
+  @Require @Param ordinal: number
+  @Require @Param nativeMoveRevision: number
+  @Local private drawn: number = 0
+  private lastDrop: number = 0
+  private readonly motion: LibraryContentMotion = new LibraryContentMotion()
+
+  aboutToAppear(): void {
+    this.lastDrop = this.nativeMoveRevision
+    this.drawn = this.ordinal
+  }
+
+  aboutToDisappear(): void { this.motion.cancel() }
+
+  @Monitor('ordinal', 'nativeMoveRevision')
+  private changePosition(): void {
+    if (this.lastDrop !== this.nativeMoveRevision) {
+      this.motion.cancel()
+      this.lastDrop = this.nativeMoveRevision
+      this.drawn = this.ordinal
+      return
+    }
+    this.motion.update(this.getUIContext(), 200, (): boolean => this.drawn !== this.ordinal,
+      (): void => { this.drawn = this.ordinal })
+  }
+
+  build() {
+    Stack() {
+      ForEach([this.drawn], (position: number): void => {
+        Text(String(position)).width(26).textAlign(TextAlign.Center).fontFamily('monospace')
+          .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
+          .transition(TransitionEffect.OPACITY)
+      }, (position: number): string => String(position))
+    }.width(26).accessibilityLevel('no-hide-descendants')
+  }
+}
+
+// A stable LazyForEach key owns these badges. Do not animate the row source,
+// its native position or the first bind of a recycled cell.
+@ComponentV2
+struct ManualChapterText {
+  @Require @Param row: ChapterOrderRow
+  @Builder
+  private Tag(text: string, ink: ResourceColor, fill: ResourceColor) {
+    Text(text).fontSize(ThemeConstants.FONT_SIZE_TAG).fontColor(ink)
+      .borderRadius(ThemeConstants.RADIUS_ROUND).transition(TransitionEffect.OPACITY)
+      .backgroundColor(fill).padding({ left: 6, right: 6, top: 2, bottom: 2 })
+      .margin({ right: ThemeConstants.SPACE_XS, top: 2 })
+  }
+
+  build() {
+    Column({ space: ThemeConstants.SPACE_XS }) {
+      Text(this.row.entry.title).fontSize(ThemeConstants.FONT_SIZE_META).fontWeight(FontWeight.Medium)
+        .fontColor(defaultSkipAutoContinue(this.row.category) ? ThemeConstants.TEXT_SECONDARY : ThemeConstants.TEXT_PRIMARY)
+        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (this.row.edition !== 'serial' || this.row.category !== 'main' || this.row.skipAutoContinue ||
+        this.row.sourceManualOnly) {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          if (this.row.edition !== 'serial') {
+            ForEach([this.row.edition], (edition: ChapterEdition): void => {
+              this.Tag(chapterEditionLabel(edition), ThemeConstants.ORGANIZE_INFO, ThemeConstants.ORGANIZE_INFO_FILL)
+            }, (edition: ChapterEdition): string => edition)
+          }
+          if (this.row.category !== 'main') {
+            ForEach([this.row.category], (category: ChapterCategory): void => {
+              this.Tag(chapterCategoryLabel(category),
+                defaultSkipAutoContinue(category) ? ThemeConstants.ORGANIZE_WARNING : ThemeConstants.ORGANIZE_CATEGORY,
+                defaultSkipAutoContinue(category) ? ThemeConstants.ORGANIZE_WARNING_FILL : ThemeConstants.ORGANIZE_CATEGORY_FILL)
+            }, (category: ChapterCategory): string => category)
+          }
+          if (this.row.skipAutoContinue) {
+            this.Tag(t('chapter_organize_skip_badge'), ThemeConstants.ORGANIZE_WARNING, ThemeConstants.ORGANIZE_WARNING_FILL)
+          } else if (this.row.sourceManualOnly) {
+            Text(t('chapter_order_manual_only')).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+              .fontColor(ThemeConstants.TEXT_SECONDARY).lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION + 2)
+          }
+        }.width('100%')
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+}
+
+@ComponentV2
+struct SuggestionCount {
+  @Require @Param count: number
+  @Require @Param total: number
+  @Local private drawn: number = 0
+  private readonly motion: LibraryContentMotion = new LibraryContentMotion()
+
+  aboutToAppear(): void { this.drawn = this.count }
+  aboutToDisappear(): void { this.motion.cancel() }
+
+  @Monitor('count', 'total')
+  private updateCount(): void {
+    this.motion.update(this.getUIContext(), 200, (): boolean => this.drawn !== this.count,
+      (): void => { this.drawn = this.count })
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Start }) {
+      ForEach([this.drawn], (selected: number): void => {
+        SectionHeader({ title: AppStrings.format('chapter_order_suggestions', selected, this.total) })
+          .transition(TransitionEffect.OPACITY)
+      }, (selected: number): string => String(selected))
+    }
+    .width('100%').accessibilityGroup(true)
+    .accessibilityText(AppStrings.format('chapter_order_suggestions', this.count, this.total))
   }
 }

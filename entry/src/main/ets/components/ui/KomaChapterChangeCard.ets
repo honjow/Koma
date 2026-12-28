@@ -1,5 +1,6 @@
 import { AppStrings } from '../../i18n/AppStrings'
 import { ThemeConstants } from '../../theme/ThemeConstants'
+import { controlFeedback } from './KomaChangingText'
 import { KomaActionButton } from './KomaActionButton'
 import { ChapterOrderMovedItem, ChapterOrderPreviewMove, ChapterOrderSnapshotEntry } from '../../model/ChapterOrderTidy'
 
@@ -119,7 +120,11 @@ export struct KomaChapterChangeCard {
         }
         .id('chapter-order-expand-shifts-' + this.change.index)
         .width('100%').padding(ThemeConstants.SPACE_SM).backgroundColor($r('sys.color.comp_background_tertiary'))
-        .borderRadius(0).onClick(() => { this.expanded = !this.expanded })
+        .borderRadius(0)
+        .accessibilityDescription(t(this.expanded ? 'common_collapse' : 'common_expand'))
+        .onClick(() => {
+          this.getUIContext().animateTo(controlFeedback(), (): void => { this.expanded = !this.expanded })
+        })
         if (this.expanded) {
           ForEach(move.shifted, (item: ChapterOrderMovedItem) => { this.MoveRow(item, false) },
             (item: ChapterOrderMovedItem): string => item.id + '/' + item.oldIndex + '/' + item.newIndex)

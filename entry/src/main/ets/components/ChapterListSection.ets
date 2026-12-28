@@ -4,7 +4,7 @@ import { komaContextMenuOptions, komaMenuOptions } from '../theme/KomaPopupOptio
 import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
-import { SelectionControls } from '../state/LibraryMotion'
+import { LibraryContentMotion, SelectionControls } from '../state/LibraryMotion'
 import { LibraryGridMotion, removeRetainedKeys } from '../state/LibraryGridMotion'
 import { KomaActionButton } from './ui/KomaActionButton'
 import { KomaEmptyState } from './ui/KomaEmptyState'
@@ -12,9 +12,10 @@ import { KomaMenuChip } from './ui/KomaMenuChip'
 import { KomaModalScaffold, komaModalSheetOptions } from './KomaModalScaffold'
 import { ConciseListRow, conciseCardOptions } from './ui/ConciseListRow'
 import { GroupedListSection, ListDivider, SectionHeader } from './ui/GroupedListSection'
-import { MangaDetailSectionTitle } from './MangaDetailHeader'
+import { KomaRollingNumber } from './ui/KomaRollingNumber'
+import { ChapterChoiceText } from './ui/KomaChangingText'
 import { ChapterSortBasis, ChapterSortDirection, MangaChapterDownloadStatus, MangaChapterItem } from '../model/MangaDetailModels'
-import { KomaChipSize, komaTagStyle, komaTagWidth } from '../theme/KomaChipSize'
+import { KomaChipSize, komaTagWidth } from '../theme/KomaChipSize'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { common } from '@kit.AbilityKit'
 import { LengthMetrics, UIContext, UIUtils } from '@kit.ArkUI'
@@ -59,6 +60,7 @@ interface ConfirmedChapterFilterCatalog {
 }
 
 interface ChapterFilterTag {
+  generation: number
   kind: ChapterFilterKind
   value: string
   label: string
@@ -165,6 +167,22 @@ export struct ChapterListSection {
   @Local private toolbarWidth: number = 0
   @Local private filterSheetWidth: number = 0
   private readonly rowMotion: LibraryGridMotion = new LibraryGridMotion()
+  private readonly ratioMotion: LibraryContentMotion = new LibraryContentMotion()
+  private ratioTarget: boolean = false
+  @Local private ratioSpace: boolean = false
+  @Local private ratioVisible: boolean = false
+  private readonly headerMotion: LibraryContentMotion = new LibraryContentMotion()
+  // A restored or refreshed catalog can also change these labels. Only a
+  // toolbar action has a previous on-screen word or digit to animate from.
+  @Local private toolbarAction: number = 0
+  private readonly emptyMotion: LibraryContentMotion = new LibraryContentMotion()
+  private headerCatalog?: MangaChapterItem[]
+  // Keep a separate generation per facet (per value for category). A removed
+  // unread chip cannot acquire the next unread chip's callback on reversal.
+  @Local private tagGenerations: Map<string, number> = new Map()
+  @Local private drawnTags: ChapterFilterTag[] = []
+  @Local private drawnMatches: number = 0
+  @Local private drawnTotal: number = 0
   @Local private readStateMenuChapterId: string = ''
   @Local private downloadMenuChapterId: string = ''
   @Param downloadActionsAvailable: boolean = true
@@ -236,6 +254,62 @@ export struct ChapterListSection {
     this.onDisplayOrderChange(this.sortedChapters)
   }
 
+  private publishHeader(): void {
+    this.drawnTags = this.activeFilterTags
+    // Keep the last numerator while it fades out. Publishing the new total
+    // here would roll the outgoing value before its slot has gone away.
+    if (this.drawnTags.length > 0) this.drawnMatches = this.sortedChapters.length
+    this.drawnTotal = this.chapters.length
+  }
+
+  // The numerator and localized separator always have their full width.
+  // Move the total first on entry and last on exit. In particular, do not
+  // reveal individual rolling digits during a first bind (200200 vs 200/200).
+  private updateRatio(ui?: UIContext): void {
+    const show = this.activeFilterCount > 0
+    const visible = (): boolean => this.firstVisibleChapter() === 0
+    if (!ui || !visible() || connectLibraryCoverLayout().layoutMotion === 'off') {
+      this.ratioMotion.cancel()
+      this.ratioTarget = show
+      this.ratioSpace = show
+      this.ratioVisible = show
+      return
+    }
+    if (this.ratioTarget === show) return
+    this.ratioTarget = show
+    this.ratioMotion.update(ui, show ? 220 : 130, visible, (): void => {
+      if (show) {
+        this.drawnMatches = this.sortedChapters.length
+        this.ratioSpace = true
+      } else {
+        this.ratioVisible = false
+      }
+    }, (): void => {
+      this.ratioMotion.update(ui, show ? 130 : 220, visible, (): void => {
+        this.ratioVisible = show
+        this.ratioSpace = show
+      })
+    })
+  }
+
+  @Monitor('activeFilterTags', 'sortedChapters')
+  private updateHeader(): void {
+    const catalog = UIUtils.getTarget(this.chapters)
+    const interactive = this.headerCatalog === catalog && this.displayedComicId === this.comicId
+    this.headerCatalog = catalog
+    this.updateRatio(interactive ? this.getUIContext() : undefined)
+    if (this.drawnTotal === this.chapters.length &&
+      (!this.activeFilterCount || this.drawnMatches === this.sortedChapters.length) &&
+      UIUtils.getTarget(this.drawnTags) === UIUtils.getTarget(this.activeFilterTags)) {
+      this.headerMotion.cancel()
+      return
+    }
+    // The clipped strip and its natural footprint change in one layout pass.
+    // A catalog replacement or a remounted header has no previous user gesture.
+    this.headerMotion.update(interactive ? this.getUIContext() : undefined, 350,
+      (): boolean => this.firstVisibleChapter() === 0, (): void => { this.publishHeader() })
+  }
+
   // Selection, playback and persistence use sortedChapters immediately.
   // Keep only the rendered array at the old order until List has supplied
   // its actual row rectangles. Reuse never starts a new transition.
@@ -244,9 +318,25 @@ export struct ChapterListSection {
     this.reportDisplayOrder()
     const next = UIUtils.getTarget(this.sortedChapters)
     const first = this.firstVisibleChapter()
+    this.emptyMotion.cancel()
     if (this.displayedComicId !== this.comicId || first < 0) {
       this.rowMotion.reset()
       this.displayedComicId = this.comicId
+      this.displayedChapters = next
+      return
+    }
+    if (this.displayedChapters.length === 0 || next.length === 0) {
+      // The empty item has no chapter id. Cross-fade the outgoing and incoming
+      // slots together, without waiting for an empty virtual window to move.
+      this.rowMotion.reset()
+      this.emptyMotion.update(this.getUIContext(), 220, (): boolean => this.firstVisibleChapter() >= 0,
+        (): void => { this.displayedChapters = next })
+      return
+    }
+    if (next.length === this.displayedChapters.length &&
+      next.every((chapter: MangaChapterItem, index: number): boolean => this.displayedChapters[index] === chapter)) {
+      // A filter may match every chapter. Only the header changes the origin.
+      this.rowMotion.cancelReorder()
       this.displayedChapters = next
       return
     }
@@ -278,11 +368,17 @@ export struct ChapterListSection {
       }
       if (this.presentation.editionFilter &&
         (!this.hasEditionFilter || !editions.includes(this.presentation.editionFilter))) {
+        this.retireTag('edition', this.presentation.editionFilter)
         this.presentation.editionFilter = ''
       }
       const kept = this.presentation.categoryFilters.filter((category: ChapterCategory): boolean =>
         categories.includes(category))
-      if (kept.length !== this.presentation.categoryFilters.length) this.presentation.categoryFilters = kept
+      if (kept.length !== this.presentation.categoryFilters.length) {
+        for (const category of this.presentation.categoryFilters) {
+          if (!kept.includes(category)) this.retireTag('category', category)
+        }
+        this.presentation.categoryFilters = kept
+      }
     }
   }
 
@@ -381,11 +477,15 @@ export struct ChapterListSection {
   @Computed
   private get compactSortLabel(): boolean {
     void this.languageState.effectiveLocale
+    return this.needsCompactSort(this.sortLabel())
+  }
+
+  private needsCompactSort(label: string): boolean {
     if (this.toolbarWidth <= 0) return false
     const ui = this.getUIContext()
     const textWidth = (label: string, size: number): number => Math.ceil(ui.px2vp(ui.getMeasureUtils()
       .measureText({ textContent: label, fontSize: `${size}fp`, fontWeight: FontWeight.Medium })))
-    const sortWidth = textWidth(this.sortLabel(), ThemeConstants.FONT_SIZE_META) +
+    const sortWidth = textWidth(label, ThemeConstants.FONT_SIZE_META) +
       2 * ThemeConstants.SPACE_SM + ThemeConstants.SPACE_XS + 9
     const filterWidth = textWidth(this.filterButtonLabel(), ThemeConstants.FONT_SIZE_META) +
       2 * ThemeConstants.SPACE_SM + ThemeConstants.SPACE_XS + CHAPTER_FILTER_ICON_SIZE
@@ -467,12 +567,14 @@ export struct ChapterListSection {
     const displayedDirection = this.storageSortDirection(this.presentation.sortDirection)
     this.presentation.sortBasis = basis
     this.presentation.sortDirection = this.storageSortDirection(displayedDirection)
+    this.toolbarAction++
     this.savePreferences()
   }
 
   private setSortDirection(direction: ChapterSortDirection): void {
     if (this.presentation.sortDirection === direction) return
     this.presentation.sortDirection = direction
+    this.toolbarAction++
     this.savePreferences()
   }
 
@@ -531,6 +633,21 @@ export struct ChapterListSection {
     return dimensions
   }
 
+  private tagGeneration(kind: ChapterFilterKind, value: string): number {
+    return this.tagGenerations.get(kind === 'category' ? 'category:' + value : kind) ?? 0
+  }
+
+  private retireTag(kind: ChapterFilterKind, value: string): void {
+    const next = new Map<string, number>(this.tagGenerations)
+    next.set(kind === 'category' ? 'category:' + value : kind, this.tagGeneration(kind, value) + 1)
+    this.tagGenerations = next
+  }
+
+  private tagCurrent(tag: ChapterFilterTag): boolean {
+    return tag.generation === this.tagGeneration(tag.kind, tag.value) &&
+      this.filterChoiceSelected(tag.kind, tag.value)
+  }
+
   @Computed
   private get activeFilterTags(): ChapterFilterTag[] {
     void this.languageState.effectiveLocale
@@ -540,7 +657,7 @@ export struct ChapterListSection {
       if (kind === 'category') {
         for (const category of CHAPTER_FILTER_CATEGORIES) {
           if (this.presentation.categoryFilters.includes(category)) {
-            active.push({ kind, value: category, label: this.filterOptionLabel(kind, category) })
+            active.push({ kind, generation: this.tagGeneration(kind, category), value: category, label: this.filterOptionLabel(kind, category) })
           }
         }
         continue
@@ -548,7 +665,7 @@ export struct ChapterListSection {
       const value = this.filterValue(kind)
       if (value === '') continue
       const label = this.filterOptionLabel(kind, value)
-      active.push({ kind, value, label: kind === 'group' ? `${s('chapter_list_filter_group')}: ${label}` : label })
+      active.push({ kind, generation: this.tagGeneration(kind, value), value, label: kind === 'group' ? `${s('chapter_list_filter_group')}: ${label}` : label })
     }
     return active
   }
@@ -564,10 +681,12 @@ export struct ChapterListSection {
   private setCategoryFilter(value: string): void {
     if (value === '') {
       if (this.presentation.categoryFilters.length === 0) return
+      for (const category of this.presentation.categoryFilters) this.retireTag('category', category)
       this.presentation.categoryFilters = []
     } else {
       const category = value as ChapterCategory
       if (this.categorySelected(category)) {
+        this.retireTag('category', category)
         this.presentation.categoryFilters = this.presentation.categoryFilters.filter((entry: ChapterCategory): boolean =>
           entry !== category)
       } else {
@@ -575,15 +694,14 @@ export struct ChapterListSection {
         this.presentation.categoryFilters = this.presentation.categoryFilters.concat(category)
       }
     }
+    this.toolbarAction++
     this.reportDisplayOrder()
   }
 
   private removeFilterTag(tag: ChapterFilterTag): void {
-    if (tag.kind === 'category') {
-      if (this.categorySelected(tag.value)) this.setCategoryFilter(tag.value)
-    } else {
-      this.setFilter(tag.kind, '')
-    }
+    if (!this.tagCurrent(tag)) return
+    if (tag.kind === 'category') this.setCategoryFilter(tag.value)
+    else this.setFilter(tag.kind, '')
   }
 
   private setFilter(kind: ChapterFilterKind, value: string): void {
@@ -592,6 +710,7 @@ export struct ChapterListSection {
       return
     }
     if (value === this.filterValue(kind)) return
+    this.retireTag(kind, this.filterValue(kind))
     switch (kind) {
       case 'reading':
         this.presentation.readFilter = value === '' ? ChapterReadFilter.ALL : value as ChapterReadFilter
@@ -609,17 +728,20 @@ export struct ChapterListSection {
         this.presentation.groupFilter = value
         break
     }
+    this.toolbarAction++
     this.reportDisplayOrder()
     if (kind !== 'edition') this.savePreferences()
   }
 
   private resetFilters(): void {
+    for (const tag of this.activeFilterTags) this.retireTag(tag.kind, tag.value)
     this.presentation.readFilter = ChapterReadFilter.ALL
     this.presentation.languageFilter = ''
     this.presentation.groupFilter = ''
     this.presentation.bookmarkFilter = 'all'
     this.presentation.editionFilter = ''
     this.presentation.categoryFilters = []
+    this.toolbarAction++
     this.reportDisplayOrder()
     this.savePreferences()
   }
@@ -632,6 +754,7 @@ export struct ChapterListSection {
   private resetSort(): void {
     this.presentation.sortBasis = ChapterSortBasis.SOURCE_ORDER
     this.presentation.sortDirection = this.defaultSortDirection
+    this.toolbarAction++
     this.savePreferences()
   }
 
@@ -643,10 +766,12 @@ export struct ChapterListSection {
     const options = this.chapterVariantOptions
     let changed = false
     if (this.presentation.languageFilter.length > 0 && !options.languages.includes(this.presentation.languageFilter.trim())) {
+      this.retireTag('language', this.presentation.languageFilter)
       this.presentation.languageFilter = ''
       changed = true
     }
     if (this.presentation.groupFilter.length > 0 && !options.groups.includes(this.presentation.groupFilter.trim())) {
+      this.retireTag('group', this.presentation.groupFilter)
       this.presentation.groupFilter = ''
       changed = true
     }
@@ -740,15 +865,23 @@ export struct ChapterListSection {
     this.reportDisplayOrder()
     this.displayedComicId = this.comicId
     this.displayedChapters = this.sortedChapters
+    this.headerCatalog = UIUtils.getTarget(this.chapters)
+    this.updateRatio()
+    this.publishHeader()
   }
 
   aboutToDisappear(): void {
+    for (const tag of this.activeFilterTags) this.retireTag(tag.kind, tag.value)
+    this.ratioMotion.cancel()
+    this.headerMotion.cancel()
+    this.emptyMotion.cancel()
     this.rowMotion.reset()
   }
 
   @Monitor('comicId')
   private restorePreferences(): void {
     if (this.presentation.comicId === this.comicId) return
+    for (const tag of this.activeFilterTags) this.retireTag(tag.kind, tag.value)
     this.presentation.comicId = this.comicId
     this.filtersShown = false
     this.presentation.categoryFilters = []
@@ -876,13 +1009,8 @@ export struct ChapterListSection {
       } }) {
         ForEach(dimension.options, (option: ChapterFilterOption): void => {
           Row() {
-            Text(option.label)
-              .attributeModifier(komaTagStyle())
-              .fontColor(this.filterChoiceSelected(dimension.kind, option.value)
-                ? $r('app.color.koma_action_on_accent') : ThemeConstants.TEXT_PRIMARY)
-              .backgroundColor(this.filterChoiceSelected(dimension.kind, option.value)
-                ? ThemeConstants.BRAND_PRIMARY : $r('sys.color.comp_background_tertiary'))
-              .accessibilityLevel('no')
+            ChapterChoiceText({ label: option.label, selected: this.filterChoiceSelected(dimension.kind, option.value),
+              idleInk: ThemeConstants.TEXT_PRIMARY, idleFill: $r('sys.color.comp_background_tertiary') })
           }
           .constraintSize({ minHeight: ThemeConstants.TOUCH_TARGET_SM, maxWidth: '100%' })
           .alignItems(VerticalAlign.Center)
@@ -922,7 +1050,7 @@ export struct ChapterListSection {
                 title: dimension.title,
                 subtitle: this.filterOptionsPreview(dimension),
                 trailingText: this.filterOptionLabel(dimension.kind, this.filterValue(dimension.kind)),
-                trailingDropdown: true,
+                trailingDropdown: true, animateDropdownText: true,
                 dropdownMenuEnabled: true,
                 dropdownMenuBuilder: (select: (action: () => void) => void): void => {
                   this.FilterOptions({ kind: dimension.kind, title: dimension.title, options: dimension.options }, select)
@@ -995,9 +1123,9 @@ export struct ChapterListSection {
       title: this.chapters.length === 0 ? s('chapter_list_empty_title') : s('chapter_list_filtered_empty_title'),
       message: this.chapters.length === 0 ? s('chapter_list_empty_message') : s('chapter_list_filtered_empty_message'),
       actionLabel: s('common_reset'),
-      showAction: this.chapters.length > 0 && this.activeFilterCount > 0,
+      showAction: this.chapters.length > 0 && this.activeFilterCount > 0 && this.sortedChapters.length === 0,
       action: () => {
-        this.resetFilters()
+        if (this.sortedChapters.length === 0 && this.activeFilterCount > 0) this.resetFilters()
       },
     })
   }
@@ -1300,7 +1428,7 @@ export struct ChapterListSection {
     Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center,
       space: { main: LengthMetrics.vp(KomaChipSize.COMPACT_GAP),
         cross: LengthMetrics.vp(2 * KomaChipSize.COMPACT_STRIP_HIT_EXTENSION) } }) {
-      ForEach(this.activeFilterTags, (tag: ChapterFilterTag): void => {
+      ForEach(this.drawnTags, (tag: ChapterFilterTag): void => {
         Row({ space: ThemeConstants.SPACE_XS }) {
           Text(tag.label)
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
@@ -1326,12 +1454,16 @@ export struct ChapterListSection {
           height: KomaChipSize.COMPACT_STRIP_HIT_HEIGHT })
         .id(tag.kind === 'category' ? `chapter-list-remove-filter-category-${tag.value}` :
           `chapter-list-remove-filter-${tag.kind}`)
-        .focusable(true)
+        .focusable(this.tagCurrent(tag))
         .accessibilityGroup(true)
         .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityText(this.formatString('chapter_list_remove_filter', [tag.label]))
+        .enabled(this.tagCurrent(tag))
+        .hitTestBehavior(this.tagCurrent(tag) ? HitTestMode.Default : HitTestMode.None)
+        .accessibilityLevel(this.tagCurrent(tag) ? 'yes' : 'no-hide-descendants')
+        .transition(TransitionEffect.OPACITY)
         .onClick((): void => { this.removeFilterTag(tag) })
-      }, (tag: ChapterFilterTag): string => `${tag.kind}:${tag.value}`)
+      }, (tag: ChapterFilterTag): string => `${tag.kind}:${tag.value}:${tag.generation}`)
       Row() {
         Text(s('common_clear'))
           .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
@@ -1345,17 +1477,58 @@ export struct ChapterListSection {
       .id('chapter-list-clear-filters')
       .focusable(true)
       .accessibilityRole(AccessibilityRoleType.BUTTON)
-      .onClick((): void => { this.resetFilters() })
+      .enabled(this.activeFilterCount > 0)
+      .accessibilityLevel(this.activeFilterCount > 0 ? 'yes' : 'no')
+      .onClick((): void => { if (this.activeFilterCount > 0) this.resetFilters() })
     }
     .width('100%')
+    .padding({ top: ThemeConstants.SPACE_SM })
+  }
+
+  @Computed
+  private get titleParts(): string[] {
+    // Even the prefix can differ (Korean). Keep the total and closing
+    // punctuation mounted regardless of which localized pattern is active.
+    void this.languageState.effectiveLocale
+    return s(this.ratioSpace ? 'chapter_list_title' : 'chapter_list_title_total').split('%s')
+  }
+
+  @Builder
+  private CountTitle() {
+    Row() {
+      Row() {
+        Stack({ alignContent: Alignment.Start }) {
+          ForEach([this.titleParts[0]], (prefix: string): void => {
+            Text(prefix).fontSize(ThemeConstants.FONT_SIZE_H3).fontWeight(FontWeight.Bold)
+              .fontColor(ThemeConstants.TEXT_PRIMARY).transition(TransitionEffect.OPACITY)
+          }, (prefix: string): string => prefix)
+        }
+        if (this.ratioSpace) {
+          Row() {
+            KomaRollingNumber({ digits: String(this.drawnMatches), digitSize: ThemeConstants.FONT_SIZE_H3, inheritTiming: true,
+              weight: FontWeight.Bold, color: ThemeConstants.TEXT_PRIMARY })
+            Text(this.titleParts[1]).fontSize(ThemeConstants.FONT_SIZE_H3).fontWeight(FontWeight.Bold)
+              .fontColor(ThemeConstants.TEXT_PRIMARY)
+          }.opacity(this.ratioVisible ? 1 : 0)
+        }
+        KomaRollingNumber({ digits: String(this.drawnTotal), digitSize: ThemeConstants.FONT_SIZE_H3, inheritTiming: true,
+          weight: FontWeight.Bold, color: ThemeConstants.TEXT_PRIMARY })
+        Text(this.titleParts[this.titleParts.length - 1]).fontSize(ThemeConstants.FONT_SIZE_H3)
+          .fontWeight(FontWeight.Bold).fontColor(ThemeConstants.TEXT_PRIMARY)
+      }.accessibilityLevel('no-hide-descendants')
+    }
+    .width('100%')
+    .accessibilityGroup(true)
+    .accessibilityLevel('yes')
+    .accessibilityText(this.activeFilterCount === 0
+      ? this.formatString('chapter_list_title_total', [this.chapters.length])
+      : this.formatString('chapter_list_title', [this.sortedChapters.length, this.chapters.length]))
   }
 
   @Builder
   private SectionHeader() {
-    Column({ space: ThemeConstants.SPACE_SM }) {
-      MangaDetailSectionTitle(this.activeFilterCount === 0
-        ? this.formatString('chapter_list_title_total', [this.chapters.length])
-        : this.formatString('chapter_list_title', [this.sortedChapters.length, this.chapters.length]))
+    Column() {
+      this.CountTitle()
       // The sorting and filter anchors stay together on the left. Selected
       // values wrap below; the action row itself never wraps or scrolls.
       Row({ space: ThemeConstants.SPACE_SM }) {
@@ -1363,6 +1536,9 @@ export struct ChapterListSection {
           Row() {
             KomaMenuChip({
               label: this.sortLabel(this.compactSortLabel),
+              motionPrefix: s(this.sortBasisLabel(this.presentation.sortBasis)),
+              detailPart: 'sort', detailAction: this.toolbarAction,
+              needsCompactSort: (label: string): boolean => this.needsCompactSort(label),
               controlHeight: KomaChipSize.TOOLBAR_HEIGHT,
               showIndicator: !this.compactSortLabel,
               active: this.isCustomSortSelection(),
@@ -1373,7 +1549,8 @@ export struct ChapterListSection {
           .bindMenu(this.SortMenu(), komaMenuOptions())
 
           Row() {
-            KomaMenuChip({ label: this.filterButtonLabel(), leadingIcon: $r('sys.symbol.funnel'), showIndicator: false,
+            KomaMenuChip({ label: this.filterButtonLabel(), motionPrefix: s('common_filter'), leadingIcon: $r('sys.symbol.funnel'), showIndicator: false,
+              detailPart: 'count', detailAction: this.toolbarAction,
               controlHeight: KomaChipSize.TOOLBAR_HEIGHT,
               leadingIconSize: CHAPTER_FILTER_ICON_SIZE, leadingIconWeight: FontWeight.Medium, active: this.activeFilterCount > 0, tintedWhenActive: true })
           }
@@ -1384,6 +1561,7 @@ export struct ChapterListSection {
         if (this.showOrganizeAction) {
           KomaActionButton({
             componentId: 'chapter-list-ai-order',
+            animateContent: true,
             icon: $r('sys.symbol.AI'),
             label: s('chapter_order_tidy_short'),
             accessibilityLabel: s('chapter_order_review'),
@@ -1400,13 +1578,23 @@ export struct ChapterListSection {
       .width('100%')
       .alignItems(VerticalAlign.Center)
       .justifyContent(FlexAlign.SpaceBetween)
+      .margin({ top: ThemeConstants.SPACE_SM })
       .onSizeChange((_old: SizeOptions, size: SizeOptions): void => { this.toolbarWidth = Number(size.width) })
 
-      if (this.activeFilterCount > 0) this.ActiveFilterStrip()
+      // Clip only the changing band. Keep the hit extension inside this clip
+      // and out of the first card, including when the last line folds away.
+      Column() {
+        if (this.drawnTags.length > 0) this.ActiveFilterStrip()
+        // An empty Column drops its padding on device. Reserve the same 5 vp
+        // even at zero tags, so the unfiltered gap stays at SPACE_MD.
+        Row().height(KomaChipSize.COMPACT_STRIP_HIT_EXTENSION).hitTestBehavior(HitTestMode.None)
+      }
+      .width('100%').alignItems(HorizontalAlign.Start).clip(true)
+      .renderFit(RenderFit.TOP_LEFT)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ bottom: ThemeConstants.SPACE_MD })
+    .padding({ bottom: ThemeConstants.SPACE_MD - KomaChipSize.COMPACT_STRIP_HIT_EXTENSION })
   }
 
   build() {
@@ -1415,6 +1603,7 @@ export struct ChapterListSection {
         ListItem() {
           this.EmptyChapters()
         }
+        .transition(TransitionEffect.OPACITY)
       } else {
         Repeat<MangaChapterItem>(this.displayedChapters)
           .each((ri: RepeatItem<MangaChapterItem>) => {

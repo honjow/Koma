@@ -1,6 +1,8 @@
 import { komaGlass, komaBlurDisabled } from '../../theme/KomaMaterial'
 import { uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
+import { LibraryContentMotion } from '../../state/LibraryMotion'
+import { KomaRollingNumber } from './KomaRollingNumber'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 
 const TOOLBAR_TRANSITION_MS = 180
@@ -33,6 +35,24 @@ export struct KomaSelectionToolbar {
   @Param contentColor: ResourceColor = ThemeConstants.TEXT_PRIMARY
   @Param disabledContentColor: ResourceColor = ThemeConstants.TEXT_TERTIARY
   @Param fallbackSurfaceColor?: ResourceColor = undefined
+
+  @Local private drawnCount: string = ''
+  @Local private drawnCaption: string = ''
+  private readonly countMotion: LibraryContentMotion = new LibraryContentMotion()
+
+  private publishCount(): void {
+    this.drawnCount = this.countValue
+    this.drawnCaption = this.countCaption
+  }
+
+  aboutToAppear(): void { this.publishCount() }
+  aboutToDisappear(): void { this.countMotion.cancel() }
+
+  @Monitor('countValue', 'countCaption')
+  private updateCount(): void {
+    this.countMotion.update(this.getUIContext(), 200, (): boolean => this.drawnCount !== '',
+      (): void => { this.publishCount() })
+  }
 
   @Computed
   private get barWidth(): number {
@@ -129,19 +149,31 @@ export struct KomaSelectionToolbar {
       } else {
         if (this.countValue && this.countCaption) {
           Column({ space: LABEL_GAP }) {
-            Text(this.countValue)
-              .width('100%').textAlign(TextAlign.Center).maxLines(1)
-              // Match the adjacent glyph's line box while scaling with the system font.
-              .height(`${ThemeConstants.FONT_SIZE_H2}fp`).lineHeight(`${ThemeConstants.FONT_SIZE_H2}fp`)
-              .textVerticalAlign(TextVerticalAlign.CENTER)
-              .minFontSize(ThemeConstants.FONT_SIZE_BODY).maxFontSize(ThemeConstants.FONT_SIZE_H2)
-              .fontSize(ThemeConstants.FONT_SIZE_H2).fontWeight(FontWeight.Medium).fontColor(this.contentColor)
-              .accessibilityLevel('no')
-            Text(this.countCaption)
-              .width('100%').textAlign(TextAlign.Center).maxLines(2)
-              .fontSize(ThemeConstants.FONT_SIZE_TINY).fontColor(ThemeConstants.TEXT_SECONDARY)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .accessibilityLevel('no')
+            // Keep the adjacent glyph's line box. Long values still fit as
+            // a single native text run instead of shrinking each digit.
+            Stack() {
+              if (this.countFits()) {
+                KomaRollingNumber({ digits: this.drawnCount, color: this.contentColor,
+                  digitSize: ThemeConstants.FONT_SIZE_H2, weight: FontWeight.Medium, inheritTiming: true })
+              } else {
+                ForEach([this.drawnCount], (count: string): void => {
+                  Text(count).width('100%').textAlign(TextAlign.Center).maxLines(1)
+                    .height(`${ThemeConstants.FONT_SIZE_H2}fp`).lineHeight(`${ThemeConstants.FONT_SIZE_H2}fp`)
+                    .textVerticalAlign(TextVerticalAlign.CENTER)
+                    .minFontSize(ThemeConstants.FONT_SIZE_BODY).maxFontSize(ThemeConstants.FONT_SIZE_H2)
+                    .fontSize(ThemeConstants.FONT_SIZE_H2).fontWeight(FontWeight.Medium).fontColor(this.contentColor)
+                    .transition(TransitionEffect.OPACITY)
+                }, (count: string): string => count)
+              }
+            }.height(`${ThemeConstants.FONT_SIZE_H2}fp`).width('100%').clip(true).accessibilityLevel('no-hide-descendants')
+            Stack() {
+              ForEach([this.drawnCaption], (caption: string): void => {
+                Text(caption)
+                  .width('100%').textAlign(TextAlign.Center).maxLines(2)
+                  .fontSize(ThemeConstants.FONT_SIZE_TINY).fontColor(ThemeConstants.TEXT_SECONDARY)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis }).transition(TransitionEffect.OPACITY)
+              }, (caption: string): string => caption)
+            }.accessibilityLevel('no-hide-descendants')
           }
           .width(COUNT_WIDTH).height(ThemeConstants.TITLE_BAR_HEIGHT)
           .justifyContent(FlexAlign.Center)
@@ -211,6 +243,13 @@ export struct KomaSelectionToolbar {
     .hitTestBehavior(HitTestMode.Transparent)
     .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: ThemeConstants.SPACE_SM }))
       .animation({ duration: TOOLBAR_TRANSITION_MS, curve: Curve.EaseOut }))
+  }
+
+  private countFits(): boolean {
+    const ui = this.getUIContext()
+    const width = ui.getMeasureUtils().measureText({ textContent: this.drawnCount,
+      fontSize: `${ThemeConstants.FONT_SIZE_H2}fp`, fontWeight: FontWeight.Medium })
+    return ui.px2vp(width) <= COUNT_WIDTH - 2 * ThemeConstants.SPACE_XS
   }
 
   private canUseImmersiveMaterial(): boolean {
