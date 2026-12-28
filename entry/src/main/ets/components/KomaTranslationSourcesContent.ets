@@ -82,6 +82,7 @@ export struct KomaTranslationSourcesContent {
   @Local private ready: boolean = false
   @Local private busy: boolean = false
   @Local private savedConnection: boolean = false
+  private savedGlmGeneral: boolean = false
   private nameEdited: boolean = false
   @Local private providerPending: boolean = false
   @Local private providerSheet: boolean = false
@@ -251,6 +252,7 @@ export struct KomaTranslationSourcesContent {
     if (this.busy) return
     this.providerPending = source === null
     this.savedConnection = source !== null
+    this.savedGlmGeneral = source?.profile.glmGeneral === true
     this.nameEdited = false
     this.editorLifetime += 1
     this.codexConnected = false
@@ -297,6 +299,8 @@ export struct KomaTranslationSourcesContent {
     next.profile.displayName = !this.nameEdited && current.displayName === this.presetName() ? '' : current.displayName
     next.profile.sourceType = codex ? LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL : LLM_SOURCE_TYPE_OPENAI_COMPATIBLE
     next.profile.providerPresetId = preset?.id ?? ''
+    // A temporary provider change in an existing draft must not upgrade a legacy connection.
+    if (preset?.id === 'glm-cn' && (!this.savedConnection || this.savedGlmGeneral)) next.profile.glmGeneral = true
     next.profile.baseUrl = preset?.baseUrl ?? ''
     next.profile.capabilities.responses = preset?.responses ?? codex
     next.profile.capabilities.imageInput = preset?.imageInput ?? codex
@@ -561,6 +565,7 @@ export struct KomaTranslationSourcesContent {
       LlmCheckHistory.save(this.context(), source, receipts)
       if (this.editorCurrent(id, lifetime)) {
         this.savedConnection = true
+        this.savedGlmGeneral = source.profile.glmGeneral === true
         this.savedCheckIdentity = LlmCheckHistory.identity(source)
       }
       const identity = source.apiKey && LlmQuota.supported(source.profile.providerPresetId) ? LlmQuotaCache.identity(source) : ''

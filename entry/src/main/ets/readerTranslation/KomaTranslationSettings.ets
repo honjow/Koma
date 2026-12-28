@@ -8,7 +8,7 @@ import { buffer } from '@kit.ArkTS'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { COMIC_VISUAL_ROUTE_KOHARU, KoharuServerEndpoint } from './settings/KoharuServerEndpoint'
 import { KomaTranslationLlmSource } from './KomaTranslationLlmSource'
-import { allowsKeylessLlmSource, supportsMangaTranslation, LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from './model/LlmSourceProfile'
+import { LlmSourceProfile, allowsKeylessLlmSource, supportsMangaTranslation, LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL } from './model/LlmSourceProfile'
 import { CodexOAuthTokenSet } from './model/CodexOAuth'
 import { CodexOAuthTokenCodec, CODEX_OAUTH_TOKEN_STORE_MAX_CHARS } from './services/CodexOAuthTokenCodec'
 import { MAX_LLM_SOURCE_PROFILES, MAX_LLM_SOURCE_PROFILE_STORE_CHARS } from './services/LlmSourceProfileContract'
@@ -316,6 +316,33 @@ export class KomaTranslationSettings {
     return KomaTranslationSettings.enqueueSave(next, false, true)
   }
 
+  // Compare the exact connection that failed, not the translation configuration or a shared host.
+  static glmSwitchCurrent(snapshot: KomaTranslationSettingsSnapshot, expected: LlmSourceProfile, model: string): boolean {
+    const source = snapshot.llmSources.find(item => item.profile.sourceProfileId === expected.sourceProfileId)
+    return !!source && source.apiKey.trim().length > 0 && source.profile.sourceRevision === expected.sourceRevision &&
+      source.profile.createdAt === expected.createdAt && source.profile.updatedAt === expected.updatedAt &&
+      source.profile.requestIdentity() === expected.requestIdentity() &&
+      LlmModelRoutes.canSwitchGlm(expected, model) && LlmModelRoutes.canSwitchGlm(source.profile, model)
+  }
+
+  // A confirmed change owns only this connection's generation route. Re-read inside the
+  // writer queue so no credentials, restrictions or other consumers are copied from a stale draft.
+  static switchGlmGeneral(expected: LlmSourceProfile, model: string, stillCurrent: () => boolean): Promise<boolean> {
+    const profile = expected.copy()
+    const task = KomaTranslationSettings.writes.then(async (): Promise<boolean> => {
+      const current = await KomaTranslationSettings.read()
+      if (!stillCurrent() || !KomaTranslationSettings.glmSwitchCurrent(current, profile, model)) return false
+      const source = current.llmSources.find(item => item.profile.sourceProfileId === profile.sourceProfileId)!
+      source.profile.glmGeneral = true
+      source.profile.sourceRevision++
+      source.profile.updatedAt = Date.now()
+      await KomaTranslationSettings.commit(current, true, stillCurrent)
+      return true
+    })
+    KomaTranslationSettings.writes = task.then((): void => {}, (): void => {})
+    return task
+  }
+
   private static enqueueSave(next: KomaTranslationSettingsSnapshot, preserveSources: boolean,
     preserveConfigurations: boolean = false, expectedIdentity: string = ''): Promise<void> {
     const draft = next.copy()
@@ -324,6 +351,11 @@ export class KomaTranslationSettings {
       if (expectedIdentity.length > 0 && current.configurationIdentity() !== expectedIdentity) {
         throw new Error('comic_translation_configurations_changed')
       }
+      // A queued editor save may have read the registry just before a confirmed route change.
+      if (preserveConfigurations && draft.revision !== current.revision &&
+        current.llmSources.some(item => item.profile.glmGeneral &&
+          !draft.llmSources.some(next => next.profile.sourceProfileId === item.profile.sourceProfileId &&
+            next.profile.glmGeneral))) throw new Error('reader_translation_configuration_changed')
       // Keep the stored sources for credential merging when saveSources replaces the list on current.
       const storedSources = current.llmSources
       const value = preserveConfigurations ? current : draft
@@ -336,6 +368,9 @@ export class KomaTranslationSettings {
       for (const source of value.llmSources) {
         const existing = storedSources.find((item: KomaTranslationLlmSource): boolean =>
           item.profile.sourceProfileId === source.profile.sourceProfileId)
+        // A retained editor may predate the switch. Only switchGlmGeneral upgrades an existing GLM ID.
+        if (preserveConfigurations && existing?.profile.providerPresetId === 'glm-cn' &&
+          source.profile.providerPresetId === 'glm-cn') source.profile.glmGeneral = existing.profile.glmGeneral
         if (source.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL &&
           existing?.profile.sourceType === LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL) {
           source.codexTokens = existing.codexTokens
@@ -402,7 +437,8 @@ export class KomaTranslationSettings {
   }
 
   /** @throws 配置校验、随机标识、摘要或安全存储写入失败时向调用方传播。 */
-  private static async commit(value: KomaTranslationSettingsSnapshot, advanceRevision: boolean): Promise<void> {
+  private static async commit(value: KomaTranslationSettingsSnapshot, advanceRevision: boolean,
+    stillCurrent?: () => boolean): Promise<void> {
     KomaTranslationSettings.validate(value)
     const root = await KomaTranslationSettings.readAsset()
     const previous = root === null ? null : KomaTranslationSettings.manifest(KomaTranslationSettings.text(root))
@@ -428,6 +464,8 @@ export class KomaTranslationSettings {
         await KomaTranslationSettings.writeAsset(KomaTranslationSettings.chunkAlias(manifest.id, index),
           bytes.slice(index * 1024, Math.min(bytes.byteLength, (index + 1) * 1024)))
       }
+      // The chapter binding is stored separately and can change while staging encrypted chunks.
+      if (stillCurrent && !stillCurrent()) throw new Error('reader_translation_configuration_changed')
       await KomaTranslationSettings.writeAsset(TRANSLATION_ASSET_ALIAS,
         KomaTranslationSettings.bytes(JSON.stringify(manifest)))
     } catch (_error) {

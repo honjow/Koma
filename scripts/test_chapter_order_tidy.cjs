@@ -536,8 +536,10 @@ function workbenchRuntime(extra = []) {
 }
 
 test('workbench keeps one delayed analysis across tabs and preserves manual edits and route identity', async () => {
-  const { js, workbench, appStrings } = workbenchRuntime()
+  const { js, workbench, appStrings } = workbenchRuntime(['offerGlmSwitch', 'switchGlm'])
   const requests = []
+  const prompts = []
+  let switches = 0
   let binding = { sourceProfileId: 'bound-source', modelId: 'bound-model', reasoningEffort: 'low' }
   let bindingRevision = 0
   const profile = { sourceProfileId: 'bound-source', sourceRevision: 1, requestIdentity: () => 'bound-source@1' }
@@ -549,7 +551,18 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
       load: () => binding, bindingProblem: () => '', routeHint: () => undefined,
       isCurrent: (_context, selected, revision) => selected === binding && revision === bindingRevision,
     },
-    KomaTranslationSettings: { load: async () => ({ llmSources: [{ profile }] }) },
+    canOfferGlmSwitch: error => error.codes?.[0] === 'http_429_glm_1113',
+    chapterOrderHttpErrorText: code => code, komaAlertOptions: options => options,
+    KomaTranslationSettings: {
+      load: async () => ({ llmSources: [{ profile }] }), glmSwitchCurrent: () => true,
+      switchGlmGeneral: async (expected, model, current) => {
+        assert.equal(expected, profile)
+        assert.equal(model, binding.modelId)
+        assert.ok(current())
+        switches++
+        return true
+      },
+    },
     DiagnosticLogger: { info() {}, error() {} },
     requestChapterOrderSuggestion: (_context, snapshot, _profile, model, _hint, options) =>
       new Promise((resolve, reject) => requests.push({ snapshot, model, options, resolve, reject })),
@@ -652,6 +665,38 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
   assert.equal(ui.noSuggestion, '')
   assert.equal(ui.catalogProblem, 'chapter_order_stale')
   assert.equal(ui.draft.overrides['4'].category, 'celebration')
+
+  current = catalog
+  ui.catalogEditable = true
+  ui.route.visible = true
+  ui.getUIContext = () => ({ showAlertDialog: options => prompts.push(options) })
+  const draft = ui.draft
+  const deny = async () => {
+    const before = requests.length
+    const pending = ui.analyze()
+    await Promise.resolve()
+    requests[before].reject({ codes: ['http_429_glm_1113'] })
+    await pending
+    assert.equal(requests.length, before + 1)
+    return prompts.pop()
+  }
+  const canceled = await deny()
+  canceled.primaryButton.action()
+  assert.equal(switches, 0)
+  const late = await deny()
+  bindingRevision++
+  late.secondaryButton.action()
+  assert.equal(switches, 0)
+  const confirmed = await deny()
+  const count = requests.length
+  confirmed.secondaryButton.action()
+  await Promise.resolve()
+  assert.equal(switches, 1)
+  assert.equal(requests.length, count)
+  assert.equal(ui.analysisError, '')
+  assert.equal(ui.draft, draft)
+  await deny() // Only another deliberate tap can send a new request.
+  assert.equal(requests.length, count + 1)
 })
 
 test('manual draft, empty undo and native drag publish coherent rows on their own clocks', () => {

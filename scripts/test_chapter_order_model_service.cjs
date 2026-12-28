@@ -788,6 +788,56 @@ test('chapter analysis distinguishes only documented GLM status/code pairs witho
   assert.equal(transport.calls.length, 0)
 })
 
+test('GLM switches only for verified legacy billing denial and sends one request per analysis', async () => {
+  resetState()
+  const chat = 'https://open.bigmodel.cn/api/paas/v4'
+  const general = 'https://open.bigmodel.cn/api/v1/responses'
+  const profile = sourceProfile({ chat: true, baseUrl: chat })
+  profile.providerPresetId = 'glm-cn'
+  const snapshot = snapshotFixture()
+  const call = async (model, status, result, reasoningEffort) => {
+    settingsState.sources = [storedSource(profile.copy())]
+    networkState.response = { responseCode: status, result, header: {} }
+    const before = networkState.requests.length
+    const request = service.requestChapterOrderSuggestion({}, snapshot, profile, model, undefined, { reasoningEffort })
+    let offer = false
+    if (status === 200) assert.deepEqual((await request).operations, [])
+    else await assert.rejects(request, error => {
+      offer = service.canOfferGlmSwitch(error, profile, model)
+      return true
+    })
+    assert.equal(networkState.requests.length, before + 1)
+    const { url, options } = networkState.requests[before]
+    assert.equal(options.header.Authorization, 'Bearer api-key-secret')
+    return { url, wire: JSON.parse(options.extraData), offer }
+  }
+  const denial = '{"error":{"code":1113}}'
+  const legacy = await call('glm-5.4', 429, denial, 'none')
+  assert.equal(legacy.offer, true)
+  assert.equal(legacy.url, chat + '/chat/completions')
+  assert.equal(legacy.wire.reasoning_effort, 'none')
+  for (const body of ['{}', '{"error":{"code":1302}}', '{"error":{"message":"1113"}}']) {
+    assert.equal((await call('glm-5.4', 429, body)).offer, false)
+  }
+  assert.equal((await call('glm-5.4', 400, denial)).offer, false)
+  assert.equal((await call('glm-5.4-beta', 429, denial)).offer, false)
+  profile.glmGeneral = true
+  for (const effort of [undefined, 'none', 'high']) {
+    const { url, wire } = await call('glm-5.4', 200, responsesJson('{"operations":[]}'), effort)
+    assert.equal(url, general)
+    assert.ok(wire.input && !wire.messages && !('max_output_tokens' in wire))
+    assert.deepEqual(wire.reasoning, effort ? { effort } : undefined)
+  }
+  const denied = await call('glm-4.7', 429, denial)
+  assert.equal(denied.url, general)
+  assert.equal(denied.offer, false)
+  assert.equal((await call('glm-5.4-beta', 429, denial)).url, chat + '/chat/completions')
+  profile.providerPresetId = ''
+  const custom = await call('glm-5.4', 429, denial)
+  assert.equal(custom.url, chat + '/chat/completions')
+  assert.equal(custom.offer, false)
+})
+
 test('GLM notices show the localized reason, HTTP status and verified provider number together', () => {
   for (const [locale, expected] of [
     ['system-default', 'Invalid parameter value (HTTP 400, Zhipu 1214)'],

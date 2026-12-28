@@ -1,7 +1,18 @@
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
 import type { LlmSourceProfile } from './LlmSourceProfile'
-import { useResponses } from '../network/OpenAiEndpoint'
+import { GLM_CHAT_BASE_URL, GLM_RESPONSES_BASE_URL, useResponses } from '../network/OpenAiEndpoint'
+
+export interface LlmGenerationRoute { api: string; baseUrl: string }
+
+// models.dev/providers/zhipuai/models, [api.responses] with the public /api/v1 base,
+// verified 2026-12-28. Exact IDs only. This is neither discovery nor a billing probe.
+const GLM_GENERAL_MODELS: string[] = [
+  'glm-4.5', 'glm-4.5-air', 'glm-4.5-flash', 'glm-4.5v', 'glm-4.6', 'glm-4.6v',
+  'glm-4.6v-flash', 'glm-4.6v-flashx', 'glm-4.7', 'glm-4.7-flash', 'glm-4.7-flashx',
+  'glm-5', 'glm-5-turbo', 'glm-5.1', 'glm-5.2', 'glm-5.3', 'glm-5.3-flash',
+  'glm-5.3-flashx', 'glm-5.3-flashx-legal', 'glm-5.4', 'glm-5v-turbo',
+]
 
 interface Modalities { input?: string[]; input_modalities?: string[]; output_modalities?: string[] }
 interface RouteEntry {
@@ -126,6 +137,27 @@ export class LlmModelRoutes {
   }
 
   static api(p: LlmSourceProfile, model: string, savedHint?: RouteHint): string {
+    return LlmModelRoutes.generation(p, model, savedHint).api
+  }
+
+  private static supportsGlmGeneral(p: LlmSourceProfile, model: string): boolean {
+    return p.providerPresetId === 'glm-cn' && p.baseUrl === GLM_CHAT_BASE_URL && GLM_GENERAL_MODELS.includes(model)
+  }
+
+  static canSwitchGlm(p: LlmSourceProfile, model: string): boolean {
+    return !p.glmGeneral && LlmModelRoutes.supportsGlmGeneral(p, model) && !p.modelDisabled(model) &&
+      LlmModelRoutes.api(p, model) === 'chat'
+  }
+
+  // Only generation changes base. Catalogs and credential checks always use the saved base URL.
+  static generation(p: LlmSourceProfile, model: string, savedHint?: RouteHint): LlmGenerationRoute {
+    if (p.glmGeneral && LlmModelRoutes.supportsGlmGeneral(p, model)) {
+      return { api: 'responses', baseUrl: GLM_RESPONSES_BASE_URL }
+    }
+    return { api: LlmModelRoutes.configuredApi(p, model, savedHint), baseUrl: p.baseUrl }
+  }
+
+  private static configuredApi(p: LlmSourceProfile, model: string, savedHint?: RouteHint): string {
     // A consumer may preserve its own selected route across process restarts.
     // A later directory entry and the connection's configured APIs still win.
     const hint = LlmModelRoutes.catalogHint(p, model) ?? (savedHint?.id === model ? savedHint : undefined)

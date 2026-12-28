@@ -807,8 +807,8 @@ struct Index {
     .titleBar(this.chapterOrderTitleBarOptions(route))
     .bindToScrollable(route.chrome.managerScrollers)
     .dynamicHideTitleBar(this.compactDynamicHideTitleBar(route.chrome.hideManagerTitle, false, route.chrome.search.searchFocused))
-    .onShown((): void => { route.refreshBinding() })
-    .onHidden((): void => { this.chapterOrderMenu.close() })
+    .onShown((): void => { route.visible = true; route.refreshBinding() })
+    .onHidden((): void => { route.visible = false; this.chapterOrderMenu.close() })
     .onBackPressed((): boolean => {
       if (!route.chrome.searchExpanded) return route.interceptBack()
       this.toggleManagerCatalogSearch(route.chrome)

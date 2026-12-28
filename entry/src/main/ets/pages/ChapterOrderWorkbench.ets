@@ -35,9 +35,10 @@ import {
 } from '../model/ChapterOrderTidy'
 import { ChapterOrganizationDraft, chapterOrderLocalStore } from '../model/ChapterOrderLocalStore'
 import { KomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
+import type { LlmSourceProfile } from '../readerTranslation/model/LlmSourceProfile'
 import { ChapterOrderSettings } from '../readerTranslation/services/ChapterOrderSettings'
 import {
-  CHAPTER_ORDER_MAX_ENTRIES, ChapterOrderModelError, chapterOrderDoubtText, chapterOrderHttpErrorText,
+  CHAPTER_ORDER_MAX_ENTRIES, ChapterOrderModelError, canOfferGlmSwitch, chapterOrderDoubtText, chapterOrderHttpErrorText,
   requestChapterOrderSuggestion,
 } from '../readerTranslation/services/ChapterOrderModelService'
 import { komaAlertOptions, komaCustomDialogOptions, komaShowToast, komaToastOptions } from '../theme/KomaPopupOptions'
@@ -58,6 +59,7 @@ export class ChapterOrderWorkbenchRoute {
   requestRestore: () => void = () => {}
   interceptBack: () => boolean = () => false
   refreshBinding: () => void = () => {}
+  visible: boolean = false
   endAnalysis: () => void = () => {}
 
   readonly title: string
@@ -96,6 +98,7 @@ export struct ChapterOrderWorkbench {
   @Local private loadingBinding: boolean = true
   @Local private catalogProblem: string = ''
   @Local private noSuggestion: string = ''
+  @Local private switchingGlm: boolean = false
   @Local private analysisError: string = ''
   @Local private dirtyCount: number = 0
   @Local private issues: ChapterOrderMetricFindings = { jump: [], edition: [], noise: [], category: [] }
@@ -236,7 +239,7 @@ export struct ChapterOrderWorkbench {
   private get canEdit(): boolean { return this.catalogEditable }
 
   @Computed
-  private get canAnalyze(): boolean { return this.canEdit && !this.route.busy }
+  private get canAnalyze(): boolean { return this.canEdit && !this.route.busy && !this.switchingGlm }
 
   @Computed
   private get canDrag(): boolean {
@@ -648,6 +651,8 @@ export struct ChapterOrderWorkbench {
     this.route.busy = true
     const lifetime = this.lifetime
     const started = Date.now()
+    let requestedProfile: LlmSourceProfile | undefined
+    let requestedModel = ''
     let currentBindingCheck: (() => boolean) | undefined
     try {
       const context = this.context()
@@ -669,6 +674,8 @@ export struct ChapterOrderWorkbench {
         this.toast(this.analysisError)
         return
       }
+      requestedProfile = source.profile
+      requestedModel = binding.modelId
       const result = await requestChapterOrderSuggestion(context, draft, source.profile, binding.modelId,
         ChapterOrderSettings.routeHint(source, binding), {
           reasoningEffort: binding.reasoningEffort,
@@ -725,11 +732,51 @@ export struct ChapterOrderWorkbench {
       const code = currentBindingCheck !== undefined && !currentBindingCheck() ?
         'sourceChanged' : (error as ChapterOrderModelError).codes?.[0] ?? ''
       this.analysisError = this.errorText(code)
-      this.toast(this.analysisError)
       DiagnosticLogger.error('chapter_order', 'analysis_failed', 'elapsed_ms=' + String(Date.now() - started) +
         (code ? ' code=' + code : ''))
+      if (requestedProfile && currentBindingCheck && canOfferGlmSwitch(error as Error, requestedProfile, requestedModel)) {
+        const check = currentBindingCheck
+        const current = (): boolean => lifetime === this.lifetime && undoAtStart === this.undoRevision &&
+          this.route.visible && check() && this.catalogCurrent()
+        if (await this.offerGlmSwitch(requestedProfile, requestedModel, current)) return
+        if (!current()) return
+      }
+      this.toast(this.analysisError)
     } finally {
       if (lifetime === this.lifetime) this.route.busy = false
+    }
+  }
+
+  private async offerGlmSwitch(profile: LlmSourceProfile, model: string, current: () => boolean): Promise<boolean> {
+    try {
+      const registry = await KomaTranslationSettings.load(this.context())
+      if (!current() || !KomaTranslationSettings.glmSwitchCurrent(registry, profile, model)) return false
+      this.getUIContext().showAlertDialog(komaAlertOptions({
+        title: t('chapter_order_glm_switch'),
+        message: AppStrings.format('chapter_order_glm_switch_notice', profile.displayName),
+        autoCancel: true,
+        primaryButton: { value: t('common_cancel'), action: () => {} },
+        secondaryButton: { value: t('chapter_order_glm_switch'), action: () => {
+          void this.switchGlm(profile, model, current)
+        } },
+      }))
+      return true
+    } catch (_error) { return false } // Keep the original HTTP notice if the prompt is unavailable.
+  }
+
+  // Consent changes future calls only. Never replay a catalog or reset the workbench draft.
+  private async switchGlm(profile: LlmSourceProfile, model: string, current: () => boolean): Promise<void> {
+    if (this.switchingGlm || !current()) return
+    this.switchingGlm = true
+    try {
+      const saved = await KomaTranslationSettings.switchGlmGeneral(profile, model, current)
+      if (!current()) return
+      if (saved) this.analysisError = ''
+      this.toast(t(saved ? 'chapter_order_glm_switched' : 'chapter_order_binding_changed'))
+    } catch (_error) {
+      if (current()) this.toast(t('chapter_order_glm_switch_failed'))
+    } finally {
+      this.switchingGlm = false
     }
   }
 

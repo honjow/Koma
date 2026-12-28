@@ -22,7 +22,8 @@ export class LlmCheckHistory {
     const principal = LlmQuotaCache.identity(source)
     if (!principal) return ''
     const profile = source.profile
-    return JSON.stringify([principal, profile.sourceType, profile.accountIdentityHash, profile.capabilities])
+    const identity = JSON.stringify([principal, profile.sourceType, profile.accountIdentityHash, profile.capabilities])
+    return profile.glmGeneral ? identity + ':glm-general' : identity
   }
 
   static record(previous: CheckReceipt[], receipt: CheckReceipt): CheckReceipt[] {
