@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.honjow.koma",
     "vendor": "koma",
-    "versionCode": 46,
-    "versionName": "1.8.6",
+    "versionCode": 47,
+    "versionName": "1.8.7",
     "icon": "$media:app_icon_layered",
     "alternateIcons": [
       { "name": "lake", "icon": "$media:app_icon_lake_layered" },
