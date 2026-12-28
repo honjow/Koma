@@ -633,6 +633,17 @@ test('translation configuration serializes reads with atomic secure writes and r
   assert.equal(reopenedGlm.textSource().profile.displayName, 'Renamed')
   assert.deepEqual(reopenedGlm.textSource().profile.disabledModelIds, ['glm-5'])
   assert.deepEqual(reopenedGlm.llmSources[1], saved.llmSources[1])
+
+  // The editor opened before the switch, then loaded the latest registry before replacing its row.
+  const retained = saved.textSource().copy()
+  retained.profile.displayName = 'Late rename'
+  retained.profile.sourceRevision = reopenedGlm.textSource().profile.sourceRevision + 1
+  reopenedGlm.llmSources[0] = retained
+  await Store.saveSources({}, reopenedGlm)
+  const renamed = await Store.load({})
+  assert.equal(renamed.textSource().profile.displayName, 'Late rename')
+  assert.equal(routing.api(renamed.textSource().profile, renamed.apiModel), 'responses')
+  assert.deepEqual(renamed.llmSources[1], saved.llmSources[1])
 })
 
 test('model no-progress failure destroys transport and removes only its incomplete file', async () => {
