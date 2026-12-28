@@ -525,7 +525,7 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
   const controllerSource = source.slice(0, source.indexOf('\n  @Builder')).replace('struct ChapterOrderWorkbench', 'class ChapterOrderWorkbench')
   const ast = ts.createSourceFile('workbench.ts', controllerSource, ts.ScriptTarget.ES2020, true)
   const controller = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'ChapterOrderWorkbench')
-  const methods = new Set(['offerGlmSwitch', 'switchGlm', 'canEdit', 'canAnalyze', 'analyze', 'saveChapter', 'move', 'undoDraft', 'catalogCurrent',
+  const methods = new Set(['refreshBinding', 'publishGlmFailure', 'offerGlmSwitch', 'switchGlm', 'canEdit', 'canAnalyze', 'analyze', 'saveChapter', 'move', 'undoDraft', 'catalogCurrent',
     'invalidateAnalysis', 'retireSuggestions', 'errorText', 'rebuild', 'updateCards'])
   const sourceMethods = controller.members.filter(member => methods.has(member.name?.getText(ast)))
     .map(member => member.getText(ast).replace(/^@Computed\s+/, '')).join('\n')
@@ -537,7 +537,7 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
   let switches = 0
   let binding = { sourceProfileId: 'bound-source', modelId: 'bound-model', reasoningEffort: 'low' }
   let bindingRevision = 0
-  const profile = { sourceProfileId: 'bound-source', sourceRevision: 1, requestIdentity: () => 'bound-source@1' }
+  let profile = { sourceProfileId: 'bound-source', sourceRevision: 1, requestIdentity: () => 'bound-source@1' }
   const deps = {
     ...tidy, ...workbench, AppStrings: appStrings, t: appStrings.get,
     chapterOrderDoubtText: value => value ?? '',
@@ -549,7 +549,8 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
     canOfferGlmSwitch: error => error.codes?.[0] === 'http_429_glm_1113',
     chapterOrderHttpErrorText: code => code, komaAlertOptions: options => options,
     KomaTranslationSettings: {
-      load: async () => ({ llmSources: [{ profile }] }), glmSwitchCurrent: () => true,
+      load: async () => ({ llmSources: [{ profile }] }),
+      glmSwitchCurrent: (registry, expected) => registry.llmSources[0].profile.sourceRevision === expected.sourceRevision,
       switchGlmGeneral: async (expected, model, current) => {
         assert.equal(expected, profile)
         assert.equal(model, binding.modelId)
@@ -574,7 +575,7 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
   Object.assign(ui, {
     route: { busy: false, catalog, currentCatalog: () => current, chrome: { tabs } },
     saved, draft: saved, editBase: saved, snapshot, rowSlots,
-    catalogEditable: true, modelProblem: '', loadingBinding: false, lifetime: 1, undoRevision: 0,
+    catalogEditable: true, modelProblem: '', loadingBinding: false, lifetime: 1, undoRevision: 0, bindingRead: 0,
     moves: [], manuallyMoved: new Set(), manual: new Map(), chosen: [], cards: [], proposalRevision: 0,
     editing: { id: '4' },
     context: () => ({}),
@@ -675,18 +676,103 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
     assert.equal(requests.length, before + 1)
     return prompts.pop()
   }
+  const messages = []
+  ui.toast = message => messages.push(message)
+  const shown = async () => {
+    ui.route.visible = true
+    const sent = requests.length
+    await Promise.all([ui.refreshBinding(), ui.refreshBinding()])
+    assert.equal(requests.length, sent)
+  }
+  const covered = async () => {
+    const pending = deny()
+    ui.route.visible = false
+    assert.equal(await pending, undefined)
+    assert.equal(ui.analysisError, '')
+  }
+
+  // A new Key was saved while Settings covered the route, before the old reply arrived.
+  const oldKey = ui.analyze()
+  await Promise.resolve()
+  ui.route.visible = false
+  profile = { ...profile, sourceRevision: 2 }
+  await shown()
+  requests.at(-1).reject({ codes: ['http_429_glm_1113'] })
+  await oldKey
+  assert.equal(ui.analysisError, 'chapter_order_binding_changed')
+  assert.deepEqual(messages, ['chapter_order_binding_changed'])
+  assert.equal(prompts.length, 0)
+
+  await covered()
+  const load = deps.KomaTranslationSettings.load
+  deps.KomaTranslationSettings.load = async () => { throw Error('read failed') }
+  await shown()
+  assert.equal(ui.analysisError, 'chapter_order_settings_load_failed')
+  assert.equal(ui.modelProblem, '')
+  assert.equal(ui.canAnalyze, true)
+  assert.equal(prompts.length, 0)
+  deps.KomaTranslationSettings.load = load
+  await shown()
+  await shown()
+  assert.equal(prompts.length, 1)
+  const returned = prompts.pop()
+  returned.cancel()
+  await shown()
+  assert.equal(prompts.length, 0)
+  returned.secondaryButton.action()
+  assert.equal(switches, 0)
+  profile = { ...profile, sourceRevision: profile.sourceRevision + 1 }
+  await shown()
+  assert.equal(ui.analysisError, '', 'dismissed billing error must not follow a new Key')
+
+  await covered()
+  profile = { ...profile, sourceRevision: profile.sourceRevision + 1 }
+  await shown()
+  assert.equal(ui.analysisError, 'chapter_order_binding_changed')
+  await covered()
+  bindingRevision++
+  await shown()
+  assert.equal(ui.analysisError, 'chapter_order_binding_changed')
+  await covered()
+  current = { ...catalog, chapters: rows.slice(1) }
+  await shown()
+  assert.equal(ui.catalogEditable, false)
+  current = catalog
+  ui.catalogEditable = true
+  await covered()
+  ui.invalidateAnalysis()
+  await shown()
+  assert.equal(prompts.length, 0)
+  assert.equal(ui.analysisError, '')
+
   const canceled = await deny()
   canceled.primaryButton.action()
+  await shown()
+  assert.equal(ui.analysisError, 'http_429_glm_1113')
+  ui.route.visible = false
+  binding = { ...binding, modelId: 'another-model' }
+  bindingRevision++
+  await shown()
+  assert.ok(ui.modelLabel.endsWith(binding.modelId))
+  assert.equal(ui.analysisError, '', 'a dismissed denial still belongs to the original model')
+  assert.equal(prompts.length, 0)
   assert.equal(switches, 0)
   const late = await deny()
   bindingRevision++
   late.secondaryButton.action()
   assert.equal(switches, 0)
-  const confirmed = await deny()
+  const replaced = await deny()
+  await covered()
+  await shown()
+  replaced.secondaryButton.action()
+  assert.equal(switches, 0)
+  const confirmed = prompts.pop()
   const count = requests.length
   confirmed.secondaryButton.action()
   await Promise.resolve()
   assert.equal(switches, 1)
+  await shown()
+  assert.equal(prompts.length, 0)
   assert.equal(requests.length, count)
   assert.equal(ui.analysisError, '')
   assert.equal(ui.draft, draft)

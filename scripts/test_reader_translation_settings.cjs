@@ -125,7 +125,7 @@ test('successful Codex login refreshes source state even if the success toast fa
     { warn(_category, event) { if (event === 'codex_login_failed') events.push('logged') }, errorSummary: () => 'error' }, { format: key => key }, key => key, options => options)
   const subject = new exports.Subject()
   Object.assign(subject, { busy: false, codexLoginBusy: false, editorLifetime: 1,
-    editing: { profile: { sourceProfileId: 'source' } }, saveSource: async () => true, editorCurrent: () => true,
+    editing: { profile: { sourceProfileId: 'source', sourceRevision: 1 } }, saveSource: async () => true, editorCurrent: () => true,
     openCodexLoginPage() {}, context: () => ({}), load: async () => { events.push('sources') },
     loadCodexAccount: async () => { events.push('account') },
     getUIContext: () => ({ getPromptAction: () => ({ showToast(options) { prompts.push(options.message); throw Error('toast unavailable') } }) }) })
@@ -231,7 +231,7 @@ test('an in-flight source save or deletion retains its original identity after l
     const editor = new output.Editor()
     editor.probes = new Map()
     editor.validDraft = () => true
-    editor.active = true; editor.editorShown = true; editor.editorLifetime = 1; editor.busy = false
+    editor.active = true; editor.editorShown = true; editor.editorLifetime = 1; editor.busy = false; editor.savedConnection = true
     editor.editing = { ...profile('original'), copy: () => profile('original') }
     editor.context = () => ({}); editor.load = async () => {}; editor.toast = () => assert.fail('unexpected error')
     editor.getUIContext = () => ({})
@@ -622,6 +622,86 @@ test('translation configuration serializes reads with atomic secure writes and r
   assert.equal(renamed.textSource().profile.displayName, 'Late rename')
   assert.equal(routing.api(renamed.textSource().profile, renamed.apiModel), 'responses')
   assert.deepEqual(renamed.llmSources[1], saved.llmSources[1])
+
+  // Both editors read before the other connection opted in. Only the overlapping row conflicts.
+  const edit = renamed.copy()
+  const a = edit.llmSources[0].profile, b = renamed.llmSources[1].profile
+  const renameA = { id: a.sourceProfileId, revision: a.sourceRevision }
+  a.displayName = 'Independent'
+  a.sourceRevision++
+  const [changed] = await Promise.all([change(b), Store.saveSources({}, edit, renameA)])
+  assert.equal(changed, true)
+  await assert.rejects(Store.saveSources({}, edit, { id: b.sourceProfileId, revision: b.sourceRevision }),
+    /configuration_changed/)
+  const parallel = await Store.load({})
+  assert.equal(parallel.textSource().profile.displayName, 'Independent')
+  assert.equal(parallel.llmSources[1].profile.glmGeneral, true)
+  assert.equal(parallel.llmSources[1].apiKey, 'second')
+  assert.equal(parallel.configurationIdentity(), saved.configurationIdentity())
+  assert.equal(parallel.textSource().apiKey, 'offline-test')
+
+  await Store.save({}, staleForm)
+  // Exercise login/logout through the editor and the actual secure writer. Substitute only
+  // device authorization, platform UI and quota I/O. Never lend the editor a stored token.
+  const secrets = moduleFrom('readerTranslation/services/LlmSourceSecretStore.ets', {
+    '../KomaTranslationSettings': settings, './CodexOAuthTokenCodec': tokenCodec,
+  }).LlmSourceSecretStore
+  const endpoints = moduleFrom('readerTranslation/network/OpenAiEndpoint.ets', {})
+  const presets = moduleFrom('readerTranslation/model/LlmProviderPresets.ets', { '../network/OpenAiEndpoint': endpoints })
+  const methods = connectionEditorMethods(['open','load','saveSource','deleteSource','editorCurrent','isCodexSource',
+    'startCodexLogin','logoutCodex','isPreset','chooseProvider','edit','validDraft','canSave','presetName','providerName',
+    'resetQuota','resetCatalog','stopProbe','hasQuota'])
+  const deps = { ...source, ...profile, ...contract, ...endpoints, ...presets, KomaTranslationSettings: Store,
+    LlmSourceSecretStore: secrets, LlmCheckHistory: historyStore().api, t: key => key,
+    ExperimentalCodexOAuthService: { requestDeviceCode: async () => ({}),
+      completeSourceDeviceLogin: (context, id) => secrets.saveCodexTokens(context, id, tokens) },
+    LlmQuota: { supported: () => false }, LlmQuotaCache: { write: async () => {}, saveConnection() {} },
+    ComicTranslationCodexUsageService: { clearCachedSource: async () => {} }, openKomaBlockingLoading: async () => () => {} }
+  const code = ts.transpileModule(`class Editor { ${methods} }`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText
+  const Editor = new Function(...Object.keys(deps), code + ';return Editor')(...Object.values(deps))
+  const openEditor = async () => {
+    const form = Object.assign(new Editor(), { active: true, editorLifetime: 0, probes: new Map(), context: () => ({}),
+      titleAction: { page: 'connection', refresh() {} }, openCodexLoginPage() {}, loadCodexAccount: async () => {},
+      getUIContext: () => ({ getFocusController: () => ({ clearFocus() {} }) }), closeEditor() {}, toast() {} })
+    await form.load()
+    form.open(form.settings.textSource())
+    return form
+  }
+  const form = await openEditor()
+  await form.startCodexLogin()
+  assert.ok((await Store.load({})).textSource().codexTokens)
+  form.edit('name', 'After login')
+  assert.equal(await form.saveSource(false), true)
+  const staleEditor = await openEditor()
+  await form.logoutCodex()
+  form.edit('name', 'After logout')
+  form.editing.profile.disabledModelIds = ['disabled-model']
+  assert.equal(await form.saveSource(false), true)
+  staleEditor.edit('name', 'Other draft')
+  assert.equal(await staleEditor.saveSource(false), false)
+  await staleEditor.deleteSource()
+  const kept = (await Store.load({})).textSource()
+  assert.equal(kept.profile.displayName, 'After logout')
+  assert.equal(kept.profile.modelDisabled('disabled-model'), true)
+  await form.startCodexLogin()
+  await form.logoutCodex()
+  assert.equal((await Store.load({})).textSource().codexTokens, '')
+  form.chooseProvider(presets.findLlmProviderPreset('glm-cn'))
+  assert.equal(form.editing.apiKey, '')
+  form.edit('key', 'new-local')
+  assert.equal(form.validDraft(), true)
+  assert.equal(await form.saveSource(false), true, 'logout then switch to GLM in the same editor')
+  const changedProvider = (await Store.load({})).textSource()
+  assert.equal(changedProvider.apiKey, 'new-local')
+  assert.equal(changedProvider.codexTokens, '')
+  assert.equal(changedProvider.profile.accountIdentityHash, '')
+  form.chooseProvider(undefined, true)
+  assert.equal(form.editing.apiKey, '')
+  await form.startCodexLogin()
+  assert.ok((await Store.load({})).textSource().codexTokens)
+  await form.logoutCodex()
+  await form.deleteSource()
+  assert.equal((await Store.load({})).textSource(), null)
 })
 
 test('model no-progress failure destroys transport and removes only its incomplete file', async () => {
@@ -1398,6 +1478,22 @@ test('local test results survive a restart, stay with the tested endpoint and ne
   assert.deepEqual(next.read({}, {...source, apiKey:'new-key'}), [])
   next.clear({}, 'a')
   assert.deepEqual(next.read({},source), [])
+
+  const { LlmSourceProfile } = moduleFrom('readerTranslation/model/LlmSourceProfile.ets', { '@kit.ArkTS': {} })
+  const glm = { apiKey: 'never-store', profile: Object.assign(new LlmSourceProfile(), {
+    sourceProfileId: 'glm', providerPresetId: 'glm-cn', baseUrl: 'https://open.bigmodel.cn/api/paas/v4' }) }
+  glm.profile.capabilities.chatCompletions = true
+  const chat = { ...trial, model: 'glm-4-flash' }, moved = { ...trial, model: 'glm-5.4' }
+  const all = [connection, chat, moved]
+  api.save({}, glm, all)
+  glm.profile.glmGeneral = true
+  const reopened = historyStore(disk).api
+  assert.deepEqual(reopened.read({}, glm), [connection, chat])
+  reopened.save({}, glm, all)
+  assert.doesNotMatch(disk.get('glm'), /never-store|bigmodel|https:/)
+  assert.deepEqual(historyStore(disk).api.read({}, glm), all)
+  glm.profile.glmGeneral = false
+  assert.deepEqual(api.read({}, glm), [connection, chat])
 })
 
 test('quota countdown is relative and local timestamps obey clock preference independently of language', () => {

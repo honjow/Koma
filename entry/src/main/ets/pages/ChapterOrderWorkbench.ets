@@ -30,9 +30,9 @@ import {
   normalizeChapterOrganizationOverrides, previewChapterOrderProposal, sameChapterIds,
 } from '../model/ChapterOrderTidy'
 import { ChapterOrganizationDraft, chapterOrderLocalStore } from '../model/ChapterOrderLocalStore'
-import { KomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
+import { KomaTranslationSettings, KomaTranslationSettingsSnapshot } from '../readerTranslation/KomaTranslationSettings'
 import type { LlmSourceProfile } from '../readerTranslation/model/LlmSourceProfile'
-import { ChapterOrderSettings } from '../readerTranslation/services/ChapterOrderSettings'
+import { ChapterOrderBinding, ChapterOrderSettings } from '../readerTranslation/services/ChapterOrderSettings'
 import {
   CHAPTER_ORDER_MAX_ENTRIES, ChapterOrderModelError, canOfferGlmSwitch, chapterOrderDoubtText, chapterOrderHttpErrorText,
   requestChapterOrderSuggestion,
@@ -41,6 +41,15 @@ import { komaAlertOptions, komaCustomDialogOptions, komaShowToast, komaToastOpti
 import { KomaChipSize } from '../theme/KomaChipSize'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { LayoutSafeAreaState, connectLayoutSafeArea } from '../state/LayoutSafeAreaState'
+
+// Route-local metadata only. Never retain the credential registry, request or chapter draft.
+interface GlmFailure {
+  profile: LlmSourceProfile
+  binding: ChapterOrderBinding
+  revision: number
+  switchable: boolean
+  displayed: boolean
+}
 
 const FILTER_EDGE_FADE = 34
 
@@ -123,6 +132,7 @@ export struct ChapterOrderWorkbench {
   private readonly onNativeMove: OnMoveHandler = (from: number, to: number): void => { this.drag(from, to) }
   private lifetime: number = 0
   private undoRevision: number = 0
+  private glmFailure?: GlmFailure
   private bindingRead: number = 0
   private focusTimer: number = -1
 
@@ -158,12 +168,13 @@ export struct ChapterOrderWorkbench {
 
   private invalidateAnalysis(): void {
     this.lifetime++
+    this.bindingRead++
+    this.glmFailure = undefined
     this.route.busy = false
   }
 
   aboutToDisappear(): void {
     this.invalidateAnalysis()
-    this.bindingRead++
     this.editSheet.requestClose()
     clearTimeout(this.focusTimer)
     this.route.endAnalysis = () => {}
@@ -182,8 +193,17 @@ export struct ChapterOrderWorkbench {
       const source = registry.llmSources.find(item => item.profile.sourceProfileId === binding.sourceProfileId)
       this.modelProblem = ChapterOrderSettings.bindingProblem(source, binding)
       this.modelLabel = source && binding.modelId ? source.profile.displayName + ' · ' + binding.modelId : ''
+      if (this.route.visible && this.glmFailure && !this.switchingGlm) this.publishGlmFailure(this.glmFailure, registry)
     } catch (_error) {
       if (id !== this.bindingRead) return
+      // A failed ownership check must not replace the current draft's analysis and retry controls.
+      if (this.glmFailure) {
+        if (this.route.visible) {
+          this.analysisError = t('chapter_order_settings_load_failed')
+          this.toast(this.analysisError)
+        }
+        return
+      }
       this.modelLabel = ''
       this.modelProblem = 'chapter_order_settings_load_failed'
     } finally {
@@ -466,6 +486,7 @@ export struct ChapterOrderWorkbench {
     if (!this.canEdit) return
     // An explicit undo also rejects an outstanding response to the discarded draft.
     this.undoRevision++
+    this.glmFailure = undefined
     this.noSuggestion = ''
     this.analysisError = ''
     this.moves = []
@@ -509,6 +530,7 @@ export struct ChapterOrderWorkbench {
       this.route.catalog.sourceId === current.sourceId &&
       createChapterOrderSnapshot(current.chapters, current).snapshotId === this.snapshot?.snapshotId) return true
     this.catalogEditable = false
+    this.glmFailure = undefined
     this.noSuggestion = ''
     this.analysisError = ''
     this.retireSuggestions()
@@ -534,11 +556,13 @@ export struct ChapterOrderWorkbench {
     const draft = chapterOrderDraftSnapshot(sourceSnapshot, baseline.orderedIds, baseline.overrides)
     this.noSuggestion = ''
     this.analysisError = ''
+    this.glmFailure = undefined
     this.route.busy = true
     const lifetime = this.lifetime
     const started = Date.now()
     let requestedProfile: LlmSourceProfile | undefined
-    let requestedModel = ''
+    let requestedBinding: ChapterOrderBinding | undefined
+    let requestedRevision = 0
     let currentBindingCheck: (() => boolean) | undefined
     try {
       const context = this.context()
@@ -561,7 +585,8 @@ export struct ChapterOrderWorkbench {
         return
       }
       requestedProfile = source.profile
-      requestedModel = binding.modelId
+      requestedBinding = binding
+      requestedRevision = revision
       const result = await requestChapterOrderSuggestion(context, draft, source.profile, binding.modelId,
         ChapterOrderSettings.routeHint(source, binding), {
           reasoningEffort: binding.reasoningEffort,
@@ -617,33 +642,57 @@ export struct ChapterOrderWorkbench {
       if (lifetime !== this.lifetime || undoAtStart !== this.undoRevision || !this.catalogCurrent()) return
       const code = currentBindingCheck !== undefined && !currentBindingCheck() ?
         'sourceChanged' : (error as ChapterOrderModelError).codes?.[0] ?? ''
-      this.analysisError = this.errorText(code)
       DiagnosticLogger.error('chapter_order', 'analysis_failed', 'elapsed_ms=' + String(Date.now() - started) +
         (code ? ' code=' + code : ''))
-      if (requestedProfile && currentBindingCheck && canOfferGlmSwitch(error as Error, requestedProfile, requestedModel)) {
-        const check = currentBindingCheck
-        const current = (): boolean => lifetime === this.lifetime && undoAtStart === this.undoRevision &&
-          this.route.visible && check() && this.catalogCurrent()
-        if (await this.offerGlmSwitch(requestedProfile, requestedModel, current)) return
-        if (!current()) return
+      if (requestedProfile && requestedBinding && (error as ChapterOrderModelError).codes?.[0] === 'http_429_glm_1113') {
+        this.glmFailure = { profile: requestedProfile, binding: requestedBinding, revision: requestedRevision,
+          switchable: canOfferGlmSwitch(error as Error, requestedProfile, requestedBinding.modelId), displayed: false }
+        // onShown refreshes the same binding after Settings. A covered page publishes nothing.
+        if (this.route.visible) await this.refreshBinding()
+        return
       }
+      this.analysisError = this.errorText(code)
       this.toast(this.analysisError)
     } finally {
       if (lifetime === this.lifetime) this.route.busy = false
     }
   }
 
-  private async offerGlmSwitch(profile: LlmSourceProfile, model: string, current: () => boolean): Promise<boolean> {
+  private publishGlmFailure(failure: GlmFailure, registry: KomaTranslationSettingsSnapshot): void {
+    if (!this.catalogCurrent()) return
+    const profile = failure.profile
+    const model = failure.binding.modelId
+    const active = registry.llmSources.find(item => item.profile.sourceProfileId === profile.sourceProfileId)
+    const matches = failure.switchable ? KomaTranslationSettings.glmSwitchCurrent(registry, profile, model) :
+      active !== undefined && active.profile.sourceRevision === profile.sourceRevision &&
+        active.profile.providerPresetId === profile.providerPresetId && active.profile.requestIdentity() === profile.requestIdentity()
+    if (!matches || !ChapterOrderSettings.isCurrent(this.context(), failure.binding, failure.revision)) {
+      this.glmFailure = undefined
+      // A late reply needs feedback. An already displayed error simply leaves with its binding.
+      this.analysisError = failure.displayed ? '' : t('chapter_order_binding_changed')
+      if (!failure.displayed) this.toast(this.analysisError)
+      return
+    }
+    this.analysisError = this.errorText('http_429_glm_1113')
+    if (failure.displayed) return
+    failure.displayed = true
+    if (!failure.switchable || !this.offerGlmSwitch(failure)) this.toast(this.analysisError)
+  }
+
+  private offerGlmSwitch(failure: GlmFailure): boolean {
+    // Closing the dialog retires its actions, not ownership of the inline error.
+    let dismissed = false
+    const dismiss = (): void => { dismissed = true }
+    const current = (): boolean => !dismissed && this.glmFailure === failure && this.route.visible &&
+      ChapterOrderSettings.isCurrent(this.context(), failure.binding, failure.revision) && this.catalogCurrent()
     try {
-      const registry = await KomaTranslationSettings.load(this.context())
-      if (!current() || !KomaTranslationSettings.glmSwitchCurrent(registry, profile, model)) return false
       this.getUIContext().showAlertDialog(komaAlertOptions({
         title: t('chapter_order_glm_switch'),
-        message: AppStrings.format('chapter_order_glm_switch_notice', profile.displayName),
-        autoCancel: true,
-        primaryButton: { value: t('common_cancel'), action: () => {} },
+        message: AppStrings.format('chapter_order_glm_switch_notice', failure.profile.displayName),
+        autoCancel: true, cancel: dismiss,
+        primaryButton: { value: t('common_cancel'), action: dismiss },
         secondaryButton: { value: t('chapter_order_glm_switch'), action: () => {
-          void this.switchGlm(profile, model, current)
+          if (!this.switchingGlm) void this.switchGlm(failure.profile, failure.binding.modelId, current).finally(dismiss)
         } },
       }))
       return true
@@ -657,7 +706,8 @@ export struct ChapterOrderWorkbench {
     try {
       const saved = await KomaTranslationSettings.switchGlmGeneral(profile, model, current)
       if (!current()) return
-      if (saved) this.analysisError = ''
+      this.glmFailure = undefined
+      this.analysisError = saved ? '' : t('chapter_order_binding_changed')
       this.toast(t(saved ? 'chapter_order_glm_switched' : 'chapter_order_binding_changed'))
     } catch (_error) {
       if (current()) this.toast(t('chapter_order_glm_switch_failed'))
