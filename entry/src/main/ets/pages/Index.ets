@@ -5106,7 +5106,7 @@ struct Index {
       pane === 'tracking' ||
       pane === 'backup' ||
       pane === 'storage' ||
-      pane === 'advanced' || pane === 'translation' || pane === 'llm-sources' || pane === 'chapter-order' || pane === 'enhancement-models' ||
+      pane === 'advanced' || pane === 'translation' || pane === 'llm-sources' || pane === 'chapter-order' || pane === 'text-ai' || pane === 'enhancement-models' ||
       pane === 'about' || pane === 'diagnostics') {
       return pane
     }
@@ -8811,7 +8811,8 @@ struct Index {
   private settingsPaneTitleScrollers(param: SettingsPaneRouteParam): Scroller[] {
     // Translation panes keep their own scroll position while a child covers them.
     // HDS uses that same list to derive the title material on entry and return.
-    return param.searchTarget || param.pane === 'translation' || param.pane === 'llm-sources' ? [param.scroller] : []
+    return param.searchTarget || param.pane === 'translation' || param.pane === 'llm-sources' ||
+      param.pane === 'text-ai' || param.pane === 'chapter-order' ? [param.scroller] : []
   }
 
   private settingsPaneTitleActions(param: SettingsPaneRouteParam): HdsNavigationMenuItemOptions[] {

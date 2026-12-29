@@ -250,9 +250,9 @@ export struct ChapterOrderWorkbench {
     const id = ++this.bindingRead
     try {
       const context = this.context()
-      const binding = ChapterOrderSettings.load(context)
       const registry = await KomaTranslationSettings.load(context)
       if (id !== this.bindingRead) return
+      const binding = ChapterOrderSettings.resolveEffectiveBinding(context)
       const source = registry.llmSources.find(item => item.profile.sourceProfileId === binding.sourceProfileId)
       this.checkRetry(source?.profile)
       this.modelProblem = ChapterOrderSettings.bindingProblem(source, binding)
@@ -752,7 +752,7 @@ export struct ChapterOrderWorkbench {
     let currentBindingCheck: (() => boolean) | undefined
     try {
       const context = this.context()
-      const binding = ChapterOrderSettings.load(context)
+      const binding = ChapterOrderSettings.resolveEffectiveBinding(context)
       const revision = ChapterOrderSettings.revision
       const bindingCurrent = (): boolean => ChapterOrderSettings.isCurrent(context, binding, revision)
       currentBindingCheck = bindingCurrent

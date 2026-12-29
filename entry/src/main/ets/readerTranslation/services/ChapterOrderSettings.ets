@@ -2,17 +2,14 @@ import { common } from '@kit.AbilityKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { writeAppTextFile } from '../../model/AppFileTextPersistence'
 import { KomaTranslationLlmSource } from '../KomaTranslationLlmSource'
-import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL, allowsKeylessLlmSource, isLlmReasoningEffort } from '../model/LlmSourceProfile'
+import { LLM_SOURCE_TYPE_CODEX_OAUTH_EXPERIMENTAL, allowsKeylessLlmSource } from '../model/LlmSourceProfile'
 import { LlmModelRoutes, RouteHint } from '../model/LlmModelRoutes'
 import { supportsChapterOrderModel } from './ChapterOrderModelService'
 import { LlmSourceProfileContract, MAX_LLM_MODEL_ID_CHARS } from './LlmSourceProfileContract'
+import { TextAiSettings, TextModelBinding, explicitEffort, sameTextBinding, textBinding } from './TextAiSettings'
 
-export interface ChapterOrderBinding {
-  sourceProfileId: string
-  modelId: string
-  sourceRevision?: number
-  routeHint?: RouteHint
-  reasoningEffort?: string
+export interface ChapterOrderBinding extends TextModelBinding {
+  useDefaultTextModel?: boolean
 }
 
 interface ChapterOrderSettingsDocument extends ChapterOrderBinding {
@@ -26,45 +23,48 @@ const MAX_BINDING_SIZE: number = 8192
 export class ChapterOrderSettings {
   private static revisionValue: number = 0
 
-  static get revision(): number { return ChapterOrderSettings.revisionValue }
+  static get revision(): number { return ChapterOrderSettings.revisionValue + TextAiSettings.revision }
 
   private static path(context: common.Context): string { return context.filesDir + '/chapter-order-settings.v1.json' }
 
+  static fromText(value: TextModelBinding): ChapterOrderBinding {
+    const normalized = textBinding(value)
+    const result: ChapterOrderBinding = { sourceProfileId: normalized.sourceProfileId, modelId: normalized.modelId }
+    if (normalized.sourceRevision !== undefined) result.sourceRevision = normalized.sourceRevision
+    if (normalized.routeHint) result.routeHint = normalized.routeHint
+    if (normalized.reasoningEffort) result.reasoningEffort = normalized.reasoningEffort
+    return result
+  }
+
   static load(context: common.Context): ChapterOrderBinding {
     const path = ChapterOrderSettings.path(context)
-    if (!fs.accessSync(path)) return { sourceProfileId: '', modelId: '' }
+    if (!fs.accessSync(path)) return { sourceProfileId: '', modelId: '', useDefaultTextModel: true }
     if (fs.statSync(path).size > MAX_BINDING_SIZE) throw new Error('chapter_order_settings_invalid')
     const value = JSON.parse(fs.readTextSync(path, { encoding: 'utf-8' })) as ChapterOrderSettingsDocument
     if (value?.version !== 1 || typeof value.sourceProfileId !== 'string' || typeof value.modelId !== 'string') {
       throw new Error('chapter_order_settings_invalid')
     }
-    const hint = value.routeHint
-    const validHint = hint !== undefined && hint !== null && hint.id === value.modelId &&
-      (hint.api === 'chat' || hint.api === 'responses' || hint.api === '') && typeof hint.textOnly === 'boolean'
-    const binding: ChapterOrderBinding = { sourceProfileId: value.sourceProfileId, modelId: value.modelId }
-    if (validHint && Number.isSafeInteger(value.sourceRevision)) {
-      binding.sourceRevision = value.sourceRevision
-      binding.routeHint = hint
-    }
-    const reasoningEffort = ChapterOrderSettings.explicitEffort(value.reasoningEffort)
-    if (reasoningEffort !== undefined) binding.reasoningEffort = reasoningEffort
+    const binding = ChapterOrderSettings.fromText(value)
+    // A partially configured v1 connection also belongs to the existing user.
+    binding.useDefaultTextModel = typeof value.useDefaultTextModel === 'boolean' ? value.useDefaultTextModel :
+      !binding.sourceProfileId && !binding.modelId
     return binding
   }
 
-  private static explicitEffort(value?: string): string | undefined {
-    return typeof value === 'string' && value.length > 0 && isLlmReasoningEffort(value) ? value : undefined
+  static resolveEffectiveBinding(context: common.Context): ChapterOrderBinding {
+    const saved = ChapterOrderSettings.load(context)
+    if (!saved.useDefaultTextModel) return saved
+    const effective = ChapterOrderSettings.fromText(TextAiSettings.load(context))
+    effective.useDefaultTextModel = true
+    return effective
   }
 
   /** The revision detects a same-session A → B → A change while a request waits. */
   static isCurrent(context: common.Context, selected: ChapterOrderBinding, revision: number): boolean {
     if (revision !== ChapterOrderSettings.revision) return false
     try {
-      const binding = ChapterOrderSettings.load(context)
-      return binding.sourceProfileId === selected.sourceProfileId && binding.modelId === selected.modelId &&
-        binding.sourceRevision === selected.sourceRevision && binding.routeHint?.api === selected.routeHint?.api &&
-        binding.routeHint?.textOnly === selected.routeHint?.textOnly &&
-        binding.routeHint?.contextLength === selected.routeHint?.contextLength &&
-        binding.reasoningEffort === selected.reasoningEffort
+      const binding = ChapterOrderSettings.resolveEffectiveBinding(context)
+      return binding.useDefaultTextModel === (selected.useDefaultTextModel ?? false) && sameTextBinding(binding, selected)
     } catch (_error) {
       return false
     }
@@ -72,9 +72,10 @@ export class ChapterOrderSettings {
 
   static save(context: common.Context, binding: ChapterOrderBinding): void {
     const document: ChapterOrderSettingsDocument = {
-      version: 1, sourceProfileId: binding.sourceProfileId, modelId: binding.modelId,
+      version: 1, useDefaultTextModel: binding.useDefaultTextModel,
+      sourceProfileId: binding.sourceProfileId, modelId: binding.modelId,
       sourceRevision: binding.sourceRevision, routeHint: binding.routeHint,
-      reasoningEffort: ChapterOrderSettings.explicitEffort(binding.reasoningEffort),
+      reasoningEffort: explicitEffort(binding.reasoningEffort),
     }
     writeAppTextFile(ChapterOrderSettings.path(context), JSON.stringify(document))
     ChapterOrderSettings.revisionValue++
@@ -85,17 +86,17 @@ export class ChapterOrderSettings {
     const routeHint = LlmModelRoutes.chapterOrderHint(profile, modelId)
     return { sourceProfileId: profile.sourceProfileId, modelId: modelId,
       sourceRevision: routeHint === undefined ? undefined : profile.sourceRevision, routeHint: routeHint,
-      reasoningEffort: ChapterOrderSettings.explicitEffort(reasoningEffort) }
+      reasoningEffort: explicitEffort(reasoningEffort) }
   }
 
-  static routeHint(source: KomaTranslationLlmSource, binding: ChapterOrderBinding): RouteHint | undefined {
+  static routeHint(source: KomaTranslationLlmSource, binding: TextModelBinding): RouteHint | undefined {
     return source.profile.sourceProfileId === binding.sourceProfileId &&
       source.profile.sourceRevision === binding.sourceRevision ? binding.routeHint : undefined
   }
 
   /** The selected route belongs to this consumer. A later catalog entry wins,
    * and a connection revision change invalidates the saved restriction. */
-  static bindingProblem(source: KomaTranslationLlmSource | undefined, binding: ChapterOrderBinding): string {
+  static bindingProblem(source: KomaTranslationLlmSource | undefined, binding: TextModelBinding): string {
     if (source && (binding.routeHint?.api || binding.routeHint?.textOnly) && source.profile.sourceRevision !== binding.sourceRevision &&
       !source.profile.modelDisabled(binding.modelId) && source.profile.capabilities.responses &&
       source.profile.capabilities.chatCompletions && !LlmModelRoutes.catalogHint(source.profile, binding.modelId)) {

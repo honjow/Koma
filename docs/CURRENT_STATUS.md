@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-28T20:27:16+08:00",
+  "updatedAt": "2026-12-29T09:41:31+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -13047,9 +13047,9 @@
       "priority": "P3（后续增强）",
       "kind": "active",
       "progressPhase": "verification",
-      "status": "长目录候选沿用 #511 阅读器，主机回放、签名构建及同签核对通过，真机由总管接续。237 在原候选上确认切换接口，冷启后主动分析成功。综合包保留原连接，取消连接菜单后正常返回，未再次分析。普通文本输入和其他 HTTP 400 原因待核。",
-      "updatedAt": "2026-12-28T20:27:16+08:00",
-      "stage": "v1.8.7 发版暂停，智谱修正已合入，长目录候选待真机核对",
+      "status": "文本 AI 1A 隔离候选已接入设置、章节继承和详情评论服务，消费界面与实机验证留到 1B。长目录候选沿用 #511 阅读器，主机回放、签名构建及同签核对通过，真机由总管接续。237 在原候选上确认切换接口，冷启后主动分析成功。综合包保留原连接，取消连接菜单后正常返回，未再次分析。普通文本输入和其他 HTTP 400 原因待核。",
+      "updatedAt": "2026-12-29T09:41:31+08:00",
+      "stage": "文本 AI 1A 离线验证。原记录：v1.8.7 发版暂停，智谱修正已合入，长目录候选待真机核对",
       "owner": "Root：入口与验收；DSH：模型请求",
       "dependencies": [],
       "relatedItems": [],
@@ -15876,6 +15876,15 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "text-ai-1a-20261229",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "at": "2026-12-29T09:41:31+08:00",
+      "kind": "verification",
+      "title": "文本 AI 默认模型与详情、评论服务",
+      "detail": "基于 1.8.7 的隔离候选。既有章节绑定保留，未配置时跟随默认。离线回放请求白名单、配置变化、评论映射、缓存淘汰与备份同步边界。详情与评论界面尚未接入，未操作设备。",
+      "evidence": ["docs/plans/active/ai-capabilities.md", "scripts/test_chapter_order_model_service.cjs"]
+    },
     {
       "id": "chapter-order-long-catalog-candidate-20261228",
       "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",

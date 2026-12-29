@@ -766,7 +766,9 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     } },
     './AppFileTextPersistence': { writeAppTextFile() {} },
     './AutomationStateEpoch': { beginAutomationRestore() {}, finishAutomationRestore() {}, resetGeneratedAutomationWork() {} },
-    '@kit.CoreFileKit': { fileIo: { accessSync: () => false } },
+    '@kit.CoreFileKit': { fileIo: {
+      accessSync: file => localFiles.has(file), readTextSync: file => localFiles.get(file),
+    } },
     './BusinessBackupExport': { exportLibraryBackup: directory => {
       const document = libraryPersistence.readLibraryBackupDocument(directory)
       return document === undefined ? undefined : JSON.stringify(document)
@@ -832,7 +834,16 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     } },
     '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {}, exception() {} } },
   })
-  const context = { filesDir: '/test' }
+  const context = { filesDir: '/test', cacheDir: '/test-cache' }
+  const privateFiles = new Map()
+  for (const [dir, names] of Object.entries(policy.deviceOnlyFiles)) {
+    for (const name of names) {
+      const filename = path.join(context[dir], name)
+      const value = JSON.stringify({ version: 1, sourceProfileId: 'local-only-ai', modelId: 'local-model' })
+      privateFiles.set(filename, value)
+      localFiles.set(filename, value)
+    }
+  }
   await ports['../sourceRuntime/SourceSubscriptionStorage'].saveSourceSubscriptionPreferences(context,
     { url: sourceIndexUrl, repositories: [{ url: sourceIndexUrl, lastUsedAt: 0 }] }, true, true)
   const service = new BackupService(context)
@@ -844,6 +855,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     assert.equal(notes[field], undefined)
   }
   const raw = await service.export(content)
+  assert(!raw.includes('local-only-ai') && !raw.includes('local-model'))
   const document = JSON.parse(raw)
   assert.equal(document.localChoices, undefined)
   assert.deepEqual(document.applicationSettings, await applicationSettings.exportApplicationSettings(context))
@@ -861,6 +873,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   // Restore into different local values so a missing import call cannot pass.
   stores.get('koma_app_preferences_v1')['app.language'] = 'destination'
   await service.import(raw)
+  for (const [file, value] of privateFiles) assert.equal(localFiles.get(file), value)
   assert(committed)
   assert.deepEqual(JSON.parse(JSON.stringify(restoredLibrarySnapshot)), JSON.parse(document.libraryStore))
   assert.deepEqual(restoredReadingSnapshot, JSON.parse(document.readingProgress))

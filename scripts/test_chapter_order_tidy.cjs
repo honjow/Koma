@@ -548,7 +548,7 @@ test('workbench keeps one delayed analysis across tabs and preserves manual edit
     chapterOrderDoubtText: value => value ?? '',
     ChapterOrderSettings: {
       get revision() { return bindingRevision },
-      load: () => binding, bindingProblem: () => '', routeHint: () => undefined,
+      resolveEffectiveBinding: () => binding, bindingProblem: () => '', routeHint: () => undefined,
       isCurrent: (_context, selected, revision) => selected === binding && revision === bindingRevision,
     },
     canOfferGlmSwitch: error => error.codes?.[0] === 'http_429_glm_1113',

@@ -17,9 +17,22 @@ import { ModelSourcesTitleAction } from './KomaTranslationSourcesContent'
 import { ConciseListRow } from './ui/ConciseListRow'
 import { LlmReasoningEffortRow } from './LlmReasoningEffortRow'
 import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
+import { TextAiSettings } from '../readerTranslation/services/TextAiSettings'
 
+@ObservedV2
+export class TextBindingChanges {
+  @Trace revision: number = 0
+}
+
+export const textBindingChanges = new TextBindingChanges()
+
+// The two settings routes share one picker, including disabled models and catalog ownership checks.
 @ComponentV2
 export struct ChapterOrderSettingsContent {
+  @Param defaultModel: boolean = false
+  @Event onOpenTextAi: () => void = () => {}
+  @Local private changes: TextBindingChanges = textBindingChanges
+  @Local private inherited: ChapterOrderBinding = { sourceProfileId: '', modelId: '' }
   @Param inModal: boolean = false
   @Event onModelPage: (page: ModelSourcesTitleAction) => void = () => {}
   @Event onOpenSources: () => void = () => {}
@@ -37,7 +50,7 @@ export struct ChapterOrderSettingsContent {
   aboutToAppear(): void { void this.reload() }
   aboutToDisappear(): void { this.epoch++ }
 
-  @Monitor('registry.revision')
+  @Monitor('registry.revision', 'changes.revision')
   private registryChanged(): void { void this.reload() }
 
   private async reload(): Promise<void> {
@@ -46,14 +59,16 @@ export struct ChapterOrderSettingsContent {
       const context = this.context()
       const registry = await KomaTranslationSettings.load(context)
       if (epoch !== this.epoch) return
-      this.binding = ChapterOrderSettings.load(context)
+      this.binding = this.defaultModel ? ChapterOrderSettings.fromText(TextAiSettings.load(context)) :
+        ChapterOrderSettings.load(context)
+      if (this.binding.useDefaultTextModel) this.inherited = ChapterOrderSettings.resolveEffectiveBinding(context)
       this.sources = registry.llmSources.filter((item: KomaTranslationLlmSource): boolean =>
         supportsChapterOrderModel(item.profile))
       this.failure = ''
       this.ready = true
     } catch (_error) {
       if (epoch !== this.epoch) return
-      this.failure = 'chapter_order_settings_load_failed'
+      this.failure = this.defaultModel ? 'text_ai_load_failed' : 'chapter_order_settings_load_failed'
       this.ready = false
     }
   }
@@ -75,7 +90,17 @@ export struct ChapterOrderSettingsContent {
   private save(next: ChapterOrderBinding): boolean {
     if (!this.ready) return false
     try {
-      ChapterOrderSettings.save(this.context(), next)
+      if (this.defaultModel) {
+        const prefs = TextAiSettings.load(this.context())
+        TextAiSettings.save(this.context(), { sourceProfileId: next.sourceProfileId, modelId: next.modelId,
+          sourceRevision: next.sourceRevision, routeHint: next.routeHint, reasoningEffort: next.reasoningEffort,
+          targetLanguage: prefs.targetLanguage, detailTranslateScope: prefs.detailTranslateScope })
+      } else {
+        next.useDefaultTextModel = next.useDefaultTextModel ?? false
+        if (next.useDefaultTextModel) this.inherited = ChapterOrderSettings.fromText(TextAiSettings.load(this.context()))
+        ChapterOrderSettings.save(this.context(), next)
+      }
+      this.changes.revision++
       this.binding = next
       this.failure = ''
       return true
@@ -102,6 +127,7 @@ export struct ChapterOrderSettingsContent {
     if (!this.ready || !source?.profile.capabilities.modelCatalog || ChapterOrderSettings.sourceProblem(source)) return
     const id = source.profile.sourceProfileId
     const revision = source.profile.sourceRevision
+    const selectionRevision = ChapterOrderSettings.revision
     const page = new ModelSourcesTitleAction()
     page.page = 'models'
     page.titleKey = 'llm_pick_model'
@@ -110,7 +136,8 @@ export struct ChapterOrderSettingsContent {
     page.selectedModel = this.binding.modelId
     page.chooseModel = (modelId: string): boolean => {
       const current = this.source
-      return !!current && current.profile.sourceProfileId === id && current.profile.sourceRevision === revision &&
+      return selectionRevision === ChapterOrderSettings.revision && !this.binding.useDefaultTextModel &&
+        !!current && current.profile.sourceProfileId === id && current.profile.sourceRevision === revision &&
         !ChapterOrderSettings.modelProblem(current, modelId) &&
         this.save(ChapterOrderSettings.selection(current, modelId, this.binding.reasoningEffort))
     }
@@ -146,37 +173,86 @@ export struct ChapterOrderSettingsContent {
     }
   }
 
+  @Builder
+  private BindingRows() {
+    if (this.ready && this.sources.length > 0) {
+      ConciseListRow({ title: AppStrings.get('llm_binding_select_source'), leadingIcon: $r('sys.symbol.link'),
+        subtitle: this.defaultModel ? AppStrings.get('text_ai_shared') : '',
+        trailingText: this.source?.profile.displayName ?? AppStrings.get('llm_binding_not_configured'),
+        trailingDropdown: true, dropdownMenuEnabled: true,
+        dropdownMenuBuilder: (select: (action: () => void) => void) => { this.Connections(select) } })
+    } else {
+      ConciseListRow({ title: AppStrings.get('llm_binding_select_source'), leadingIcon: $r('sys.symbol.link'),
+        subtitle: this.ready ? AppStrings.get('chapter_order_models_unavailable') : '',
+        action: this.ready ? this.onOpenSources : undefined, showChevron: this.ready })
+    }
+    ListDivider()
+    ConciseListRow({ title: AppStrings.get('llm_pick_model'), leadingIcon: $r('sys.symbol.archivebox'),
+      trailingText: this.source ? this.binding.modelId || AppStrings.get('llm_binding_not_configured') :
+        AppStrings.get('llm_pick_connection_first'),
+      subtitle: this.modelHint, subtitleMaxLines: 4,
+      showChevron: this.source?.profile.capabilities.modelCatalog === true,
+      action: () => { this.openModels() } })
+    if (this.ready && (this.defaultModel || this.source !== undefined)) {
+      ListDivider()
+      LlmReasoningEffortRow({ value: this.binding.reasoningEffort ?? '',
+        onSelect: (effort: string): void => { this.selectReasoningEffort(effort) } })
+    }
+  }
+
+  private setInheritance(follow: boolean): void {
+    const current = this.binding
+    if (current.useDefaultTextModel === follow) return
+    // Only change the mode. Switching back must recover the independent model and its own reasoning effort.
+    this.save({ sourceProfileId: current.sourceProfileId, modelId: current.modelId, routeHint: current.routeHint,
+      sourceRevision: current.sourceRevision, reasoningEffort: current.reasoningEffort, useDefaultTextModel: follow })
+  }
+
+  @Builder
+  private Modes(select: (action: () => void) => void) {
+    Menu() {
+      ForEach([true, false], (follow: boolean) => {
+        MenuItem({ content: AppStrings.get(follow ? 'text_ai_follow' : 'text_ai_custom'),
+          symbolEndIcon: this.binding.useDefaultTextModel === follow ?
+            new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
+          .onClick(() => select(() => { this.setInheritance(follow) }))
+      })
+    }
+  }
+
+  private inheritedLabel(): string {
+    const source = this.sources.find(item => item.profile.sourceProfileId === this.inherited.sourceProfileId)
+    return source && this.inherited.modelId ? source.profile.displayName + ' · ' + this.inherited.modelId :
+      AppStrings.get('llm_binding_not_configured')
+  }
+
   build() {
-    GroupedListSection({ inModal: this.inModal }) {
-      if (this.ready && this.sources.length > 0) {
-        ConciseListRow({ title: AppStrings.get('llm_binding_select_source'), leadingIcon: $r('sys.symbol.link'),
-          trailingText: this.source?.profile.displayName ?? AppStrings.get('llm_binding_not_configured'),
+    GroupedListSection({ inModal: this.inModal,
+      title: this.defaultModel ? AppStrings.get('text_ai_default') : undefined }) {
+      if (!this.defaultModel && this.ready) {
+        ConciseListRow({ title: AppStrings.get('text_ai_model_source'), leadingIcon: $r('sys.symbol.AI'),
+          trailingText: AppStrings.get(this.binding.useDefaultTextModel ? 'text_ai_follow' : 'text_ai_custom'),
           trailingDropdown: true, dropdownMenuEnabled: true,
-          dropdownMenuBuilder: (select: (action: () => void) => void) => { this.Connections(select) } })
-      } else {
-        ConciseListRow({ title: AppStrings.get('llm_binding_select_source'), leadingIcon: $r('sys.symbol.link'),
-          subtitle: this.ready ? AppStrings.get('chapter_order_models_unavailable') : '',
-          action: this.ready ? this.onOpenSources : undefined, showChevron: this.ready })
-      }
-      ListDivider()
-      ConciseListRow({ title: AppStrings.get('llm_pick_model'), leadingIcon: $r('sys.symbol.archivebox'),
-        trailingText: this.source ? this.binding.modelId || AppStrings.get('llm_binding_not_configured') :
-          AppStrings.get('llm_pick_connection_first'),
-        subtitle: this.modelHint, subtitleMaxLines: 4,
-        showChevron: this.source?.profile.capabilities.modelCatalog === true,
-        action: () => { this.openModels() } })
-      if (this.ready && this.source !== undefined) {
+          dropdownMenuBuilder: (select: (action: () => void) => void) => { this.Modes(select) } })
         ListDivider()
-        LlmReasoningEffortRow({ value: this.binding.reasoningEffort ?? '',
-          onSelect: (effort: string): void => { this.selectReasoningEffort(effort) } })
       }
-      ListDivider()
-      ConciseListRow({ title: AppStrings.get('chapter_order_request_limits'),
-        subtitle: AppStrings.get('chapter_order_request_limits_summary'),
-        leadingIcon: $r('sys.symbol.info_circle'), action: () => { this.showRequestLimits() } })
-      ListDivider()
-      ConciseListRow({ title: AppStrings.get('llm_binding_manage_sources'), leadingIcon: $r('sys.symbol.gearshape'),
-        action: this.onOpenSources })
+      if (this.binding.useDefaultTextModel) {
+        ConciseListRow({ title: AppStrings.get('text_ai_title'), subtitle: this.inheritedLabel(),
+          leadingIcon: $r('sys.symbol.link'), action: this.onOpenTextAi })
+      } else {
+        this.BindingRows()
+      }
+      if (!this.defaultModel) {
+        ListDivider()
+        ConciseListRow({ title: AppStrings.get('chapter_order_request_limits'),
+          subtitle: AppStrings.get('chapter_order_request_limits_summary'),
+          leadingIcon: $r('sys.symbol.info_circle'), action: () => { this.showRequestLimits() } })
+      }
+      if (!this.binding.useDefaultTextModel) {
+        ListDivider()
+        ConciseListRow({ title: AppStrings.get(this.defaultModel ? 'text_ai_manage' : 'llm_binding_manage_sources'),
+          leadingIcon: $r('sys.symbol.gearshape'), action: this.onOpenSources })
+      }
       if (this.failure) {
         ListDivider()
         ConciseListRow({ title: AppStrings.get(this.failure), wrapTitle: true, showChevron: false,

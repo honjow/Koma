@@ -1,3 +1,4 @@
+import { TextAiTranslationCache } from './TextAiTranslationCache'
 import { COMIC_VISUAL_ROUTE_KOHARU } from '../settings/KoharuServerEndpoint'
 import { KOHARU_RENDER_PROFILE_ID, KoharuWholePageRenderBackend } from './KoharuWholePageRenderBackend'
 import { KomaTranslationSettings } from '../KomaTranslationSettings'
@@ -229,6 +230,7 @@ export class ComicTranslationRuntimeService {
       ComicTranslationRuntimeService.documentRepositoryFor(context).clear(),
       ComicTranslationRuntimeService.renderedRepositoryFor(context).clear(),
       ComicTranslationRuntimeService.toriiContextStoreFor(context).clear(),
+      TextAiTranslationCache.clear(context),
     ])
   }
 
@@ -238,6 +240,7 @@ export class ComicTranslationRuntimeService {
       ComicTranslationRuntimeService.documentRepositoryFor(context).stat(),
       ComicTranslationRuntimeService.renderedRepositoryFor(context).stat(),
       ComicTranslationRuntimeService.toriiContextStoreFor(context).stat(),
+      TextAiTranslationCache.stat(context),
     ])
     const result: CacheStat = new CacheStat()
     for (let index: number = 0; index < stats.length; index++) {

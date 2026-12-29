@@ -1,3 +1,4 @@
+import { TextAiSettingsContent, TextModelServiceRow } from '../components/TextAiSettingsContent'
 import { ChapterOrderSettingsContent } from '../components/ChapterOrderSettingsContent'
 import { ReaderScaleRow } from '../components/ReaderScaleRow'
 import { READER_INDICATOR_GROUP_TITLE, READER_INDICATOR_OPTIONS, ReaderIndicatorOption, ReaderIndicatorValues, readerIndicatorValues } from '../model/ReaderIndicatorSettings'
@@ -265,6 +266,7 @@ export type SettingsPaneKey =
   'advanced' |
   'translation' |
   'llm-sources' |
+  'text-ai' |
   'chapter-order' |
   'enhancement-models' |
   'diagnostics'
@@ -581,12 +583,14 @@ function createSettingsSections(): SettingsSection[] {
     {
       key: 'translation', titleKey: 'comic_translation_settings_title',
       rows: [
-        { key: 'translation', titleKey: 'comic_translation_settings_title', detailKey: 'settings_pane_translation_detail',
-          leadingIcon: $r('sys.symbol.translate') },
         { key: 'llm-sources', titleKey: 'llm_sources_title', detailKey: '',
           leadingIcon: $r('sys.symbol.cloud') },
+        { key: 'text-ai', titleKey: 'text_ai_title', detailKey: '', searchKey: 'text_ai_search',
+          leadingIcon: $r('sys.symbol.AI') },
         { key: 'chapter-order', titleKey: 'chapter_order_settings_title', detailKey: '',
           leadingIcon: $r('sys.symbol.list_bullet') },
+        { key: 'translation', titleKey: 'comic_translation_settings_title', detailKey: 'settings_pane_translation_detail',
+          leadingIcon: $r('sys.symbol.translate') },
       ],
     },
     {
@@ -752,6 +756,7 @@ export function settingsPaneTitle(pane: SettingsPaneKey): string {
   if (pane === 'advanced') return s('settings_pane_advanced_title')
   if (pane === 'translation') return s('comic_translation_settings_title')
   if (pane === 'llm-sources') return s('llm_sources_title')
+  if (pane === 'text-ai') return s('text_ai_title')
   if (pane === 'chapter-order') return s('chapter_order_settings_title')
   if (pane === 'enhancement-models') return s('settings_reader_super_resolution_models')
   if (pane === 'diagnostics') return s('diagnostics_title')
@@ -1270,13 +1275,8 @@ export struct SettingsPage {
         },
         {
           key: 'translation',
-          titleKey: 'comic_translation_settings_title',
-          rows: this.rowsByKeys(['translation']),
-        },
-        {
-          key: 'llm-sources',
-          titleKey: '',
-          rows: this.rowsByKeys(['llm-sources', 'chapter-order']),
+          titleKey: 'text_ai_section',
+          rows: this.rowsByKeys(['llm-sources', 'text-ai', 'chapter-order', 'translation']),
         },
       ]
     }
@@ -3288,8 +3288,8 @@ export struct SettingsPage {
       this.resetReaderPreferences()
     } else if (row.key === 'version' || row.key === 'app-release') {
       this.onOpenSettingsPane('about')
-    } else if (row.key === 'chapter-order') {
-      this.onOpenSettingsPane('chapter-order')
+    } else if (row.key === 'chapter-order' || row.key === 'text-ai') {
+      this.onOpenSettingsPane(row.key)
     } else if (row.key === 'translation' || row.key === 'llm-sources') {
       // Both settings entries use the same model registry and the existing access policy.
       this.onOpenSettingsPane(row.key)
@@ -3385,6 +3385,9 @@ export struct SettingsPage {
       ConciseListRow({ title: this.rowTitle(row),
         leadingIcon: row.leadingIcon, subtitle: this.rowBaseDetail(row), subtitleMaxLines: 2,
         showChevron: true, action: () => { this.handleRowClick(row) } })
+    } else if (row.key === 'text-ai' || row.key === 'chapter-order') {
+      TextModelServiceRow({ chapter: row.key === 'chapter-order', title: this.rowTitle(row), leadingIcon: row.leadingIcon,
+        action: () => { this.handleRowClick(row) } })
     } else if (row.key === 'translation-cache') {
       KomaTranslationCacheRow({ leadingIcon: row.leadingIcon })
     } else if (row.key === 'content-cache') {
@@ -3534,7 +3537,7 @@ export struct SettingsPage {
       return
     }
     const navigationRows: string[] = ['komga', 'kavita', 'suwayomi', 'opds', 'webdav', 'sources',
-      'translation', 'llm-sources', 'chapter-order', 'enhancement-models', 'diagnostics',
+      'translation', 'llm-sources', 'text-ai', 'chapter-order', 'enhancement-models', 'diagnostics',
       'image-plugins', 'grid-column-width', 'library-categories', 'app-icon']
     // When a full-screen pane covers search, don't flash the root menu and
     // build both lists on the same frame. Wide sheets keep the root visible.
@@ -3935,8 +3938,12 @@ export struct SettingsPage {
       KomaTranslationSettingsContent({ inModal: this.inModal, onClose: () => { this.onClosePane() },
         titleAction: this.formTitleAction,
         onModelPage: this.onModelPage, onOpenSources: () => { this.onOpenSettingsPane('llm-sources') } })
+    } else if (this.pane === 'text-ai') {
+      TextAiSettingsContent({ inModal: this.inModal, onModelPage: this.onModelPage,
+        onOpenSources: () => { this.onOpenSettingsPane('llm-sources') } })
     } else if (this.pane === 'chapter-order') {
       ChapterOrderSettingsContent({ inModal: this.inModal, onModelPage: this.onModelPage,
+        onOpenTextAi: () => { this.onOpenSettingsPane('text-ai') },
         onOpenSources: () => { this.onOpenSettingsPane('llm-sources') } })
     } else if (this.pane === 'llm-sources') {
       KomaTranslationSourcesContent({ inModal: this.inModal, titleAction: this.modelSourcesTitleAction,

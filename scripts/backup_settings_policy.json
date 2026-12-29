@@ -72,6 +72,10 @@
       "tracker.updateStrategy"
     ]
   },
+  "deviceOnlyFiles": {
+    "filesDir": ["text-ai-settings.v1.json", "chapter-order-settings.v1.json"],
+    "cacheDir": ["text-ai-cache.v1.json"]
+  },
   "deviceOnly": {
     "model/MangaMigrationPreferencesStore.ets": [
       "migration.suwayomi"

@@ -1,3 +1,4 @@
+import { LlmTextError as ChapterOrderModelError } from './LlmTextError'
 import { buffer } from '@kit.ArkTS'
 import {
   CHAPTER_ORDER_PROTOCOL_VERSION, ChapterOrderOperation, ChapterOrderProposal, ChapterOrderSnapshot,
@@ -5,17 +6,6 @@ import {
 } from '../../model/ChapterOrderTidy'
 
 export const CHAPTER_ORDER_MAX_INPUT_CHARS: number = 256 * 1024
-
-export class ChapterOrderModelError extends Error {
-  readonly codes: string[]
-  retryBytes?: number
-
-  constructor(message: string, codes: string[] = []) {
-    super(message)
-    this.name = 'ChapterOrderModelError'
-    this.codes = codes
-  }
-}
 
 export interface ChapterOrderSegment {
   start: number

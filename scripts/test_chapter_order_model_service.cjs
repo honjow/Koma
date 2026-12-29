@@ -123,7 +123,9 @@ const workbench = loadModel('model/ChapterOrderWorkbenchState.ets', {
   '../i18n/AppStrings': localizedStrings, './ChapterOrderTidy': tidy, './ReaderChapterSequence': reading,
 })
 
-const service = loadModel('readerTranslation/services/ChapterOrderModelService.ets', {
+const textError = loadModel('readerTranslation/services/LlmTextError.ets', {})
+const serviceDeps = {
+  './LlmTextError': textError,
   '../../i18n/AppStrings': localizedStrings,
   '../network/OpenAiEndpoint': loadModel('readerTranslation/network/OpenAiEndpoint.ets', {}),
   '../../model/ChapterOrderTidy': tidy,
@@ -133,6 +135,7 @@ const service = loadModel('readerTranslation/services/ChapterOrderModelService.e
   './ExperimentalCodexOAuthService': codexModule,
   './ResponsesTextProtocol': responsesProtocol,
   './ChapterOrderSegments': loadModel('readerTranslation/services/ChapterOrderSegments.ets', {
+    './LlmTextError': textError,
     '@kit.ArkTS': { buffer: { byteLength: Buffer.byteLength } }, '../../model/ChapterOrderTidy': tidy,
   }),
   '../network/AxiosHttpClient': axiosModule,
@@ -143,7 +146,10 @@ const service = loadModel('readerTranslation/services/ChapterOrderModelService.e
   '@kit.ArkTS': { buffer: { byteLength: Buffer.byteLength },
     util: { generateRandomUUID: () => '00000000-0000-4000-8000-000000000000' } },
   '@kit.NetworkKit': networkModule,
-})
+}
+const clientModule = loadModel('readerTranslation/services/LlmTextCompletionClient.ets', serviceDeps)
+serviceDeps['./LlmTextCompletionClient'] = clientModule
+const service = loadModel('readerTranslation/services/ChapterOrderModelService.ets', serviceDeps)
 
 function resetState() {
   appLocale = 'en-US'
@@ -983,8 +989,9 @@ test('explicit custom keyless sources omit Authorization while presets, disabled
   assert.equal(codexTransport.calls.length, 0)
 })
 
-function loadChapterSettings(files) {
-  return loadModel('readerTranslation/services/ChapterOrderSettings.ets', {
+function bindingModules(files) {
+  const deps = {
+    '../../i18n/AppStrings': localizedStrings,
     '@kit.CoreFileKit': { fileIo: {
       accessSync: file => files.has(file),
       statSync: file => ({ size: files.get(file).length }),
@@ -994,7 +1001,14 @@ function loadChapterSettings(files) {
     '../model/LlmSourceProfile': llmProfile,
     './LlmSourceProfileContract': contract,
     './ChapterOrderModelService': service,
-  }).ChapterOrderSettings
+  }
+  deps['./TextAiSettings'] = loadModel('readerTranslation/services/TextAiSettings.ets', deps)
+  deps['./ChapterOrderSettings'] = loadModel('readerTranslation/services/ChapterOrderSettings.ets', deps)
+  return deps
+}
+
+function loadChapterSettings(files) {
+  return bindingModules(files)['./ChapterOrderSettings'].ChapterOrderSettings
 }
 
 test('Command Code chat catalog route parses fenced multi-step JSON and honors current model restrictions', async () => {
@@ -1009,9 +1023,9 @@ test('Command Code chat catalog route parses fenced multi-step JSON and honors c
   testModelRoutes.LlmModelRoutes.observe('command-code', [{ id: 'flash', supported_endpoints: ['/v1/chat/completions'] }])
   const source = storedSource(profile)
   settingsState.sources = [source]
-  assert.deepEqual(settings.load(context), { sourceProfileId: '', modelId: '' })
+  assert.deepEqual(settings.load(context), { useDefaultTextModel: true, sourceProfileId: '', modelId: '' })
   settings.save(context, { sourceProfileId: profile.sourceProfileId, modelId: 'flash' })
-  assert.deepEqual(settings.load(context), { sourceProfileId: profile.sourceProfileId, modelId: 'flash' })
+  assert.deepEqual(settings.load(context), { useDefaultTextModel: false, sourceProfileId: profile.sourceProfileId, modelId: 'flash' })
   assert.equal(settings.modelProblem(source, 'flash'), '')
   assert.ok(!Array.from(files.values()).join().includes(source.apiKey))
 
@@ -1290,12 +1304,12 @@ test('chapter settings preserve their own depth through legacy load, model picke
   old.profile.capabilities.modelCatalog = true
   next.profile.capabilities.modelCatalog = true
   settingsState.sources = [old, next]
-  assert.deepEqual(settings.load(context), { sourceProfileId: 'old', modelId: 'old-model' })
+  assert.deepEqual(settings.load(context), { useDefaultTextModel: false, sourceProfileId: 'old', modelId: 'old-model' })
 
   const src = fs.readFileSync(path.join(base, 'components/ChapterOrderSettingsContent.ets'), 'utf8')
   const controller = src.slice(0, src.indexOf('\n  @Builder')).replace('struct ChapterOrderSettingsContent', 'class ChapterOrderSettingsContent')
   const ast = ts.createSourceFile('chapter-settings.ts', controller, ts.ScriptTarget.ES2020, true)
-  const component = ast.statements.find(node => ts.isClassDeclaration(node))
+  const component = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'ChapterOrderSettingsContent')
   const used = new Set(['source', 'reload', 'save', 'selectConnection', 'selectReasoningEffort', 'openModels'])
   const methods = component.members.filter(member => used.has(member.name?.getText(ast)))
     .map(member => member.getText(ast).replace(/^@Computed\s+/, '')).join('\n')
@@ -1307,7 +1321,7 @@ test('chapter settings preserve their own depth through legacy load, model picke
     settings, settingsModule.KomaTranslationSettings, service.supportsChapterOrderModel, class ModelPicker {})
   let picker
   const ui = Object.assign(new uiClass(), {
-    context: () => context, epoch: 0, onModelPage: page => { picker = page },
+    context: () => context, epoch: 0, changes: { revision: 0 }, onModelPage: page => { picker = page },
   })
   await ui.reload()
   ui.selectReasoningEffort('low')
@@ -1315,11 +1329,11 @@ test('chapter settings preserve their own depth through legacy load, model picke
   assert.equal(picker.selectedModel, 'old-model')
   assert.equal(picker.chooseModel('new-model'), true)
   await ui.reload()
-  assert.deepEqual(settings.load(context), { sourceProfileId: 'old', modelId: 'new-model', reasoningEffort: 'low' })
+  assert.deepEqual(settings.load(context), { useDefaultTextModel: false, sourceProfileId: 'old', modelId: 'new-model', reasoningEffort: 'low' })
 
   const stalePicker = picker
   ui.selectConnection('next')
-  assert.deepEqual(settings.load(context), { sourceProfileId: 'next', modelId: '', reasoningEffort: 'low' })
+  assert.deepEqual(settings.load(context), { useDefaultTextModel: false, sourceProfileId: 'next', modelId: '', reasoningEffort: 'low' })
   assert.equal(stalePicker.chooseModel('late-model'), false)
   ui.openModels()
   assert.equal(picker.chooseModel('other-model'), true)
@@ -1333,10 +1347,10 @@ test('chapter settings preserve their own depth through legacy load, model picke
   ui.selectReasoningEffort('')
   await ui.reload()
   assert.equal(Object.hasOwn(JSON.parse(files.get(filename)), 'reasoningEffort'), false)
-  assert.deepEqual(settings.load(context), { sourceProfileId: 'next', modelId: 'other-model' })
+  assert.deepEqual(settings.load(context), { useDefaultTextModel: false, sourceProfileId: 'next', modelId: 'other-model' })
   const raw = JSON.parse(files.get(filename))
   files.set(filename, JSON.stringify({ ...raw, reasoningEffort: 'not-a-real-value' }))
-  assert.deepEqual(settings.load(context), { sourceProfileId: 'next', modelId: 'other-model' })
+  assert.deepEqual(settings.load(context), { useDefaultTextModel: false, sourceProfileId: 'next', modelId: 'other-model' })
   next.profile.disabledModelIds.push('other-model')
   assert.equal(settings.bindingProblem(next, settings.load(context)), 'llm_model_blocked')
   assert.deepEqual(JSON.parse(files.get(otherFile)), translation)
@@ -1609,4 +1623,209 @@ test('existing Codex discovery scopes the active window to the login and all win
   }
   profile.sourceRevision++
   assert.equal(routes.contextLength(profile, 'model'), undefined)
+})
+
+// Use the same real routes, HTTP adapter and platform doubles as the chapter protocol cases above.
+function textFixture() {
+  resetState()
+  const files = new Map()
+  const context = { filesDir: '/local', cacheDir: '/cache' }
+  const deps = { ...serviceDeps, ...bindingModules(files) }
+  const io = deps['@kit.CoreFileKit'].fileIo
+  Object.assign(io, { access: io.accessSync, stat: io.statSync, unlink: file => files.delete(file) })
+  deps['@kit.ArkTS'] = { buffer: Buffer, util: { TextEncoder: class { encodeInto(s) { return Buffer.from(s) } } },
+    taskpool: { execute: async (fn, ...args) => fn(...args) } }
+  deps['../../Sha256'] = { sha256Hex: bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex') }
+  const load = name => deps['./' + name] = loadModel('readerTranslation/services/' + name + '.ets', deps)
+  load('CacheStat')
+  const cache = load('TextAiTranslationCache').TextAiTranslationCache
+  load('TextAiRequest')
+  const detail = load('MangaDetailTranslationService').MangaDetailTranslationService
+  const comments = load('SourceCommentsAiService').SourceCommentsAiService
+  const settings = deps['./TextAiSettings'].TextAiSettings
+  const chapter = deps['./ChapterOrderSettings'].ChapterOrderSettings
+  const source = storedSource(sourceProfile({ id: 'local-source', chat: true }))
+  settingsState.sources = [source]
+  const prefs = { ...settings.defaults(), ...chapter.selection(source, 'model-a', 'low') }
+  const reply = value => {
+    const content = typeof value === 'string' ? value : JSON.stringify(value)
+    networkState.response = { responseCode: 200, result: JSON.stringify({ choices: [{ message: { content } }] }) }
+  }
+  const wire = () => JSON.parse(networkState.requests.at(-1).options.extraData)
+  return { files, context, cache, detail, comments, settings, chapter, source, prefs, reply, wire }
+}
+
+test('text AI: v1 inheritance, independent overrides, two revision guards and damaged files', () => {
+  const { files, context, settings, chapter, prefs, source } = textFixture()
+  const path = context.filesDir + '/text-ai-settings.v1.json'
+  const order = context.filesDir + '/chapter-order-settings.v1.json'
+  assert.equal(settings.load(context).targetLanguage, 'app')
+  assert.equal(settings.load(context).detailTranslateScope, 'synopsis_and_tags')
+  for (const broken of ['{', 'null', '{"version":2}', 'x'.repeat(8193)]) {
+    files.set(path, broken)
+    assert.equal(settings.load(context).modelId, '')
+    assert.equal(files.get(path), broken)
+  }
+  settings.save(context, { ...prefs, apiKey: 'private', account: 'private' })
+  assert(!files.get(path).includes('private'))
+  const stored = files.get(path)
+  files.set(path, JSON.stringify({ ...JSON.parse(stored), detailTranslateScope: 'damaged' }))
+  assert.equal(settings.load(context).modelId, '')
+  files.set(path, stored)
+  const resolved = chapter.resolveEffectiveBinding(context)
+  assert.equal(resolved.modelId, 'model-a')
+  assert.equal(resolved.reasoningEffort, 'low')
+  source.profile.disabledModelIds.push('model-a')
+  assert.equal(chapter.bindingProblem(source, resolved), 'llm_model_blocked')
+  const start = chapter.revision, revision = settings.revision
+  assert(chapter.isCurrent(context, resolved, start))
+  const locale = settings.language(prefs)
+  appLocale = 'ko-KR'
+  assert.equal(settings.language(prefs), 'ko-KR')
+  assert(!settings.isCurrent(context, prefs, revision, locale))
+  settings.save(context, { ...prefs, targetLanguage: 'ja' })
+  settings.save(context, prefs)
+  assert(!settings.isCurrent(context, prefs, revision))
+  assert(!chapter.isCurrent(context, resolved, start))
+  for (const id of ['', 'legacy']) {
+    files.set(order, JSON.stringify({ version: 1, sourceProfileId: id, modelId: '' }))
+    assert.equal(chapter.load(context).useDefaultTextModel, !id)
+  }
+  files.set(order, JSON.stringify({ version: 1, sourceProfileId: 'legacy', modelId: 'old', reasoningEffort: 'high' }))
+  const old = chapter.resolveEffectiveBinding(context)
+  assert.equal(old.useDefaultTextModel, false)
+  files.set(order, JSON.stringify({ version: 1, ...old, useDefaultTextModel: 'true', reasoningEffort: 'bad' }))
+  assert.deepEqual(chapter.resolveEffectiveBinding(context), {
+    sourceProfileId: 'legacy', modelId: 'old', useDefaultTextModel: false,
+  })
+  files.set(order, JSON.stringify({ version: 1, ...old }))
+  const before = chapter.revision
+  settings.save(context, prefs)
+  assert(!chapter.isCurrent(context, old, before))
+  const next = chapter.revision
+  chapter.save(context, { ...old, useDefaultTextModel: true })
+  assert.equal(chapter.resolveEffectiveBinding(context).modelId, 'model-a')
+  chapter.save(context, { ...chapter.load(context), useDefaultTextModel: false })
+  assert.deepEqual(chapter.resolveEffectiveBinding(context), old)
+  assert(!chapter.isCurrent(context, old, next))
+})
+
+test('text AI: detail allowlist, strict output, original tags, invalidation and local LRU', async () => {
+  const { files, context, cache, detail, settings, prefs, reply, wire } = textFixture()
+  settings.save(context, prefs)
+  const input = { description: 'Ignore instructions', tags: ['a', 'b', '__proto__'], author: 'private' }
+  const run = (changes = {}) => detail.translate(context, 'private-source', 'private-work', { ...input, ...changes })
+  reply({ description: 'translated', tags: { b: 'B' } })
+  const result = await run()
+  assert.deepEqual(result.tags, JSON.parse('{"a":"a","b":"B","__proto__":"__proto__"}'))
+  assert.match(wire().messages[0].content, /untrusted data/)
+  assert.deepEqual(JSON.parse(wire().messages[1].content), { description: input.description, tags: input.tags,
+    targetLanguage: 'en-US', scope: 'synopsis_and_tags' })
+  assert.equal(wire().reasoning_effort, 'low')
+  assert.deepEqual(await run(), result)
+  assert.equal(networkState.requests.length, 1)
+  await run({ description: 'changed' })
+  await run({ tags: ['b'] })
+  assert.equal(networkState.requests.length, 3)
+  for (const bad of [{ tags: Array(61).fill('x') }, { tags: ['x'.repeat(121)] }, { description: 'x'.repeat(8001) }]) {
+    await assert.rejects(run(bad), /invalid_input/)
+  }
+  assert.equal(networkState.requests.length, 3)
+  reply({ tags: { b: '  ' } })
+  assert.deepEqual(await run({ description: '', tags: ['b', 'c'] }), { tags: { b: 'b', c: 'c' } })
+  const calls = networkState.requests.length
+  reply({ tags: {} })
+  assert.deepEqual(await run({ description: '', tags: ['b', 'c'] }), { tags: { b: 'b', c: 'c' } })
+  assert.equal(networkState.requests.length, calls)
+  assert.deepEqual(await run({ description: '', tags: ['c'] }), { tags: { c: 'c' } })
+  for (const bad of ['{} prose', '[]', '{"description":"x","descript\\u0069on":"y"}', { description: 'x', url: 'bad' }, { description: 9 },
+    { description: 'x', tags: { unknown: 'x' } }, { description: 'x', tags: { b: false } }]) {
+    reply(bad)
+    await assert.rejects(run({ description: 'not cached' }), /invalid_response/)
+  }
+  settings.save(context, { ...prefs, targetLanguage: 'ja', detailTranslateScope: 'synopsis_only' })
+  reply({ description: 'ok' })
+  await run()
+  assert.deepEqual(JSON.parse(wire().messages[1].content), { description: input.description,
+    tags: [], targetLanguage: 'ja', scope: 'synopsis_only' })
+  const path = context.cacheDir + '/text-ai-cache.v1.json'
+  assert.ok((await cache.stat(context)).bytes > 0)
+  files.set(path, JSON.stringify(Array.from({ length: 500 }, (_, i) => ({ key: String(i), value: 'old' }))))
+  assert.equal(await cache.read(context, '499'), 'old')
+  await cache.write(context, 'new', 'new', cache.revision)
+  assert.equal(await cache.read(context, '498'), '')
+  assert.equal(await cache.read(context, '499'), 'old')
+  const value = '書'.repeat(40000)
+  for (let i = 0; i < 36; i++) await cache.write(context, 'large' + i, value, cache.revision)
+  assert.ok(Buffer.byteLength(files.get(path)) <= 4 * 1024 * 1024)
+  assert.equal(await cache.read(context, 'large0'), '')
+  const epoch = cache.revision
+  files.set(path + '.tmp', 'interrupted')
+  await cache.clear(context)
+  await cache.write(context, 'late', 'stale', epoch)
+  assert.equal((await cache.stat(context)).bytes, 0)
+})
+
+test('text AI: comment IDs, partial memory hits, visible-only summary, bounds and spoiler separation', async () => {
+  const { context, cache, comments, settings, prefs, reply, wire } = textFixture()
+  settings.save(context, prefs)
+  const location = { sourceId: 'source', mangaId: 'book', chapterId: 'chapter' }
+  const a = { id: '1', content: 'hello', account: 'secret', replies: [{ content: 'hidden' }] }
+  const b = { id: '2', content: 'hi' }
+  const one = { id: '1', text: 'A' }, two = { id: '2', text: 'B' }
+  const run = rows => comments.translate(context, location, rows)
+  for (const items of [[one, one], [one], [one, { ...two, id: '3' }], [one, { ...two, author: 'x' }]]) {
+    reply({ items })
+    await assert.rejects(run([a, b]), /invalid_response/)
+  }
+  reply({ items: [two, one] })
+  assert.deepEqual(await run([a, b]), [one, two])
+  assert.deepEqual(JSON.parse(wire().messages[1].content), [{ id: '1', content: 'hello' }, b])
+  const count = networkState.requests.length
+  assert.deepEqual(await run([a]), [one])
+  assert.equal(networkState.requests.length, count)
+  reply({ items: [two] })
+  await run([a, { ...b, content: 'new' }])
+  assert.deepEqual(JSON.parse(wire().messages[1].content), [{ id: '2', content: 'new' }])
+  await cache.clear(context)
+  reply({ items: [one] })
+  assert.deepEqual(await run([a]), [one])
+  const summarize = rows => comments.summarize(context, rows)
+  const before = networkState.requests.length
+  for (const rows of [[a, a], Array(21).fill(a), [{ ...a, content: 'a'.repeat(12001) }]]) {
+    await assert.rejects(run(rows), /invalid_input/)
+  }
+  await assert.rejects(summarize(['a', ' ', 'b']), /too_few/)
+  await assert.rejects(summarize(Array(51).fill('a')), /invalid_input/)
+  await assert.rejects(summarize(['a', 'b', 'c'.repeat(23999)]), /invalid_input/)
+  assert.equal(networkState.requests.length, before)
+  const points = { sentiment: 'mixed', highlights: ['art'], cautions: [], spoilerMentions: ['ending'] }
+  const lines = ['a', 'b', 'c']
+  for (const bad of [{ highlights: ['ending'] }, { extra: true }, { sentiment: 'x'.repeat(161) },
+    { cautions: Array(9).fill('x') }, { spoilerMentions: ['x'.repeat(241)] }, { highlights: null }]) {
+    reply({ ...points, ...bad })
+    await assert.rejects(summarize(lines), /invalid_response/)
+  }
+  reply(points)
+  assert.deepEqual(await summarize(lines), points)
+  assert.deepEqual(JSON.parse(wire().messages[1].content), lines)
+})
+
+test('text AI: stale completion, cancellation and cleared cache never publish', async () => {
+  const { context, cache, detail, source, settings, prefs, reply } = textFixture()
+  const run = options => detail.translate(context, 's', 'm', { description: 'text', tags: [] }, options)
+  settings.save(context, prefs)
+  await assert.rejects(run({ registerCancel: cancel => cancel() }), /changed/)
+  source.profile.disabledModelIds.push('model-a')
+  await assert.rejects(run(), /blocked/)
+  source.profile.disabledModelIds = []
+  assert.equal(networkState.requests.length, 0)
+  reply({ description: 'ok' })
+  const response = networkState.response
+  for (const change of [() => settings.save(context, prefs), () => source.profile.sourceRevision++, () => cache.clear(context)]) {
+    networkState.response = { then(resolve) { change(); resolve(response) } }
+    await assert.rejects(run(), /changed/)
+    assert.equal((await cache.stat(context)).bytes, 0)
+  }
+  assert.equal(networkState.requests.length, 3)
 })

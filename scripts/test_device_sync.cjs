@@ -1349,3 +1349,12 @@ test('new credentials and a different group leave an earlier unconfirmed submiss
   assert.equal(archived[0].connection.credential, '')
   assert.equal(right.values.get('reader-settings').get(mode), '"fit_width"')
 })
+
+test('reader settings reject local text model preferences and cached translations on both sync transports', () => {
+  const policy = require('./backup_settings_policy.json')
+  for (const key of [...Object.values(policy.deviceOnlyFiles).flat(), 'sourceProfileId', 'modelId',
+    'useDefaultTextModel', 'targetLanguage', 'detailTranslateScope']) {
+    const fact = facts.emptySyncFact(data.syncKey(['global', key]))
+    assert.throws(() => data.checkSyncGroupFact('reader-settings', fact), /sync_update_required/)
+  }
+})
