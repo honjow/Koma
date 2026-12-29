@@ -69,7 +69,10 @@ function fixture() {
     return sync.migrate(client, match.original.id, match.comic.id, () => true,
       check => match.apply({ copy, readProgress, categories }, check))
   }
-  return { books, chapters, client, commit, calls, hooks, sessions, session }
+  const plan = (approved, copy = false, readProgress = true) => bindings.planChapters('remote',
+    { manga: books[1], chapters: chapters[1] }, { manga: books[2], chapters: chapters[2] },
+    { copy, readProgress, categories: true }, approved)
+  return { books, chapters, client, commit, calls, hooks, sessions, session, plan }
 }
 
 test('move validates both works, merges category and chapter marks, preserves gaps and resets only the new resume offset', async () => {
@@ -212,4 +215,31 @@ test('a lost removal and failed confirmation can be resolved without replay only
   unknown.books[1].inLibrary = false
   await assert.rejects(unknown.commit(), /migration_source_changed/)
   assert.deepEqual(unknown.calls, [])
+})
+
+test('reserved approvals preserve local matches, copy omissions, move guards and destination resume', () => {
+  const { chapters, plan, calls } = fixture()
+  for (const row of chapters[2].slice(0, 2)) {
+    row.chapterNumber += 10
+    row.name = '第' + row.chapterNumber + '話'
+  }
+  for (const pairs of [[[101, 203], [102, 999]], [[101, 201], [102, 201]], [[102, 201], [101, 201]]]) {
+    assert.throws(() => plan(new Map(pairs)), /migration_chapter_mismatch/)
+    const copy = plan(new Map(pairs), true)
+    assert.equal(copy.unmatched, 2)
+    assert.deepEqual([...copy.read], [203])
+    assert.equal(copy.bookmarks.size, 0)
+    assert.equal(copy.resume, undefined)
+  }
+  const approved = new Map([[101, 202], [102, 201], [103, 202]])
+  const result = plan(approved)
+  assert.deepEqual([...result.read], [202, 203])
+  assert.deepEqual([...result.bookmarks], [201])
+  assert.equal(result.resume, 201)
+  assert.equal(result.unmatched, 0)
+  chapters[2][3].lastPageRead = 7
+  assert.equal(plan(approved).resume, undefined)
+  assert.throws(() => plan(new Map([[101, 201]])), /migration_chapter_mismatch/)
+  assert.equal(plan(approved, false, false).read.size, 0)
+  assert.deepEqual(calls, [])
 })

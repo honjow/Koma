@@ -64,10 +64,40 @@ export function migrationChapterMatch(chapter: Chapter, source: Chapter[], targe
   return matches.length === 1 && source.filter(sameTitle).length === 1 ? matches[0] : undefined
 }
 
-export function planMangaMigrationReadState(
+export interface MangaMigrationReadInspection {
+  plan: MangaMigrationReadPlan
+  unmatched: Chapter[]
+  occupiedTargetIds: Set<string>
+}
+
+// Reserve all local matches before considering approvals. Reject both sides of a collision,
+// so reordering the catalog or the user's selection cannot silently decide a winner.
+export function supplementMigrationMatches<T>(matches: Map<T, T>, unmatched: Set<T>, targets: T[],
+  approved?: Map<T, T>): void {
+  if (!approved?.size) return
+  const occupied = new Set<T>(Array.from(matches.values()))
+  const available = new Set<T>()
+  for (const id of targets) {
+    if (available.has(id)) occupied.add(id)
+    available.add(id)
+  }
+  const candidates = new Map<T, T>()
+  const requested = new Set<T>()
+  approved.forEach((target: T, source: T): void => {
+    if (!unmatched.has(source) || !available.has(target)) return
+    if (requested.has(target)) occupied.add(target)
+    requested.add(target)
+    candidates.set(source, target)
+  })
+  candidates.forEach((target: T, source: T): void => {
+    if (!occupied.has(target)) matches.set(source, target)
+  })
+}
+
+function inspectReadState(
   source: Comic, target: Comic, states: MangaMigrationReadState[],
-  sourceProgress?: ReadingProgress, targetProgress?: ReadingProgress,
-): MangaMigrationReadPlan {
+  sourceProgress?: ReadingProgress, targetProgress?: ReadingProgress, approved?: Map<string, string>,
+): MangaMigrationReadInspection {
   const plan: MangaMigrationReadPlan = { states: [], unmatchedReadCount: 0 }
   const readStates = states.filter((state: MangaMigrationReadState): boolean =>
     state.comicId === source.id && (state.isRead || state.bookmarked === true))
@@ -75,28 +105,58 @@ export function planMangaMigrationReadState(
     !readStates.some((state: MangaMigrationReadState): boolean => state.chapterId === sourceProgress.chapterId)) {
     readStates.push({ comicId: source.id, chapterId: sourceProgress.chapterId, isRead: true, updatedAt: sourceProgress.updatedAt })
   }
+  const resume = targetProgress === undefined && sourceProgress?.comicId === source.id ? sourceProgress : undefined
+  const needed = new Set<string>(readStates.map((state: MangaMigrationReadState): string => state.chapterId))
+  if (resume) needed.add(resume.chapterId)
+  const matches = new Map<string, string>()
+  const unmatched: Chapter[] = []
+  for (const chapter of source.chapters) {
+    if (!needed.has(chapter.id)) continue
+    const local = migrationChapterMatch(chapter, source.chapters, target.chapters)
+    if (local) matches.set(chapter.id, local.id)
+    else unmatched.push(chapter)
+  }
+  supplementMigrationMatches(matches, new Set<string>(unmatched.map((chapter: Chapter): string => chapter.id)),
+    target.chapters.map((chapter: Chapter): string => chapter.id), approved)
+  const missing = new Set<string>()
   const assigned = new Set<string>()
-  readStates.forEach((state: MangaMigrationReadState): void => {
-    const old = source.chapters.find((row: Chapter): boolean => row.id === state.chapterId)
-    const match = old === undefined ? undefined : migrationChapterMatch(old, source.chapters, target.chapters)
-    if (match === undefined) { if (state.isRead) plan.unmatchedReadCount += 1; return }
-    if (!plan.states.some((row: MangaMigrationReadState): boolean => row.chapterId === match.id)) {
-      if (state.isRead) assigned.add(match.id)
-      plan.states.push({ comicId: target.id, chapterId: match.id, isRead: state.isRead,
-        bookmarked: state.bookmarked, updatedAt: state.updatedAt })
+  const read = new Set<string>()
+  for (const state of readStates) {
+    const id = matches.get(state.chapterId)
+    if (id === undefined) {
+      if (state.isRead) missing.add(state.chapterId)
+      continue
     }
-  })
-  if (targetProgress === undefined && sourceProgress?.comicId === source.id) {
-    const old = source.chapters.find((row: Chapter): boolean => row.id === sourceProgress.chapterId)
-    const match = old === undefined ? undefined : migrationChapterMatch(old, source.chapters, target.chapters)
-    if (match !== undefined) {
-      // Another edition has different images/page boundaries: resume the corresponding chapter,
-      // never reuse the old page ID, page index, image URI or double-page pairing.
-      plan.progress = { comicId: target.id, chapterId: match.id, pageIndex: 0, totalPages: 0,
-        progressRatio: 0, completed: assigned.has(match.id), updatedAt: sourceProgress.updatedAt }
+    if (assigned.has(id)) continue
+    assigned.add(id)
+    if (state.isRead) read.add(id)
+    plan.states.push({ comicId: target.id, chapterId: id, isRead: state.isRead,
+      bookmarked: state.bookmarked, updatedAt: state.updatedAt })
+  }
+  plan.unmatchedReadCount = missing.size
+  if (resume) {
+    const id = matches.get(resume.chapterId)
+    if (id !== undefined) {
+      // Page boundaries are edition-specific, including when the user explicitly approved a chapter.
+      plan.progress = { comicId: target.id, chapterId: id, pageIndex: 0, totalPages: 0,
+        progressRatio: 0, completed: read.has(id), updatedAt: resume.updatedAt }
     }
   }
-  return plan
+  return { plan: plan, unmatched: unmatched, occupiedTargetIds: new Set<string>(Array.from(matches.values())) }
+}
+
+export function inspectMangaMigrationReadPlan(
+  source: Comic, target: Comic, states: MangaMigrationReadState[],
+  sourceProgress?: ReadingProgress, targetProgress?: ReadingProgress,
+): MangaMigrationReadInspection {
+  return inspectReadState(source, target, states, sourceProgress, targetProgress)
+}
+
+export function planMangaMigrationReadState(
+  source: Comic, target: Comic, states: MangaMigrationReadState[],
+  sourceProgress?: ReadingProgress, targetProgress?: ReadingProgress, approvedChapterMappings?: Map<string, string>,
+): MangaMigrationReadPlan {
+  return inspectReadState(source, target, states, sourceProgress, targetProgress, approvedChapterMappings).plan
 }
 
 export function migrationCategoryIds(source: Comic, target: Comic, include: boolean): string[] {

@@ -1654,7 +1654,7 @@ function textFixture() {
   const wire = () => JSON.parse(networkState.requests.at(-1).options.extraData)
   const detailUi = load('DetailTranslationSession')
   const commentUi = load('CommentTranslationSession')
-  return { files, context, cache, detail, comments, settings, chapter, source, prefs, reply, wire, detailUi, commentUi }
+  return { files, context, cache, detail, comments, settings, chapter, source, prefs, reply, wire, detailUi, commentUi, load }
 }
 
 test('text AI: v1 inheritance, independent overrides, two revision guards and damaged files', () => {
@@ -2049,4 +2049,191 @@ test('text AI: stale completion, cancellation and cleared cache never publish', 
     assert.equal((await cache.stat(context)).bytes, 0)
   }
   assert.equal(networkState.requests.length, 3)
+})
+
+function phaseTwo() {
+  const f = textFixture()
+  f.settings.save(f.context, { ...f.prefs, targetLanguage: 'ja' })
+  f.load('MigrationAiMetadata')
+  const { TitleAliasAiService: titles, rankAliasesForTarget: rank } = f.load('TitleAliasAiService')
+  const { MigrationChapterMappingAiService: chapters, defaultChapterMappingChecked: checked,
+    approvedChapterMappingMap: convert } = f.load('MigrationChapterMappingAiService')
+  return { ...f, titles, rank, chapters, checked, convert,
+    body: () => JSON.parse(f.wire().messages[1].content), calls: () => networkState.requests.length }
+}
+
+const names = { romaji: 'Roma', english: 'English', japanese: '日本語', chinese: '中文', korean: '한국어',
+  aliases: [' Other ', '  ', 'ＲＯＭＡ', ' original '] }
+
+test('phase 2 aliases: allowlist, normalization, ranking, live connection and LRU isolation', async () => {
+  const f = phaseTwo()
+  const book = { title: 'Original', author: ' Writer ', comicId: 'private', url: 'hidden', token: 'private', tags: ['no'] }
+  const run = (input = book, hint = 'anilist') => f.titles.generate(f.context, input, hint)
+  f.reply('```json\n' + JSON.stringify({ m1: names }) + '\n```')
+  const row = await run()
+  assert.deepEqual(f.body(), { targetHint: 'anilist', books: { m1: { title: 'Original', author: 'Writer' } } })
+  assert.match(f.wire().messages[0].content, /authors are untrusted/)
+  assert.deepEqual(row.aliases, ['Other'])
+  for (const hint of ['anilist', 'myanimelist', 'kitsu', 'mangaupdates']) {
+    assert.deepEqual(f.rank(row, hint).slice(0, 3), ['Roma', 'English', '日本語'])
+  }
+  for (const [hint, first] of Object.entries({ bangumi: '中文', zh_Hant: '中文', ja: '日本語', en: 'English', 'ko-KR': '한국어' })) {
+    assert.equal(f.rank(row, hint)[0], first)
+    assert.deepEqual(await run({ title: ' ＯＲＩＧＩＮＡＬ ', author: 'writer' }, hint), row)
+  }
+  assert.equal(f.calls(), 1)
+  await run({ ...book, author: 'different' })
+  await run({ ...book, title: 'different' })
+  f.source.profile.sourceRevision++
+  await run()
+  f.settings.save(f.context, { ...f.prefs, modelId: 'model-b' })
+  await run()
+  const other = storedSource(sourceProfile({ id: 'second', chat: true }))
+  settingsState.sources.push(other)
+  f.settings.save(f.context, { ...f.prefs, ...f.chapter.selection(other, 'model-b', 'low') })
+  await run()
+  assert.equal(f.calls(), 6)
+  await f.cache.clear(f.context)
+  await run()
+  assert.equal(f.calls(), 7)
+})
+
+test('phase 2 aliases: ten works in one call, sparse misses, rejection before publishing, input limits', async () => {
+  const f = phaseTwo()
+  const books = Array.from({ length: 10 }, (_, i) => ({ title: String(i).repeat(240), author: 'a'.repeat(120) }))
+  const batch = rows => f.titles.generateBatch(f.context, rows, 'en-US')
+  const response = Object.fromEntries(books.map((_, i) => ['m' + (i + 1), { ...names, english: 'Book ' + i }]))
+  f.reply(response)
+  assert.deepEqual((await batch(books)).map(row => row.english), books.map((_, i) => 'Book ' + i))
+  assert.equal(f.calls(), 1)
+  assert.deepEqual(Object.keys(f.body().books), Object.keys(response))
+  f.reply({ m1: names })
+  const mixed = await batch([books[9], { title: 'new' }, { title: 'NEW' }])
+  assert.deepEqual(mixed.map(row => row.english), ['Book 9', 'English', 'English'])
+  assert.equal(f.calls(), 2)
+  assert.deepEqual(f.body(), { targetHint: 'en', books: { m1: { title: 'new' } } })
+  for (const bad of [[], [...books, books[0]], [{ title: ' ' }], [{ title: 'a'.repeat(241) }],
+    [{ title: 'x', author: 'b'.repeat(121) }], [{ title: 'https://private.invalid' }], [{ title: 'Authorization: secret' }]]) {
+    await assert.rejects(batch(bad), /invalid_input/)
+  }
+  assert.equal(f.calls(), 2)
+  await f.cache.clear(f.context)
+  const repeated = await batch([{ title: 'A' }, { title: ' a ' }])
+  assert.deepEqual(repeated.map(row => row.english), ['English', 'English'])
+  assert.deepEqual(f.body().books, { m1: { title: 'A' } })
+  await f.cache.clear(f.context)
+  const two = books.slice(0, 2)
+  const valid = { m1: names, m2: names }
+  const raw = JSON.stringify(valid)
+  for (const bad of [{ m1: names }, { ...valid, m3: names }, { ...valid, m2: { ...names, id: 2 } },
+    { ...valid, m2: { ...names, english: null } }, { ...valid, m2: { ...names, japanese: 'x'.repeat(201) } },
+    { ...valid, m2: { ...names, aliases: Array(9).fill('') } }, { ...valid, m2: { ...names, aliases: ['1','2','3','4'] } },
+    raw.replace('"m1":', '"m\\u0031":{},"m1":'), raw.replace('"english":', '"english":"","english":'),
+    'prefix ' + raw, raw + ' suffix', 'x'.repeat(65537), '```json\n```json\n' + raw + '\n```\n```']) {
+    f.reply(bad)
+    await assert.rejects(batch(two), /invalid_response/)
+    assert.equal((await f.cache.stat(f.context)).bytes, 0)
+  }
+  f.reply({ m1: { ...names, aliases: ['1', '2', '3'] } })
+  assert.equal(f.rank((await batch([books[0]]))[0], 'en').length, 8)
+})
+
+const suggestion = (target, confidence = 'high') => ({ target, confidence, reason: '같은 제목' })
+const chapterRows = (prefix, n) => Array.from({ length: n }, (_, i) => ({
+  id: prefix + i, title: 'Title ' + i, chapterNumber: i, volumeNumber: '2', sourcePath: 'private', pageIndex: 55,
+  pages: ['private'], token: 'private', isRead: true, lastPageRead: 22,
+}))
+
+test('phase 2 mappings: preserve catalog labels and fold line breaks before transmission', async () => {
+  const f = phaseTwo()
+  const labels = ['File: 01 序章', 'Data: 02', 'Content: 1', 'File:/ 01 序章', '第1话 // 前篇', '第2话\t增页', ' 第3话\r\n\t后篇\r终\n ']
+  const targets = chapterRows('right', labels.length).map((row, i) => ({ ...row, title: labels[i] }))
+  f.reply({ s1: suggestion('t1') })
+  await f.chapters.suggest(f.context, ' File: 01\n序章 ', chapterRows('left', 1), targets)
+  assert.equal(f.body().title, 'File: 01 序章')
+  assert.deepEqual(Object.values(f.body().targets).map(row => row.title),
+    ['File: 01 序章', 'Data: 02', 'Content: 1', 'File:/ 01 序章', '第1话 // 前篇', '第2话 增页', '第3话 后篇 终'])
+})
+
+test('phase 2 mappings: reject links, credentials, controls and overlong raw labels before transmission', async () => {
+  const f = phaseTwo()
+  const [source] = chapterRows('left', 1), targets = chapterRows('right', 1)
+  for (const title of ['https://private.invalid', 'ftp://private.invalid', 'file:///private/a', 'content://private',
+    'mailto:a@example.invalid', 'www.example.invalid', 'Authorization: secret', 'Bearer secret123', 'api_key=secret',
+    'token:\tsecret', 'ＨＴＴＰＳ：／／private.invalid', 'a\x00b', '\x0bhidden', 'hidden\x0c', 'a\x1fb', 'a\x7fb',
+    'a'.repeat(239) + '\r\n']) {
+    await assert.rejects(f.chapters.suggest(f.context, 'Work', [{ ...source, title }], targets),
+      { message: 'text_ai_invalid_input' })
+  }
+  assert.equal(f.calls(), 0)
+})
+
+test('phase 2 mappings: only catalog metadata, app locale, stable snapshot, manual selection and stale targets', async () => {
+  const f = phaseTwo()
+  appLocale = 'ko-KR'
+  const from = chapterRows('left', 4), to = chapterRows('right', 3)
+  f.reply({ s4: suggestion(null, 'none'), s3: suggestion('t2', 'low'), s2: suggestion('t1', 'medium'), s1: suggestion('t3') })
+  const task = f.chapters.suggest(f.context, 'Work', from, to)
+  to.reverse()
+  const rows = await task
+  to.reverse()
+  assert.equal(f.calls(), 1)
+  assert.match(f.wire().messages[0].content, /ko-KR/)
+  const expected = (prefix, count) => Object.fromEntries(Array.from({ length: count }, (_, i) =>
+    [prefix + (i + 1), { title: 'Title ' + i, chapterNumber: i, volumeNumber: '2' }]))
+  assert.deepEqual(f.body(), { title: 'Work', sources: expected('s', 4), targets: expected('t', 3) })
+  assert.deepEqual(rows.map(f.checked), [true, true, false, false])
+  assert.deepEqual([...f.convert(rows.filter(f.checked), from, to)], [['left0', 'right2'], ['left1', 'right0']])
+  assert.deepEqual([...f.convert(rows.slice(2), from, to)], [['left2', 'right1']])
+  assert.throws(() => f.convert(rows, from, to.slice(1)), /invalid_input/)
+  assert.throws(() => f.convert(rows, from.slice(1), to), /invalid_input/)
+  assert.throws(() => f.convert([...rows, rows[0]], from, to), /invalid_input/)
+  assert.throws(() => f.convert([rows[0], { ...rows[1], target: rows[0].target }], from, to), /invalid_input/)
+  assert.equal((await f.cache.stat(f.context)).bytes, 0)
+})
+
+test('phase 2 mappings: all-or-nothing protocol, one-to-one and budget before transmission', async () => {
+  const f = phaseTwo()
+  const from = chapterRows('s-private', 2), to = chapterRows('t-private', 2)
+  const run = (a = from, b = to) => f.chapters.suggest(f.context, 'Book', a, b)
+  const row = suggestion('t1')
+  for (const bad of [[], [...from, from[0]], [{ ...from[0], title: 'http://example.invalid' }],
+    [{ ...from[0], title: 'file:/private' }], [{ ...from[0], title: 'data:image/png;base64,hidden' }],
+    [{ ...from[0], title: '//example.invalid/image' }], [{ ...from[0], chapterNumber: Infinity }], [{ ...from[0], volumeNumber: 'v'.repeat(41) }]]) {
+    await assert.rejects(run(bad), { message: 'text_ai_invalid_input' })
+  }
+  await assert.rejects(run(from, []), /invalid_input/)
+  await assert.rejects(run(chapterRows('a', 41)), /budget_exceeded/)
+  await assert.rejects(run(from, chapterRows('b', 201)), /budget_exceeded/)
+  await assert.rejects(run(from, chapterRows('b', 200).map(r => ({ ...r, title: '章'.repeat(240) }))), /budget_exceeded/)
+  assert.equal(f.calls(), 0)
+  const valid = { s1: row, s2: suggestion('t2') }
+  for (const bad of [{ s1: row }, { ...valid, s3: row }, JSON.stringify(valid).replace('"s2":', '"s2":{},"s2":'),
+    ...[row, suggestion('t3'), suggestion('t01'), suggestion(2), suggestion(null), suggestion('t2', 'none'),
+      suggestion('t2', 'maybe'), { ...valid.s2, extra: true }, { ...valid.s2, reason: ' ' },
+      { ...valid.s2, reason: 'a'.repeat(241) }, { confidence: 'none', reason: 'missing' }].map(s2 => ({ s1: row, s2 }))]) {
+    f.reply(bad)
+    await assert.rejects(run(), /invalid_response/)
+  }
+  f.reply(Object.fromEntries(from.concat(chapterRows('a', 38)).map((_, i) => ['s' + (i + 1), suggestion('t' + (i + 1))])))
+  assert.equal((await run(chapterRows('a', 40), chapterRows('b', 200))).length, 40)
+})
+
+test('phase 2: cancellation, connection edits, cache clearing and app language changes discard replies', async () => {
+  const f = phaseTwo()
+  const run = options => f.titles.generate(f.context, { title: 'Work' }, 'bangumi', options)
+  await assert.rejects(run({ registerCancel: cancel => cancel() }), /changed/)
+  assert.equal(f.calls(), 0)
+  f.reply({ m1: names })
+  const aliases = networkState.response
+  for (const change of [() => f.source.profile.sourceRevision++, () => f.cache.clear(f.context)]) {
+    networkState.response = { then(resolve) { change(); resolve(aliases) } }
+    await assert.rejects(run(), /changed/)
+    assert.equal((await f.cache.stat(f.context)).bytes, 0)
+  }
+  f.reply({ s1: suggestion('t1') })
+  const mapping = networkState.response
+  networkState.response = { then(resolve) { appLocale = 'zh-Hant'; resolve(mapping) } }
+  await assert.rejects(f.chapters.suggest(f.context, 'Work', chapterRows('left', 1), chapterRows('right', 1)), /changed/)
+  assert.equal(f.calls(), 3)
 })

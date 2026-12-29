@@ -1,7 +1,7 @@
 import { SuwayomiChapter, SuwayomiDetails,
   suwayomiChapterId, suwayomiComic, suwayomiId } from '../remote/SuwayomiModels'
 import type { Chapter, Comic } from './ComicModels'
-import { MangaMigrationOptions, migrationChapterMatch } from './SourceMangaMigration'
+import { MangaMigrationOptions, migrationChapterMatch, supplementMigrationMatches } from './SourceMangaMigration'
 
 export interface ChapterPlan {
   read: Set<number>
@@ -102,7 +102,7 @@ function correspondingChapter(row: SuwayomiChapter, server: string, from: Comic,
 // below a highest chapter number, overwrite a bookmark, or copy page offsets
 // between editions. Suwayomi timestamps a resume only on a page write.
 export function planChapters(server: string, before: SuwayomiDetails, after: SuwayomiDetails,
-  options: MangaMigrationOptions): ChapterPlan {
+  options: MangaMigrationOptions, approvedChapterMappings?: Map<number, number>): ChapterPlan {
   const changes: ChapterPlan = { read: new Set<number>(), bookmarks: new Set<number>(), unmatched: 0 }
   if (!options.readProgress) return changes
   const from = suwayomiComic(server, before), to = suwayomiComic(server, after)
@@ -111,9 +111,21 @@ export function planChapters(server: string, before: SuwayomiDetails, after: Suw
   indexUnits(to, units)
   // Moving is destructive to membership. Copy may report unmapped chapters
   // once per chapter, even when a bookmark and the resume refer to it.
+  const history = before.chapters.filter(hasMigrationPosition)
+    .sort((a: SuwayomiChapter, b: SuwayomiChapter): number => Number(b.lastReadAt) - Number(a.lastReadAt))
+  const matches = new Map<number, number>()
+  const unmatched = new Set<number>()
+  for (const row of before.chapters) {
+    if (!row.isRead && !row.isBookmarked && row !== history[0]) continue
+    const id = correspondingChapter(row, server, from, to, units)
+    if (id === undefined) unmatched.add(row.id)
+    else matches.set(row.id, id)
+  }
+  supplementMigrationMatches(matches, unmatched, after.chapters.map((row: SuwayomiChapter): number => row.id),
+    approvedChapterMappings)
   const skipped = new Set<number>()
   const resolve = (row: SuwayomiChapter): number | undefined => {
-    const id = correspondingChapter(row, server, from, to, units)
+    const id = matches.get(row.id)
     if (id === undefined) {
       if (!options.copy) throw new Error('migration_chapter_mismatch')
       skipped.add(row.id)
@@ -127,8 +139,6 @@ export function planChapters(server: string, before: SuwayomiDetails, after: Suw
     if (row.isRead) changes.read.add(id)
     if (row.isBookmarked) changes.bookmarks.add(id)
   }
-  const history = before.chapters.filter(hasMigrationPosition)
-    .sort((a: SuwayomiChapter, b: SuwayomiChapter): number => Number(b.lastReadAt) - Number(a.lastReadAt))
   if (history.length) {
     const latest = history[0]
     const tied = history.filter((row: SuwayomiChapter): boolean => Number(row.lastReadAt) === Number(latest.lastReadAt))

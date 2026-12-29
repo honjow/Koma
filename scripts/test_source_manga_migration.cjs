@@ -21,7 +21,7 @@ const ports = {
   '@reader-kit/core': require('./reader_cancellation_fixture.cjs')(ts),
   '@kit.ArkData': { relationalStore: rdb.relationalStore, preferences: { getPreferences: async () => preferencePort } },
   '@kit.PerformanceAnalysisKit': { hiTraceMeter: { startTrace() {}, finishTrace() {} } },
-  './KomaContentStorage': { ensureKomaContentStorageBase: async context => context.filesDir,
+  './KomaContentStorage': { komaContentStorageBase: context => context.filesDir, ensureKomaContentStorageBase: async context => context.filesDir,
     komaRuntimeStorageKey: context => context.filesDir },
   '@kit.ArkTS': { buffer: Buffer, taskpool: { execute: async (worker, batch) => worker(structuredClone(batch)) } },
   '@kit.CoreFileKit': { fileIo: { accessSync: () => false } },
@@ -35,8 +35,6 @@ const ports = {
   '../sourceRuntime/SourceHostFeatures': { sourceRequestWithHostFeatures: request => request },
   '../sourceRuntime/SourceSettingsStore': { appSourceSettingsStore: { revisionForSource: () => '0', loadForSource: () => ({}) } },
   './SourceChapterListResolver': {}, './SourceChapterIdentityGuard': { protectedSourceChapterIds: () => undefined },
-  // Existing catalog merging is unchanged by this feature; these tests exercise new-target commits.
-  './LibraryUpdateService': { mergeSourceChapters: () => { throw Error('unexpected existing catalog merge') } },
 }
 function load(file) {
   if (modules.has(file)) return modules.get(file)
@@ -46,6 +44,8 @@ function load(file) {
   vm.runInNewContext(js, { exports, console, Map, Set, Date, Uint8Array, setTimeout, clearTimeout,
     ObservedV2: value => value, Trace: () => {},
     require(name) {
+      // Run the real pure catalog merge without starting unrelated update providers.
+      if (file === 'model/LibraryUpdateService' && name !== './SourceChapterMetadata') return {}
       if (ports[name]) return ports[name]
       if (name.startsWith('@kit.')) return {}
       if (name.startsWith('.')) return load(path.posix.normalize(path.posix.join(path.posix.dirname(file), name)))
@@ -57,7 +57,7 @@ const core = load('model/SourceMangaMigration')
 const { InMemoryReaderSessionStore, PersistentReaderSessionStore } = load('model/ReaderSessionStore')
 const { InMemoryLibraryStore } = load('model/LibraryStore')
 const persistenceModule = load('model/LibraryPersistence')
-const { commitMangaMigration } = load('model/SourceMangaMigrationService')
+const { commitMangaMigration, inspectPreparedMigration } = load('model/SourceMangaMigrationService')
 const tracking = load('model/TrackerModels')
 const kind = load('model/ComicModels').ComicSourceKind.PRIVATE_LIBRARY
 
@@ -417,4 +417,62 @@ test('migration search uses only selected sources in saved order and publishes e
   complete.get('b')(); await Promise.resolve(); await Promise.resolve()
   assert.deepEqual(published, ['b'])
   complete.get('a')(); assert.deepEqual(clone(await running).map(s => s.id), ['b', 'a'])
+})
+
+test('read preview is local, reserves later matches and separates bookmarks, resume and missing reads', () => {
+  const source = book('old', [1, 2, 3, 4]), target = book('new', [4, 11, 12, 13])
+  const states = [1, 2, 4].map(i => ({ comicId: 'old', chapterId: 'old-' + i, isRead: i !== 2,
+    bookmarked: i === 2, updatedAt: i }))
+  const resume = { comicId: 'old', chapterId: 'old-3', pageIndex: 9, totalPages: 30, progressRatio: .3, updatedAt: 5 }
+  const before = clone([source, target, states, resume])
+  const preview = core.inspectMangaMigrationReadPlan(source, target, states, resume)
+  assert.deepEqual([source, target, states, resume], before)
+  assert.deepEqual(Array.from(preview.unmatched, x => x.id), ['old-1', 'old-2', 'old-3'])
+  assert.deepEqual([...preview.occupiedTargetIds], ['new-4'])
+  assert.equal(preview.plan.unmatchedReadCount, 1)
+  assert.equal(preview.plan.progress, undefined)
+  const run = (pairs, existing) => core.planMangaMigrationReadState(source, target, states, resume, existing,
+    new Map(pairs.map(([x, y]) => ['old-' + x, 'new-' + y])))
+  for (const pairs of [[[1, 4], [4, 12]], [[1, 11], [2, 11]], [[2, 11], [1, 11]], [[1, 99]], [[1, 13], [3, 13]]]) {
+    assert.deepEqual(run(pairs), preview.plan)
+  }
+  const valid = [[1, 11], [2, 12], [3, 13], [4, 11], [99, 12]]
+  const plan = run(valid)
+  assert.equal(plan.unmatchedReadCount, 0)
+  assert.equal(plan.states.find(s => s.chapterId === 'new-12').bookmarked, true)
+  assert.equal(plan.states.find(s => s.chapterId === 'new-4').isRead, true)
+  assert.deepEqual(clone(plan.progress), { comicId: 'new', chapterId: 'new-13', pageIndex: 0,
+    totalPages: 0, progressRatio: 0, completed: false, updatedAt: 5 })
+  assert.equal(run(valid, { comicId: 'new', chapterId: 'new-4' }).progress, undefined)
+  const completed = core.planMangaMigrationReadState(source, target, [], { ...resume, completed: true }, undefined,
+    new Map([['old-3', 'new-13']]))
+  assert.equal(completed.progress.completed, true)
+  assert.equal(completed.states[0].isRead, true)
+})
+
+test('prepared local migration previews and revalidates approvals after merging an existing destination', async () => {
+  for (const changed of [false, true]) {
+    const f = await fixture()
+    assert.equal(f.reader.commitChapterBookmark('old', 'old-1', true), true)
+    const existing = book('new', [11, 12])
+    persistenceModule.upsertComicAndPersistLibraryStore(f.library, f.persistence, existing)
+    f.prepared.comic = book('new', [21])
+    f.prepared.chapters = clone(f.prepared.comic.chapters)
+    const disk = f.disk()
+    const { target, inspection } = inspectPreparedMigration(f.context, f.library, f.reader, 'old', f.prepared)
+    assert.equal(f.disk(), disk)
+    assert.deepEqual(Array.from(target.chapters, c => c.id), ['new-21', 'new-11', 'new-12'])
+    assert.equal(inspection.plan.unmatchedReadCount, 1)
+    assert.equal(f.reader.getProgress('new'), undefined)
+    const approved = new Map([['old-1', 'new-11'], ['old-2', 'new-12']])
+    if (changed) f.prepared.chapters[0].chapterNumber = 2
+    const result = await commitMangaMigration(f.context, f.registry, f.library, f.persistence, f.reader, 'old', f.prepared,
+      { copy: true, categories: false, readProgress: true }, approved)
+    assert.equal(result.unmatchedReadCount, 0)
+    assert.equal(f.reader.isChapterRead('new', 'new-11'), true)
+    assert.equal(f.reader.isChapterBookmarked('new', 'new-11'), true)
+    const position = f.reader.getProgress('new')
+    assert.equal(position.chapterId, changed ? 'new-21' : 'new-12')
+    assert.deepEqual([position.pageIndex, position.totalPages, position.progressRatio], [0, 0, 0])
+  }
 })

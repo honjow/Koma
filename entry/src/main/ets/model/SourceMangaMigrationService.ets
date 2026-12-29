@@ -14,10 +14,10 @@ import { resolveSourceChapterList } from './SourceChapterListResolver'
 import { fetchSourceMangaDetail } from './SourceMangaDetailRequest'
 import { reconcileSourceChapterIdentity } from './SourceChapterIdentity'
 import { protectedSourceChapterIds } from './SourceChapterIdentityGuard'
-import { ensureKomaContentStorageBase, komaRuntimeStorageKey } from './KomaContentStorage'
+import { ensureKomaContentStorageBase, komaContentStorageBase, komaRuntimeStorageKey } from './KomaContentStorage'
 import { mergeSourceChapters } from './LibraryUpdateService'
 import { canMigrateLibraryComic, MangaMigrationOptions, migrationCategoryIds,
-  planMangaMigrationReadState } from './SourceMangaMigration'
+  inspectMangaMigrationReadPlan, MangaMigrationReadInspection, planMangaMigrationReadState } from './SourceMangaMigration'
 import { SourceRuntimeRegistry, SourceRuntimeRegistryEntry, sourceRuntimeEntryEnabled } from '../sourceRuntime/SourceRuntimeRegistry'
 import { appSourceSettingsStore, SourceSettingsRecord } from '../sourceRuntime/SourceSettingsStore'
 import { sourceSettingsFingerprint } from '../sourceRuntime/SourceSettingsIdentity'
@@ -91,6 +91,45 @@ export interface MangaMigrationCommitResult {
   unmatchedReadCount: number
 }
 
+// Reconcile retained chapter IDs identically for preview and commit. Never trust a preview as a write plan.
+function migrationTarget(context: common.UIAbilityContext, reader: ReaderSessionStore, source: Comic,
+  existing: Comic | undefined, prepared: PreparedMangaMigration, storageBase: string): Comic {
+  const target = JSON.parse(JSON.stringify(prepared.comic)) as Comic
+  if (existing !== undefined) {
+    const policy = prepared.entry.websitePolicy?.chapterIdentity
+    const identity = reconcileSourceChapterIdentity(existing, prepared.manga.id, prepared.chapters,
+      () => protectedSourceChapterIds(existing, storageBase, reader, policy, komaRuntimeStorageKey(context)), policy)
+    const retained = JSON.parse(JSON.stringify(existing)) as Comic
+    retained.chapters = identity.storedChapters
+    target.id = existing.id
+    target.createdAt = existing.createdAt
+    target.preferredDirection = existing.preferredDirection
+    target.chapters = mergeSourceChapters(retained, identity.chapters, Date.now())
+    target.categoryIds = existing.categoryIds
+  } else {
+    target.createdAt = source.createdAt
+    target.preferredDirection = source.preferredDirection
+  }
+  if (source.id === target.id) throw new Error('migration_same_manga')
+  return target
+}
+
+export interface PreparedReadInspection {
+  target: Comic
+  inspection: MangaMigrationReadInspection
+}
+
+export function inspectPreparedMigration(context: common.UIAbilityContext, library: LibraryStore,
+  reader: ReaderSessionStore, sourceComicId: string, prepared: PreparedMangaMigration): PreparedReadInspection {
+  const source = library.getComic(sourceComicId)
+  if (!source || !canMigrateLibraryComic(source)) throw new Error('migration_source_changed')
+  const existing = library.findBySourceManga(prepared.manga.sourceId, prepared.manga.id)
+  const target = migrationTarget(context, reader, source, existing, prepared, komaContentStorageBase(context))
+  const inspection = inspectMangaMigrationReadPlan(source, target, reader.listChapterStates(source.id),
+    reader.getProgress(source.id), reader.getProgress(target.id))
+  return { target: target, inspection: inspection }
+}
+
 /** Destination data is persisted before the old shelf record can be removed.
  * Failures leave the original comic/history/downloads intact; a retry merges the destination.
  * This does not rename/copy cached images, transfer source credentials or write remote trackers.
@@ -98,8 +137,9 @@ export interface MangaMigrationCommitResult {
 export async function commitMangaMigration(
   context: common.UIAbilityContext, registry: SourceRuntimeRegistry, library: LibraryStore,
   persistence: LibraryStorePersistenceService, reader: ReaderSessionStore, sourceComicId: string,
-  prepared: PreparedMangaMigration, options: MangaMigrationOptions,
+  prepared: PreparedMangaMigration, options: MangaMigrationOptions, approvedChapterMappings?: Map<string, string>,
 ): Promise<MangaMigrationCommitResult> {
+  const approved = approvedChapterMappings ? new Map<string, string>(approvedChapterMappings) : undefined
   return BackupRestoreActivity.runWrite(async (): Promise<MangaMigrationCommitResult> => {
     const source = library.getComic(sourceComicId)
     if (!canMigrateLibraryComic(source) || source === undefined) throw new Error('migration_source_changed')
@@ -109,24 +149,8 @@ export async function commitMangaMigration(
       throw new Error('migration_source_changed')
     }
     const existing = library.findBySourceManga(prepared.manga.sourceId, prepared.manga.id)
-    const target = JSON.parse(JSON.stringify(prepared.comic)) as Comic
     const storageBase = await ensureKomaContentStorageBase(context)
-    if (existing !== undefined) {
-      const policy = prepared.entry.websitePolicy?.chapterIdentity
-      const identity = reconcileSourceChapterIdentity(existing, prepared.manga.id, prepared.chapters,
-        () => protectedSourceChapterIds(existing, storageBase, reader, policy, komaRuntimeStorageKey(context)), policy)
-      const retained = JSON.parse(JSON.stringify(existing)) as Comic
-      retained.chapters = identity.storedChapters
-      target.id = existing.id
-      target.createdAt = existing.createdAt
-      target.preferredDirection = existing.preferredDirection
-      target.chapters = mergeSourceChapters(retained, identity.chapters, Date.now())
-      target.categoryIds = existing.categoryIds
-    } else {
-      target.createdAt = source.createdAt
-      target.preferredDirection = source.preferredDirection
-    }
-    if (source.id === target.id) throw new Error('migration_same_manga')
+    const target = migrationTarget(context, reader, source, existing, prepared, storageBase)
     target.categoryIds = migrationCategoryIds(source, target, options.categories)
     // Preserve destination user choices; fill only missing personal data from the original.
     const targetSourceCover = target.coverUri
@@ -148,7 +172,7 @@ export async function commitMangaMigration(
     target.pageCount = target.chapters.reduce((sum: number, chapter: Chapter): number => sum + chapter.pageCount, 0)
     const plan = planMangaMigrationReadState(source, target,
       reader.listChapterStates(source.id).concat(reader.listChapterStates(target.id)),
-      reader.getProgress(source.id), reader.getProgress(target.id))
+      reader.getProgress(source.id), reader.getProgress(target.id), approved)
     upsertComicAndPersistLibraryStore(library, persistence, target)
     if (options.readProgress && !reader.commitMigrationReadPlan(plan)) throw new Error('migration_save_failed')
     await new TrackerPreferencesStore(context).copyComicMappings(source.id, target.id)

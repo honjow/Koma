@@ -200,6 +200,15 @@ AI 与手动分段共用一次分析的请求、进度、失败提示和结果�
 
 同日看图修订后再次在 237 同签覆盖。首轮设置页回查发现隐私副标题仍写仅点按发送，六套语言同时修正副标题和正文后复拍。浅深色均验证仅图标、加载取消、原译切换、重译无提示行，评论上拉翻页、自动补译、关译回原文、再开及翻译中点讨论。新增行按正文与操作自然增高，未见翻译触发回顶。讨论要点完成时按原行为回顶。楼内回复续译、超大单条及错误熔断有离线覆盖，未通过修改真实凭据模拟失败。
 
+## 文本 AI 第 2 步 · 2A 跨语言别名与迁移契约
+
+本阶段只实现服务、迁移计划和资源。2B 从追踪、单本换源和批量失败项显式触发，命中后仍须确认。使用文本 AI 默认绑定、取消和过期检查，禁止自动拆包、重试、切换模型或新增设置。外部书名、作者和章节元数据均为不可信文本。先按原文的 UTF-16 代码单元限长，再将连续的制表符、回车和换行折成一个空格，去除首尾空白。拒绝其余 C0 控制符、DEL、链接和凭据形态。仅在检测时使用 NFKC，保留「File: 01 序章」「第1话 // 前篇」等正常标题。请求按序列化输入及指令的 UTF-8 字节数加 512 字节开销和回复预留估算，不能超过已知上下文或 65536 的较小值。预算不足返回 `text_ai_budget_exceeded`，仍可手动选择。
+
+- `TitleAliasAiService.generate / generateBatch` 按传入顺序返回。每次 1 至 10 本，书名最多 240、可选作者 120，目标提示只取平台或语言代码。只给未命中的不同作品分配 m1 至 mN，合并一次请求。响应逐本给出 romaji、english、japanese、chinese、可选 korean 和 aliases 数组。去空、去除原标题及重复项后总计最多 8 个，每个最多 200。每本预留 1600 字节，另留 1024 字节。沿用仅本机的 text-ai-cache.v1.json，键由 title-alias-v1、规范化书名与作者、连接、模型和连接当前版本共同摘要。清理翻译缓存同时失效。换目标用 `rankAliasesForTarget` 重排，欧美追踪平台优先罗马音、英文、日文，Bangumi 优先中文、日文，书源优先对应语言。
+- `inspectPreparedMigration` 按已有目标合并目录并调用 `inspectMangaMigrationReadPlan`，不写库、不调用模型。返回本地计划、未匹配的已读、书签及待续读章节和已占用目标 ID。仅已读计入 unmatchedReadCount。2B 过滤已占用目标，允许直接手选。用户要求建议时才调用 `MigrationChapterMappingAiService.suggest`，书名最多 240，源章 1 至 40、目标 1 至 200，只发送 sN / tN、章名（240）、章号和卷号（40）。每个源章预留 800 字节，另留 1024 字节。理由使用当前应用语言，最多 240 字符。禁止外发真实 ID、链接、凭据、书架、图片和阅读页位。
+- 响应须覆盖所有 sN，tN 不得复用，null 只配 none。高、中置信默认勾选，低置信与空目标不勾选。服务按请求快照还原 ID。仅将用户确认的行交给 `approvedChapterMappingMap`，再将结果交给 `commitMangaMigration`。提交时重新合并并优先保留本地匹配。失效和相互冲突的批准项全部跳过。新续读从章节开头开始，页码、总页数与比例归零，目标原续读保留。映射不缓存。Suwayomi 只在 `planChapters` 预留数字 ID 映射，移动仍须全部对应，线上流程未接入。
+- 离线回归沿用 `scripts/test_chapter_order_model_service.cjs`、`scripts/test_source_manga_migration.cjs` 和 `scripts/test_suwayomi_migration.cjs`。
+
 ## 实施时从哪里接续
 
 从 [SourceChapterChronology](../../../entry/src/main/ets/model/SourceChapterChronology.ets) 核对书源提供的基础顺序，再沿 [ReaderChapterSequence](../../../entry/src/main/ets/model/ReaderChapterSequence.ets) 核对各入口。先对同一批真实目录比较原顺序、本地规则与模型建议，记录误跳正常章、漏章、混版、请求量和耗时。若本地规则已足够，就不为该类异常调用模型。
