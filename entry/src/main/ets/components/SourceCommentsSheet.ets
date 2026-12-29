@@ -11,6 +11,7 @@ import { controlFeedback } from './ui/KomaChangingText'
 import { TextAiContentMotion, textAiFailure } from './TextAiActions'
 import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from './KomaManagedSheet'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
+import { appShortDateTime } from '../i18n/AppDateTime'
 import { AppStrings } from '../i18n/AppStrings'
 import { SourceRuntimeError, sourceFailureText } from '../model/SourceRuntimeError'
 import { SourceComment, SourceCommentsPage, SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
@@ -429,8 +430,7 @@ export struct SourceCommentsSheet {
     if (!value.includes('T')) return value
     const time = Date.parse(value)
     if (!Number.isFinite(time)) return value
-    return new Intl.DateTimeFormat(this.language.effectiveLocale,
-      { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(time))
+    return appShortDateTime(time, this.language.effectiveLocale)
   }
 
   @Builder

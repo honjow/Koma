@@ -1,3 +1,4 @@
+import { appDateTime } from '../i18n/AppDateTime'
 import { AppStrings } from '../i18n/AppStrings'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
@@ -155,7 +156,7 @@ function conflictValue(key: string, value: string): string {
   const kind = parts[0]
   if (kind === 'visit') {
     const visit = JSON.parse(value) as SyncFootprintValue
-    return visit.title + ' · ' + new Date(visit.start).toLocaleString()
+    return visit.title + ' · ' + appDateTime(visit.start, true)
   }
   if (kind === 'recent') {
     const recent = JSON.parse(value) as SyncRecentValue
@@ -306,7 +307,7 @@ function cloudStatus(state: HuaweiCloudSyncView): string {
   }
   if (!state.enabled) return t('device_sync_cloud_off')
   if (state.lastSuccess === 0) return t('device_sync_waiting_first_run')
-  return t('device_sync_last_success_time').replace('%s', new Date(state.lastSuccess).toLocaleString())
+  return t('device_sync_last_success_time').replace('%s', appDateTime(state.lastSuccess, true))
 }
 
 @ComponentV2
@@ -406,7 +407,7 @@ export struct DeviceSyncWebDavPage {
     }
     if (this.state.requiresExplicitReview || !this.state.enabled || this.state.selected.length === 0 ||
       this.state.lastSuccess === 0) return stateText(this.state)
-    return t('device_sync_last_success_time').replace('%s', new Date(this.state.lastSuccess).toLocaleString())
+    return t('device_sync_last_success_time').replace('%s', appDateTime(this.state.lastSuccess, true))
   }
 
   build() {

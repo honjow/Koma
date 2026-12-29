@@ -1518,6 +1518,90 @@ test('local test results survive a restart, stay with the tested endpoint and ne
   assert.deepEqual(api.read({}, glm), [connection, chat])
 })
 
+function loadClock(is24HourClock, DateTimeFormat) {
+  return moduleFrom('i18n/AppDateTime.ets', {
+    './AppStrings': { AppStrings: { effectiveLocale: () => 'zh-Hans' } },
+    '@kit.LocalizationKit': { i18n: { System: { is24HourClock } } },
+  }, { Intl: { DateTimeFormat } })
+}
+
+test('midnight follows the device clock while preserving locale, date and day period', () => {
+  let use24 = true
+  const { appDateTime, appTime, appShortDateTime } = loadClock(() => use24, function (locale, options) {
+    assert.equal(Object.hasOwn(options, 'hour12'), !use24)
+    assert.equal(Object.hasOwn(options, 'hourCycle'), use24)
+    if (use24) assert.equal(options.hourCycle, 'h23')
+    else assert.equal(options.hour12, true)
+    return new Intl.DateTimeFormat(locale, options)
+  })
+  for (const locale of ['zh-Hans', 'zh-Hant', 'en-US', 'ja-JP', 'ko-KR', '']) {
+    for (const [day, minute, second, clock] of [[30, 34, 45, '00:34:45'], [24, 0, 5, '00:00:05']]) {
+      const date = new Date(2026, 11, day, 0, minute, second)
+      const at = date.getTime()
+      const numeric = { year: 'numeric', month: 'numeric', day: 'numeric' }
+      const time = { hour: '2-digit', minute: '2-digit' }
+      const formats = [
+        [() => appDateTime(at, true, locale), { ...numeric, ...time, second: '2-digit' }],
+        [() => appTime(at, locale), time],
+        [() => appShortDateTime(at, locale), { ...numeric, month: 'short', hour: 'numeric', minute: '2-digit' }],
+      ]
+      for (const clock24 of [true, false]) {
+        use24 = clock24
+        for (const [render, fields] of formats) {
+          const expected = new Intl.DateTimeFormat(locale || undefined, {
+            ...fields, ...(use24 ? { hourCycle: 'h23' } : { hour12: true }),
+          })
+          const text = render()
+          const parts = expected.formatToParts(date)
+          assert.equal(text, use24 ? parts.map(p => p.value).join('') : expected.format(date))
+          if (fields.day && day === 24) assert.ok(text.includes('24'))
+          if (use24) {
+            assert.doesNotMatch(text, /24:/)
+            if (fields.hour === '2-digit') assert.ok(text.includes(fields.second ? clock : clock.slice(0, 5)))
+          } else {
+            const period = parts.find(p => p.type === 'dayPeriod')
+            assert.ok(period && text.includes(period.value))
+            // Japanese h11 naturally starts at 0, including 午前00 for a two-digit hour.
+            const hour = parts.find(p => p.type === 'hour').value
+            if (expected.resolvedOptions().hourCycle === 'h11') assert.match(hour, /^0{1,2}$/)
+            else assert.equal(hour, '12')
+          }
+        }
+      }
+    }
+  }
+})
+
+test('legacy ICU corrects only the hour part and falls back when parts are unavailable', () => {
+  const at = new Date(2026, 11, 24, 0, 0, 5).getTime()
+  let withParts = true
+  const clock = loadClock(() => true, function () {
+    const format = date => {
+      assert.equal(date.getTime(), at)
+      return '24日 24:00'
+    }
+    if (!withParts) return { format }
+    return { format, formatToParts(date) {
+      assert.equal(date.getTime(), at)
+      return [{ type: 'day', value: '24' }, { type: 'literal', value: '日 ' },
+        { type: 'hour', value: '24' }, { type: 'literal', value: ':00' }]
+    } }
+  })
+  for (const render of [clock.appDateTime, clock.appTime, clock.appShortDateTime]) {
+    withParts = true
+    assert.equal(render(at), '24日 00:00')
+    withParts = false
+    assert.equal(render(at), '24日 24:00')
+  }
+})
+
+test('reader clock, comments and sync do not override shared clock formatting', () => {
+  for (const file of ['readerLab/ReaderCornerIndicators.ets', 'components/SourceCommentsSheet.ets', 'pages/DeviceSyncPages.ets']) {
+    const source = fs.readFileSync(path.join(base, file), 'utf8')
+    assert.doesNotMatch(source, /\bhour12\s*:|\.toLocaleString\s*\(\s*\)/, file)
+  }
+})
+
 test('quota countdown is relative and local timestamps obey clock preference independently of language', () => {
   const strings = JSON.parse(fs.readFileSync(path.resolve(base, '../resources/zh_CN/element/string.json'))).string
   const get = key => strings.find(s => s.name === key).value
