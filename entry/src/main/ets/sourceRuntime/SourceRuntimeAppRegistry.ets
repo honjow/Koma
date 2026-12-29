@@ -664,6 +664,13 @@ export class PreparedSourcePackageRestore {
     this.stagedPackages = stagedPackages
   }
 
+  // Only a package verified and installed by this restore can relocate an
+  // encrypted namespace. An already installed same-ID package cannot claim it.
+  matchesBackupPackage(sourceId: string, hash?: string): boolean {
+    return this.consumed && this.stagedPackages.some((item: StagedSourcePackageBackup): boolean =>
+      item.sourceId === sourceId && (hash === undefined || item.wasmHash === hash))
+  }
+
   /** @throws 注册表恢复失败时向备份恢复流程传播。 */
   async commit(retainReplacedDirectories: boolean = false): Promise<SourcePackageRestoreResult> {
     if (this.consumed) return { ok: false, restoredCount: 0, reasonCode: 'restore_plan_consumed' }

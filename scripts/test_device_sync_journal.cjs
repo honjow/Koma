@@ -977,7 +977,13 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   const context = { filesDir }
   await persistence.prepareLiveLibraryStorage(context, true)
   await sessions.prepareLiveReaderStorage(context, true)
-  const backupExport = compile('../model/BusinessBackupExport', { './LibraryPersistence': persistence, './ReaderSessionStore': sessions })
+  const backupExport = compile('../model/BusinessBackupExport', {
+    './LibraryPersistence': persistence, './ReaderSessionStore': sessions,
+    '../deviceSync/DeviceSyncData': data, '../deviceSync/DeviceSyncFacts': facts,
+    './UserDataDatabase': databaseApi, './UserKeyedRecords': dbLoad('model/UserKeyedRecords'),
+    './LocalDataRows': dbLoad('model/LocalDataRows'), './FootprintScope': dbLoad('model/FootprintScope'),
+    './FootprintTimeline': dbLoad('model/FootprintTimeline'),
+  })
   const shelfApply = compile('DeviceSyncShelfApply', {
     '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } },
     '../model/LibraryPersistence': persistence, '../model/ComicModels': comics, '../model/SourceLibraryComic': sourceComic,

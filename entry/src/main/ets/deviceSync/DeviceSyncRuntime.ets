@@ -30,6 +30,7 @@ import { connectDeviceSyncOwnerEdits, connectDeviceSyncProgress, connectDeviceSy
   connectDeviceSyncSignals, connectDeviceSyncSearchHistory, deviceSyncActionCaptureKey, deviceSyncCaptureKey, SyncBookModeSignal, SyncCapturedReadingEdit,
   SyncCaptureId, SyncLibrarySignal, SyncReadingActionCapture, SyncReadingCapture, SyncReadingPositionId, SyncReadingSignal,
   SyncReadingSource } from './DeviceSyncSignals'
+import type { BackupUndo } from '../model/BackupUndo'
 import { SyncConnectionDraft } from './DeviceSyncWebDav'
 import { subscriptionIdentity } from '../sourceRuntime/SourceIndexMetadata'
 
@@ -124,6 +125,19 @@ class DeviceSyncRuntime {
   private libraryEdits: Promise<void> = Promise.resolve()
   private bookModeEdits: Promise<void> = Promise.resolve()
   private readonly writingBlockedReadings: Set<string> = new Set<string>()
+
+  async restoreBackupCredentials(context: common.Context, data: WebDavBackupCredentials, undo: BackupUndo): Promise<void> {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('backup_content_invalid')
+    if (data.active === undefined && data.pending === undefined) return
+    const existing = this.context?.filesDir === context.filesDir ? this.storage : undefined
+    const storage = existing ?? new DeviceSyncStorage(context.filesDir)
+    await storage.prepare()
+    try {
+      await storage.restoreBackupCredentials(data.active, data.pending, undo)
+    } finally {
+      if (!existing) await storage.releaseCheckpointFile()
+    }
+  }
 
   /** Capture saved connection drafts without reading any remote data or
    * bringing device identity, cursors, or uncommitted edits into a backup. */

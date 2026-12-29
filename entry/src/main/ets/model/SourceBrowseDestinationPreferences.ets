@@ -1,11 +1,9 @@
 import { common } from '@kit.AbilityKit'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
-import { MigratedPreferenceRecords } from './MigratedPreferenceRecords'
+import { destinationRecords as records } from './MigratedPreferenceRecords'
 import { PreferenceColumnRows } from './PreferenceColumnRows'
 
-const records = new MigratedPreferenceRecords('koma_source_browse_destination_v1')
-
-/** Device-local navigation choice, independent of search, filters and result caches.
+/** Per-source navigation choice, independent of search, filters and result caches.
  * Undefined means no choice; the empty listing ID deliberately means the source Home.
  * Keep stable IDs across package updates and validate against get_listings before use.
  */

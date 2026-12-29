@@ -7,7 +7,8 @@ import syncCheckpoint, { SyncCheckpointOutline } from 'libkoma_sync_checkpoint.s
 import { writeAppTextFile, writeAppTextParts } from '../model/AppFileTextPersistence'
 import { isSyncReplica, SyncEditKind, SyncFact, SyncGroup, SyncVersion } from './DeviceSyncFacts'
 import { canonicalSyncDirectory, SyncConnectionDraft } from './DeviceSyncWebDav'
-import { syncUtf8 } from './DeviceSyncWire'
+import type { BackupUndo } from '../model/BackupUndo'
+import { syncDigest, syncUtf8 } from './DeviceSyncWire'
 import { DeviceSyncSliceBudget, syncMetricUptime } from './DeviceSyncMetrics'
 import { SyncReadingActionCapture, SyncReadingCapture } from './DeviceSyncSignals'
 import { applySyncStateDelta, createSyncStateDelta, SyncStateDelta } from './DeviceSyncStateDelta'
@@ -729,6 +730,54 @@ export class DeviceSyncStorage {
     if (file !== undefined) await fs.close(file).catch((): void => {})
   }
 
+  // A restore never creates a remote space, moves a cursor or enables sync.
+  // Only rotate a matching credential. A fresh installation gets a disabled
+  // draft for review, using a new device-local reference.
+  async restoreBackupCredentials(active: SyncConnectionDraft | undefined, pending: SyncConnectionDraft | undefined,
+    undo: BackupUndo): Promise<void> {
+    const state = this.load()
+    const drafts: SyncConnectionDraft[] = []
+    for (const value of [pending, active]) {
+      if (value === undefined) continue
+      if (!value || typeof value.directory !== 'string' || typeof value.username !== 'string' ||
+        typeof value.password !== 'string') throw new Error('backup_content_invalid')
+      drafts.push(checkedSyncDraft(value))
+    }
+    const used = new Set<string>()
+    let staged = false
+    for (const draft of drafts) {
+      const endpointIdentity = syncDigest(JSON.stringify([draft.directory, draft.username]))
+      const current = [state.pendingConfiguration, state.active].find((row: SyncSavedConfiguration | SyncSavedConnection | undefined): boolean =>
+        row?.endpointIdentity === endpointIdentity && !used.has(row.credential))
+      if (current) {
+        const ref = current.credential
+        const previous = await optionalSyncCredential(ref)
+        if (previous && (previous.directory !== draft.directory || previous.username !== draft.username)) {
+          throw new Error('backup_content_invalid')
+        }
+        undo.add((): Promise<void> => previous ? writeSyncCredential(ref, previous) : clearSyncCredential(ref))
+        await writeSyncCredential(ref, draft)
+        used.add(ref)
+      } else if (!staged && !state.pendingConfiguration && !state.active) {
+        const credential = util.generateRandomUUID()
+        undo.add((): Promise<void> => clearSyncCredential(credential))
+        await writeSyncCredential(credential, draft)
+        undo.add((): Promise<void> => this.updateInBackground((next: SyncLocalDocument): boolean => {
+          if (next.pendingConfiguration?.credential !== credential) return false
+          next.pendingConfiguration = undefined
+          return true
+        }, (): void => {}))
+        await this.updateInBackground((next: SyncLocalDocument): boolean => {
+          if (next.active || next.pendingConfiguration) throw new Error('sync_connection_changed')
+          next.pendingConfiguration = { credential, endpointIdentity, selected: next.syncContents?.slice() ?? [],
+            enabled: false, automatic: false }
+          return true
+        }, (): void => {})
+        staged = true
+      }
+    }
+  }
+
   load(): SyncLocalDocument {
     if (this.current !== undefined) return this.current
     // A WebDAV consumer is never allowed to fall back to a synchronous disk
@@ -1131,16 +1180,24 @@ export async function writeSyncCredential(ref: string, draft: SyncConnectionDraf
 }
 
 export async function readSyncCredential(ref: string): Promise<SyncConnectionDraft> {
+  const value = await optionalSyncCredential(ref)
+  if (value === undefined) throw new Error('sync_credential_read_failed')
+  return value
+}
+
+async function optionalSyncCredential(ref: string): Promise<SyncConnectionDraft | undefined> {
   try {
     const query = credentialQuery(ref)
     query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL)
     query.set(asset.Tag.RETURN_LIMIT, 1)
     const rows = await asset.query(query)
     const payload = rows[0]?.get(asset.Tag.SECRET) as Uint8Array | undefined
+    if (!rows.length) return undefined
     if (payload === undefined) throw new Error('sync_credential_missing')
     const json = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(payload)
     return checkedSyncDraft(JSON.parse(json) as SyncConnectionDraft)
   } catch (_error) {
+    if ((_error as BusinessError).code === 24000002) return undefined
     throw new Error('sync_credential_read_failed')
   }
 }

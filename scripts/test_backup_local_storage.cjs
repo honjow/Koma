@@ -957,8 +957,8 @@ test('new encrypted backups contain saved credentials and plaintext outputs neve
   webDavConnections: { active: { directory: 'https://fixture.invalid/backup', password: 'fixture-webdav-password' } },
   tracker: { accounts: [{ account: { providerId: 'anilist' }, refreshToken: 'fixture-tracker-refresh' }] },
   sourceCredentials: [
-   { sourceId: 'fixture.source', sourceVersion: '1', webToken: false, value: 'fixture-source-private' },
-   { sourceId: 'fixture.source', sourceVersion: '1', webToken: true, value: 'fixture-source-token' },
+   { sourceId: 'fixture.source', sourceVersion: '1', storageIdentity: 'persisted identity', webToken: false, value: 'fixture-source-private' },
+   { sourceId: 'fixture.source', sourceVersion: '1', storageIdentity: 'persisted identity', webToken: true, value: 'fixture-source-token' },
   ],
   sourceWebSessions: [{ sourceId: 'fixture.source', cookie: 'session=fixture-source-cookie' }],
  }
@@ -1296,6 +1296,18 @@ test('background app-managed backup writes an encrypted file and fails closed wh
   './BackgroundMaintenanceContract': { BACKUP_BACKGROUND_WORK_ID: 7102, MAINTENANCE_CONFIG_FILE: 'config.json', BACKUP_SNAPSHOT: 'snapshot.json', BACKUP_BACKGROUND_RESULT: 'result.json' },
  }
  deps['./BackupSelection'] = evaluate('BackupSelection', () => ({}))
+ Object.assign(deps, {
+  '@kit.ArkData': { relationalStore: {TransactionType:{DEFERRED:0}} },
+  './UserDataDatabase': { openUserDataSnapshotDatabase: async () => ({
+   createTransaction: async () => ({rollback:async()=>{}}), close:async()=>{} }) },
+  './LibraryRdbStorage': {LibraryRdbStorage:class { migrated(){return false} }},
+  './ReaderRdbStorage': {ReaderRdbStorage:class { migrated(){return false} }},
+  '../sourceRuntime/SourceRegistryDatabase': {readSourceRegistrySnapshot:()=>undefined},
+ })
+ deps['./LibraryPersistence'].libraryStoreBackupPayload = v => v
+ deps['./ReaderSessionStore'].normalizeReaderSessionBackupPayload = v => v
+ deps['./BusinessBackupExport'].exportFootprints = () => []
+ deps['./BackupBusinessSnapshot'] = evaluate('BackupBusinessSnapshot', name => deps[name] || {})
  const exports = evaluate('BackgroundMaintenanceWorker', name => deps[name] || {})
  await exports.executeBackgroundMaintenance({ filesDir: priv }, 7102, {}, () => false)
  const defaultName = fs.readdirSync(path.join(pub, 'backups')).find(name => name.startsWith('koma-backup-'))
@@ -1546,4 +1558,172 @@ test('automatic directory retains one mixed-format history and leaves other file
 test('a previously used public root cannot silently become an empty private backup list', async () => {
  const service = load(); const context = { filesDir: '/private-root', publicBase: '/private-root' }
  await assert.rejects(service.ensureLocalBackupDirectory(context), /backup_public_storage_unavailable/)
+})
+
+test('portable AI skeleton and authenticated six-store round trip, partial restore and reverse undo', async t => {
+ const { environment, translation, plain } = require('./backup_roundtrip_fixture.cjs')
+ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-roundtrip-'))
+ t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+ const device = () => environment(fs.mkdtempSync(path.join(root,'device-')))
+ const src = device()
+ const value = translation(src)
+ await src.Store.restoreFromBackup(src.context, value)
+ const binding = { sourceProfileId: 'connection', sourceRevision: 2, modelId: 'model', reasoningEffort: 'high',
+  routeHint: { id: 'model', api: 'chat', textOnly: true } }
+ src.ports.TextAiSettings.TextAiSettings.save(src.context, { ...binding, targetLanguage: 'ja', detailTranslateScope: 'synopsis_only' })
+ src.ports.ChapterOrderSettings.ChapterOrderSettings.save(src.context, { ...binding, useDefaultTextModel: false })
+ const backup = plain(await src.sensitive.exportAiConfiguration(src.context))
+ assert.doesNotMatch(JSON.stringify(backup), /secret-|aaaaaaaaaaaaaaaaaaaaaa/)
+ const dst = device()
+ const restorePublic = async (data, undo = dst.undo()) => {
+  dst.sensitive.restoreAiBindings(dst.context, data)
+  await dst.Store.restoreFromBackup(dst.context, data.translation, undo, true)
+ }
+ await restorePublic(backup)
+ const fresh = plain(await dst.sensitive.exportAiConfiguration(dst.context))
+ fresh.translation.revision = backup.translation.revision
+ assert.deepEqual(fresh, backup)
+ assert.equal(fresh.translation.llmSources[0].selectedRoutes[0].api, 'chat')
+ await dst.Store.restoreFromBackup(dst.context, value)
+ await restorePublic(backup)
+ const kept = await dst.Store.load(dst.context)
+ assert.equal(kept.llmSources[0].apiKey, 'secret-llm')
+ assert.equal(kept.llmSources[1].codexTokens, value.llmSources[1].codexTokens)
+ assert.equal(kept.otherConfigurations[0].koharuToken, 'secret-koharu')
+ const moved = structuredClone(backup)
+ moved.translation.llmSources[0].profile.baseUrl = 'https://other.invalid/v1'
+ moved.translation.sidecarUrl = 'https://other.invalid'
+ await restorePublic(moved)
+ const changed = await dst.Store.load(dst.context)
+ assert.equal(changed.llmSources[0].apiKey, '')
+ assert.equal(changed.apiKey, '')
+ assert.equal(changed.sidecarPassword, '')
+ moved.translation.llmSources[0].apiKey = 'secret-injected'
+ await assert.rejects(restorePublic(moved), /backup_content_invalid/)
+
+ const pasted = translation(dst)
+ pasted.sidecarUrl = 'https://sidecar.invalid/path?apiKey=secret-query'
+ pasted.llmSources[0].profile.baseUrl = 'https://user:secret-inline@sidecar.invalid/v1'
+ await dst.Store.restoreFromBackup(dst.context,pasted)
+ assert.doesNotMatch(JSON.stringify(await dst.sensitive.exportAiConfiguration(dst.context)), /secret-/)
+ const login = { username: 'fixture', password: 'secret-password' }
+ await src.server.saveKomga({ ...login, baseUrl: 'https://komga.fixture.invalid', authKind: 'basic' })
+ await src.server.saveKavita({ baseUrl: 'https://kavita.fixture.invalid', apiKey: 'secret-kavita' })
+ await src.server.saveWebDav({ ...login, baseUrl: 'https://webdav.fixture.invalid' })
+ await src.server.saveOpds({ ...login, rootUrl: 'https://opds.fixture.invalid' })
+ await src.server.saveSuwayomi('https://suwayomi.fixture.invalid', 'basic', login.username, login.password)
+ const initial = { schemaVersion: 1, webDavConnections: { pending: { directory: 'https://sync.invalid/dav', ...login } },
+  tracker: { accounts: [{ account: { providerId: 'bangumi', status: 'connected', credentialAccountKey: 'fixture' },
+   accessToken: 'secret-tracker', refreshToken: 'secret-refresh', bangumiOAuth: 'secret-oauth' }],
+   providerOAuthConfigs: [{providerId: 'bangumi',clientId: 'fixture'}] },
+  sourceCredentials: [{sourceId: 'fixture', storageIdentity: 'owner', sourceVersion:'1', webToken:false, value:'secret-private'}],
+  sourceWebSessions: [{sourceId: 'fixture', storageIdentity: 'owner', origin: src.origin, url: src.origin+'/',
+   cookie: 'sid=secret-cookie', userAgent:'fixture-agent'}] }
+ await src.sensitive.restoreBackupSensitiveData(src.context, initial, src.undo())
+ const saved = plain(await src.sensitive.exportBackupSensitiveData(src.context))
+ for (const name of Object.keys(initial).slice(1)) assert.deepEqual(saved[name], initial[name])
+ assert.equal(Object.keys(saved.remoteServers).length, 5)
+ for (const item of Object.values(saved.remoteServers)) assert.ok(item.credential)
+ const indexed = indexedBackupFixture()
+ const pass = 'offline-only restore 2026'
+ const bytes = await indexed.writeIndexedBackup({ schemaVersion:4, exportedAt:100, libraryStore:'{"comics":[]}',
+  readingProgress:'{"progress":[]}', sensitiveData:saved, aiConfiguration:backup },100,pass)
+ assert.doesNotMatch(Buffer.from(bytes).toString(), /secret-|sensitiveData/)
+ const filename = path.join(root,'encrypted.komabk')
+ fs.writeFileSync(filename,Buffer.from(bytes))
+ const ref = await indexed.readIndexedBackupReference(filename)
+ const opened = await indexed.readIndexedBackupPreview(ref,pass)
+ const decoded = await backupDoc.parseBackupDocumentJson(await indexed.readIndexedBackupDocument(opened.reference))
+ const clean = device()
+ clean.preferences.set('remote', structuredClone(src.preferences.get('remote')))
+ assert.equal(clean.secrets.size,0)
+ clean.sensitive.restoreAiBindings(clean.context,decoded.aiConfiguration)
+ await clean.sensitive.restoreBackupSensitiveData(clean.context,decoded.sensitiveData,clean.undo())
+ const readBack = plain(await clean.sensitive.exportBackupSensitiveData(clean.context))
+ const readRevision = readBack.translation.revision
+ readBack.translation.revision = saved.translation.revision
+ assert.deepEqual(readBack,saved)
+ assert.equal(clean.sync.cursor,415)
+ assert.equal(clean.sync.replica,'local-device')
+ const undo = clean.undo()
+ const fail = structuredClone(saved)
+ fail.translation.llmSources[0].apiKey = 'bad'
+ fail.remoteServers.kavita.credential.apiKey = 'bad'
+ fail.webDavConnections.pending.password = 'bad'
+ fail.tracker.accounts[0].accessToken = 'bad'
+ fail.sourceCredentials[0].value = 'bad'
+ const injected = clean.undo()
+ clean.asset.reject = key => key.startsWith('koma.tracker.') && key.endsWith('.access_token')
+ await assert.rejects(clean.sensitive.restoreBackupSensitiveData(clean.context,fail,injected), /backup_credential_write_failed/)
+ assert.equal(clean.asset.reject, null)
+ assert.equal(await injected.rollback(), true)
+ assert.deepEqual(plain(await clean.sensitive.exportBackupSensitiveData(clean.context)),{...saved,translation:{...saved.translation,revision:readRevision}})
+ fail.sourceWebSessions[0].cookie = 'sid=bad'
+ fail.sourceWebSessions.push({ ...initial.sourceWebSessions[0], cookie: 'malformed' })
+ await assert.rejects(clean.sensitive.restoreBackupSensitiveData(clean.context, fail, undo), /backup_credential_write_failed/)
+ assert.equal(await undo.rollback(), true)
+ const rolled = plain(await clean.sensitive.exportBackupSensitiveData(clean.context))
+ rolled.translation.revision = saved.translation.revision
+ assert.deepEqual(rolled,saved)
+ const ack = clean.undo()
+ clean.asset.lostAck = 'koma.reader.translation.configuration.v1'
+ await assert.rejects(clean.sensitive.restoreBackupSensitiveData(clean.context,{schemaVersion:1,translation:fail.translation},ack))
+ assert.equal(await ack.rollback(),true)
+ assert.equal((await clean.Store.load(clean.context)).llmSources[0].apiKey,'secret-llm')
+ const removed = clean.undo()
+ await clean.sensitive.restoreBackupSensitiveData(clean.context,{schemaVersion:1,tracker:{accounts:[]}},removed)
+ assert.equal([...clean.secrets.keys()].filter(key=>key.startsWith('koma.tracker.')).length,0)
+ assert.equal(await removed.rollback(),true)
+ assert.deepEqual(plain((await clean.sensitive.exportBackupSensitiveData(clean.context)).tracker),saved.tracker)
+ const loginUrl = clean.origin + '/auth/login'
+ clean.entry.authentication = {loginUrl}
+ const overlay = clean.undo()
+ await clean.sensitive.restoreBackupSensitiveData(clean.context,{schemaVersion:1,
+  sourceWebSessions:[{...initial.sourceWebSessions[0],url:loginUrl,cookie:'sid=login'}]},overlay)
+ assert.equal(clean.cookies.get(loginUrl),'sid=login')
+ assert.equal(await overlay.rollback(),true)
+ assert.equal(clean.cookies.has(loginUrl),false)
+ delete clean.entry.authentication
+ const repaired = clean.sync.pendingConfiguration
+ clean.sync.active = { ...repaired, frontier: ['unchanged'], revision: 91 }
+ delete clean.sync.pendingConfiguration
+ clean.secrets.delete('koma.device-sync.v1.' + repaired.credential)
+ await clean.sensitive.restoreBackupSensitiveData(clean.context, {schemaVersion: 1,
+  webDavConnections: {active: initial.webDavConnections.pending}}, clean.undo())
+ assert.deepEqual((await clean.sensitive.exportBackupSensitiveData(clean.context)).webDavConnections.active, initial.webDavConnections.pending)
+ assert.deepEqual(clean.sync.active, {...repaired,frontier:['unchanged'], revision:91})
+ const legacy = { schemaVersion: 1, translation: saved.translation, sourceCredentials: [
+  {...initial.sourceCredentials[0], storageIdentity: 'other', value:'wrong'},
+  {...initial.sourceCredentials[0], sourceId: 'uninstalled', value:'unused'}] }
+ await clean.sensitive.restoreBackupSensitiveData(clean.context,legacy,clean.undo())
+ const oldRow = {...initial.sourceCredentials[0], value:'legacy'}
+ delete oldRow.storageIdentity
+ const oldSecrets = {schemaVersion:1,sourceCredentials:[oldRow]}
+ await clean.sensitive.restoreBackupSensitiveData(clean.context,oldSecrets,clean.undo())
+ const reinstalled = clean.undo()
+ await clean.sensitive.restoreBackupSensitiveData(clean.context,oldSecrets,reinstalled,undefined,
+   {matchesBackupPackage:id=>id==='fixture'})
+ assert.equal((await clean.sensitive.exportBackupSensitiveData(clean.context)).sourceCredentials[0].value,'legacy')
+ assert.equal(await reinstalled.rollback(),true)
+ assert.deepEqual((await clean.sensitive.exportBackupSensitiveData(clean.context)).sourceCredentials, initial.sourceCredentials)
+})
+
+test('chapter orders and footprints map Suwayomi identities and reject corrupt replacement', t => {
+ const dir = fs.mkdtempSync(path.join(os.tmpdir(),'koma-order-'))
+ t.after(() => fs.rmSync(dir,{recursive:true,force:true}))
+ const env = require('./backup_roundtrip_fixture.cjs').environment(dir)
+ const store = env.load('model/ChapterOrderLocalStore').chapterOrderLocalStore
+ store.configure(dir)
+ const comicId = 'suwayomi:old:manga:2'
+ const order = {sourceId:'suwayomi:old:source:1',workId:comicId,orderedIds:['suwayomi:old:chapter:2','suwayomi:old:chapter:1']}
+ store.restoreFromBackup({version:3,orders:[order]})
+ const doc = {chapterOrders:store.exportForBackup(),footprints:[{sourceId:order.sourceId,comicId,mangaId:comicId}]}
+ const ids = new (env.load('model/BackupSelection').SuwayomiBackupIds)({replacements:new Map([['old','new']]),conflicts:new Set()})
+ ids.apply(doc,{comics:[]},{progress:[],chapters:[]},['chapterOrders','footprints'])
+ assert.equal(doc.footprints[0].comicId,'suwayomi:new:manga:2')
+ assert.equal(doc.chapterOrders.orders[0].orderedIds[1],'suwayomi:new:chapter:1')
+ store.restoreFromBackup(doc.chapterOrders)
+ assert.throws(()=>store.restoreFromBackup({version:3,orders:[{...order,orderedIds:['a','a']}]}))
+ store.invalidateAfterRollback()
+ assert.deepEqual(store.exportForBackup(),doc.chapterOrders)
 })

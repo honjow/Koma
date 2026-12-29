@@ -132,14 +132,14 @@ Encrypted envelope v1:
 
 When credentials are selected, a new manual or automatic passphrase-encrypted backup adds `sensitiveData` inside the authenticated payload. The exporting code reads from the owners of each domain.
 
-- Model and translation profiles include API keys, persisted Codex OAuth tokens, Torii credentials and sidecar credentials.
+- Model and translation profiles include API keys, persisted Codex OAuth tokens, Torii and sidecar credentials and Koharu tokens.
 - Configured Komga, Kavita, Suwayomi, WebDAV and OPDS connections include their associated saved credentials. Suwayomi exports the saved username and password when required. Runtime cookies and tokens are transient. Saved WebDAV sync connection drafts include their address, username and password.
 - Tracker accounts include saved access and refresh tokens and Bangumi authorization. In-progress OAuth verifiers are transient.
 - Installed source identities include their committed private values and web tokens. Browser cookies are read from saved grants for the installed source's exact authorized origin and known login URLs.
 
 The ordinary document builder, automatic backup template and outer envelope contain no copy of this section. The export holds it in memory until encryption. Secure-store read failures abort the export and expose only a fixed error code. Encrypting a copy of an existing snapshot preserves that snapshot's contents.
 
-This change adds an export domain. The restore path continues to handle its existing fields. System sign-in credentials, device identity, pending OAuth challenges, temporary request data and global browser storage are outside the domain.
+Authenticated restores apply selected credentials after ordinary data and before checkpoint commit. Rollback of credentials uses only in-memory values. See [backup scope](agent-guides/data-and-sync.md#备份与恢复). System sign-in credentials, device identity, pending OAuth challenges, temporary request data and global browser storage are outside the domain.
 
 ## Migration Path
 

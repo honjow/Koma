@@ -25,6 +25,7 @@ const CHECKPOINT_FILE: string = 'backup-restore-checkpoint.v1.json'
 const CHECKPOINT_FILES: string = 'backup-restore-checkpoint-files'
 const FILE_CHECKPOINT_VERSION: number = 7
 const DATABASE_CHECKPOINT_VERSION: number = 8
+const CURRENT_CHECKPOINT_VERSION: number = 9
 const DATABASE_IMAGE: string = 'business.rdb'
 // Slot 4 is part of the released checkpoint wire format. Preserve the slot
 // so later file indices never shift, but never copy or restore a sandbox queue.
@@ -39,7 +40,10 @@ const RESTORE_FILES_V2: string[] = [
 ]
 const RESTORE_FILES_V3: string[] = RESTORE_FILES_V2.concat(['source-runtime/source-setting-observations.json'])
 const RESTORE_FILES_V4: string[] = RESTORE_FILES_V3.concat([IMAGE_RULE_LEGACY_PATH])
-const RESTORE_FILES: string[] = RESTORE_FILES_V4.concat([PUBLIC_CONTENT_QUEUE_PRIVATE_PATH])
+const RESTORE_FILES_V8: string[] = RESTORE_FILES_V4.concat([PUBLIC_CONTENT_QUEUE_PRIVATE_PATH])
+const RESTORE_FILES: string[] = RESTORE_FILES_V8.concat([
+  'text-ai-settings.v1.json', 'chapter-order-settings.v1.json', 'reader-chapter-orders.v1.json'
+])
 
 /** @throws 数据库状态检查失败时向检查点准备或回滚流程传播。 */
 function isDatabaseImage(filesDir: string, name: string): boolean {
@@ -73,6 +77,15 @@ const RESTORE_PREFERENCES_V3: string[][] = [
 const RESTORE_PREFERENCES_V4: string[] = RESTORE_PREFERENCES_V3[3]
 const RESTORE_PREFERENCES: string[] = RESTORE_PREFERENCES_V4.concat(
   APPLICATION_SETTINGS_BACKUP_STORES.filter((name: string): boolean => !RESTORE_PREFERENCES_V4.includes(name)))
+const RESTORE_PREFERENCES_V8 = RESTORE_PREFERENCES.filter((name: string): boolean =>
+  !['koma_cover_enhancement_preferences_v1', 'koma_membership_preferences', 'koma_source_browse_destination_v1',
+    'koma_manga_synopsis_v1'].includes(name))
+
+function privatePreference(name: string, key: string): boolean {
+  return (name === 'koma_remote_servers_v1' && key.endsWith('.credential')) ||
+    (name === 'koma_tracker_preferences_v1' && ['tracker.accounts', 'tracker.providerOAuthConfigs'].includes(key))
+}
+
 type RestorePreferenceValue = string | number | boolean
 
 interface RestoreFileImage {
@@ -137,17 +150,18 @@ async function copyCheckpointFile(source: string, destination: string, byteSize:
 
 function checkedDocument(payload: string): RestoreCheckpointDocument {
   const document = JSON.parse(payload) as RestoreCheckpointDocument
-  if (document === null || ![1, 2, 3, 4, 5, 6, FILE_CHECKPOINT_VERSION, DATABASE_CHECKPOINT_VERSION].includes(document.schemaVersion) ||
+  if (document === null || ![1, 2, 3, 4, 5, 6, FILE_CHECKPOINT_VERSION, DATABASE_CHECKPOINT_VERSION, CURRENT_CHECKPOINT_VERSION].includes(document.schemaVersion) ||
     (document.phase !== 'prepared' && document.phase !== 'committed') ||
     !Array.isArray(document.files) || !Array.isArray(document.preferences)) {
     throw new Error('backup_checkpoint_invalid_document')
   }
-  if (document.schemaVersion === DATABASE_CHECKPOINT_VERSION &&
+  if (document.schemaVersion >= DATABASE_CHECKPOINT_VERSION &&
     (!Number.isSafeInteger(document.databaseBytes) || (document.databaseBytes ?? 0) <= 0)) {
     throw new Error('backup_checkpoint_incomplete_database')
   }
   const usesFileCopies = document.schemaVersion >= FILE_CHECKPOINT_VERSION
-  const expectedFiles = document.schemaVersion >= 6 ? RESTORE_FILES : document.schemaVersion >= 4 ? RESTORE_FILES_V4 :
+  const expectedFiles = document.schemaVersion >= CURRENT_CHECKPOINT_VERSION ? RESTORE_FILES :
+    document.schemaVersion >= 6 ? RESTORE_FILES_V8 : document.schemaVersion >= 4 ? RESTORE_FILES_V4 :
     document.schemaVersion === 3 ? RESTORE_FILES_V3 : RESTORE_FILES_V2
   if (document.files.length !== expectedFiles.length) throw new Error('backup_checkpoint_invalid_document')
   for (let index = 0; index < expectedFiles.length; index += 1) {
@@ -165,7 +179,8 @@ function checkedDocument(payload: string): RestoreCheckpointDocument {
   const expectedStores = document.schemaVersion === 1 ? RESTORE_PREFERENCES_V1 :
     document.schemaVersion === 2 ? RESTORE_PREFERENCES_V2 : document.schemaVersion === 3 ?
       RESTORE_PREFERENCES_V3.find((stores: string[]): boolean => stores.length === document.preferences.length) :
-      document.schemaVersion === 4 ? RESTORE_PREFERENCES_V4 : RESTORE_PREFERENCES
+      document.schemaVersion === 4 ? RESTORE_PREFERENCES_V4 :
+        document.schemaVersion < CURRENT_CHECKPOINT_VERSION ? RESTORE_PREFERENCES_V8 : RESTORE_PREFERENCES
   if (expectedStores === undefined || document.preferences.length !== expectedStores.length) {
     throw new Error('backup_checkpoint_invalid_store')
   }
@@ -211,7 +226,11 @@ export class BackupRestoreCheckpoint {
       const store = await preferences.getPreferences(context, name)
       // Freeze a copy before later put/delete operations mutate the cache.
       const values = JSON.parse(JSON.stringify(checkedPreferenceValues(await store.getAll()))) as Record<string, RestorePreferenceValue>
-      images.push({ name, values: await overlayMigratedCheckpointPreferences(context, name, values) })
+      const safe: Record<string, RestorePreferenceValue> = {}
+      for (const key of Object.keys(values)) {
+        if (!privatePreference(name, key)) safe[key] = values[key]
+      }
+      images.push({ name, values: await overlayMigratedCheckpointPreferences(context, name, safe) })
     }
     // All RDB domains share the native image. Legacy files are copied only
     // when they are still authoritative; no live domain is JSON-encoded.
@@ -232,7 +251,7 @@ export class BackupRestoreCheckpoint {
       files.push({ path, exists, byteSize })
     }
     // Publish the marker only once every rollback input is complete.
-    const document: RestoreCheckpointDocument = { schemaVersion: DATABASE_CHECKPOINT_VERSION,
+    const document: RestoreCheckpointDocument = { schemaVersion: CURRENT_CHECKPOINT_VERSION,
       phase: 'prepared', files, preferences: images, databaseBytes, assetRunId }
     const payload = JSON.stringify(document)
     if (backgroundMarker) await taskpool.execute(publishRestoreCheckpoint, `${filesDir}/${CHECKPOINT_FILE}`, payload)
@@ -282,7 +301,7 @@ export class BackupRestoreCheckpoint {
         }
       }
     }
-    if (this.document.schemaVersion === DATABASE_CHECKPOINT_VERSION) {
+    if (this.document.schemaVersion >= DATABASE_CHECKPOINT_VERSION) {
       const path = `${copies}/${DATABASE_IMAGE}`
       if (fs.statSync(path).size !== this.document.databaseBytes) throw new Error('backup_checkpoint_incomplete_database')
       await restoreUserDataDatabase(this.context, path)
@@ -290,7 +309,7 @@ export class BackupRestoreCheckpoint {
     for (let index = 0; index < this.document.files.length; index += 1) {
       const image = this.document.files[index]
       if (image.path === RETIRED_QUEUE_SLOT) continue
-      if (this.document.schemaVersion === DATABASE_CHECKPOINT_VERSION && isDatabaseImage(filesDir, image.path)) continue
+      if (this.document.schemaVersion >= DATABASE_CHECKPOINT_VERSION && isDatabaseImage(filesDir, image.path)) continue
       const path = `${filesDir}/${image.path}`
       if (isDatabaseImage(filesDir, image.path)) {
         const payload = image.exists
@@ -326,6 +345,11 @@ export class BackupRestoreCheckpoint {
       const store = await preferences.getPreferences(this.context, image.name)
       const legacyKeys = Object.keys(await store.getAll())
       const migrated = await recoverMigratedCheckpointPreferences(this.context, image.name, image.values, legacyKeys)
+      if (this.document.schemaVersion >= CURRENT_CHECKPOINT_VERSION) {
+        for (const key of legacyKeys) {
+          if (privatePreference(image.name, key)) migrated.add(key)
+        }
+      }
       if (migrated.size === 0) await store.clear()
       else {
         for (const key of legacyKeys) {

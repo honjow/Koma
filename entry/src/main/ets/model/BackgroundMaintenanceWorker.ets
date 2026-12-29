@@ -1,6 +1,6 @@
-import { needsReadingSnapshot, needsShelfSnapshot, needsSuwayomiIdentities, projectBackup } from './BackupSelection'
+import { needsSuwayomiIdentities, projectBackup } from './BackupSelection'
 import type { PersistedLibraryStoreDocument } from './LibraryPersistence'
-import { exportLibraryBackup, exportReaderBackup } from './BusinessBackupExport'
+import { captureBusinessBackup } from './BackupBusinessSnapshot'
 import { common, appManager } from '@kit.AbilityKit'
 import { exportComicCovers } from './ComicCoverBackupExport'
 import { fileIo as fs } from '@kit.CoreFileKit'
@@ -9,8 +9,7 @@ import { Comic } from './ComicModels'
 import { InMemoryLibraryStore } from './LibraryStore'
 import { AppFilesLibraryStorePersistenceAdapter, LibraryStorePersistenceService, prepareLiveLibraryStorage } from './LibraryPersistence'
 import { appReaderSessionStore, prepareLiveReaderStorage } from './ReaderSessionStore'
-import { PUBLIC_CONTENT_QUEUE_PRIVATE_PATH, prepareOfflineQueueDatabase, readOfflineQueueDatabaseSnapshot, readableOfflineDownloadQueuePath,
-  usesOfflineQueueDatabase } from './OfflineDownloadQueueStore'
+import { prepareOfflineQueueDatabase } from './OfflineDownloadQueueStore'
 import { KOMA_BUNDLE_NAME } from '../common/Constants'
 import { automationEpoch, currentAutomationEpoch } from './AutomationStateEpoch'
 import { protectedSourceChapterIds } from './SourceChapterIdentityGuard'
@@ -35,7 +34,6 @@ import { RemoteServerStore, KomgaServerRecord, KavitaServerRecord, WebDavServerR
 import { SourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeRegistry'
 import { exportInstalledSourcePackages } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { exportLocalLibraryMetadataBackupEntries } from './LocalLibraryMetadataService'
-import { normalizeBackupDownloadQueuePayload } from './BackupPreviewAnalysis'
 import type { KomaBackupDocument } from './BackupService'
 import { LIBRARY_BACKGROUND_WORK_ID, BACKUP_BACKGROUND_WORK_ID, MAINTENANCE_CONFIG_FILE,
   BACKUP_SNAPSHOT, JOURNAL_DIR, UPDATE_CURSOR, BackgroundServerSnapshot, BackgroundMaintenanceConfiguration,
@@ -95,33 +93,15 @@ export async function executeBackgroundMaintenance(context: common.Context, work
     // Snapshot refresh failures must be reported without advancing the last successful backup.
     try {
       const document = JSON.parse(await fs.readText(snapshot)) as KomaBackupDocument
-      // Settings/credentials are captured by their UI owner. Refresh domains that may keep changing
+      // The UI template never supplies credentials. Refresh domains that may keep changing
       // after background entry (in-flight updates/downloads) from their atomic persisted documents.
-      const librarySnapshot = needsShelfSnapshot(document.parts) ? exportLibraryBackup(context.filesDir) : undefined
-      if (librarySnapshot !== undefined) document.libraryStore = librarySnapshot
-      const readingSnapshot = needsReadingSnapshot(document.parts) ? exportReaderBackup(context.filesDir) : undefined
-      if (readingSnapshot !== undefined) document.readingProgress = readingSnapshot
-      if (document.downloadQueue !== undefined) {
-        const relativeQueue = PUBLIC_CONTENT_QUEUE_PRIVATE_PATH
-        if (usesOfflineQueueDatabase(context.filesDir, relativeQueue)) {
-          const queue = readOfflineQueueDatabaseSnapshot(context.filesDir, relativeQueue)
-          if (queue !== undefined) document.downloadQueue = normalizeBackupDownloadQueuePayload(queue)
-        } else {
-          const queuePath = readableOfflineDownloadQueuePath(contentBase, context.filesDir)
-          if (await fs.access(queuePath)) document.downloadQueue = normalizeBackupDownloadQueuePayload(await fs.readText(queuePath))
-        }
-        if (document.downloadQueue === '') document.downloadQueue = undefined
-      }
+      document.sensitiveData = undefined
+      await captureBusinessBackup(context, contentBase, document)
       if (!document.parts || document.parts.includes('packages')) document.sourcePackages = exportInstalledSourcePackages()
       if (!document.parts || document.parts.includes('covers')) document.customCovers = await exportComicCovers(context, document.libraryStore as string)
       if (!document.parts || document.parts.includes('enhanced')) document.enhancedCovers = await exportComicCovers(context, document.libraryStore as string, true)
       if (!document.parts || document.parts.includes('shelf')) {
         document.localLibraryMetadata = exportLocalLibraryMetadataBackupEntries(document.libraryStore as string)
-      }
-      if (document.parts) {
-        const candidates = needsSuwayomiIdentities(document.parts) ?
-          await new RemoteServerStore(context).exportSuwayomiIdentities() : []
-        projectBackup(document, JSON.parse(document.libraryStore) as PersistedLibraryStoreDocument, candidates)
       }
       const exportedAt = Date.now()
       document.exportedAt = exportedAt
@@ -139,6 +119,11 @@ export async function executeBackgroundMaintenance(context: common.Context, work
       if (passphrase !== undefined) {
         if (!document.parts) document.schemaVersion = BACKUP_ENCRYPTED_CONTENT_SCHEMA_VERSION
         if (!document.parts || document.parts.includes('credentials')) document.sensitiveData = await exportBackupSensitiveData(context)
+      }
+      if (document.parts) {
+        const candidates = needsSuwayomiIdentities(document.parts) ?
+          await new RemoteServerStore(context).exportSuwayomiIdentities() : []
+        projectBackup(document, JSON.parse(document.libraryStore) as PersistedLibraryStoreDocument, candidates)
       }
       const payload = await writeIndexedBackup(document as Object as Record<string, Object>, exportedAt, passphrase)
       if (stopped() || await foregroundKomaIsRunning()) return

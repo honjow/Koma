@@ -251,6 +251,7 @@ export function writeBrowseFields(rows: PreferenceColumnRows, prefix: string, ch
   rows.putEntries(updates, cleared.map((key: string): string => prefix + key))
 }
 
+export const destinationRecords = new MigratedPreferenceRecords('koma_source_browse_destination_v1')
 export const synopsisRecords = new MigratedPreferenceRecords('koma_manga_synopsis_v1')
 const READER_GROUP = 'koma_reader_preferences_v1'
 const readerModeCodec: PreferenceRecordCodec = {
@@ -328,7 +329,8 @@ const catalogFilterCodec: PreferenceRecordCodec = {
 }
 export const catalogFilterRecords = new MigratedPreferenceRecords('koma_source_catalog_filters_v1', 'catalog.filters', [], catalogFilterCodec)
 
-const backupPreferenceRecords: MigratedPreferenceRecords[] = [chapterListRecords, readerModeRecords, readerBookRecords,
+const backupPreferenceRecords: MigratedPreferenceRecords[] = [synopsisRecords, destinationRecords,
+  chapterListRecords, readerModeRecords, readerBookRecords,
   readerManualCropRecords, readerFavoriteRecords, catalogFilterRecords]
 const checkpointPreferenceRecords: MigratedPreferenceRecords[] = [
   chapterListRecords, readerModeRecords, readerBannerRecords, readerBookRecords, readerManualCropRecords,

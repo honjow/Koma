@@ -8,7 +8,7 @@ export class KomaTranslationLlmSource {
   profile: LlmSourceProfile = new LlmSourceProfile()
   apiKey: string = ''
   codexTokens: string = ''
-  // Local encrypted wire format only. Never copied into the editor or backups.
+  // Selected protocol hints survive backup, but never enter ordinary editor drafts.
   selectedRoutes?: RouteHint[]
 
   copy(): KomaTranslationLlmSource {

@@ -3003,10 +3003,13 @@ test('mirror grants retain independent origin identities across restart and revo
   const restarted = f.reload()
   assert.equal(restarted.requestSession(f.identity(), 'https://site.invalid/page').userAgent, 'SiteUA')
   assert.equal(restarted.requestSession(f.identity(), 'https://mirror.invalid/page').userAgent, 'MirrorUA')
+  // A mirror URL and source ID alone cannot distinguish a replaced package.
+  // This legacy install uses its original package identity as its storage key.
+  const storageIdentity = f.identity().packageIdentity
   assert.deepEqual(JSON.parse(JSON.stringify(restarted.exportBackupSessions())), [
-    { sourceId: 'source.one', origin: 'https://site.invalid', url: 'https://site.invalid/',
+    { sourceId: 'source.one', storageIdentity, origin: 'https://site.invalid', url: 'https://site.invalid/',
       userAgent: 'SiteUA', cookie: 'private-cookie-value' },
-    { sourceId: 'source.one', origin: 'https://mirror.invalid', url: 'https://mirror.invalid/',
+    { sourceId: 'source.one', storageIdentity, origin: 'https://mirror.invalid', url: 'https://mirror.invalid/',
       userAgent: 'MirrorUA', cookie: 'private-cookie-value' },
   ])
   f.changeEntry(entry => ({ ...entry, manifestVersion: '2' }))

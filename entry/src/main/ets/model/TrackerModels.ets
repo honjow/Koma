@@ -1,3 +1,4 @@
+import type { BackupUndo } from './BackupUndo'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { common } from '@kit.AbilityKit'
 import { preferences, relationalStore } from '@kit.ArkData'
@@ -1105,6 +1106,66 @@ export class TrackerPreferencesStore {
     const autoSyncEnabled = await store.get(TRACKER_AUTO_SYNC_ENABLED_KEY, DEFAULT_TRACKER_PREFERENCES.autoSyncEnabled) as boolean
     const updateStrategy = await store.get(TRACKER_UPDATE_STRATEGY_KEY, DEFAULT_TRACKER_PREFERENCES.updateStrategy) as string
     return { autoSyncEnabled: autoSyncEnabled === true, updateStrategy: normalizeTrackerUpdateStrategy(updateStrategy) }
+  }
+
+  async importBackupCredentials(data: TrackerBackupCredentials, undo: BackupUndo): Promise<void> {
+    await this.ordered(async (): Promise<void> => {
+      const store = await this.preferences()
+      const secrets = new AssetStoreTrackerCredentialSecretStore()
+      const configs = normalizeTrackerProviderOAuthConfigs(data.providerOAuthConfigs ?? [])
+      if (!Array.isArray(data.accounts) || (data.providerOAuthConfigs && configs.length !== data.providerOAuthConfigs.length)) {
+        throw new Error('backup_content_invalid')
+      }
+      const accounts: TrackerAccount[] = []
+      const replace = async (account: TrackerAccount, key: string, secretKind: TrackerCredentialSecretKind, value?: string): Promise<void> => {
+        if (value !== undefined && (typeof value !== 'string' || !value || value.length > 65536)) {
+          throw new Error('backup_content_invalid')
+        }
+        const ref: TrackerCredentialSecretRef = { providerId: account.providerId, accountKey: key, secretKind }
+        const previous = await secrets.readSavedToken(ref)
+        if (previous === undefined && value === undefined) return
+        const set = async (bytes?: Uint8Array): Promise<void> => {
+          const result = bytes === undefined ? await secrets.deleteToken(ref) :
+            await secrets.writeToken({ providerId: ref.providerId, accountKey: key, secretKind, secretBytes: bytes })
+          if (!result.ok) throw new Error('backup_credential_write_failed')
+        }
+        undo.add((): Promise<void> => set(previous))
+        await set(value === undefined ? undefined : trackerUtf8Encode(value))
+      }
+      for (const row of data.accounts) {
+        const account = normalizeTrackerAccount(row.account, true)
+        const key = account?.credentialAccountKey
+        if (!account || !key || key !== row.account.credentialAccountKey || account.status !== row.account.status ||
+          accounts.some((other: TrackerAccount): boolean => other.providerId === account.providerId)) {
+          throw new Error('backup_content_invalid')
+        }
+        accounts.push(account)
+        await replace(account, key, 'access_token', row.accessToken)
+        await replace(account, key, 'refresh_token', row.refreshToken)
+        await replace(account, key, 'bangumi_oauth', row.bangumiOAuth)
+      }
+      // A replaced account must not become usable again by reusing a stale alias.
+      const prior = this.parseAccounts(await store.get(TRACKER_ACCOUNTS_KEY, '[]') as string)
+      for (const previous of prior) {
+        const key = previous.credentialAccountKey
+        if (!key || accounts.some((current: TrackerAccount): boolean =>
+          current.providerId === previous.providerId && current.credentialAccountKey === key)) continue
+        await replace(previous, key, 'access_token')
+        await replace(previous, key, 'refresh_token')
+        await replace(previous, key, 'bangumi_oauth')
+      }
+      const values = new Map<string, preferences.ValueType>([[TRACKER_ACCOUNTS_KEY, JSON.stringify(accounts)]])
+      if (data.providerOAuthConfigs !== undefined) values.set(TRACKER_PROVIDER_OAUTH_CONFIGS_KEY, JSON.stringify(configs))
+      const old = JSON.parse(JSON.stringify(await store.getAll())) as Record<string, preferences.ValueType>
+      undo.add(async (): Promise<void> => {
+        for (const key of Array.from(values.keys())) {
+          if (old[key] === undefined) await store.delete(key)
+          else await store.put(key, old[key])
+        }
+        await store.flush()
+      })
+      await this.commit(values)
+    })
   }
 
   exportBackupCredentials(): Promise<TrackerBackupCredentials> {

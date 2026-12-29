@@ -10,11 +10,11 @@ import type { CropChapterRecord } from './ReaderManualCrop'
 // File identifiers are stable across locales. Missing choices on old installations inherit the three old switches.
 export const SELECTIVE_SCHEMA = 5
 export const BACKUP_GROUPS: string[][] = [
-  ['shelf', 'progress', 'history', 'sessions', 'bookmarks', 'notes'],
-  ['covers', 'enhanced', 'books', 'crop', 'chapters', 'banners'],
+  ['shelf', 'progress', 'history', 'footprints', 'sessions', 'bookmarks', 'notes'],
+  ['covers', 'enhanced', 'books', 'crop', 'chapters', 'chapterOrders', 'banners'],
   ['packages', 'sources', 'filters', 'subscriptions', 'plugins'],
   ['app', 'reader', 'favorites', 'appearance', 'library', 'downloads', 'schedule', 'local'],
-  ['servers', 'tracker', 'tracking', 'queue', 'credentials']
+  ['servers', 'tracker', 'tracking', 'queue', 'ai', 'credentials']
 ]
 export const BACKUP_PARTS: string[] = BACKUP_GROUPS.reduce((all: string[], group: string[]): string[] => all.concat(group), [])
 const SETTINGS = ['books', 'crop', 'chapters', 'subscriptions', 'app', 'reader', 'favorites', 'appearance',
@@ -35,7 +35,7 @@ export function needsReadingSnapshot(keys?: string[]): boolean {
 export function needsSuwayomiIdentities(keys?: string[]): boolean {
   return keys !== undefined && !keys.includes('servers') && (needsShelfSnapshot(keys) ||
     needsReadingSnapshot(keys) || keys.some((key: string): boolean =>
-      ['queue', 'tracker', 'books', 'banners', 'crop', 'chapters'].includes(key)))
+      ['queue', 'tracker', 'books', 'banners', 'crop', 'chapters', 'chapterOrders', 'footprints', 'credentials', 'app'].includes(key)))
 }
 
 export function includesAllReading(keys: string[]): boolean {
@@ -49,13 +49,13 @@ export function backupParts(value: BackupContentPreferences): string[] {
 }
 
 export function checkedParts(keys: string[]): string[] {
-  if (!Array.isArray(keys) || !keys.some((key: string): boolean => key !== 'credentials') || keys.some((key: string): boolean => !BACKUP_PARTS.includes(key)) ||
+  if (!Array.isArray(keys) || !keys.length || keys.some((key: string): boolean => !BACKUP_PARTS.includes(key)) ||
     new Set<string>(keys).size !== keys.length) throw new Error('backup_content_invalid')
   return BACKUP_PARTS.filter((key: string): boolean => keys.includes(key))
 }
 
 export function contentForParts(keys: string[]): BackupContentPreferences {
-  return { parts: checkedParts(keys), includeSettings: keys.some((key: string): boolean => SETTINGS.includes(key)),
+  return { parts: checkedParts(keys), includeSettings: keys.includes('sources') || keys.some((key: string): boolean => SETTINGS.includes(key)),
     includeDownloadQueue: keys.includes('queue'), includeTrackerMappings: keys.includes('tracker') }
 }
 
@@ -83,7 +83,7 @@ export class SuwayomiBackupIds {
     return rows.filter((row: RemoteServerEndpointIdentity): boolean => row.kind === 'suwayomi' && this.used.has(row.id))
   }
 
-  private server(id: string, record: boolean = true): string {
+  server(id: string, record: boolean = true): string {
     if (this.identities?.conflicts.has(id)) throw new Error('Conflicting restored remote identity')
     const next = this.identities?.replacements.get(id) ?? id
     if (record) this.used.add(next)
@@ -176,6 +176,27 @@ export class SuwayomiBackupIds {
         item.id = this.key(item.id, !localBooks || localBooks.has(this.key(item.id, false)))
       }
     }
+    if (keys.includes('footprints')) {
+      for (const event of doc.footprints ?? []) {
+        event.comicId = this.key(event.comicId)
+        event.sourceId = this.key(event.sourceId)
+        event.mangaId = this.key(event.mangaId)
+      }
+    }
+    if (keys.includes('chapterOrders')) {
+      for (const order of doc.chapterOrders?.orders ?? []) {
+        order.sourceId = this.key(order.sourceId)
+        order.workId = this.key(order.workId)
+        if (order.orderedIds) order.orderedIds = order.orderedIds.map((id: string): string => this.key(id))
+        if (order.overrides) order.overrides = this.preferences(order.overrides)
+        for (const op of order.proposal?.operations ?? []) {
+          if (op.ids) op.ids = op.ids.map((id: string): string => this.key(id))
+          if (op.after) op.after = this.key(op.after)
+          if (op.titleRef) op.titleRef = this.key(op.titleRef)
+          if (op.assumesSameContentAs) op.assumesSameContentAs = this.key(op.assumesSameContentAs)
+        }
+      }
+    }
     const progress = keys.includes('progress')
     if (progress) {
       for (const row of reader.progress) this.position(row)
@@ -214,9 +235,16 @@ export class SuwayomiBackupIds {
     for (const mapping of doc.trackerMappings ?? []) mapping.comicId = this.key(mapping.comicId)
     if (doc.bannerFilters) doc.bannerFilters = this.preferences(doc.bannerFilters)
     for (const item of doc.applicationSettings?.preferences ?? []) {
-      if (item.name !== 'koma_reader_preferences_v1' && item.name !== 'koma_chapter_list_preferences_v1') continue
+      if (!['koma_reader_preferences_v1', 'koma_chapter_list_preferences_v1', 'koma_manga_migration_v1',
+        'koma_manga_synopsis_v1', 'koma_source_browse_destination_v1'].includes(item.name)) continue
+      if (item.name === 'koma_manga_migration_v1' && typeof item.values['migration.suwayomi'] === 'string') {
+        const original = JSON.parse(item.values['migration.suwayomi'] as string) as Record<string, Object>
+        const mapped: Record<string, Object> = {}
+        for (const id of Object.keys(original)) mapped[this.server(id)] = original[id]
+        item.values['migration.suwayomi'] = JSON.stringify(mapped)
+      }
       for (const field of Object.keys(item.values)) {
-        if (!['books', 'crop', 'chapters'].includes(settingPart(item.name, field))) continue
+        if (!['books', 'crop', 'chapters', 'sources'].includes(settingPart(item.name, field))) continue
         const value = item.values[field]
         if (typeof value !== 'string' || !value.includes('suwayomi:')) continue
         const values = JSON.parse(value) as Record<string, Object>
@@ -239,6 +267,8 @@ function settingPart(name: string, key: string): string {
   switch (name) {
     case 'koma_reader_preferences_v1':
       return key === 'reader.manualCrop.v1' ? 'crop' : key === 'reader.favoriteSettings.v1' ? 'favorites' : 'books'
+    case 'koma_source_browse_destination_v1': return 'sources'
+    case 'koma_manga_synopsis_v1': return 'books'
     case 'koma_chapter_list_preferences_v1': return 'chapters'
     case 'koma_source_package_manager_v1': return 'subscriptions'
     case 'koma_appearance_preferences_v1': return 'appearance'
@@ -284,6 +314,9 @@ export function filterBackupMetadata(doc: KomaBackupDocument, keys: string[]): v
   if (!keys.includes('queue')) doc.downloadQueue = undefined
   if (!keys.includes('local')) doc.localChoices = undefined
   if (!keys.includes('servers')) doc.remoteServers = undefined
+  if (!keys.includes('chapterOrders')) doc.chapterOrders = undefined
+  if (!keys.includes('footprints')) doc.footprints = undefined
+  if (!keys.includes('ai')) doc.aiConfiguration = undefined
   if (!keys.includes('credentials')) doc.sensitiveData = undefined
   if (doc.applicationSettings !== undefined) {
     filterSettings(doc.applicationSettings, keys)
@@ -352,6 +385,9 @@ export function projectBackup(doc: KomaBackupDocument, shelf: PersistedLibrarySt
     const snapshot: ReaderSessionDocumentSnapshot = { progress: reader.progress, chapters: reader.chapters ?? [],
       remoteHistory: reader.remoteHistory, sourceHistory: reader.sourceHistory ?? [], readingSessions: reader.readingSessions }
     ids.apply(doc, shelf, snapshot, keys)
+    if (keys.includes('credentials') && doc.sensitiveData?.remoteServers?.suwayomi) {
+      ids.server(doc.sensitiveData.remoteServers.suwayomi.server.id)
+    }
     const selected = ids.selected(candidates)
     if (selected.length) doc.suwayomiIdentities = selected
   }

@@ -126,7 +126,7 @@ export class MembershipService {
     return MEMBERSHIP_ENABLED && (!this.hasProAccess() || !this.hideVipBadges)
   }
 
-  private async loadVipBadgePreference(context: common.UIAbilityContext): Promise<void> {
+  async loadVipBadgePreference(context: common.UIAbilityContext): Promise<void> {
     try {
       const store = await preferences.getPreferences(context, BADGE_PREFERENCES)
       this.hideVipBadges = (await store.get(HIDE_VIP_BADGES, false)) === true

@@ -49,11 +49,17 @@ function values(row: FootprintEvent, work: FootprintEvent): LocalColumnValue[] {
 }
 
 const INSERT_PUBLIC = 'INSERT OR REPLACE INTO work_footprints (' + STORAGE_FIELDS + ') VALUES (' + SLOTS + ')'
+const INSERT_HIDDEN = 'INSERT OR REPLACE INTO work_footprints_local (' + STORAGE_FIELDS + ', shareable) VALUES (' + SLOTS + ',1)'
 const INSERT_LOCAL = 'INSERT OR REPLACE INTO work_footprints_local (' + STORAGE_FIELDS + ', shareable) VALUES (' + SLOTS + ',0)'
 
 /** @throws 事务中任一行失败交由调用者回滚。 */
-export function putFootprint(store: relationalStore.RdbStore, work: FootprintEvent): boolean {
-  const row = sharedFootprint(work)
+export function putFootprint(store: relationalStore.RdbStore, work: FootprintEvent, localOnly: boolean = false,
+  shareableAfterPrivacy: boolean = false): boolean {
+  const row = !localOnly || shareableAfterPrivacy ? sharedFootprint(work) : undefined
+  if (row && localOnly) {
+    store.executeSync(INSERT_HIDDEN, values(row, work))
+    return false
+  }
   store.executeSync(row ? INSERT_PUBLIC : INSERT_LOCAL, values(row ?? work, work))
   return row !== undefined
 }

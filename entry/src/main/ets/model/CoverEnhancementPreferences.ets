@@ -5,11 +5,16 @@ import { BackupRestoreActivity } from './BackupRestoreActivity'
 const STORE_NAME: string = 'koma_cover_enhancement_preferences_v1'
 export const LAST_COVER_ENHANCEMENT_MODEL_KEY: string = 'coverEnhancement.lastModel'
 
-// Device-local picker memory: intentionally separate from both the reader's global
+// Portable picker memory: intentionally separate from both the reader's global
 // model and a comic's applied enhancedCoverModel. Only an explicit menu choice updates it.
 let sessionLastModel: string | undefined = undefined
 let editSequence: number = 0
 let writes: Promise<void> = Promise.resolve()
+
+export function invalidateCoverEnhancementModel(): void {
+  sessionLastModel = undefined
+  editSequence++
+}
 
 export function resolveInitialCoverModel(availableIds: string[], lastSelected: string, comicModel: string | undefined,
   defaultModel: string): string {

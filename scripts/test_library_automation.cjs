@@ -286,9 +286,10 @@ async function main() {
   let produced
   const packages = [{ sourceId: 'source', version: '1' }]
   const prepared = new Set()
-  const worker = load('BackgroundMaintenanceWorker', {
+  const deps = {
     './BackupSelection': load('BackupSelection'),
     './BusinessBackupExport': {
+      exportFootprints: () => [],
       exportLibraryBackup: filesDir => { assert.ok(prepared.has('library')); assert.equal(filesDir, directory); return liveLibrary },
       exportReaderBackup: filesDir => { assert.ok(prepared.has('reader')); assert.equal(filesDir, directory); return liveProgress },
     },
@@ -304,7 +305,8 @@ async function main() {
       prepareOfflineQueueDatabase: async () => prepared.add('queue'),
       PUBLIC_CONTENT_QUEUE_PRIVATE_PATH: 'download-queue/queue.v1.json',
       usesOfflineQueueDatabase: () => true,
-      readOfflineQueueDatabaseSnapshot: filesDir => {
+      exportOfflineQueueSnapshot: (_database, transaction, filesDir) => {
+        assert.equal(transaction, snapshot)
         assert.ok(prepared.has('queue'))
         assert.equal(filesDir, directory)
         return liveQueue
@@ -331,7 +333,22 @@ async function main() {
       assert.equal(value, liveLibrary); return []
     } },
     './BackgroundMaintenanceContract': contract,
+  }
+  const snapshot = { rollback: async () => {} }
+  deps['./BackupBusinessSnapshot'] = load('BackupBusinessSnapshot', {
+    ...deps,
+    '@kit.ArkData': { relationalStore: {TransactionType:{DEFERRED:0}} },
+    './UserDataDatabase': { openUserDataSnapshotDatabase: async () => ({
+      createTransaction: async () => snapshot, close: async () => {},
+    }) },
+    './LibraryPersistence': { libraryStoreBackupPayload: value => value },
+    './ReaderSessionStore': { normalizeReaderSessionBackupPayload: value => value },
+    './BackupPreviewAnalysis': { normalizeBackupDownloadQueuePayload: value => value },
+    './LibraryRdbStorage': { LibraryRdbStorage: class { migrated() { return false } } },
+    './ReaderRdbStorage': { ReaderRdbStorage: class { migrated() { return false } } },
+    '../sourceRuntime/SourceRegistryDatabase': { readSourceRegistrySnapshot: () => undefined },
   })
+  const worker = load('BackgroundMaintenanceWorker', deps)
   await worker.executeBackgroundMaintenance(context, contract.BACKUP_BACKGROUND_WORK_ID, {}, () => false)
   assert.equal(produced.libraryStore, liveLibrary, 'A UI template is never exported as an empty library')
   assert.equal(produced.readingProgress, liveProgress)

@@ -1,3 +1,5 @@
+import { invalidateCoverEnhancementModel } from './CoverEnhancementPreferences'
+import { appMembership } from '../membership/MembershipService'
 import { SourceBrowsePreferencesStore } from './SourceBrowsePreferencesStore'
 import { ContinuationPreferencesStore } from './ContinuationPreferencesStore'
 import { AppearancePreferencesStore } from './AppearancePreferencesStore'
@@ -144,6 +146,8 @@ export async function importApplicationSettings(
 // Publish only after the durable restore has committed (or rollback has finished).
 // In particular, a pending restore must not authorize cache eviction.
 export async function reloadApplicationSettingsRuntime(context: common.UIAbilityContext): Promise<void> {
+  invalidateCoverEnhancementModel()
+  await appMembership.loadVipBadgePreference(context)
   await LanguageSettings.restore(context)
   await new AppearancePreferencesStore(context).load()
   await new SourceBrowsePreferencesStore(context).load()

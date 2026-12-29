@@ -31,7 +31,11 @@ export interface ApplicationSettingsBackup {
 // Portable user choices only. Runtime history, credentials, permissions, cache
 // contents and download pause/work state are not application preferences.
 export const PORTABLE_FIELDS: Record<string, string[]> = {
-  'koma_source_catalog_filters_v1': ['catalog.filters'],
+  'koma_source_catalog_filters_v1': ['catalog.filters', 'browse.showRecentSources', 'catalog.collapsedLanguages'],
+  'koma_source_browse_destination_v1': [''],
+  'koma_manga_synopsis_v1': [''],
+  'koma_membership_preferences': ['hide_vip_badges'],
+  'koma_cover_enhancement_preferences_v1': ['coverEnhancement.lastModel'],
   'koma_chapter_list_preferences_v1': ['chapterList.overrides.v1'],
   'koma_library_automation_v1': ['automation.policy'],
   'koma_app_preferences_v1': ['app.language'],
@@ -62,19 +66,73 @@ export const PORTABLE_FIELDS: Record<string, string[]> = {
     'backup.automatic.enabled', 'backup.automatic.intervalHours', 'backup.automatic.retentionCount', 'backup.automatic.backgroundEnabled',
   ],
   'koma_backup_content_v1': [
-    'backup.content.includeSettings', 'backup.content.includeDownloadQueue', 'backup.content.includeTrackerMappings',
+    'backup.content.includeSettings', 'backup.content.includeDownloadQueue', 'backup.content.includeTrackerMappings', 'backup.content.parts',
   ],
   // Global ReaderPreferences stay in the existing settings field.
   'koma_reader_preferences_v1': ['reader.seriesModeOverrides.v1', BOOK_READER_PREFERENCES_KEY,
     readerManualCropRecords.key, READER_FAVORITE_SETTINGS_KEY],
-  'koma_manga_migration_v1': ['migration.selectedSources', 'migration.matchOptions'],
+  'koma_manga_migration_v1': ['migration.selectedSources', 'migration.matchOptions', 'migration.suwayomi'],
   'koma_source_package_manager_v1': ['source_index.repositories.v1', 'source_index.url'],
   'koma_search_history_v1': ['search.source.filter', 'search.results.only', 'search.match.mode'],
 }
 export const APPLICATION_SETTINGS_BACKUP_STORES: string[] = Object.keys(PORTABLE_FIELDS)
 
+// The owner persists the part array as CSV. Validate its shape without
+// rejecting identifiers from a newer app; only known parts can be executed.
+export function savedBackupParts(value: string): string[] {
+  if (!value) return []
+  const items = value.split(',')
+  if (items.length > 256 || items.some((key: string): boolean => !/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(key)) ||
+    new Set<string>(items).size !== items.length) throw new Error('backup_application_settings_invalid')
+  return items
+}
+
+function validateStringList(raw: Object): void {
+  if (!Array.isArray(raw) || (raw as string[]).some((item: string): boolean =>
+    typeof item !== 'string' || !item.trim() || /[\r\n\0]/.test(item)) ||
+    new Set<string>(raw as string[]).size !== raw.length) throw new Error('backup_application_settings_invalid')
+}
+
+function validateServerMigration(value: ApplicationSettingValue): void {
+  if (typeof value !== 'string') throw new Error('backup_application_settings_invalid')
+  const entries = JSON.parse(value) as Record<string, Record<string, Object>>
+  if (!entries || typeof entries !== 'object' || Array.isArray(entries)) throw new Error('backup_application_settings_invalid')
+  for (const id of Object.keys(entries)) {
+    const row = entries[id]
+    if (!id.startsWith('suwayomi-') || !row || typeof row !== 'object' || Array.isArray(row) ||
+      Object.keys(row).some((key: string): boolean => !['sources', 'options'].includes(key))) {
+      throw new Error('backup_application_settings_invalid')
+    }
+    if (row['sources'] !== undefined) validateStringList(row['sources'])
+    if (row['options'] !== undefined) {
+      checkPortableValue('koma_manga_migration_v1', 'migration.matchOptions', JSON.stringify(row['options']))
+    }
+  }
+}
+
 function checkPortableValue(name: string, key: string, value: ApplicationSettingValue): void {
-  if (name === DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME && key === DOWNLOAD_PAGE_CONCURRENCY_KEY) {
+  if (key === 'backup.content.parts') {
+    if (typeof value !== 'string') throw new Error('backup_application_settings_invalid')
+    savedBackupParts(value)
+  } else if (key === 'browse.showRecentSources' || key === 'hide_vip_badges') {
+    if (typeof value !== 'boolean') throw new Error('backup_application_settings_invalid')
+  } else if (key === 'catalog.collapsedLanguages') {
+    if (typeof value !== 'string') throw new Error('backup_application_settings_invalid')
+    validateStringList(JSON.parse(value) as Object)
+  } else if (key === 'coverEnhancement.lastModel') {
+    if (typeof value !== 'string' || !value.trim() || value.length > 256 || /[\r\n\0]/.test(value)) {
+      throw new Error('backup_application_settings_invalid')
+    }
+  } else if (key === 'migration.suwayomi') {
+    validateServerMigration(value)
+  } else if (name === 'koma_source_browse_destination_v1' || name === 'koma_manga_synopsis_v1') {
+    decodePreferenceRecordMap(value)?.forEach((raw: string, id: string): void => {
+      const item = JSON.parse(raw) as Object
+      if (!id.trim() || ['__proto__', 'constructor', 'prototype'].includes(id) ||
+        (name === 'koma_manga_synopsis_v1' ? typeof item !== 'boolean' :
+          typeof item !== 'string' || item.length > 2048 || /[\r\n\0]/.test(item))) throw new Error('backup_application_settings_invalid')
+    })
+  } else if (name === DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME && key === DOWNLOAD_PAGE_CONCURRENCY_KEY) {
     if (typeof value !== 'number' || !isDownloadPageConcurrency(value)) {
       throw new Error('backup_application_settings_invalid')
     }

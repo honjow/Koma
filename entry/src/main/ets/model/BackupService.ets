@@ -1,11 +1,17 @@
 import { appDateTime } from '../i18n/AppDateTime'
-import { backupParts, SELECTIVE_SCHEMA, contentForParts, checkedParts, STANDARD_PARTS, BackupLocalChoices, BackupPersonalItem, filterBackupMetadata,
+import { savedBackupParts } from './ApplicationSettingsBackupSchema'
+import { BACKUP_PARTS, backupParts, SELECTIVE_SCHEMA, contentForParts, checkedParts, STANDARD_PARTS, BackupLocalChoices, BackupPersonalItem, filterBackupMetadata,
   mergePersonal, mergeReading, includesAllReading, needsReadingSnapshot, needsShelfSnapshot, needsSuwayomiIdentities,
   SuwayomiBackupIds } from './BackupSelection'
 import { exportBackupTask } from './BackupExportWorker'
 import { APPEARANCE_PREFERENCES_STORE_NAME, RESUME_MINI_BAR_MODE_KEY,
   ResumeMiniBarMode, readResumeMiniBarMode } from './AppearancePreferenceValues'
-import { BackupSensitiveData, exportBackupSensitiveData } from './BackupSensitiveData'
+import { ChapterOrderDocument, chapterOrderLocalStore } from './ChapterOrderLocalStore'
+import { BackupFootprint, restoreFootprints } from './BusinessBackupExport'
+import { BackupUndo } from './BackupUndo'
+import { KomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
+import { BackupAiConfiguration, BackupSensitiveData, exportAiConfiguration, exportBackupSensitiveData,
+  restoreAiBindings, restoreBackupSensitiveData } from './BackupSensitiveData'
 import { liveLibraryWorkIds, liveLocalFolderRoots } from './LibraryPersistence'
 import { liveReadingProgressIds } from './ReaderSessionStore'
 import { signalDeviceSyncRestoreFinish, signalDeviceSyncRestoreStart } from '../deviceSync/DeviceSyncSignals'
@@ -45,8 +51,8 @@ import { beginAutomationRestore, finishAutomationRestore, resetGeneratedAutomati
 import { connectAppForegroundState } from '../state/AppForegroundState'
 import { SourceRuntimeStateBridge } from '../state/SourceRuntimeState'
 import { RemoteServerStore, REMOTE_SERVER_STORE_NAME, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY,
-  KOMGA_SERVER_KEY, KOMGA_CREDENTIAL_KEY, KAVITA_SERVER_KEY, KAVITA_CREDENTIAL_KEY, SUWAYOMI_SERVER_KEY,
-  WEBDAV_SERVER_KEY, WEBDAV_CREDENTIAL_KEY, OPDS_SERVER_KEY, OPDS_CREDENTIAL_KEY,
+  KOMGA_SERVER_KEY, KAVITA_SERVER_KEY, SUWAYOMI_SERVER_KEY,
+  WEBDAV_SERVER_KEY, OPDS_SERVER_KEY,
   parseRemoteServerEndpointIdentities, rememberRemoteServerEndpointIdentity, restoredSuwayomiIdentities,
   RemoteServerEndpointIdentity, RestoredSuwayomiIdentities } from './RemoteServerStore'
 import { BackupRestoreCheckpoint } from './BackupRestoreCheckpoint'
@@ -211,6 +217,9 @@ export interface KomaBackupDocument {
   exportedAt: number
   encryption: BackupEncryptionMetadata
   sensitiveData?: BackupSensitiveData
+  footprints?: BackupFootprint[]
+  chapterOrders?: ChapterOrderDocument
+  aiConfiguration?: BackupAiConfiguration
   libraryStore: string
   customCovers?: ComicCoverBackup[]
   enhancedCovers?: ComicCoverBackup[]
@@ -262,6 +271,9 @@ interface BackupFileHeader {
 }
 
 export interface BackupImportPreview extends BackupLocalFilePreview {
+  hasAiConfiguration?: boolean
+  hasChapterOrders?: boolean
+  hasFootprints?: boolean
   parts?: string[]
   matchedPersonal?: number
   skippedPersonal?: number
@@ -1040,9 +1052,10 @@ export class BackupService {
       await store.get(BACKUP_CONTENT_INCLUDE_DOWNLOAD_QUEUE_KEY, DEFAULT_BACKUP_CONTENT_PREFERENCES.includeDownloadQueue) as boolean
     const includeTrackerMappings =
       await store.get(BACKUP_CONTENT_INCLUDE_TRACKER_MAPPINGS_KEY, DEFAULT_BACKUP_CONTENT_PREFERENCES.includeTrackerMappings) as boolean
-    const parts = await store.get('backup.content.parts', '') as string
+    const parts = savedBackupParts(await store.get('backup.content.parts', '') as string)
+      .filter((key: string): boolean => BACKUP_PARTS.includes(key))
     return normalizeBackupContentPreferences({
-      parts: parts ? checkedParts(parts.split(',')) : undefined,
+      parts: parts.length ? checkedParts(parts) : undefined,
       includeSettings,
       includeDownloadQueue,
       includeTrackerMappings,
@@ -1326,6 +1339,7 @@ export class BackupService {
       throw new Error('reader_progress_save_failed')
     }
     const partial = keys.join() !== STANDARD_PARTS.join()
+    if (keys.includes('chapterOrders')) chapterOrderLocalStore.ensureDirectory(this.context.filesDir)
     const sourceSettingObservations = keys.includes('sources') ? await appSourceSettingObservationStore.exportAll() : undefined
     const document: KomaBackupDocument = {
       schemaVersion: partial ? SELECTIVE_SCHEMA : schemaVersion,
@@ -1337,6 +1351,8 @@ export class BackupService {
       },
       libraryStore: emptyLibraryStorePayload(),
       readingProgress: emptyReaderProgressPayload(),
+      chapterOrders: keys.includes('chapterOrders') ? chapterOrderLocalStore.exportForBackup() : undefined,
+      aiConfiguration: keys.includes('ai') ? await exportAiConfiguration(this.context) : undefined,
       remoteServers: keys.includes('servers') ? await this.exportRemoteServers() : undefined,
       sourceSettings: keys.includes('sources') ? appSourceSettingsStore.exportAll() : undefined,
       sourceSettingObservations,
@@ -1415,6 +1431,7 @@ export class BackupService {
     // The confirmation remains valid only while the same restore preview is open.
     if (!await BackupRestoreActivity.beginRestoreWhenIdle(isCurrent, observe)) throw new Error('backup_restore_cancelled')
     let sourcePlan: PreparedSourcePackageRestore | undefined
+    const undo = new BackupUndo()
     let checkpoint: BackupRestoreCheckpoint | undefined
     let committed = false
     let refreshFailed = false
@@ -1579,12 +1596,27 @@ export class BackupService {
         if (document.bannerFilters !== undefined) await new ReaderPreferencesStore(this.context).restoreBannerOverrides(document.bannerFilters)
         await importApplicationSettings(this.context, document.applicationSettings)
       }
+      if (keys.includes('chapterOrders') && document.chapterOrders !== undefined) {
+        chapterOrderLocalStore.ensureDirectory(this.context.filesDir)
+        chapterOrderLocalStore.restoreFromBackup(document.chapterOrders)
+      }
+      if (keys.includes('footprints') && document.footprints !== undefined) await restoreFootprints(this.context, document.footprints)
       if (!partial || keys.includes('shelf') || keys.includes('library')) await resetGeneratedAutomationWork(this.context)
       // Rebuild disabled-address guards before opening the restore gate. A
       // successful restore must never expose a transient enabled subscription.
       await this.reloadSubscriptionRuntimeAfterRestore()
+      const sensitive = allowEncryptedContentSchema === true && document.sensitiveData !== undefined &&
+        keys.includes('credentials') ? document.sensitiveData : undefined
+      if (keys.includes('ai') && document.aiConfiguration !== undefined) {
+        restoreAiBindings(this.context, document.aiConfiguration)
+        if (sensitive?.translation === undefined) {
+          await KomaTranslationSettings.restoreFromBackup(this.context, document.aiConfiguration.translation, undo, true)
+        }
+      }
+      if (sensitive !== undefined) await restoreBackupSensitiveData(this.context, sensitive, undo, translate, sourcePlan)
       checkpoint.commit()
       committed = true
+      await undo.finish()
       const state = this.managementState()
       state.automaticPreferences = undefined
       state.contentPreferences = undefined
@@ -1600,7 +1632,10 @@ export class BackupService {
       }
       if (!committed && checkpoint !== undefined) {
         try {
+          const credentialsRestored = await undo.rollback()
           await checkpoint.rollback()
+          if (document.chapterOrders !== undefined) chapterOrderLocalStore.invalidateAfterRollback()
+          if (!credentialsRestored) throw new Error('backup_credential_rollback_failed')
           await ImageRuleStore.forContext(this.context).reload()
           appReaderSessionStore(this.context.filesDir).reload()
           if (!restoreInstalledSourcePackagesAfterBackup(this.context)) {
@@ -1796,6 +1831,9 @@ export class BackupService {
     return {
       payload,
       preview: {
+        hasAiConfiguration: preview.hasAiConfiguration,
+        hasChapterOrders: preview.hasChapterOrders,
+        hasFootprints: preview.hasFootprints,
         parts: preview.parts,
         matchedPersonal: preview.matchedPersonal,
         skippedPersonal: preview.skippedPersonal,
@@ -2095,17 +2133,15 @@ export class BackupService {
       opdsServer: '',
       opdsCredential: '',
     }
+    // Keep legacy credential preferences private. New logins live in AssetStore
+    // and the login scope prevents reusing a legacy key on another endpoint.
     const resolved = ownership ?? await this.serverIdentitiesForRestore(backup, true)
     await this.putOrDelete(store, REMOTE_SERVER_ENDPOINT_IDENTITIES_KEY, resolved.endpointIdentities)
     await this.putOrDelete(store, KOMGA_SERVER_KEY, backup.komgaServer)
-    await this.putOrDelete(store, KOMGA_CREDENTIAL_KEY, backup.komgaCredential)
     await this.putOrDelete(store, SUWAYOMI_SERVER_KEY, resolved.suwayomiServer)
     await this.putOrDelete(store, KAVITA_SERVER_KEY, backup.kavitaServer)
-    await this.putOrDelete(store, KAVITA_CREDENTIAL_KEY, backup.kavitaCredential)
     await this.putOrDelete(store, WEBDAV_SERVER_KEY, backup.webDavServer)
-    await this.putOrDelete(store, WEBDAV_CREDENTIAL_KEY, backup.webDavCredential)
     await this.putOrDelete(store, OPDS_SERVER_KEY, backup.opdsServer)
-    await this.putOrDelete(store, OPDS_CREDENTIAL_KEY, backup.opdsCredential)
     await store.flush()
     RemoteServerStore.closeSuwayomiSession()
   }

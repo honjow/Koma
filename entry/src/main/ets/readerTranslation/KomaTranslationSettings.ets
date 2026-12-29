@@ -1,3 +1,5 @@
+import type { BackupUndo } from '../model/BackupUndo'
+import type { RouteHint } from './model/LlmModelRoutes'
 import { LlmModelRoutes } from './model/LlmModelRoutes'
 import { secureRandomBytes } from '../SecureRandom'
 import { sha256Hex } from '../Sha256'
@@ -202,10 +204,77 @@ export class KomaTranslationSettings {
     LlmModelRoutes.bind(profile, identity)
   }
 
-  static load(_context: common.Context): Promise<KomaTranslationSettingsSnapshot> {
+  /** @throws 读取、校验或写入失败时向恢复事务传播，统一回滚。 */
+  static checkedBackup(snapshot: KomaTranslationSettingsSnapshot, publicOnly: boolean): KomaTranslationSettingsSnapshot {
+    if (!snapshot || (snapshot.llmSources !== undefined && !Array.isArray(snapshot.llmSources))) {
+      throw new Error('backup_content_invalid')
+    }
+    const value = KomaTranslationSettings.decode(JSON.stringify(snapshot), true)
+    const raw = [snapshot, ...(snapshot.otherConfigurations ?? [])]
+    const configs: KomaTranslationConfiguration[] = [value, ...value.otherConfigurations]
+    configs.forEach((config: KomaTranslationConfiguration, index: number): void => {
+      const record = raw[index] as Object as Record<string, Object>
+      const decoded = config as Object as Record<string, Object>
+      for (const key of Object.keys(new KomaTranslationConfiguration())) {
+        if (record[key] !== undefined && typeof record[key] !== typeof decoded[key]) throw new Error('backup_content_invalid')
+      }
+      if (!record['route'] || (publicOnly && (config.apiKey || config.toriiApiKey || config.sidecarPassword || config.koharuToken))) {
+        throw new Error('backup_content_invalid')
+      }
+    })
+    for (const source of value.llmSources) {
+      if (publicOnly && (source.apiKey || source.codexTokens || source.profile.accountIdentityHash)) {
+        throw new Error('backup_content_invalid')
+      }
+    }
+    return value
+  }
+
+  // The regular editor reconciles OAuth against a possibly newer login.
+  // Here the authenticated snapshot itself owns tokens and selected routes.
+  /** @throws 校验或存储操作失败时中止备份事务。 */
+  static restoreFromBackup(_context: common.Context, snapshot: KomaTranslationSettingsSnapshot,
+    undo?: BackupUndo, publicOnly: boolean = false): Promise<void> {
+    const value = KomaTranslationSettings.checkedBackup(snapshot, publicOnly)
+    const task = KomaTranslationSettings.writes.then(async (): Promise<void> => {
+      const old = await KomaTranslationSettings.read(true)
+      if (publicOnly) {
+        const matched = new Set<string>()
+        for (const source of value.llmSources) {
+          const p = source.profile
+          const local = old.llmSources.find((entry: KomaTranslationLlmSource): boolean =>
+            p.sourceProfileId === entry.profile.sourceProfileId && p.providerPresetId === entry.profile.providerPresetId &&
+            p.baseUrl === entry.profile.baseUrl && p.sourceType === entry.profile.sourceType)
+          if (local) {
+            matched.add(p.sourceProfileId)
+            source.apiKey = local.apiKey
+            source.codexTokens = local.codexTokens
+            p.accountIdentityHash = local.profile.accountIdentityHash
+          }
+        }
+        const previous: KomaTranslationConfiguration[] = [old, ...old.otherConfigurations]
+        for (const config of [value, ...value.otherConfigurations]) {
+          const local = previous.find((entry: KomaTranslationConfiguration): boolean => entry.configurationId === config.configurationId)
+          if (!local) continue
+          if (config.apiBaseUrl === local.apiBaseUrl && config.sourceProfileId === local.sourceProfileId &&
+            (!config.sourceProfileId || matched.has(config.sourceProfileId))) config.apiKey = local.apiKey
+          if (config.sidecarUrl === local.sidecarUrl && config.sidecarUsername === local.sidecarUsername) {
+            config.sidecarPassword = local.sidecarPassword
+          }
+          if (config.koharuUrl === local.koharuUrl) config.koharuToken = local.koharuToken
+          config.toriiApiKey = local.toriiApiKey // Torii has a fixed service endpoint.
+        }
+      }
+      await KomaTranslationSettings.commit(value, true, undefined, true, undo)
+    })
+    KomaTranslationSettings.writes = task.then((): void => {}, (): void => {})
+    return task
+  }
+
+  static load(_context: common.Context, backup: boolean = false): Promise<KomaTranslationSettingsSnapshot> {
     LlmModelRoutes.restore(_context)
     const task = KomaTranslationSettings.writes.then((): Promise<KomaTranslationSettingsSnapshot> =>
-      KomaTranslationSettings.read())
+      KomaTranslationSettings.read(backup))
     KomaTranslationSettings.writes = task.then((): void => {}, (): void => {})
     return task
   }
@@ -266,7 +335,7 @@ export class KomaTranslationSettings {
   }
 
   /** @throws 凭据分段读取或完整性校验失败时向设置与备份流程传播。 */
-  private static async read(): Promise<KomaTranslationSettingsSnapshot> {
+  private static async read(backup: boolean = false): Promise<KomaTranslationSettingsSnapshot> {
     const root = await KomaTranslationSettings.readAsset()
     if (root === null) return new KomaTranslationSettingsSnapshot()
     let raw = KomaTranslationSettings.text(root)
@@ -283,7 +352,7 @@ export class KomaTranslationSettings {
       if (KomaTranslationSettings.digest(bytes) !== manifest.sha256) throw new Error('reader_translation_configuration_invalid')
       raw = KomaTranslationSettings.text(bytes)
     }
-    const value = KomaTranslationSettings.decode(raw)
+    const value = KomaTranslationSettings.decode(raw, backup)
     if (manifest !== null && value.revision !== manifest.revision) throw new Error('reader_translation_configuration_invalid')
     connectKomaTranslationSettings().revision = Math.max(KomaTranslationSettings.runtimeRevision(), value.revision)
     return value
@@ -455,7 +524,7 @@ export class KomaTranslationSettings {
 
   /** @throws 配置校验、随机标识、摘要或安全存储写入失败时向调用方传播。 */
   private static async commit(value: KomaTranslationSettingsSnapshot, advanceRevision: boolean,
-    stillCurrent?: () => boolean): Promise<void> {
+    stillCurrent?: () => boolean, backup: boolean = false, undo?: BackupUndo): Promise<void> {
     KomaTranslationSettings.validate(value)
     const root = await KomaTranslationSettings.readAsset()
     const previous = root === null ? null : KomaTranslationSettings.manifest(KomaTranslationSettings.text(root))
@@ -464,7 +533,7 @@ export class KomaTranslationSettings {
     value.revision = advanceRevision
       ? Math.max(Date.now(), KomaTranslationSettings.runtimeRevision() + 1, previousRevision + 1)
       : previousRevision
-    const raw = KomaTranslationSettings.encode(value)
+    const raw = backup ? JSON.stringify(value) : KomaTranslationSettings.encode(value)
     if (raw.length > MAX_CONFIGURATION_CHARS) throw new Error('reader_translation_configuration_invalid')
     const bytes = KomaTranslationSettings.bytes(raw)
     const manifest = new KomaTranslationManifest()
@@ -474,6 +543,12 @@ export class KomaTranslationSettings {
     manifest.bytes = bytes.byteLength
     manifest.chunks = Math.ceil(bytes.byteLength / 1024)
     manifest.sha256 = KomaTranslationSettings.digest(bytes)
+    const restoreRoot = async (): Promise<void> => {
+      if (root !== null) await KomaTranslationSettings.writeAsset(TRANSLATION_ASSET_ALIAS, root)
+      else if (await KomaTranslationSettings.readAsset() !== null) await asset.remove(KomaTranslationSettings.identity())
+      connectKomaTranslationSettings().revision = previousRevision
+    }
+    let publishing = false
     let staged = 0
     try {
       for (let index = 0; index < manifest.chunks; index += 1) {
@@ -483,18 +558,35 @@ export class KomaTranslationSettings {
       }
       // The chapter binding is stored separately and can change while staging encrypted chunks.
       if (stillCurrent && !stillCurrent()) throw new Error('reader_translation_configuration_changed')
+      publishing = true
       await KomaTranslationSettings.writeAsset(TRANSLATION_ASSET_ALIAS,
         KomaTranslationSettings.bytes(JSON.stringify(manifest)))
     } catch (_error) {
-      await KomaTranslationSettings.removeChunks(manifest.id, staged)
+      // A failed IPC acknowledgement can arrive after the root became visible.
+      if (publishing && undo) {
+        undo.add(async (): Promise<void> => {
+          await restoreRoot()
+          await KomaTranslationSettings.removeChunks(manifest.id, staged)
+        })
+      } else await KomaTranslationSettings.removeChunks(manifest.id, staged)
       throw new Error('reader_translation_configuration_write_failed')
     }
     connectKomaTranslationSettings().revision = value.revision
-    if (previous !== null) await KomaTranslationSettings.removeChunks(previous.id, previous.chunks)
+    // Hold the previous encrypted chunks until checkpoint commit. The in-memory
+    // root also distinguishes a first install from a stored default configuration.
+    if (undo) {
+      undo.add(async (): Promise<void> => {
+        await restoreRoot()
+        await KomaTranslationSettings.removeChunks(manifest.id, manifest.chunks)
+      })
+      if (previous !== null) {
+        undo.afterCommit((): Promise<void> => KomaTranslationSettings.removeChunks(previous.id, previous.chunks))
+      }
+    } else if (previous !== null) await KomaTranslationSettings.removeChunks(previous.id, previous.chunks)
   }
 
   /** @throws 不能解析安全存储或绑定来源时拒绝发布该配置。 */
-  private static decode(raw: string): KomaTranslationSettingsSnapshot {
+  private static decode(raw: string, backup: boolean = false): KomaTranslationSettingsSnapshot {
     if (raw.length === 0 || raw.length > MAX_CONFIGURATION_CHARS) throw new Error('reader_translation_configuration_invalid')
     let record: Record<string, Object>
     try { record = JSON.parse(raw) as Record<string, Object> }
@@ -530,9 +622,23 @@ export class KomaTranslationSettings {
     KomaTranslationSettings.validate(value)
     const sources = record['llmSources'] as KomaTranslationLlmSource[] | undefined
     value.llmSources.forEach((source: KomaTranslationLlmSource, index: number): void => {
-      KomaTranslationSettings.bindModelCatalog(source)
       const models = KomaTranslationSettings.selectedModels(value, source.profile.sourceProfileId)
-      LlmModelRoutes.restoreSelected(source.profile, models, sources?.[index]?.selectedRoutes)
+      const hints = sources?.[index]?.selectedRoutes
+      if (hints !== undefined) {
+        if (!Array.isArray(hints) || hints.length > models.length || hints.some((hint: RouteHint): boolean =>
+          !hint || !models.includes(hint.id) || !['', 'chat', 'responses', 'unsupported'].includes(hint.api) ||
+          typeof hint.textOnly !== 'boolean' || (hint.contextLength !== undefined && !Number.isSafeInteger(hint.contextLength)))) {
+          if (backup) throw new Error('backup_content_invalid')
+        } else {
+          source.selectedRoutes = hints.map((hint: RouteHint): RouteHint => ({ id: hint.id, api: hint.api,
+            textOnly: hint.textOnly, contextLength: hint.contextLength }))
+        }
+      }
+      if (!backup) {
+        KomaTranslationSettings.bindModelCatalog(source)
+        LlmModelRoutes.restoreSelected(source.profile, models, source.selectedRoutes)
+        source.selectedRoutes = undefined
+      }
     })
     return value
   }

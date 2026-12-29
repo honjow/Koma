@@ -9,6 +9,7 @@ import { webview } from '@kit.ArkWeb'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
 import { SourceRuntimeRegistry, SourceRuntimeRegistryEntry } from './SourceRuntimeRegistry'
+import type { BackupUndo } from '../model/BackupUndo'
 import { SourcePrivateSessionHost } from './SourcePrivateSessionHost'
 
 let sourceWebCookieModeConfigured: boolean = false
@@ -158,6 +159,7 @@ function emptyStatus(sourceId: string): SourceWebSessionStatus {
 function sourceSessionKey(sourceId: string, origin: string): string { return JSON.stringify([sourceId, origin]) }
 
 export interface SourceWebBackupSession {
+  storageIdentity?: string
   sourceId: string
   origin: string
   url: string
@@ -194,11 +196,87 @@ export class SourceWebSessionStore {
       for (const target of urls) {
         const cookie = readSourceWebCookies(target)
         if (cookie.length === 0 || /[\r\n]/.test(cookie)) continue
-        sessions.push({ sourceId: record.sourceId, origin: record.origin, url: target,
+        sessions.push({ sourceId: record.sourceId, storageIdentity: record.packageIdentity, origin: record.origin, url: target,
           userAgent: record.userAgent, cookie })
       }
     })
     return sessions
+  }
+
+  // Browser exports expose first-party Cookie headers only, not arbitrary
+  // Set-Cookie directives. Never infer Domain or broaden a login-only cookie
+  // to the whole origin. Use HttpOnly so a restore cannot expose it to JS.
+  /** @throws 读取、校验或写入失败时向恢复事务传播，统一回滚。 */
+  restoreBackupSessions(rows: SourceWebBackupSession[], undo: BackupUndo, relocated?: Map<string, string>): void {
+    if (!Array.isArray(rows)) throw new Error('backup_content_invalid')
+    const seen = new Set<string>()
+    // A root cookie is also returned for a login URL. Install it once first.
+    const ordered = rows.slice().sort((a: SourceWebBackupSession, b: SourceWebBackupSession): number =>
+      Number(b.url === b.origin + '/') - Number(a.url === a.origin + '/'))
+    for (const row of ordered) {
+      if (!row || typeof row.sourceId !== 'string' || !row.sourceId || typeof row.origin !== 'string' ||
+        typeof row.url !== 'string' || !row.origin || sourceWebOrigin(row.url) !== row.origin ||
+        typeof row.userAgent !== 'string' || !row.userAgent.trim() || typeof row.cookie !== 'string' ||
+        !row.cookie || /[\r\n\0]/.test(row.userAgent + row.cookie)) throw new Error('backup_content_invalid')
+      const entry = this.registry?.lookup(row.sourceId).entry
+      if (!entry || entry.importStatus !== 'imported' || !(entry.webSessionOrigins ?? []).includes(row.origin)) continue
+      const identity = sourceSessionStorageIdentity(entry)
+      if (row.storageIdentity !== undefined && row.storageIdentity !== identity &&
+        relocated?.get(row.sourceId) !== row.storageIdentity) continue
+      const auth = entry.authentication
+      if (row.url !== row.origin + '/' && !(auth?.loginUrls ?? [auth?.loginUrl]).includes(row.url)) continue
+      const key = sourceSessionKey(row.sourceId, row.origin)
+      const target = JSON.stringify([key, row.url])
+      if (seen.has(target)) throw new Error('backup_content_invalid')
+      seen.add(target)
+      const old = this.persisted.get(key)
+      const session = this.sessions.get(key)
+      undo.add(async (): Promise<void> => {
+        if (old) this.persisted.set(key, old)
+        else this.persisted.delete(key)
+        if (session) this.sessions.set(key, session)
+        else this.sessions.delete(key)
+        this.authorizationRevisions.set(key, ++this.nextAuthorizationRevision)
+        this.persist()
+      })
+      const before = readSourceWebCookies(row.url).split(/;\s*/)
+      const path = new url.URL(row.url).pathname || '/'
+      if (/[;\r\n]/.test(path)) throw new Error('backup_content_invalid')
+      // A parent path's cookie is visible here but doesn't occupy this slot.
+      // On rollback delete the overlay instead of duplicating that cookie.
+      const parent = path === '/' ? [] : readSourceWebCookies(row.origin +
+        (path.endsWith('/') ? path.slice(0, -1) : path.slice(0, path.lastIndexOf('/') + 1))).split(/;\s*/)
+      const names = new Set<string>()
+      for (const pair of row.cookie.split(/;\s*/)) {
+        const equals = pair.indexOf('=')
+        const name = pair.slice(0, equals)
+        if (equals < 1 || !/^[a-zA-Z0-9!#$%&'*+.^_\x60|~-]+$/.test(name)) throw new Error('backup_content_invalid')
+        if (names.has(name)) {
+          if (parent.includes(pair)) continue
+          throw new Error('backup_content_invalid')
+        }
+        names.add(name)
+        const previous = before.find((item: string): boolean => item.startsWith(name + '='))
+        if (previous === pair) continue
+        const own = previous !== undefined && !parent.includes(previous)
+        const suffix = '; Secure; HttpOnly; Path=' + path
+        undo.add(async (): Promise<void> => {
+          webview.WebCookieManager.configCookieSync(row.url, (own ? previous : name + '=; Max-Age=0') + suffix, false, true)
+          webview.WebCookieManager.saveCookieSync()
+          if (readSourceWebCookies(row.url).split(/;\s*/).find((item: string): boolean =>
+            item.startsWith(name + '=')) !== previous) throw new Error('backup_cookie_rollback_failed')
+        })
+        webview.WebCookieManager.configCookieSync(row.url, pair + suffix, false, true)
+        if (readSourceWebCookies(row.url).split(/;\s*/).find((item: string): boolean =>
+          item.startsWith(name + '=')) !== pair) throw new Error('backup_cookie_write_failed')
+      }
+      webview.WebCookieManager.saveCookieSync()
+      this.sessions.delete(key)
+      this.persisted.set(key, { sourceId: row.sourceId, sourceVersion: entry.manifestVersion,
+        packageIdentity: identity, origin: row.origin, userAgent: row.userAgent })
+      this.authorizationRevisions.set(key, ++this.nextAuthorizationRevision)
+      this.persist()
+    }
   }
 
   configure(context: common.Context, registry: SourceRuntimeRegistry): void {

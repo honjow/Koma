@@ -5,6 +5,8 @@ import { normalizeSuwayomiUrl, readableSuwayomiUrl, validSuwayomiUrl, SuwayomiAu
 import { PrivateLibraryRequestError } from '../remote/PrivateLibraryRequest'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { WebDavLibraryClient } from './WebDavLibraryClient'
+import type { BackupUndo } from './BackupUndo'
+import type { SuwayomiBackupIds } from './BackupSelection'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
@@ -664,6 +666,70 @@ export class RemoteServerStore {
         .map((row: RemoteServerEndpointIdentity): RemoteServerEndpointIdentity =>
           ({ kind: 'suwayomi', id: row.id, endpointKey: row.endpointKey }))
     })
+  }
+
+  // Fixed Asset aliases belong to a specific saved endpoint. Never bind the
+  // backup's password to a different local URL or a replacement login.
+  /** @throws 读取、校验或写入失败时向恢复事务传播，统一回滚。 */
+  async importBackupCredentials(data: RemoteServerBackupCredentials, undo: BackupUndo,
+    ids?: SuwayomiBackupIds): Promise<void> {
+    if (!BackupRestoreActivity.isRestoring()) throw new Error('backup_restore_not_active')
+    const store = await this.preferences()
+    const replace = async (kind: RemoteServerCredentialKind, slot: string, payload: string): Promise<void> => {
+      const previous = await this.readCredentialAssetPayload(kind, slot)
+      undo.add(async (): Promise<void> => {
+        if (previous === undefined) await this.deleteCredentialAsset(kind, slot)
+        else await this.writeCredentialAsset(kind, slot, previous)
+      })
+      await this.writeCredentialAsset(kind, slot, payload)
+    }
+    const library = async (kind: RemoteServerCredentialKind, key: string, slot: string, server: LibraryEndpoint,
+      login?: LibraryLogin): Promise<void> => {
+      if (!server || typeof server.id !== 'string') throw new Error('backup_content_invalid')
+      if (login === undefined) return
+      const scope = loginScope(kind, server)
+      const saved = login as StoredKomgaCredential
+      const fields = [saved.basicToken, saved.apiKey, saved.sessionToken]
+      if (!saved || typeof saved.credentialRef !== 'string' || !saved.credentialRef.startsWith(scope) ||
+        saved.credentialRef !== server.credentialRef || fields.some((field?: string): boolean =>
+          field !== undefined && (typeof field !== 'string' || !field || /[\r\n\0]/.test(field))) ||
+        (kind === 'kavita' ? !saved.apiKey : kind === 'komga' ? !fields.some((v?: string): boolean => !!v) : !saved.basicToken)) {
+        throw new Error('backup_content_invalid')
+      }
+      const raw = await store.get(key, '') as string
+      if (!raw) return
+      const target = JSON.parse(raw) as LibraryEndpoint
+      if (loginScope(kind, target) !== scope || target.credentialRef !== saved.credentialRef) return
+      await replace(kind, slot, JSON.stringify(saved))
+    }
+    if (data.komga !== undefined) await library('komga', KOMGA_SERVER_KEY, DEFAULT_KOMGA_CREDENTIAL_REF,
+      data.komga.server, data.komga.credential)
+    if (data.kavita !== undefined) await library('kavita', KAVITA_SERVER_KEY, DEFAULT_KAVITA_CREDENTIAL_REF,
+      data.kavita.server, data.kavita.credential)
+    if (data.webdav !== undefined) await library('webdav', WEBDAV_SERVER_KEY, DEFAULT_WEBDAV_CREDENTIAL_REF,
+      data.webdav.server, data.webdav.credential)
+    if (data.opds !== undefined) await library('opds', OPDS_SERVER_KEY, DEFAULT_OPDS_CREDENTIAL_REF,
+      data.opds.server, data.opds.credential)
+    if (data.suwayomi !== undefined && data.suwayomi.credential !== undefined) {
+      const server = data.suwayomi.server
+      const credential = data.suwayomi.credential
+      if (credential.credentialRef !== SUWAYOMI_REF || credential.serverId !== server.id ||
+        credential.baseUrl !== server.baseUrl || !validSuwayomiUrl(server.baseUrl) ||
+        credential.authKind !== server.authKind || !['basic', 'login', 'simple'].includes(server.authKind) ||
+        typeof credential.username !== 'string' || !credential.username || typeof credential.password !== 'string' ||
+        !credential.password || server.accountKey !== sha256Hex(remoteCredentialUtf8Encode(credential.username))) {
+        throw new Error('backup_content_invalid')
+      }
+      const raw = await store.get(SUWAYOMI_SERVER_KEY, '') as string
+      if (!raw) return
+      const target = JSON.parse(raw) as SuwayomiServer
+      if (target.id !== (ids?.server(server.id) ?? server.id) || target.accountKey !== server.accountKey ||
+        target.authKind !== server.authKind || target.baseUrl !== server.baseUrl) return
+      const restored = JSON.parse(JSON.stringify(credential)) as SuwayomiCredential
+      restored.serverId = target.id
+      await replace('suwayomi', SUWAYOMI_REF, JSON.stringify(restored))
+      RemoteServerStore.closeSuwayomiSession()
+    }
   }
 
   /** Read the configured endpoints and their matching credentials for an

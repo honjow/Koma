@@ -34,16 +34,10 @@ declare module '@ohos.data.preferences' {
 }
 `
 
-function sourceFiles(directory) {
-  return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
-    const file = path.join(directory, entry.name)
-    if (entry.isDirectory()) return sourceFiles(file)
-    return entry.name.endsWith('.ets') ? [file] : []
-  })
-}
+const { inventory, checkStorage, runtimeFiles } = require('./backup_storage_inventory.cjs')
 
 function preferenceInventory() {
-  const options = { target: ts.ScriptTarget.ES2022, allowNonTsExtensions: true, noEmit: true }
+  const options = { target: ts.ScriptTarget.ES2022, allowJs: true, allowNonTsExtensions: true, noEmit: true }
   const host = ts.createCompilerHost(options)
   const originalGet = host.getSourceFile.bind(host)
   host.getSourceFile = (name, ...args) => name === shim
@@ -54,7 +48,7 @@ function preferenceInventory() {
     return fs.existsSync(file) ? { resolvedFileName: file, extension: ts.Extension.Ts } : undefined
   })
 
-  const program = ts.createProgram([shim, ...sourceFiles(root)], options, host)
+  const program = ts.createProgram([shim, ...runtimeFiles()], options, host)
   const checker = program.getTypeChecker()
   const calls = []
   const argumentsByDeclaration = new Map()
@@ -86,6 +80,7 @@ function preferenceInventory() {
     }
     if (ts.isPropertyAccessExpression(node)) {
       const declaration = checker.getSymbolAtLocation(node.name)?.valueDeclaration
+      if (declaration && ts.isPropertyDeclaration(declaration) && declaration.modifiers?.some(v => v.kind === ts.SyntaxKind.StaticKeyword) && declaration.initializer) return resolveKeys(declaration.initializer, next, bindings)
       if (declaration && ts.isEnumMember(declaration)) return resolveKeys(declaration.initializer, next, bindings)
     }
     if (ts.isTemplateExpression(node)) {
@@ -127,11 +122,20 @@ function preferenceInventory() {
 
   const inventory = new Map()
   const dynamic = new Map()
+  const stores = new Set()
   for (const { node, declaration, source } of calls) {
     if (declaration.getSourceFile().fileName !== shim) continue
     const method = declaration.name?.getText()
-    if (!preferenceMethods.includes(method)) continue
     const owner = path.relative(root, source.fileName).split(path.sep).join('/')
+    if (method === 'getPreferences' || method === 'getPreferencesSync') {
+      let name = node.arguments[1]
+      if (name && ts.isObjectLiteralExpression(name)) name = name.properties.find(p => p.name?.getText(source) === 'name')?.initializer
+      const declared = resolveKeys(name)
+      for (const key of declared.keys) stores.add(owner + ':' + key)
+      if (declared.unknown) stores.add(owner + ':dynamic:' + name?.getText(source))
+      continue
+    }
+    if (!preferenceMethods.includes(method)) continue
     const result = resolveKeys(node.arguments[0])
     if (!inventory.has(owner)) inventory.set(owner, new Set())
     for (const key of result.keys) inventory.get(owner).add(key)
@@ -144,6 +148,7 @@ function preferenceInventory() {
     if (!dynamic.has(owner)) dynamic.set(owner, new Set())
     dynamic.get(owner).add(description)
   }
+  assert.deepEqual([...stores].sort(), policy.preferenceStores, 'Register each Preferences owner and store')
   return { inventory, dynamic }
 }
 
@@ -176,12 +181,11 @@ function checkInventory(portable) {
       for (const key of legacy) {
         assert(portable[store].includes(key), `Unknown legacy backup key: ${store} → ${key}`)
       }
-      classify(owner, portable[store].filter(key => !legacy.includes(key)), 'applicationSettings')
+      classify(owner, portable[store].filter(key => !legacy.includes(key) && !policy.rdbApplicationSettings[store]?.includes(key)), 'applicationSettings')
     }
   }
   for (const [store, keys] of Object.entries(policy.rdbApplicationSettings)) {
-    assert(!coveredStores.has(store), 'Each portable store has one live owner')
-    assert.deepEqual(keys, portable[store])
+    assert.deepEqual(keys, coveredStores.has(store) ? portable[store].filter(k => keys.includes(k)) : portable[store])
     coveredStores.add(store)
   }
   assert.deepEqual([...coveredStores].sort(), Object.keys(portable).sort(), 'Classify the owner of every portable store')
@@ -305,6 +309,12 @@ async function verifyRoundTrip() {
     // Per-work crop settings now outlive the reader session and round-trip with other reader settings.
     'reader.manualCrop.v1': JSON.stringify({ work: JSON.stringify([{ id: 'chapter-a', pages: [{ id: 'page-a',
       rule: { bounds: { left: 0.1, top: 0, right: 0, bottom: 0 }, pageRatio: 0.7 } }] }]) }),
+    'backup.content.parts': 'shelf,ai,chapterOrders,footprints,futurePart',
+    'browse.showRecentSources': true,
+    'catalog.collapsedLanguages': '["ja","ko"]',
+    'coverEnhancement.lastModel': 'realesrgan-x4',
+    'migration.suwayomi': '{"suwayomi-1":{"sources":["2","3"],"options":{"deepSearch":true}}}',
+    'hide_vip_badges': true,
     'catalog.filters': '{"rating":"all","pinnedSourceIds":["source-a","source-b"]}',
     'appearance.autoHideBottomBar': false,
     'appearance.bottomBarDisplayMode': 'adaptive',
@@ -342,6 +352,12 @@ async function verifyRoundTrip() {
   }
   for (const [store, keys] of Object.entries(backup.PORTABLE_FIELDS)) {
     const values = Object.fromEntries(keys.map((key, index) => [key, structuredValues[key] ?? [false, 7, 'fixture'][index % 3]]))
+    if (keys.includes('')) {
+      const flat = store === 'koma_manga_synopsis_v1' ? { work: true } : { source: 'latest', other: '' }
+      valuesForStore[store] = { '': JSON.stringify(flat) }
+      stores.set(store, flat)
+      continue
+    }
     valuesForStore[store] = values
     stores.set(store, { ...values, 'test.credential': 'secret', 'test.deviceOnly': 'device' })
   }
@@ -362,7 +378,7 @@ async function verifyRoundTrip() {
   assert.equal(mutations, 0, 'Export must not change local settings')
   for (const store of Object.keys(valuesForStore)) stores.set(store, { 'test.deviceOnly': 'destination' })
   stores.get('koma_source_browse_preferences_v1')['sourceBrowse.rootSection'] = 'libraries'
-  const localShortcuts = { 'browse.showRecentSources': false, 'browse.recentSourceIds': '["source-b"]' }
+  const localShortcuts = { 'browse.recentSourceIds': '["source-b"]' }
   Object.assign(stores.get('koma_source_catalog_filters_v1'), localShortcuts)
   stores.get('koma_appearance_preferences_v1')['appearance.materialLevel'] = 'light'
   download = { foregroundConcurrencyLimit: 9, wifiOnly: true, pause: false }
@@ -387,7 +403,8 @@ async function verifyRoundTrip() {
   const restored = await backup.exportApplicationSettings(destination)
   assert.deepEqual(Object.fromEntries(restored.preferences.map(group => [group.name, group.values])), valuesForStore)
   for (const [store, values] of Object.entries(valuesForStore)) {
-    const preferenceFields = policy.rdbApplicationSettings[store] === undefined ? values : {}
+    const preferenceFields = Object.fromEntries(Object.entries(values)
+      .filter(([key]) => !policy.rdbApplicationSettings[store]?.includes(key)))
     const expected = { ...preferenceFields, 'test.deviceOnly': 'destination' }
     if (store === 'koma_source_browse_preferences_v1') expected['sourceBrowse.rootSection'] = 'libraries'
     if (store === 'koma_source_catalog_filters_v1') Object.assign(expected, localShortcuts)
@@ -472,6 +489,7 @@ async function verifyRoundTrip() {
   assert.deepEqual((await backup.exportApplicationSettings(destination)).preferences.find(group =>
     group.name === sourceGroup.name).values, {})
   assert.equal(sourceStore['source_index.url'], 'https://destination-only.example.test/')
+  await verifyFootprints(ports)
   await verifyCheckpoint(ports, backup, stores)
   await verifyBackupDocument(ports, backup, stores, value => { restoring = value })
   rdb.close()
@@ -479,6 +497,45 @@ async function verifyRoundTrip() {
   for (const [owner, keys] of Object.entries(policy.pending)) {
     console.log(`Existing backup gap: ${owner} → ${keys.join(', ')}`)
   }
+}
+
+async function verifyFootprints(ports) {
+  const context = { filesDir: '/footprints' }
+  const store = await ports['./UserDataDatabase'].openUserDataDatabase(context)
+  const api = evaluate(read('model/BusinessBackupExport.ets'), ports)
+  const event = mangaId => ({ id: require('node:crypto').randomUUID(), visitId: require('node:crypto').randomUUID(),
+    origin: require('node:crypto').randomUUID(), form: 'phone', sourceId: 'fixture', mangaId,
+    comicId: 'fixture:' + mangaId, title: mangaId, sourceName: 'Fixture', coverUri: '', chapter: '1',
+    startedAt: 100, endedAt: 105 })
+  const source = [event('visible'), event('hidden')]
+  store.executeSync("INSERT INTO shelf_categories (category_id,is_private) VALUES ('private',1)")
+  const live = ports['./LocalDataRows'].collectLocalRows(store.querySqlSync(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"), r=>r.getString(0))
+  const registered = new Set([...policy.backedUpTables,...policy.syncRuntimeTables,...policy.cacheTables])
+  assert.deepEqual(live.filter(name => !registered.has(name)), [], 'Unclassified migrated SQLite tables')
+  store.executeSync("INSERT INTO shelf_works (comic_id) VALUES ('fixture:hidden')")
+  store.executeSync("INSERT INTO shelf_memberships VALUES ('fixture:hidden','private',0,0)")
+  await api.restoreFootprints(context, source)
+  const ids = name => ports['./LocalDataRows'].collectLocalRows(store.querySqlSync('SELECT event_id FROM '+name), r=>r.getString(0))
+  assert.deepEqual(ids('work_footprints'),[source[0].id])
+  assert.deepEqual(ids('work_footprints_local'),[source[1].id])
+  const snapshot = await store.createTransaction()
+  const exported = api.exportFootprints(snapshot)
+  await snapshot.rollback()
+  assert.equal(exported.length,2)
+  assert.equal(exported.find(row => row.id === source[1].id).localOnly, true)
+  const hiddenFlags = () => ports['./LocalDataRows'].collectLocalRows(
+    store.querySqlSync('SELECT shareable FROM work_footprints_local'), r=>r.getLong(0))
+  assert.equal(exported.find(row => row.id === source[1].id).shareableAfterPrivacy, true)
+  await api.restoreFootprints(context,exported)
+  assert.deepEqual(hiddenFlags(), [1])
+  store.executeSync('DELETE FROM shelf_memberships')
+  await api.restoreFootprints(context, [])
+  await api.restoreFootprints(context, exported)
+  assert.deepEqual(ids('work_footprints_local'),[source[1].id])
+  assert.deepEqual(hiddenFlags(), [0])
+  await assert.rejects(api.restoreFootprints(context, [source[0],source[0]]), /backup_content_invalid/)
+  assert.deepEqual(ids('work_footprints'),[source[0].id])
 }
 
 async function verifyCheckpoint(ports, applicationSettings, stores) {
@@ -541,7 +598,13 @@ async function verifyCheckpoint(ports, applicationSettings, stores) {
     fs.mkdirSync(path.dirname(privateQueue), { recursive: true })
     fs.writeFileSync(privateQueue, 'original queue')
     activity.BackupRestoreActivity.beginRestore()
+    const filesToRecover = ['reader-chapter-orders.v1.json','text-ai-settings.v1.json','chapter-order-settings.v1.json']
+    for (const file of filesToRecover) fs.writeFileSync(path.join(directory,file),'before')
+    const privateKeys = [['koma_tracker_preferences_v1','tracker.accounts'],['koma_remote_servers_v1','komga.credential']]
+    for (const [name,key] of privateKeys) { await getPreferences(context,name); stores.get(name)[key] = 'must-not-be-in-checkpoint' }
     const pending = await checkpoint.prepare(context)
+    assert.doesNotMatch(fs.readFileSync(checkpointPath,'utf8'), /must-not-be-in-checkpoint/)
+    for (const file of filesToRecover) fs.writeFileSync(path.join(directory,file),'after')
     fs.writeFileSync(privateQueue, 'restored queue')
     const subscriptions = ports['../sourceRuntime/SourceSubscriptionStorage']
     const beforeSubscriptions = await subscriptions.loadSourceSubscriptionPreferences(context)
@@ -556,6 +619,11 @@ async function verifyCheckpoint(ports, applicationSettings, stores) {
     // Migration was already changed when the search write failed. Execute the
     // production checkpoint rollback and compare original values and presence.
     await pending.rollback()
+    for (const file of filesToRecover) assert.equal(fs.readFileSync(path.join(directory,file),'utf8'),'before')
+    for (const [name,key] of privateKeys) {
+      assert.equal(stores.get(name)[key], 'must-not-be-in-checkpoint')
+      delete stores.get(name)[key]
+    }
     pending.completeRollback()
     activity.BackupRestoreActivity.finishRestore()
     assert.equal(fs.readFileSync(privateQueue, 'utf8'), 'original queue')
@@ -563,6 +631,19 @@ async function verifyCheckpoint(ports, applicationSettings, stores) {
     for (const [name, values] of original) assert.deepEqual(stores.get(name), values)
     assert(!fs.existsSync(checkpointPath))
 
+    // Real native image and copied-file layouts from the last two releases.
+    for (const version of [7,8]) {
+      await checkpoint.prepare(context)
+      const legacy = JSON.parse(fs.readFileSync(checkpointPath,'utf8'))
+      legacy.schemaVersion = version
+      legacy.files = legacy.files.filter(file => !filesToRecover.includes(file.path))
+      legacy.preferences = legacy.preferences.filter(row => !['koma_cover_enhancement_preferences_v1',
+        'koma_membership_preferences','koma_manga_synopsis_v1','koma_source_browse_destination_v1'].includes(row.name))
+      if (version === 7) delete legacy.databaseBytes
+      fs.writeFileSync(checkpointPath,JSON.stringify(legacy))
+      await checkpoint.recoverBeforeStartup(context)
+      assert(!fs.existsSync(checkpointPath))
+    }
     const libraryFile = path.join(directory, 'library-store.v1.json')
     const oldLibrary = JSON.stringify({ title: '原书库'.repeat(256 * 1024) })
     fs.writeFileSync(libraryFile, oldLibrary)
@@ -607,7 +688,8 @@ async function verifyCheckpoint(ports, applicationSettings, stores) {
     const domains = [[], ['koma_library_automation_v1'], ['koma_chapter_list_preferences_v1', 'koma_library_automation_v1'],
       ['koma_source_catalog_filters_v1', 'koma_chapter_list_preferences_v1', 'koma_library_automation_v1']]
     const v4Stores = first.concat(domains[3], base)
-    const v5Stores = v4Stores.concat(applicationSettings.APPLICATION_SETTINGS_BACKUP_STORES.filter(name => !v4Stores.includes(name)))
+    const v5Stores = v4Stores.concat(['koma_source_browse_preferences_v1', 'koma_continuation_preferences_v1',
+      'koma_download_format_v1', 'koma_download_notifications_v1', 'koma_manga_migration_v1', 'koma_search_history_v1'])
     const versions = [[1, first], [2, first.concat(base)], ...domains.map(extra => [3, first.concat(extra, base)]),
       [4, v4Stores], [5, v5Stores], [6, v5Stores]]
     for (const [version, names] of versions) {
@@ -663,6 +745,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   let destinationShelf, destinationReading
   let restoredReadingSnapshot
   let restoredBanners
+  const credentialEvents = []
+  let failSecrets = false
   let committed = false
   let sourceConstructionFailure = false
   let restoreActive = false
@@ -697,13 +781,14 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   // Selective files need a new version so old clients reject the empty library placeholder.
   for (const version of [1, 2, 3, 5]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), true)
   for (const version of [0, 4, 6]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), false)
-  const snapshotWorker = evaluate(read('model/BackupExportWorker.ets'), {
+  const snapshotPorts = {
     './BackupSelection': evaluate(read('model/BackupSelection.ets'), {}),
     '@kit.ArkData': { relationalStore: { TransactionType: { DEFERRED: 0 } } },
     './UserDataDatabase': { openUserDataSnapshotDatabase: async () => ({
       createTransaction: async () => ({ rollback: async () => {} }), close: async () => {},
     }) },
     './BusinessBackupExport': {
+      exportFootprints: () => [],
       exportLibraryBackup: directory => JSON.stringify(libraryPersistence.readLibraryBackupDocument(directory)),
       exportReaderBackup: () => undefined,
     },
@@ -718,13 +803,27 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     '../sourceRuntime/SourceRuntimeRegistry': { SourceRuntimeRegistry: { reloadFromMetadata: () => ({
       ok: false, reasonCode: 'metadata_missing', registry: { list: () => [] },
     }) } },
+  }
+  const snapshotWorker = evaluate(read('model/BackupExportWorker.ets'), {
+    ...snapshotPorts, './BackupBusinessSnapshot': evaluate(read('model/BackupBusinessSnapshot.ets'), snapshotPorts),
   })
   let proActive = true
   const backupCopies = []
   const remotes = evaluate(read('model/RemoteServerStore.ets'), {
     ...ports, './BackupRestoreActivity': evaluate(read('model/BackupRestoreActivity.ets'), {}),
   })
+  ports['./CoverEnhancementPreferences'] = evaluate(read('model/CoverEnhancementPreferences.ets'), ports)
   const { BackupService } = evaluate(read('model/BackupService.ets'), {
+    './BackupUndo': evaluate(read('model/BackupUndo.ets'), {}),
+    './ApplicationSettingsBackupSchema': applicationSettings,
+    './BackupSensitiveData': { exportAiConfiguration: async () => undefined,
+      restoreBackupSensitiveData: async (_context, data, undo) => {
+        credentialEvents.push(data.marker)
+        undo.add(async () => { credentialEvents.push('undo') })
+        if (failSecrets) throw Error('backup_credential_write_failed')
+      },
+    },
+    './ChapterOrderLocalStore': { chapterOrderLocalStore: { ensureDirectory() {}, exportForBackup: () => undefined } },
     './BackupSelection': evaluate(read('model/BackupSelection.ets'), {}),
     ...ports,
     '../state/AppForegroundState': { connectAppForegroundState: () => ({ active: true }) },
@@ -762,14 +861,15 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     } },
     '../deviceSync/DeviceSyncSignals': evaluate(read('deviceSync/DeviceSyncSignals.ets'), {}),
     './BackupRestoreCheckpoint': { BackupRestoreCheckpoint: {
-      prepare: async () => ({ commit: () => { committed = true } }),
+      prepare: async () => ({ commit: () => { committed = true; credentialEvents.push('commit') },
+        rollback: async () => { credentialEvents.push('rollback') }, completeRollback() {} }),
     } },
     './AppFileTextPersistence': { writeAppTextFile() {} },
     './AutomationStateEpoch': { beginAutomationRestore() {}, finishAutomationRestore() {}, resetGeneratedAutomationWork() {} },
     '@kit.CoreFileKit': { fileIo: {
       accessSync: file => localFiles.has(file), readTextSync: file => localFiles.get(file),
     } },
-    './BusinessBackupExport': { exportLibraryBackup: directory => {
+    './BusinessBackupExport': { restoreFootprints: async () => {}, exportLibraryBackup: directory => {
       const document = libraryPersistence.readLibraryBackupDocument(directory)
       return document === undefined ? undefined : JSON.stringify(document)
     }, exportReaderBackup: () => undefined },
@@ -904,6 +1004,17 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   })
   // Use the actual selective worker and restore service with distinct source and destination rows.
   const selection = evaluate(read('model/BackupSelection.ets'), {})
+  const secrets = JSON.stringify({ ...notes, parts:['credentials','notes'], sensitiveData:{marker:'authenticated'} })
+  credentialEvents.length = 0
+  await service.import(secrets)
+  await service.importDecrypted(secrets, undefined, undefined, ['notes'])
+  await service.importDecrypted(secrets, undefined, undefined, ['credentials'])
+  assert.deepEqual(credentialEvents,['commit','commit','authenticated','commit'])
+  credentialEvents.length = 0
+  failSecrets = true
+  await assert.rejects(service.importDecrypted(secrets, undefined, undefined, ['credentials']))
+  failSecrets = false
+  assert.deepEqual(credentialEvents,['authenticated','undo','rollback'])
   const source = { id: 'work', personalNotes: 'new', customCoverUri: 'file://source', enhancedCoverUri: 'file://large' }
   const bookmark = { comicId: 'work', chapterId: 'chapter', isRead: false, bookmarked: true, updatedAt: 3 }
   const projected = { ...notes, parts: ['notes', 'bookmarks'], readingProgress: JSON.stringify({
@@ -962,6 +1073,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     const persistent = selection.contentForParts(['notes', 'bookmarks'])
     await service.saveContentPreferences(persistent)
     const reloaded = new BackupService(context)
+    assert.deepEqual((await reloaded.loadContentPreferences()).parts, persistent.parts)
+    stores.get('koma_backup_content_v1')['backup.content.parts'] += ',futureKey'
     assert.deepEqual((await reloaded.loadContentPreferences()).parts, persistent.parts)
     assert.deepEqual(JSON.parse(await reloaded.export(selection.contentForParts(['covers']))).parts, ['covers'])
     assert.deepEqual(JSON.parse(await reloaded.export()).parts, persistent.parts)
@@ -1089,4 +1202,27 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   assert.equal(automaticValues[attemptKey], 0)
 }
 
+checkStorage(policy)
+const fixtureDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'backup-inventory-'))
+try {
+  const source = path.join(fixtureDir, 'unclassified.ts')
+  fs.writeFileSync(source, [
+    "const key = 'brand.new.alias'; attrs.set(asset.Tag.ALIAS, encode(key))",
+    "const file = context.filesDir + '/source-runtime/unregistered.cfg'",
+    "const nested = context.filesDir + '/source-runtime/' + name + '.json'",
+    "map.set(asset.Tag.ALIAS, 'koma.tracker' + '.' + suffix)",
+    "const cache = path.join(context.cacheDir, 'transient')",
+    "db.executeSync('CREATE TABLE IF NOT EXISTS unregistered(id INTEGER)')",
+  ].join('\n'))
+  const extra = inventory([source])
+  assert(extra.paths.includes('filesDir/source-runtime/unregistered.cfg'))
+  assert(extra.paths.includes('cacheDir/transient'))
+  assert(extra.assets.includes('brand.new.alias'))
+  assert(extra.assets.some(v => v.includes('suffix')))
+  assert(extra.paths.some(v => v.includes('source-runtime/') && v.includes('name')))
+  fs.writeFileSync(source,"db.executeSync('CREATE TABLE IF NOT EXISTS ' + prefix + '_secrets (id TEXT)')")
+  assert.throws(() => inventory([source]), /Unresolved RDB table/)
+  assert(extra.tables.includes('unregistered'))
+  assert.throws(() => checkStorage(policy, extra), /Unclassified paths:[\s\S]*Unclassified assets:[\s\S]*Unclassified tables:/)
+} finally { fs.rmSync(fixtureDir, {recursive:true,force:true}) }
 verifyRoundTrip().catch(error => { console.error(error); process.exitCode = 1 })

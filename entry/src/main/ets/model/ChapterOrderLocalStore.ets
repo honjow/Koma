@@ -2,7 +2,7 @@ import { buffer } from '@kit.ArkTS'
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { writeAppTextFile } from './AppFileTextPersistence'
 import {
-  ChapterOrderProposal, ChapterOrderSnapshot, ReaderChapterOrderCatalog, createChapterOrderSnapshot,
+  ChapterOrderOperation, ChapterOrderProposal, ChapterOrderSnapshot, ReaderChapterOrderCatalog, createChapterOrderSnapshot,
   chapterOrderDraftSnapshot, chapterOrganization, chapterOrganizationMap, chapterOrganizationRecord,
   isChapterPermutation, mergeChapterOrganizationOverride,
   normalizeChapterOrganizationOverrides, previewChapterOrderProposal, rebaseChapterOrder, resolveChapterRanks,
@@ -12,7 +12,7 @@ import type { Comic } from './ComicModels'
 import type { ChapterOrganizationOverride, ReaderChapterDescriptor, ReaderChapterOrder } from './ReaderChapterSequence'
 import type { SourceChapterOrder } from '../sourceRuntime/SourceChapterOrder'
 
-interface SavedChapterOrder {
+export interface SavedChapterOrder {
   sourceId: string
   workId: string
   proposal?: ChapterOrderProposal
@@ -25,7 +25,7 @@ export interface ChapterOrganizationDraft {
   overrides: Record<string, ChapterOrganizationOverride>
 }
 
-interface ChapterOrderDocument {
+export interface ChapterOrderDocument {
   version: number
   orders: SavedChapterOrder[]
 }
@@ -33,8 +33,7 @@ interface ChapterOrderDocument {
 const FILE_VERSION: number = 3
 const MAX_DOCUMENT_BYTES: number = 1024 * 1024
 
-/** Separate app-private data. No BackupService or device sync consumer reads
- * this file. Publish changes to the in-memory reader only after atomic write. */
+/** Explicit backup only. Device sync never owns this file. */
 class ChapterOrderLocalStore {
   private path: string = ''
   private settingsFingerprint?: (sourceId: string) => string
@@ -52,6 +51,12 @@ class ChapterOrderLocalStore {
     this.records = []
   }
 
+  // Automatic exports can run before the reader page has configured its
+  // fingerprint callback. Do not replace that callback in an active session.
+  ensureDirectory(directory: string): void {
+    if (this.path !== directory + '/reader-chapter-orders.v1.json') this.configure(directory)
+  }
+
   private load(): void {
     if (this.loaded || this.path.length === 0) return
     this.loaded = true
@@ -59,23 +64,45 @@ class ChapterOrderLocalStore {
       if (!fs.accessSync(this.path)) return
       if (fs.statSync(this.path).size > MAX_DOCUMENT_BYTES) throw new Error('chapter_order_storage_limit')
       const value = JSON.parse(fs.readTextSync(this.path, { encoding: 'utf-8' })) as ChapterOrderDocument
-      if ((value?.version !== 1 && value?.version !== 2 && value?.version !== FILE_VERSION) ||
-        !Array.isArray(value.orders)) throw new Error('chapter_order_storage_invalid')
-      const identities = new Set<string>()
-      for (const entry of value.orders) {
-        if (entry === null || typeof entry.sourceId !== 'string' || !entry.sourceId ||
-          typeof entry.workId !== 'string' || !entry.workId || !this.validRecord(entry, value.version)) {
-          throw new Error('chapter_order_storage_invalid')
-        }
-        const key = this.key(entry.sourceId, entry.workId)
-        if (identities.has(key)) throw new Error('chapter_order_storage_invalid')
-        identities.add(key)
-      }
+      this.validate(value)
       this.records = value.orders
     } catch (_error) {
       // Keep damaged or newer data for recovery. Normal reading uses the source.
       this.loadFailed = true
     }
+  }
+
+  private validate(value: ChapterOrderDocument): void {
+    if ((value?.version !== 1 && value?.version !== 2 && value?.version !== FILE_VERSION) ||
+      !Array.isArray(value.orders)) throw new Error('chapter_order_storage_invalid')
+    const identities = new Set<string>()
+    for (const entry of value.orders) {
+      if (entry === null || typeof entry.sourceId !== 'string' || !entry.sourceId ||
+        typeof entry.workId !== 'string' || !entry.workId || !this.validRecord(entry, value.version)) {
+        throw new Error('chapter_order_storage_invalid')
+      }
+      const key = this.key(entry.sourceId, entry.workId)
+      if (identities.has(key)) throw new Error('chapter_order_storage_invalid')
+      identities.add(key)
+    }
+  }
+
+  exportForBackup(): ChapterOrderDocument {
+    this.load()
+    if (this.loadFailed || !this.path) throw new Error('chapter_order_storage_unavailable')
+    return { version: FILE_VERSION, orders: JSON.parse(JSON.stringify(this.records)) as SavedChapterOrder[] }
+  }
+
+  restoreFromBackup(document: ChapterOrderDocument): void {
+    this.validate(document)
+    this.load()
+    this.commit(document.orders)
+  }
+
+  invalidateAfterRollback(): void {
+    this.records = []
+    this.loaded = false
+    this.loadFailed = false
   }
 
   private validRecord(entry: SavedChapterOrder, version: number): boolean {
@@ -87,7 +114,15 @@ class ChapterOrderLocalStore {
       const proposal = entry.proposal
       return entry.orderedIds === undefined && entry.overrides === undefined &&
         proposal !== null && proposal.protocolVersion === 1 &&
-        typeof proposal.snapshotId === 'string' && Array.isArray(proposal.operations)
+        typeof proposal.snapshotId === 'string' && !!proposal.snapshotId && Array.isArray(proposal.operations) &&
+        proposal.operations.every((op: ChapterOrderOperation): boolean =>
+          !!op && (op.op === 'classify' || op.op === 'moveBlock') && Array.isArray(op.ids) && op.ids.length > 0 &&
+          op.ids.every((id: string): boolean => typeof id === 'string' && !!id) &&
+          new Set<string>(op.ids).size === op.ids.length &&
+          (op.after === undefined || typeof op.after === 'string') &&
+          (op.titleRef === undefined || typeof op.titleRef === 'string') &&
+          (op.assumesSameContentAs === undefined || typeof op.assumesSameContentAs === 'string') &&
+          validChapterOrganizationOverride({ edition: op.edition, category: op.category, skipAutoContinue: op.skipAutoContinue }))
     }
     const ids = entry.orderedIds
     if (ids !== undefined && (!Array.isArray(ids) || ids.length < 2 || new Set<string>(ids).size !== ids.length ||

@@ -1,7 +1,11 @@
 import { appDateTime } from '../i18n/AppDateTime'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { BACKUP_GROUPS, STANDARD_PARTS, backupParts, contentForParts } from '../model/BackupSelection'
-import { SymbolGlyphModifier } from '@kit.ArkUI'
+import { AnimatorResult, SymbolGlyphModifier } from '@kit.ArkUI'
+import { LIST_DISCLOSURE_MS, ListDisclosureContent } from '../components/ui/ListDisclosureContent'
+import { LibraryGridFrame } from '../state/LibraryGridMotion'
+import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
+import { appMotion } from '../state/AppMotion'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { synchronizeBackgroundMaintenance } from '../model/BackgroundMaintenance'
 import { selectAutomaticBackupDirectory, AutomaticBackupDirectorySelection } from '../model/BackupAutomaticDirectory'
@@ -140,9 +144,11 @@ export struct BackupManagementPage {
   @Local private scopeSheetShown: boolean = false
   @Local private scopeDraft: string[] = []
   @Local private expandedGroup: number = -1
+  @Local private scopeProgress: number[] = []
+  private scopeAnimator?: AnimatorResult
   private suspendForSelection: boolean = false
   private readonly scopeGroups: string[][] = [
-    ['covers', 'enhanced'], BACKUP_GROUPS[0], ['books', 'crop', 'chapters', 'banners'],
+    ['covers', 'enhanced'], BACKUP_GROUPS[0], BACKUP_GROUPS[1].filter((key: string): boolean => key !== 'covers' && key !== 'enhanced'),
     BACKUP_GROUPS[2], BACKUP_GROUPS[3], BACKUP_GROUPS[4]
   ]
   private readonly scopeTitles: string[] = ['art', 'group0', 'group1', 'group2', 'group3', 'group4']
@@ -422,8 +428,8 @@ export struct BackupManagementPage {
     return this.scopeGroups[index].filter((key: string): boolean => allowed.includes(key))
   }
 
-  private scopeSummary(keys: string[]): string {
-    const visible = keys.filter((key: string): boolean => key !== 'credentials' || this.encryptBackup)
+  private scopeSummary(keys: string[], restoring: boolean = false): string {
+    const visible = keys.filter((key: string): boolean => key !== 'credentials' || restoring || this.encryptBackup)
     if (visible.length === 0) return t('backup_preview_not_provided')
     const separator = t('backup_scope_separator')
     if (visible.length <= 3) return visible.map((key: string): string => t('backup_part_' + key)).join(separator)
@@ -450,6 +456,7 @@ export struct BackupManagementPage {
     this.setScopeDraft(this.choices(scope))
     this.expandedGroup = this.visibleGroup(0).length ? 0 : this.scopeGroups.findIndex((_group: string[], i: number): boolean =>
       this.visibleGroup(i).length > 0)
+    this.scopeProgress = this.scopeTarget(this.expandedGroup)
     if (scope !== 'default') {
       this.suspendForSelection = true
       await this.closeBackupDialog()
@@ -462,7 +469,59 @@ export struct BackupManagementPage {
     this.scopeSheetShown = true
   }
 
+  private scopeTarget(group: number): number[] {
+    return this.scopeTitles.map((_name: string, index: number): number => index === group ? 1 : 0)
+  }
+
+  private stopScopeMotion(): void {
+    const animator = this.scopeAnimator
+    this.scopeAnimator = undefined
+    animator?.cancel()
+  }
+
+  private toggleScopeGroup(index: number): void {
+    this.stopScopeMotion()
+    // One clock for every visible body and arrow. Interrupting A -> B -> C
+    // must retain both partial heights, including a group already closing.
+    const start = this.scopeProgress
+    this.expandedGroup = this.expandedGroup === index ? -1 : index
+    const end = this.scopeTarget(this.expandedGroup)
+    const distance = start.reduce((max: number, value: number, i: number): number =>
+      Math.max(max, Math.abs(end[i] - value)), 0)
+    if (distance === 0 || connectLibraryCoverLayout().layoutMotion === 'off') {
+      this.scopeProgress = end
+      return
+    }
+    const ui = this.getUIContext()
+    const animator = ui.createAnimator({
+      duration: Math.max(1, appMotion().duration(LIST_DISCLOSURE_MS * distance)),
+      easing: 'ease-in-out', delay: 0, fill: 'forwards', direction: 'normal', iterations: 1, begin: 0, end: 1,
+    })
+    this.scopeAnimator = animator
+    animator.onFrame = (fraction: number): void => {
+      if (this.scopeAnimator !== animator) return
+      this.scopeProgress = start.map((value: number, i: number): number => value + (end[i] - value) * fraction)
+    }
+    animator.onFinish = (): void => {
+      if (this.scopeAnimator !== animator) return
+      this.scopeAnimator = undefined
+      this.scopeProgress = end
+    }
+    if (this.expandedGroup < 0 || start[index] > 0) {
+      animator.play()
+      return
+    }
+    // Let the incoming rows measure once at zero height before either side moves.
+    ui.postFrameCallback(new LibraryGridFrame((): void => {
+      if (this.scopeAnimator !== animator) return
+      ui.postFrameCallback(new LibraryGridFrame((): void => {
+        if (this.scopeAnimator === animator) animator.play()
+      }))
+    }))
+  }
+
   private finishScope(): void {
+    this.stopScopeMotion()
     const scope = this.editingScope
     this.scopeSheetShown = false
     this.scopeMenuShown = false
@@ -487,7 +546,7 @@ export struct BackupManagementPage {
   }
 
   private confirmScope(): void {
-    if (!this.scopeDraft.some((key: string): boolean => key !== 'credentials')) return
+    if (!this.scopeDraft.some((key: string): boolean => key !== 'credentials' || this.editingScope === 'restore' || (this.editingScope === 'save' && this.encryptBackup))) return
     const next = this.scopeDraft.slice()
     if (this.editingScope === 'save') {
       // The credential choice only appears when encryption is enabled.
@@ -512,7 +571,10 @@ export struct BackupManagementPage {
 
   private initRestoreParts(preview: BackupImportPreview): void {
     this.availableParts = (preview.parts ?? STANDARD_PARTS).filter((key: string): boolean =>
-      key !== 'credentials' && (key !== 'queue' || preview.hasDownloadQueueCount === true) &&
+      (key !== 'ai' || preview.hasAiConfiguration === true) &&
+      (key !== 'chapterOrders' || preview.hasChapterOrders === true) &&
+      (key !== 'footprints' || preview.hasFootprints === true) &&
+      (key !== 'credentials' || preview.encrypted) && (key !== 'queue' || preview.hasDownloadQueueCount === true) &&
       (key !== 'tracker' || preview.hasTrackerMappingCount === true))
     this.restoreParts = this.availableParts.slice()
   }
@@ -709,7 +771,7 @@ export struct BackupManagementPage {
       void this.saveAutomaticEncryption(passphrase)
       return
     }
-    if (!this.exportFileName && !this.draftParts.some((key: string): boolean => key !== 'credentials')) {
+    if (!this.exportFileName && !this.draftParts.some((key: string): boolean => key !== 'credentials' || this.encryptBackup)) {
       this.showToast(t('backup_part_required'))
       return
     }
@@ -1090,7 +1152,7 @@ export struct BackupManagementPage {
 
   private restoreConfirmationMessage(preview: BackupImportPreview): string {
     if (preview.parts || this.selectedRestoreParts()) {
-      return this.scopeSummary(this.restoreParts) +
+      return this.scopeSummary(this.restoreParts, true) +
         '\n\n' + this.restorePolicy()
     }
     return `${tf(
@@ -1320,7 +1382,7 @@ export struct BackupManagementPage {
   @Builder
   private ScopeRow(scope: string) {
     ConciseListRow({ title: t('backup_scope_' + scope),
-      subtitle: this.scopeSummary(this.choices(scope)),
+      subtitle: this.scopeSummary(this.choices(scope), scope === 'restore'),
       isEnabled: !this.busy && !this.contentPreferencesSaving,
       action: () => { void this.editScope(scope) } })
   }
@@ -1346,9 +1408,22 @@ export struct BackupManagementPage {
     Row({ space: ThemeConstants.SPACE_SM }) {
       Text(this.groupSummary(index))
         .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
-      SymbolGlyph(this.expandedGroup === index ? $r('sys.symbol.chevron_down') : $r('sys.symbol.chevron_right'))
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .rotate({ angle: 90 * this.scopeProgress[index] })
         .fontSize(ThemeConstants.LIST_CHEVRON_SIZE).fontColor([ThemeConstants.TEXT_SECONDARY])
     }
+  }
+
+  @Builder
+  private ScopeParts(index: number) {
+    ForEach(this.visibleGroup(index), (key: string) => {
+      ListDivider()
+      ConciseListRow({ title: t('backup_part_' + key), showChevron: false,
+        subtitle: key === 'credentials' ? t('backup_part_credentials_detail') : '',
+        wrapTitle: true, wrapTitleByWord: true, subtitleMaxLines: 4,
+        selectionChecked: this.scopeDraft.includes(key),
+        action: () => { this.toggleScopeKey(key) } })
+    }, (key: string): string => key)
   }
 
   @Builder
@@ -1356,14 +1431,17 @@ export struct BackupManagementPage {
     GroupedListSection() {
       ConciseListRow({ title: t('backup_part_' + this.scopeTitles[index]), showChevron: false,
         suffixBuilderParam: () => { this.ScopeIndicator(index) },
-        action: () => { this.expandedGroup = this.expandedGroup === index ? -1 : index } })
-      if (this.expandedGroup === index) {
-        ForEach(this.visibleGroup(index), (key: string) => {
-          ListDivider()
-          ConciseListRow({ title: t('backup_part_' + key), showChevron: false,
-            selectionChecked: this.scopeDraft.includes(key),
-            action: () => { this.toggleScopeKey(key) } })
-        }, (key: string): string => key)
+        action: () => { this.toggleScopeGroup(index) } })
+      if (this.expandedGroup === index || this.scopeProgress[index] > 0) {
+        // Small finite groups use their full measured height even after settling.
+        ListDisclosureContent({ progress: this.scopeProgress[index], heightBudget: Number.MAX_VALUE,
+          content: () => { this.ScopeParts(index) } })
+          .width('100%')
+          .clip(true)
+          .hitTestBehavior(this.scopeProgress[index] === 1 && this.expandedGroup === index ?
+            HitTestMode.Default : HitTestMode.None)
+          .accessibilityLevel(this.expandedGroup === index && this.scopeProgress[index] === 1 ?
+            'auto' : 'no-hide-descendants')
       }
     }
   }
@@ -1373,7 +1451,7 @@ export struct BackupManagementPage {
     KomaModalScaffold({
       title: t('backup_scope_' + this.editingScope),
       confirmLabel: t(this.editingScope === 'default' ? 'common_save' : 'common_confirm'),
-      confirmEnabled: this.scopeDraft.some((key: string): boolean => key !== 'credentials'),
+      confirmEnabled: this.scopeDraft.some((key: string): boolean => key !== 'credentials' || this.editingScope === 'restore' || (this.editingScope === 'save' && this.encryptBackup)),
       onClose: () => { this.scopeSheetShown = false },
       onConfirm: () => { this.confirmScope() },
     }) {
@@ -1917,6 +1995,7 @@ export struct BackupManagementPage {
   }
 
   aboutToDisappear(): void {
+    this.stopScopeMotion()
     this.active = false
     this.scopeSheetShown = false
     this.updateCloudBackupListRefresh()

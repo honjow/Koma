@@ -109,6 +109,36 @@ export class SourcePrivateSessionHost {
     return current === undefined ? await read() : await SourcePrivateSessionHost.locked(current, read)
   }
 
+  /** @throws 读取、校验或写入失败时向恢复事务传播，统一回滚。 */
+  static async restoreBackupValue(sourceId: string, storageIdentity: string, webToken: boolean,
+    value?: string): Promise<void> {
+    const key = SourcePrivateSessionHost.storageKey(sourceId, storageIdentity, webToken)
+    const state = SourcePrivateSessionHost.states.get(key) ?? new PrivateState()
+    state.key = key
+    state.webToken = webToken
+    state.root = PRIVATE_PREFIX + await SourcePrivateSessionHost.hash(SourcePrivateSessionHost.bytes(key))
+    SourcePrivateSessionHost.states.set(key, state)
+    await SourcePrivateSessionHost.locked(state, async (): Promise<void> => {
+      await SourcePrivateSessionHost.load(state)
+      if (state.owner !== null) throw new Error('private_restore_busy')
+      if (value === undefined) {
+        if (state.manifest === null) return
+        await asset.remove(SourcePrivateSessionHost.identity(state.root))
+        await SourcePrivateSessionHost.removeChunks(state, state.manifest)
+        state.value = null
+        state.manifest = null
+        state.revision++
+        return
+      }
+      if (!value || SourcePrivateSessionHost.bytes(value).length > MAX_VALUE_BYTES) throw new Error('backup_content_invalid')
+      const token = webToken ? parseSourceWebAccessToken(value) : undefined
+      if (webToken && !token) throw new Error('backup_content_invalid')
+      const result = await SourcePrivateSessionHost.publish(state, value, (): boolean => true, token)
+      if (result.error) throw new Error('private_restore_failed')
+      if (result.previous !== null) await SourcePrivateSessionHost.removeChunks(state, result.previous)
+    })
+  }
+
   /** In-process cache fence. This exposes neither the private value nor its storage identifier. */
   static authenticationRevision(sourceId: string, packageIdentity: string): string {
     const key = JSON.stringify([sourceId, packageIdentity])
