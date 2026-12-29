@@ -1335,28 +1335,39 @@ export struct BackupManagementPage {
   @Builder
   private StatusCard() {
     Column({ space: ThemeConstants.SPACE_MD }) {
-      Row() {
+      // 限制标签宽度，让长值在剩余空间内换行。
+      Row({ space: ThemeConstants.SPACE_MD }) {
         Text(t('backup_current_schema'))
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .fontWeight(FontWeight.Medium)
           .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .layoutWeight(1)
+          .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+          .constraintSize({ maxWidth: '48%' })
         Text(`v${BACKUP_SCHEMA_VERSION}`)
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .fontColor(ThemeConstants.BRAND_PRIMARY)
+          .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+          .textAlign(TextAlign.End)
+          .layoutWeight(1)
       }
       .width('100%')
+      .alignItems(VerticalAlign.Top)
 
-      Row() {
+      Row({ space: ThemeConstants.SPACE_MD }) {
         Text(t('backup_supported_versions'))
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .fontColor(ThemeConstants.TEXT_PRIMARY)
-          .layoutWeight(1)
+          .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+          .constraintSize({ maxWidth: '48%' })
         Text(this.acceptedSchemaText())
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
+          .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+          .textAlign(TextAlign.End)
+          .layoutWeight(1)
       }
       .width('100%')
+      .alignItems(VerticalAlign.Top)
       Text(backupEncryptionPlanLabel())
         .width('100%')
         .fontSize(ThemeConstants.FONT_SIZE_META)
@@ -1860,16 +1871,22 @@ export struct BackupManagementPage {
 
   @Builder
   private PreviewRow(params: BackupPreviewRowParams) {
-    Row() {
+    // 限制标签宽度，让长值在剩余空间内换行。
+    Row({ space: ThemeConstants.SPACE_MD }) {
       Text(params.label)
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontColor(ThemeConstants.TEXT_SECONDARY)
-        .layoutWeight(1)
+        .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+        .constraintSize({ maxWidth: '48%' })
       Text(params.value)
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontColor(ThemeConstants.TEXT_PRIMARY)
+        .lineHeight(ThemeConstants.LINE_HEIGHT_BODY)
+        .textAlign(TextAlign.End)
+        .layoutWeight(1)
     }
     .width('100%')
+    .alignItems(VerticalAlign.Top)
   }
 
   @Builder
