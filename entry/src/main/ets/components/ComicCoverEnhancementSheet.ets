@@ -6,6 +6,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { inspectFile } from '../model/CoverFileInfo'
 import { Comic } from '../model/ComicModels'
 import { discardUncommittedComicCover, prepareComicCoverEnhancementInput, stageEnhancedComicCover } from '../model/ComicPersonalization'
+import { loadLastCoverEnhancementModel, rememberCoverEnhancementModel, resolveInitialCoverModel } from '../model/CoverEnhancementPreferences'
 import { appMembership } from '../membership/MembershipService'
 import { ReaderSuperResolutionModelDefinition, ReaderSuperResolutionModelRegistry } from '../model/ReaderSuperResolutionModelRegistry'
 import { ReaderSuperResolutionModelService } from '../model/ReaderSuperResolutionModelService'
@@ -128,6 +129,7 @@ export struct ComicCoverEnhancementSheet {
   private async loadModels(): Promise<void> {
     try {
       const context = this.context()
+      const lastModel = await loadLastCoverEnhancementModel(context)
       const models: CoverModelOption[] = []
       for (const definition of ReaderSuperResolutionModelService.definitions()) {
         if (!definition.userAvailable && !definition.legacyAvailableWhenInstalled) continue
@@ -135,12 +137,14 @@ export struct ComicCoverEnhancementSheet {
         if (!this.alive || !this.active) return
         if (definition.userAvailable || installed) models.push({ definition, installed })
       }
+      if (!this.alive || !this.active) return
       this.models = models
-      const saved = models.find((option: CoverModelOption): boolean => option.definition.id === this.comic.enhancedCoverModel)
+      const availableIds = models.map((option: CoverModelOption): string => option.definition.id)
       const installed = models.filter((option: CoverModelOption): boolean => option.installed)
         .map((option: CoverModelOption): string => option.definition.id)
-      this.selected = saved?.definition.id ?? ReaderSuperResolutionModelRegistry.preferredInstalled(installed,
+      const fallback = ReaderSuperResolutionModelRegistry.preferredInstalled(installed,
         ReaderSuperResolutionModel.WAIFU2X_ART_NOISE0_2X)
+      this.selected = resolveInitialCoverModel(availableIds, lastModel, this.comic.enhancedCoverModel, fallback)
     } catch (error) {
       if (this.alive && this.active) {
         DiagnosticLogger.exception('cover-enhancement', 'model_list_failed', error as Error)
@@ -167,6 +171,9 @@ export struct ComicCoverEnhancementSheet {
     if (model === this.selected || this.busy) return
     this.discardCandidate()
     this.selected = model
+    void rememberCoverEnhancementModel(this.context(), model).catch((error: Error): void => {
+      DiagnosticLogger.exception('cover-enhancement', 'model_preference_save_failed', error)
+    })
     this.error = ''
     this.showingEnhanced = this.comic.enhancedCoverUri !== undefined
   }

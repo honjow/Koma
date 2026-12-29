@@ -80,6 +80,9 @@
     "model/MangaMigrationPreferencesStore.ets": [
       "migration.suwayomi"
     ],
+    "model/CoverEnhancementPreferences.ets": [
+      "coverEnhancement.lastModel"
+    ],
     "components/ui/SourceUseNotice.ets": [
       "sourceUseNotice.confirmedActions"
     ],
