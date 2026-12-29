@@ -6,7 +6,9 @@ import { CommentAiTask, CommentTranslationQueue, CommentTranslationSession, appe
 import { CommentText, CommentTranslation, DiscussionPoints, SourceCommentsAiService } from '../readerTranslation/services/SourceCommentsAiService'
 import { TextAiRequestOptions } from '../readerTranslation/services/TextAiRequest'
 import { TextAiSettings } from '../readerTranslation/services/TextAiSettings'
-import { textAiFailure } from './TextAiActions'
+import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
+import { controlFeedback } from './ui/KomaChangingText'
+import { TextAiContentMotion, textAiFailure } from './TextAiActions'
 import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from './KomaManagedSheet'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { AppStrings } from '../i18n/AppStrings'
@@ -91,6 +93,51 @@ class CommentRows implements IDataSource {
   }
 }
 
+// Scope the resize to mounted text. A newly loaded or recycled row starts at
+// its current value, without replaying previous batches during a fling.
+@ComponentV2
+struct CommentBody {
+  @Param spoiler: boolean = false
+  @Require @Param value: string
+  @Local private shown: string = ''
+  @Local private motion: TextAiContentMotion = new TextAiContentMotion()
+  @Local private layout: LibraryCoverLayoutState = connectLibraryCoverLayout()
+  private visible: boolean = false
+
+  private settle(): void {
+    this.motion.reset()
+    this.shown = this.value
+  }
+
+  aboutToAppear(): void { this.settle() }
+
+  aboutToDisappear(): void {
+    this.visible = false
+    this.motion.reset()
+  }
+
+  @Monitor('value', 'layout.layoutMotion')
+  private updateBody(): void {
+    if (!this.visible || this.layout.layoutMotion === 'off') {
+      this.settle()
+      return
+    }
+    this.motion.change(this.getUIContext(), this.shown !== this.value, (): void => { this.shown = this.value })
+  }
+
+  build() {
+    Text(this.shown)
+      .fontSize(this.spoiler ? 12 : ThemeConstants.FONT_SIZE_BODY)
+      .lineHeight(this.spoiler ? 17 : undefined)
+      .fontColor(this.spoiler ? ThemeConstants.ORGANIZE_WARNING : ThemeConstants.TEXT_PRIMARY)
+      .width('100%').opacity(this.motion.alpha).clip(true).accessibilityText(this.value)
+      .onVisibleAreaChange([0.01], (visible: boolean): void => {
+        this.visible = visible
+        if (!visible) this.settle()
+      })
+  }
+}
+
 @ComponentV2
 export struct SourceCommentsSheet {
   @Param registry: SourceRuntimeRegistry = new SourceRuntimeRegistry()
@@ -129,9 +176,18 @@ export struct SourceCommentsSheet {
         { sourceId: target.sourceId, mangaId: target.mangaId, chapterId: target.chapterId ?? '' }, rows, options)
     },
     publish: (view: CommentTranslationSession, busy: boolean, id: string): void => {
-      this.translated = view
-      this.translating = busy
-      this.singleId = id
+      // Never defer the queue snapshot, replace LazyForEach keys or scroll for
+      // translation. Only discussion actions own a return to the top.
+      const publish = (): void => {
+        this.translated = view
+        this.translating = busy
+        this.singleId = id
+      }
+      if (this.alive && this.isVisible() && this.visibleIds.size > 0) {
+        this.getUIContext().animateTo(controlFeedback(), publish)
+      } else {
+        publish()
+      }
     },
     failure: (error: Error): void => textAiFailure(this.getUIContext(), error, this.onSettings),
   })
@@ -152,9 +208,11 @@ export struct SourceCommentsSheet {
   }
 
   private toggleSummary(): void {
-    this.spoilers = false
-    this.collapsed = !this.collapsed
-    if (!this.collapsed) this.list.scrollEdge(Edge.Top)
+    if (this.collapsed) this.list.scrollEdge(Edge.Top)
+    this.getUIContext().animateTo(controlFeedback(), (): void => {
+      this.spoilers = false
+      this.collapsed = !this.collapsed
+    })
   }
 
   private async runSummary(): Promise<void> {
@@ -165,7 +223,7 @@ export struct SourceCommentsSheet {
     }
     const target = this.target
     const options = this.discussion.begin((): boolean => this.alive && this.isVisible() && this.target === target)
-    this.summarizing = true
+    this.getUIContext().animateTo(controlFeedback(), (): void => { this.summarizing = true })
     try {
       const rows = this.visibleTexts()
       if (rows.length < 3) throw new Error('text_ai_too_few')
@@ -176,16 +234,28 @@ export struct SourceCommentsSheet {
       const points = await SourceCommentsAiService.summarize(context,
         subset.map((row: CommentText): string => row.content), options)
       if (!options.current!()) return
-      this.attribution = AppStrings.format('text_ai_based_on', subset.length) + ' · ' + model
-      this.spoilers = false
-      this.collapsed = false
-      this.summary = points
+      // Position the existing loading item first, outside the resize transaction.
       this.list.scrollEdge(Edge.Top)
+      this.getUIContext().animateTo(controlFeedback(), (): void => {
+        this.attribution = AppStrings.format('text_ai_based_on', subset.length) + ' · ' + model
+        this.spoilers = false
+        this.collapsed = false
+        this.summarizing = false
+        this.summary = points
+      })
     } catch (error) {
       if (options.current!()) textAiFailure(this.getUIContext(), error as Error, this.onSettings)
     } finally {
+      // A hidden sheet may remain mounted. Drop busy state even when the
+      // request can no longer publish its result, without animating a hidden UI.
+      if (this.summarizing) {
+        if (options.current!()) {
+          this.getUIContext().animateTo(controlFeedback(), (): void => { this.summarizing = false })
+        } else {
+          this.summarizing = false
+        }
+      }
       this.discussion.finish()
-      this.summarizing = false
     }
   }
 
@@ -250,28 +320,39 @@ export struct SourceCommentsSheet {
           .fontColor(ThemeConstants.TEXT_SECONDARY).onClick(() => this.toggleSummary())
       }.width('100%')
       if (!this.collapsed) {
-        Text(points.sentiment).fontSize(13).lineHeight(19).fontWeight(FontWeight.Medium)
-          .fontColor(ThemeConstants.TEXT_PRIMARY)
-        this.SummaryLines(s('text_ai_highlights'), points.highlights, false)
-        this.SummaryLines(s('text_ai_cautions'), points.cautions, true)
-        if (points.spoilerMentions.length) {
-          Text(this.spoilers ? points.spoilerMentions.join('\n') :
-            AppStrings.format('text_ai_reveal', points.spoilerMentions.length))
-            .width('100%').padding({ left: 10, right: 10, top: 8, bottom: 8 })
-            .fontSize(12).lineHeight(17).borderRadius(12)
-            .backgroundColor(ThemeConstants.ORGANIZE_WARNING_FILL).fontColor(ThemeConstants.ORGANIZE_WARNING)
-            .onClick(() => { this.spoilers = !this.spoilers })
-        }
-        Row({ space: 8 }) {
-          Text(this.attribution).fontSize(11).fontColor(ThemeConstants.TEXT_SECONDARY).layoutWeight(1)
-          Text(s('common_close')).fontSize(12).fontColor(ThemeConstants.TEXT_SECONDARY)
-            .onClick(() => { this.summary = undefined; this.spoilers = false })
-        }.width('100%')
+        Column({ space: 8 }) {
+          Text(points.sentiment).fontSize(13).lineHeight(19).fontWeight(FontWeight.Medium)
+            .fontColor(ThemeConstants.TEXT_PRIMARY)
+          this.SummaryLines(s('text_ai_highlights'), points.highlights, false)
+          this.SummaryLines(s('text_ai_cautions'), points.cautions, true)
+          if (points.spoilerMentions.length) {
+            CommentBody({ spoiler: true, value: this.spoilers ? points.spoilerMentions.join('\n') :
+              AppStrings.format('text_ai_reveal', points.spoilerMentions.length) })
+              .width('100%').padding({ left: 10, right: 10, top: 8, bottom: 8 })
+              .borderRadius(12).clip(true)
+              .backgroundColor(ThemeConstants.ORGANIZE_WARNING_FILL)
+              .transition(TransitionEffect.OPACITY)
+              .onClick(() => {
+                this.getUIContext().animateTo(controlFeedback(), (): void => { this.spoilers = !this.spoilers })
+              })
+          }
+          Row({ space: 8 }) {
+            Text(this.attribution).fontSize(11).fontColor(ThemeConstants.TEXT_SECONDARY).layoutWeight(1)
+            Text(s('common_close')).fontSize(12).fontColor(ThemeConstants.TEXT_SECONDARY)
+              .onClick(() => {
+                this.getUIContext().animateTo(controlFeedback(), (): void => {
+                  this.summary = undefined
+                  this.spoilers = false
+                })
+              })
+          }.width('100%')
+        }.width('100%').alignItems(HorizontalAlign.Start).clip(true).transition(TransitionEffect.OPACITY)
       }
     }
     .width('100%').alignItems(HorizontalAlign.Start).padding(14)
     .backgroundColor(komaModalCardSurface()).borderRadius(ThemeConstants.RADIUS_CARD)
     .border({ width: 1, color: ThemeConstants.SOFT_TINT, radius: ThemeConstants.RADIUS_CARD })
+    .clip(true).transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: -6 })))
   }
 
   aboutToAppear(): void {
@@ -370,16 +451,22 @@ export struct SourceCommentsSheet {
         }
       }
       .width('100%')
-      Text(comment.deleted === true ? s('source_comments_deleted') : this.translated.text(id, comment.content))
-        .fontSize(ThemeConstants.FONT_SIZE_BODY)
-        .fontColor(ThemeConstants.TEXT_PRIMARY)
-        .width('100%')
-      if (this.translating && this.singleId === id) {
-        LoadingProgress().width(13).height(13).color(ThemeConstants.BRAND_PRIMARY)
-      } else if (this.translated.has(id)) {
-        Text(s(this.translated.visible(id) ? 'text_ai_original' : 'text_ai_translated'))
-          .fontColor(ThemeConstants.BRAND_PRIMARY).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-          .onClick(() => { void this.queue.single(id) })
+      CommentBody({ value: comment.deleted === true ? s('source_comments_deleted') :
+        this.translated.text(id, comment.content) })
+      if ((this.translating && this.singleId === id) || this.translated.has(id)) {
+        Row() {
+          Stack({ alignContent: Alignment.Start }) {
+            if (this.translating && this.singleId === id) {
+              LoadingProgress().width(13).height(13).color(ThemeConstants.BRAND_PRIMARY)
+                .transition(TransitionEffect.OPACITY)
+            } else {
+              Text(s(this.translated.visible(id) ? 'text_ai_original' : 'text_ai_translated'))
+                .fontColor(ThemeConstants.BRAND_PRIMARY).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+                .transition(TransitionEffect.OPACITY)
+                .onClick(() => { void this.queue.single(id) })
+            }
+          }.height(20)
+        }.width('100%').height(20).alignItems(VerticalAlign.Center).transition(TransitionEffect.OPACITY)
       }
     }
     .width('100%')
@@ -454,11 +541,16 @@ export struct SourceCommentsSheet {
       scroller: this.list,
       onClose: this.onClose,
     }) {
-      if (this.summary) {
-        ListItem() { this.Discussion(this.summary) }
-      }
-      if (this.summarizing) {
-        ListItem() { this.LoadingRow(s('text_ai_summary')) }
+      if (this.summary || this.summarizing) {
+        ListItem() {
+          Stack({ alignContent: Alignment.TopStart }) {
+            if (this.summary) {
+              this.Discussion(this.summary)
+            } else {
+              Row() { this.LoadingRow(s('text_ai_summary')) }.width('100%').transition(TransitionEffect.OPACITY)
+            }
+          }.width('100%').clip(true)
+        }.transition(TransitionEffect.OPACITY)
       }
       LazyForEach(this.rows, (row: CommentRow) => {
         ListItem() {

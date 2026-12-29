@@ -6,7 +6,9 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
 import { MangaDetailTransitionCoordinator } from '../navigation/MangaDetailTransitionCoordinator'
 import { DetailTranslationSession, DetailTranslationView } from '../readerTranslation/services/DetailTranslationSession'
-import { textAiFailure } from '../components/TextAiActions'
+import { controlFeedback } from '../components/ui/KomaChangingText'
+import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
+import { TextAiContentMotion, textAiFailure } from '../components/TextAiActions'
 import { SourceCommentsHost } from '../components/SourceCommentsSheet'
 import { SourceCommentScope, SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
 import { hasSourceComments } from '../sourceRuntime/SourceCommentsService'
@@ -572,6 +574,9 @@ export struct MangaDetailPage {
   @Param chrome: MangaDetailRouteChromeState = new MangaDetailRouteChromeState()
   @Event onBack: () => void = () => {}
   @Event onOpenTextAi: () => void = () => {}
+  @Local private textMotion: TextAiContentMotion = new TextAiContentMotion()
+  @Local private textLayout: LibraryCoverLayoutState = connectLibraryCoverLayout()
+  @Local private displayedText: DetailTranslationView = { loading: false, showing: false, model: '' }
   private textSession: DetailTranslationSession = new DetailTranslationSession()
   @Local private textView: DetailTranslationView = { loading: false, showing: false, model: '' }
 
@@ -1168,6 +1173,7 @@ export struct MangaDetailPage {
   }
 
   aboutToDisappear(): void {
+    this.textMotion.reset()
     this.textSession.leave()
     this.closeLocalMetadataDialog?.()
     this.chrome.suwayomi?.dispose()
@@ -4598,9 +4604,34 @@ export struct MangaDetailPage {
     }
   }
 
+  @Monitor('textLayout.layoutMotion')
+  private settleTranslation(): void {
+    if (this.textLayout.layoutMotion === 'off') {
+      this.textMotion.reset()
+      this.displayedText = this.textView
+    }
+  }
+
+  private publishTranslation(view: DetailTranslationView, silent: boolean): void {
+    if (silent || this.textLayout.layoutMotion === 'off') {
+      this.textMotion.reset()
+      this.textView = view
+      this.displayedText = view
+      return
+    }
+    // Input, cancellation and accessibility use the live session immediately.
+    // Body and chips wait for the same transparent frame, including on retry.
+    const ui = this.getUIContext()
+    ui.animateTo(controlFeedback(), (): void => { this.textView = view })
+    const shown = this.displayedText
+    const changed = shown.showing !== view.showing || (view.showing && shown.result !== view.result)
+    this.textMotion.change(ui, changed, (): void => { this.displayedText = view })
+  }
+
   @Monitor('manga', 'chrome.visible', 'languageState.effectiveLocale')
   private syncTextTranslation(): void {
     if (!this.chrome.visible || !this.manga) {
+      this.textMotion.reset()
       this.textSession.leave()
       return
     }
@@ -4614,7 +4645,7 @@ export struct MangaDetailPage {
     const tags = manga.tags?.slice() ?? []
     if (!description.trim() && !tags.length) {
       this.textSession.leave()
-      this.textView = { loading: false, showing: false, model: '' }
+      this.publishTranslation({ loading: false, showing: false, model: '' }, true)
       return
     }
     const source = manga.sourceId ?? this.params.sourceId ?? ''
@@ -4627,7 +4658,7 @@ export struct MangaDetailPage {
     }
     void this.textSession.update(this.getUIContext().getHostContext() as common.UIAbilityContext,
       source, id, { description: description, tags: tags }, action,
-      (view: DetailTranslationView): void => { this.textView = view }, active)
+      (view: DetailTranslationView): void => { this.publishTranslation(view, action === 'open') }, active)
       .catch((error: Error): void => {
         if (action !== 'open' && active()) textAiFailure(this.getUIContext(), error, this.onOpenTextAi)
       })
@@ -5677,7 +5708,8 @@ export struct MangaDetailPage {
             expandOnlyWhenOverflow: true })
         }
         MangaDescriptionSection({
-          description: this.textView.showing ? this.textView.result?.description ?? this.manga.description :
+          contentAlpha: this.textMotion.alpha,
+          description: this.displayedText.showing ? this.displayedText.result?.description ?? this.manga.description :
             this.manga.description,
           translation: this.manga.description?.trim() ? this.textView : undefined,
           onTranslate: (refresh: boolean) => this.updateTextTranslation(refresh ? 'refresh' : 'tap'),
@@ -5695,6 +5727,8 @@ export struct MangaDetailPage {
       MangaTagsSection({
         useHeading: !this.manga.description?.trim() && (this.manga.tags?.length ?? 0) > 0,
         translation: this.textView,
+        displayedTranslation: this.displayedText,
+        contentAlpha: this.textMotion.alpha,
         onTranslate: (refresh: boolean) => this.updateTextTranslation(refresh ? 'refresh' : 'tap'),
         tags: this.manga.tags === undefined ? [] : this.manga.tags,
         onTagClick: (tag: string) => {

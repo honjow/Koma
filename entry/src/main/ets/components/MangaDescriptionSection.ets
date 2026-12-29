@@ -4,6 +4,7 @@ import { MangaSynopsisPreferences } from '../model/MangaSynopsisPreferences'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { ThemeConstants } from '../theme/ThemeConstants'
+import { controlFeedback } from './ui/KomaChangingText'
 import { KomaActionButton } from './ui/KomaActionButton'
 import { MangaDetailSectionTitle } from './MangaDetailHeader'
 import { TextAiHeading, TextAiRefresh } from './TextAiActions'
@@ -19,6 +20,7 @@ function s(name: string): string {
 @ComponentV2
 export struct MangaDescriptionSection {
   @Param titleKey: string = 'common_description'
+  @Param contentAlpha: number = 1
   @Param description: string | undefined = undefined
   @Param expandOnlyWhenOverflow: boolean = false
   @Param formatSynopsis: boolean = false
@@ -106,7 +108,7 @@ export struct MangaDescriptionSection {
         .maxLines(this.expanded ? undefined : (this.hasDescription() ? 3 : 20))
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .copyOption(this.formatSynopsis && this.hasDescription() ? CopyOptions.LocalDevice : CopyOptions.None)
-        .animation({ duration: 180, curve: Curve.EaseInOut })
+        .animation(controlFeedback())
         .onAreaChange((_oldArea: Area, area: Area) => {
           this.contentWidth = Number(area.width)
           this.measurePreviewOverflow()
@@ -124,9 +126,14 @@ export struct MangaDescriptionSection {
 
       // MarkdownSpans receives builder arguments by value. A different description needs
       // a fresh Text subtree, including its link handlers. Keep expansion on this section.
-      ForEach([this.normalizedDescription()], (_content: string) => {
-        this.SynopsisBody()
-      }, (content: string) => content)
+      Stack({ alignContent: Alignment.Start }) {
+        ForEach([this.normalizedDescription()], (_content: string) => {
+          // The parent owns opacity. ArkUI's default insertion/removal fade
+          // would bring the outgoing spans back during the height animation.
+          Stack({ alignContent: Alignment.Start }) { this.SynopsisBody() }
+            .width('100%').transition(TransitionEffect.IDENTITY)
+        }, (content: string) => content)
+      }.width('100%').opacity(this.contentAlpha).clip(true)
 
       if (this.hasDescription() && (!this.expandOnlyWhenOverflow || this.overflowsPreview)) {
         Row() {
@@ -136,7 +143,7 @@ export struct MangaDescriptionSection {
             compact: true,
             controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
             action: () => {
-              this.expanded = !this.expanded
+              this.getUIContext().animateTo(controlFeedback(), (): void => { this.expanded = !this.expanded })
               if (this.formatSynopsis) {
                 const context = this.getUIContext().getHostContext() as common.UIAbilityContext
                 void MangaSynopsisPreferences.save(context, this.synopsisComicId, this.expanded)
@@ -148,7 +155,7 @@ export struct MangaDescriptionSection {
             Blank()
             TextAiRefresh(() => this.onTranslate(true))
           }
-        }.width('100%')
+        }.width('100%').alignItems(VerticalAlign.Center)
       }
     }
     .width('100%')

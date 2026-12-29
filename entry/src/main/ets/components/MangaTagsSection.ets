@@ -13,6 +13,8 @@ function s(name: string): string {
 export struct MangaTagsSection {
   @Param useHeading: boolean = false
   @Param tags: string[] = []
+  @Param contentAlpha: number = 1
+  @Param displayedTranslation?: DetailTranslationView = undefined
   @Param translation?: DetailTranslationView = undefined
   @Event onTranslate: (refresh: boolean) => void = () => {}
   @Local private languageState: LanguageState = connectLanguageState()
@@ -22,30 +24,42 @@ export struct MangaTagsSection {
     return this.tags.length > 0
   }
 
+  @Computed
+  get labelKey(): string {
+    return JSON.stringify(this.tags.map((tag: string): string => detailTag(tag, this.displayedTranslation).label))
+  }
+
   build() {
     Column({ space: ThemeConstants.SPACE_MD }) {
       TextAiHeading({ title: s('common_tags'), view: this.useHeading ? this.translation : undefined,
         action: () => this.onTranslate(false) })
 
       if (this.hasTags()) {
-        Flex({ wrap: FlexWrap.Wrap }) {
-          ForEach(this.tags, (tag: string) => {
-            Text(detailTag(tag, this.translation).label)
-              .attributeModifier(komaTagStyle())
-              .fontColor(ThemeConstants.BRAND_PRIMARY)
-              .backgroundColor(ThemeConstants.SOFT_TINT)
-              .margin({ right: KomaChipSize.TAG_GAP, bottom: ThemeConstants.SPACE_SM })
-              .onClick(() => {
-                this.onTagClick(detailTag(tag, this.translation).original)
-              })
-          }, (tag: string, index: number) => JSON.stringify([String(index), tag]))
-        }
-        .width('100%')
+        // Preserving chip positions across a wrap makes neighbours cross during
+        // resize. Rebuild the wrap at zero alpha and animate only its outer bounds.
+        Stack({ alignContent: Alignment.TopStart }) {
+          ForEach([this.labelKey], (_key: string) => {
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(this.tags, (tag: string) => {
+                Text(detailTag(tag, this.displayedTranslation).label)
+                  .attributeModifier(komaTagStyle())
+                  .fontColor(ThemeConstants.BRAND_PRIMARY)
+                  .backgroundColor(ThemeConstants.SOFT_TINT)
+                  .margin({ right: KomaChipSize.TAG_GAP, bottom: ThemeConstants.SPACE_SM })
+                  .onClick(() => {
+                    this.onTagClick(tag)
+                  })
+              }, (tag: string, index: number) => JSON.stringify([String(index), tag]))
+            }
+            .width('100%').transition(TransitionEffect.IDENTITY)
+          }, (key: string): string => key)
+        }.width('100%').opacity(this.contentAlpha).clip(true)
         if (this.useHeading && this.translation?.showing) {
           Row() {
             Blank()
             TextAiRefresh(() => this.onTranslate(true))
-          }.width('100%')
+          }.width('100%').height(ThemeConstants.ACTION_CHIP_HEIGHT).alignItems(VerticalAlign.Center)
+            .transition(TransitionEffect.OPACITY)
         }
       } else {
         Text(s('manga_detail_tags_empty'))

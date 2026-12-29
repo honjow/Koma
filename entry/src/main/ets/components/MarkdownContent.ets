@@ -1,4 +1,5 @@
 // Ported from the current NextE release-history implementation; native Koma tokens only.
+import { controlFeedback } from './ui/KomaChangingText'
 import { UIContext, LengthMetrics } from '@kit.ArkUI'
 import { drawing } from '@kit.ArkGraphics2D'
 import {
@@ -165,7 +166,7 @@ export struct MarkdownQuotedSynopsis {
       .maxLines(this.expanded ? undefined : 3)
       .textOverflow({ overflow: TextOverflow.Ellipsis })
       .copyOption(CopyOptions.LocalDevice)
-      .animation({ duration: 180, curve: Curve.EaseInOut })
+      .animation(controlFeedback())
       .onAppear(() => { this.updateText() })
   }
 }

@@ -8,6 +8,7 @@ export struct KomaIconButton {
   @Param icon: Resource = $r('sys.symbol.gearshape')
   // A local check may replace its glyph, never its hit area or siblings.
   @Param loading: boolean = false
+  @Param animateLoading: boolean = false
   @Param replaceIcon: boolean = false
   @Param kind: KomaIconButtonKind = 'ghost'
   @Param isEnabled: boolean = true
@@ -43,7 +44,20 @@ export struct KomaIconButton {
 
   build() {
     Button({ type: ButtonType.Circle, stateEffect: true }) {
-      if (this.loading) {
+      if (this.animateLoading) {
+        // The owner publishes loading and accent in the same feedback transaction.
+        // Keep probe buttons and replaceIcon callers on their existing clocks.
+        Stack() {
+          if (this.loading) {
+            LoadingProgress().width(this.iconSize).height(this.iconSize).color(this.buttonForegroundColor())
+              .transition(TransitionEffect.OPACITY)
+          } else {
+            SymbolGlyph(this.icon).fontSize(this.iconSize).fontWeight(this.iconWeight)
+              .fontColor([this.buttonForegroundColor()]).offset(this.iconOffset)
+              .transition(TransitionEffect.OPACITY)
+          }
+        }.width(this.controlSize).height(this.controlSize)
+      } else if (this.loading) {
         LoadingProgress().width(this.iconSize).height(this.iconSize).color(this.buttonForegroundColor())
       } else if (this.replaceIcon) {
         // Only the glyph participates in the owner's feedback transaction.
