@@ -61,11 +61,12 @@ description: 为 Koma 界面开发、改版和代码审查查找公共组件、�
 | 拖拽列表项身份 | 用稳定行身份作为拖拽 key | key 严禁包含 `position` 或 `sortOrder` |
 | 搜索过滤后的排序 | — | 搜索过滤态禁拖 |
 | 长列表指定位置 | 可保留点按行弹窗指定位次 | 原生拖拽入口保留 |
+| 内容与状态切换动效 | [`controlFeedback()` 与 `KomaChangingText`](../../../entry/src/main/ets/components/ui/KomaChangingText.ets)、[`appMotion()`](../../../entry/src/main/ets/state/AppMotion.ets)、[`TextAiContentMotion`](../../../entry/src/main/ets/components/TextAiActions.ets)、[`KomaIconButton`](../../../entry/src/main/ets/components/ui/KomaIconButton.ets)（`animateLoading`）。规范见 [`continuous-motion.md`](../../../docs/plans/active/continuous-motion.md) | 禁硬编码毫秒时长、禁无事务裸切可见状态、禁同排条件显隐控件不等高导致跳动 |
 | 页面光感与标题栏材质 | [`KomaMaterial.ets`](../../../entry/src/main/ets/theme/KomaMaterial.ets) 的 `komaGlass`、`komaTitleBarStyle`、`komaBlurDisabled` | 统一经材质入口，并沿用用户光感设置 |
 | 弹窗、菜单与半模态材质 | [`KomaPopupOptions.ets`](../../../entry/src/main/ets/theme/KomaPopupOptions.ets) | 统一经弹层选项入口 |
 | 新材质 API 兼容 | `deviceInfo.apiAvailable(...)` | 低版本能力判断必须早于新 API 枚举求值 |
 
-## 4. 动手前选型与提交前 5 条自检
+## 4. 动手前选型与提交前 6 条自检
 
 | 检查 | 实现与异模型代码审查逐条核对 |
 | --- | --- |
@@ -74,5 +75,6 @@ description: 为 Koma 界面开发、改版和代码审查查找公共组件、�
 | 3. 页面级分段 | 位于 HDS 标题栏体系，具备光感与原生滑块拖动，离开路由释放 `ComponentContent` |
 | 4. 操作入口 | 右上角菜单与底部悬浮栏各司其职，无待执行操作时无固定占位底栏 |
 | 5. 状态跟随 | 重排、搜索或复用后，行号、状态、选中态实时准确 |
+| 6. 动效与防跳动 | 显隐、换字、展开与加载态切换须走 `controlFeedback()`/`TransitionEffect` 并遵守 `appMotion()` 与 `layoutMotion === 'off'`；同排条件显隐控件布局等高，`ForEach`/条件替换避免 `Column` 双节点撑高与重影；真机录屏核对 4x 慢放或关键帧，确认相邻锚点无跳动、关动效不卡透明 |
 
 维护时只记组件名、标杆页和红线。仅在沉淀新公共组件或发现新的手搓问题时补一行，禁止贴示例代码。
