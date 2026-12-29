@@ -207,6 +207,9 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  assert.deepEqual([legacySeries.ink.superResolutionMaxHeight,legacySeries.ink.superResolutionInputPercent],[1000,-1]);
  assert.equal(mod.SERIES_OVERRIDES_KEY,'reader.seriesOverrides.v1');
  const webtoonDefault=await store.load();
+ assert.equal(webtoonDefault.continuousPageGapMode,'none');
+ assert.equal(mod.normalizeReaderContinuousPageGapMode('unknown'),'none');
+ assert.deepEqual(['none','compact','normal','wide'].map(mod.continuousPageGapVp),[0,4,10,18]);
  assert.equal(webtoonDefault.webtoonWidth,100);
  assert.equal(webtoonDefault.webtoonTurnDistance,75);
  const webtoonStrip=await store.loadForComic('strip');
@@ -219,7 +222,15 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  assert.deepEqual([savedStrip.imageScaleType,savedStrip.zoomStart],[4,3]);
  assert.equal((await store.loadForComic('other-strip')).imageScaleType,6);
  assert.equal((await store.loadForComic('other-strip')).webtoonWidth,100);
+ await other.saveContinuousPageGapMode('wide');
+ const inheritedStrip=await store.loadForComic('strip');
+ assert.equal(inheritedStrip.continuousPageGapMode,'wide');
+ await store.saveChangesForComic('strip',inheritedStrip,{...inheritedStrip,continuousPageGapMode:'none'});
+ await other.saveChanges(webtoonDefault,{...webtoonDefault,continuousPageGapMode:'normal'});
+ assert.equal((await new mod.ReaderPreferencesStore(ctx).loadForComic('strip')).continuousPageGapMode,'none');
+ assert.equal((await store.loadForComic('other-strip')).continuousPageGapMode,'normal');
  await store.clearSeriesOverride('strip');
+ assert.equal((await store.loadForComic('strip')).continuousPageGapMode,'normal');
  assert.equal((await store.loadForComic('strip')).imageScaleType,6);
  assert.equal((await store.loadForComic('strip')).webtoonWidth,100);
  await store.save(mod.DEFAULT_READER_PREFERENCES);

@@ -1615,6 +1615,10 @@
       "value": "メニュー"
     },
     {
+      "name": "reader_continuous_page_gap_none",
+      "value": "隙間なし"
+    },
+    {
       "name": "reader_page_gap_compact",
       "value": "コンパクト"
     },
@@ -2671,8 +2675,16 @@
       "value": "縦スクロール漫画のページ送り距離"
     },
     {
+      "name": "settings_row_reader_continuous_page_gap_title",
+      "value": "縦スクロールのページ間隔"
+    },
+    {
       "name": "settings_row_reader_page_gap_title",
       "value": "ページ間隔"
+    },
+    {
+      "name": "settings_row_reader_continuous_page_gap_detail",
+      "value": "縦に連続して読むときのページ間の余白"
     },
     {
       "name": "settings_row_reader_page_gap_detail",

@@ -62,7 +62,7 @@ const base = {
   keepScreenAwake: false, fullscreen: false, imageFitMode: 'fit_height', imageScalingQuality: 'high',
   showPageNumber: false, pageTurnAnimation: false, autoPageSeconds: 9, preloadPages: 4, preloadWifiOnly: true,
   spreadLayoutMode: 'joined', columnMode: 'odd_left', tapZonePreset: menuOnly, tapZoneInvert: 'both',
-  pageGapMode: 'wide', trimPageMarginsEnabled: false, cropStrength: 'strong', superResolutionEnabled: true, superResolutionModel: 'waifu2xPhotoNoise0_2x',
+  pageGapMode: 'wide', continuousPageGapMode: 'compact', trimPageMarginsEnabled: false, cropStrength: 'strong', superResolutionEnabled: true, superResolutionModel: 'waifu2xPhotoNoise0_2x',
   superResolutionBackend: 'auto', superResolutionMaxHeight: 2000, superResolutionInputPercent: 80, wideImageMode: 'rotate_wide_pages',
   volumeKeyNavigationEnabled: true, volumeKeyBehavior: 'up_next_down_previous',
 }
@@ -91,6 +91,8 @@ assert.equal(vertical.wideImageMode, 'split_wide_pages')
 const continuous = KomaReaderPreferenceBridge.applyPolicy(base,
   policy({ layout: 'continuous', direction: 'rtl', pagingAxis: 'vertical' }))
 assert.equal(continuous.pageMode, 'continuous_scroll')
+assert.equal(continuous.continuousPageGapMode, 'compact')
+assert.equal(KomaReaderPreferenceBridge.same(base, { ...base, continuousPageGapMode: 'none' }), false)
 assert.equal(continuous.readingDirection, base.readingDirection)
 
 for (const key of ['themeMode', 'backgroundMode', 'showProgressControls', 'keepScreenAwake', 'fullscreen',

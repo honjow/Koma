@@ -69,6 +69,7 @@ export class ReaderModeSnapshot {
   tapZonePreset: string
   tapZoneInvert: string
   pageGapMode: string
+  continuousPageGapMode: string
   webtoonWidth: number
   imageScaleType: number
   zoomStart: number
@@ -105,6 +106,7 @@ export class ReaderModeSnapshot {
     tapZonePreset: string,
     tapZoneInvert: string,
     pageGapMode: string,
+    continuousPageGapMode: string,
     trimPageMarginsEnabled: boolean,
     wideImageMode: string,
     volumeKeyNavigationEnabled: boolean,
@@ -156,6 +158,7 @@ export class ReaderModeSnapshot {
     this.tapZonePreset = tapZonePreset
     this.tapZoneInvert = tapZoneInvert
     this.pageGapMode = pageGapMode
+    this.continuousPageGapMode = continuousPageGapMode
     this.webtoonWidth = webtoonWidth
     this.imageScaleType = imageScaleType
     this.zoomStart = zoomStart
@@ -205,6 +208,7 @@ export class ReaderModeState {
   @Trace tapZonePreset: string = 'right_left'
   @Trace tapZoneInvert: string = 'none'
   @Trace pageGapMode: string = 'normal'
+  @Trace continuousPageGapMode: string = 'none'
   @Trace webtoonWidth: number = DEFAULT_WEBTOON_WIDTH
   @Trace imageScaleType: number = 1
   @Trace zoomStart: number = 1
@@ -265,6 +269,7 @@ export class ReaderModeStateBridge {
       state.tapZonePreset !== next.tapZonePreset ||
       state.tapZoneInvert !== next.tapZoneInvert ||
       state.pageGapMode !== next.pageGapMode ||
+      state.continuousPageGapMode !== next.continuousPageGapMode ||
       state.webtoonWidth !== next.webtoonWidth ||
       state.imageScaleType !== next.imageScaleType ||
       state.zoomStart !== next.zoomStart ||
@@ -307,6 +312,7 @@ export class ReaderModeStateBridge {
     state.tapZonePreset = next.tapZonePreset
     state.tapZoneInvert = next.tapZoneInvert
     state.pageGapMode = next.pageGapMode
+    state.continuousPageGapMode = next.continuousPageGapMode
     state.webtoonWidth = next.webtoonWidth
     state.imageScaleType = next.imageScaleType
     state.zoomStart = next.zoomStart
@@ -349,6 +355,7 @@ export class ReaderModeStateBridge {
       state.tapZonePreset,
       state.tapZoneInvert,
       state.pageGapMode,
+      state.continuousPageGapMode,
       state.trimPageMarginsEnabled,
       state.wideImageMode,
       state.volumeKeyNavigationEnabled,

@@ -35,6 +35,7 @@ export type ReaderBackgroundMode = 'black' | 'gray' | 'white' | 'auto'
 export type ReaderImageFitMode = 'contain' | 'fit_width' | 'fit_height'
 export type ReaderImageScalingQuality = 'low' | 'medium' | 'high'
 export type ReaderPageGapMode = 'compact' | 'normal' | 'wide'
+export type ReaderContinuousPageGapMode = 'none' | 'compact' | 'normal' | 'wide'
 export type ReaderTapZonePreset = 'edge' | 'wide_edges' | 'right_left' | 'l_shaped' | 'kindle' | 'menu_only'
 export type ReaderTapZoneInvert = 'none' | 'horizontal' | 'vertical' | 'both'
 export type ReaderVolumeKeyBehavior = 'up_previous_down_next' | 'up_next_down_previous'
@@ -53,6 +54,7 @@ export const READER_IMAGE_SCALING_OPTIONS: ReaderImageScalingQuality[] = ['low',
 export const READER_TAP_ZONE_PRESET_OPTIONS: ReaderTapZonePreset[] = ['right_left', 'l_shaped', 'kindle', 'edge', 'menu_only']
 export const READER_TAP_ZONE_INVERT_OPTIONS: ReaderTapZoneInvert[] = ['none', 'horizontal', 'vertical', 'both']
 export const READER_PAGE_GAP_OPTIONS: ReaderPageGapMode[] = ['compact', 'normal', 'wide']
+export const READER_CONTINUOUS_PAGE_GAP_OPTIONS: ReaderContinuousPageGapMode[] = ['none', 'compact', 'normal', 'wide']
 export const READER_WIDE_IMAGE_OPTIONS: ReaderWideImageMode[] = ['keep_single', 'split_wide_pages', 'rotate_wide_pages']
 
 export interface ReaderPreferences extends ReaderIndicatorValues {
@@ -81,6 +83,7 @@ export interface ReaderPreferences extends ReaderIndicatorValues {
   tapZonePreset: ReaderTapZonePreset
   tapZoneInvert: ReaderTapZoneInvert
   pageGapMode: ReaderPageGapMode
+  continuousPageGapMode: ReaderContinuousPageGapMode
   webtoonWidth: number
   imageScaleType: number
   zoomStart: number
@@ -191,6 +194,7 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   tapZonePreset: 'right_left',
   tapZoneInvert: 'none',
   pageGapMode: 'normal',
+  continuousPageGapMode: 'none',
   webtoonWidth: DEFAULT_WEBTOON_WIDTH,
   imageScaleType: 1,
   zoomStart: 1,
@@ -349,6 +353,18 @@ export function normalizeReaderPageGapMode(value: string): ReaderPageGapMode {
   return 'normal'
 }
 
+export function normalizeReaderContinuousPageGapMode(value: string): ReaderContinuousPageGapMode {
+  return value === 'compact' || value === 'normal' || value === 'wide' ? value : 'none'
+}
+
+// Keep the original seamless strip default independent of paged spacing.
+export function continuousPageGapVp(mode: string): number {
+  if (mode === 'compact') return 4
+  if (mode === 'normal') return 10
+  if (mode === 'wide') return 18
+  return 0
+}
+
 export function normalizeReaderTapZonePreset(value: string): ReaderTapZonePreset {
   if (value === 'edge' || value === 'wide_edges' || value === 'right_left' || value === 'l_shaped' ||
     value === 'kindle' || value === 'menu_only') {
@@ -410,6 +426,7 @@ export function normalizeReaderPreferences(value: ReaderPreferences): ReaderPref
     tapZonePreset: normalizeReaderTapZonePreset(value.tapZonePreset),
     tapZoneInvert: normalizeReaderTapZoneInvert(value.tapZoneInvert),
     pageGapMode: normalizeReaderPageGapMode(value.pageGapMode),
+    continuousPageGapMode: normalizeReaderContinuousPageGapMode(value.continuousPageGapMode),
     webtoonWidth: normalizeWebtoonWidth(value.webtoonWidth),
     imageScaleType: pageOption(value.imageScaleType, 6),
     zoomStart: pageOption(value.zoomStart, 4),
@@ -467,6 +484,7 @@ export function readerPreferencesFromRuntimeState(columnMode: ReaderColumnMode, 
     tapZonePreset: normalizeReaderTapZonePreset(runtime.tapZonePreset),
     tapZoneInvert: normalizeReaderTapZoneInvert(runtime.tapZoneInvert),
     pageGapMode: normalizeReaderPageGapMode(runtime.pageGapMode),
+    continuousPageGapMode: normalizeReaderContinuousPageGapMode(runtime.continuousPageGapMode),
     webtoonWidth: runtime.webtoonWidth,
     imageScaleType: runtime.imageScaleType,
     zoomStart: runtime.zoomStart,
@@ -508,6 +526,7 @@ function publishReaderModeState(preferences: ReaderPreferences): void {
     preferences.tapZonePreset,
     preferences.tapZoneInvert,
     preferences.pageGapMode,
+    preferences.continuousPageGapMode,
     preferences.trimPageMarginsEnabled,
     preferences.wideImageMode,
     preferences.volumeKeyNavigationEnabled,
@@ -587,6 +606,7 @@ function preferencesFromRecord(record: Record<string, Object>, fallback: ReaderP
     tapZonePreset: normalizeReaderTapZonePreset(stringField(record, 'tapZonePreset', fallback.tapZonePreset)),
     tapZoneInvert: normalizeReaderTapZoneInvert(stringField(record, 'tapZoneInvert', fallback.tapZoneInvert)),
     pageGapMode: normalizeReaderPageGapMode(stringField(record, 'pageGapMode', fallback.pageGapMode)),
+    continuousPageGapMode: normalizeReaderContinuousPageGapMode(stringField(record, 'continuousPageGapMode', fallback.continuousPageGapMode)),
     webtoonWidth: typeof record['webtoonWidth'] === 'number' ? record['webtoonWidth'] as number : fallback.webtoonWidth,
     imageScaleType: pageOption(record['imageScaleType'], 6, fallback.imageScaleType),
     zoomStart: pageOption(record['zoomStart'], 4, fallback.zoomStart),
@@ -717,6 +737,7 @@ export function applyReaderSeriesModeOverride(
     tapZonePreset: preferences.tapZonePreset,
     tapZoneInvert: preferences.tapZoneInvert,
     pageGapMode: preferences.pageGapMode,
+    continuousPageGapMode: preferences.continuousPageGapMode,
     webtoonWidth: preferences.webtoonWidth,
     imageScaleType: preferences.imageScaleType,
     zoomStart: preferences.zoomStart,
@@ -811,6 +832,10 @@ export function getReaderPageGapModeLabel(mode: ReaderPageGapMode): string {
     return AppStrings.get('reader_page_gap_wide')
   }
   return AppStrings.get('common_standard')
+}
+
+export function getReaderContinuousPageGapModeLabel(mode: ReaderContinuousPageGapMode): string {
+  return mode === 'none' ? AppStrings.get('reader_continuous_page_gap_none') : getReaderPageGapModeLabel(mode)
 }
 
 /** Older saved wide-edge presets use the same geometry and selection as Edge. */
@@ -936,6 +961,7 @@ export function rebaseReaderPreferenceChanges(base: ReaderPreferences, previous:
   if (previous.tapZonePreset !== next.tapZonePreset) rebased.tapZonePreset = next.tapZonePreset
   if (previous.tapZoneInvert !== next.tapZoneInvert) rebased.tapZoneInvert = next.tapZoneInvert
   if (previous.pageGapMode !== next.pageGapMode) rebased.pageGapMode = next.pageGapMode
+  if (previous.continuousPageGapMode !== next.continuousPageGapMode) rebased.continuousPageGapMode = next.continuousPageGapMode
   if (previous.webtoonWidth !== next.webtoonWidth) rebased.webtoonWidth = next.webtoonWidth
   if (previous.imageScaleType !== next.imageScaleType) rebased.imageScaleType = next.imageScaleType
   if (previous.zoomStart !== next.zoomStart) rebased.zoomStart = next.zoomStart
@@ -1138,6 +1164,7 @@ export class ReaderPreferencesStore {
     const tapZonePreset = field('reader.tapZonePreset', DEFAULT_READER_PREFERENCES.tapZonePreset) as string
     const tapZoneInvert = field('reader.tapZoneInvert', DEFAULT_READER_PREFERENCES.tapZoneInvert) as string
     const pageGapMode = field('reader.pageGapMode', DEFAULT_READER_PREFERENCES.pageGapMode) as string
+    const continuousPageGapMode = field('reader.continuousPageGapMode', DEFAULT_READER_PREFERENCES.continuousPageGapMode) as string
     const bannerFilter = normalizeBannerFilter(field('reader.bannerFilter', 'source') as string)
     const trimPageMarginsEnabled = field('reader.trimPageMarginsEnabled', DEFAULT_READER_PREFERENCES.trimPageMarginsEnabled) as boolean
     const cropStrength = field('reader.cropStrength', DEFAULT_READER_PREFERENCES.cropStrength) as string
@@ -1183,6 +1210,7 @@ export class ReaderPreferencesStore {
       tapZonePreset: normalizeReaderTapZonePreset(tapZonePreset),
       tapZoneInvert: normalizeReaderTapZoneInvert(tapZoneInvert),
       pageGapMode: normalizeReaderPageGapMode(pageGapMode),
+      continuousPageGapMode: normalizeReaderContinuousPageGapMode(continuousPageGapMode),
       webtoonWidth: normalizeWebtoonWidth(field('reader.webtoonWidth', DEFAULT_WEBTOON_WIDTH) as number),
       imageScaleType: pageOption(field('reader.imageScaleType', 1), 6),
       zoomStart: pageOption(field('reader.zoomStart', 1), 4),
@@ -1348,6 +1376,7 @@ export class ReaderPreferencesStore {
     values.set('reader.tapZonePreset', JSON.stringify(normalized.tapZonePreset))
     values.set('reader.tapZoneInvert', JSON.stringify(normalized.tapZoneInvert))
     values.set('reader.pageGapMode', JSON.stringify(normalized.pageGapMode))
+    values.set('reader.continuousPageGapMode', JSON.stringify(normalized.continuousPageGapMode))
     values.set('reader.webtoonWidth', JSON.stringify(normalized.webtoonWidth))
     values.set('reader.imageScaleType', JSON.stringify(normalized.imageScaleType))
     values.set('reader.zoomStart', JSON.stringify(normalized.zoomStart))
@@ -1718,6 +1747,12 @@ export class ReaderPreferencesStore {
   async savePageGapMode(pageGapMode: ReaderPageGapMode): Promise<ReaderPreferences> {
     return this.mutatePreferences((next: ReaderPreferences): void => {
       next.pageGapMode = pageGapMode
+    })
+  }
+
+  async saveContinuousPageGapMode(continuousPageGapMode: ReaderContinuousPageGapMode): Promise<ReaderPreferences> {
+    return this.mutatePreferences((next: ReaderPreferences): void => {
+      next.continuousPageGapMode = continuousPageGapMode
     })
   }
 

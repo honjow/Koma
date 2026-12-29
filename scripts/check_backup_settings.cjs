@@ -726,6 +726,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     [key.slice('reader.'.length), 'saved:' + key]))
   readerSettings.imageScaleType = 4
   readerSettings.zoomStart = 3
+  readerSettings.continuousPageGapMode = 'wide'
   readerSettings.webtoonWidth = 60
   readerSettings.tapZonePreset = 'menu_only'
   readerSettings.webtoonTurnDistance = 85
@@ -884,7 +885,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     },
     './ReaderPreferencesStore': { DEFAULT_READER_PREFERENCES: {
       ...legacyIndicatorDefaults,
-      imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
+      continuousPageGapMode: 'none', imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
     }, ReaderPreferencesStore: class {
       async load() { return readerSettings }
       async exportBannerOverrides() { return { comic: 'banner-off' } }
@@ -994,13 +995,14 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const legacySettings = { ...document.settings }
   delete legacySettings.imageScaleType
   delete legacySettings.zoomStart
+  delete legacySettings.continuousPageGapMode
   delete legacySettings.webtoonWidth
   delete legacySettings.webtoonTurnDistance
   for (const key of Object.keys(legacyIndicatorDefaults)) delete legacySettings[key]
   await service.import(JSON.stringify({ ...document, settings: legacySettings }))
   assert.deepEqual(restoredReader, {
     ...legacySettings, ...legacyIndicatorDefaults,
-    imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
+    continuousPageGapMode: 'none', imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
   })
   // Use the actual selective worker and restore service with distinct source and destination rows.
   const selection = evaluate(read('model/BackupSelection.ets'), {})

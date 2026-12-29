@@ -45,3 +45,7 @@ The system authentication sheet kept focus after Back during a private shelf che
 ## 2026-12-16 - A pinned title bar covered the settings row label
 
 After restoring a scrolled settings list, the first label still reported `visible` behind `HdsTitleBar`. Check the row against the pinned bar. Use the exposed part of the same verified `HdsListItem` or scroll it into view, then confirm the destination before acting.
+
+## 2026-12-30 - A strip gap intercepted the toolbar check
+
+A tap between two continuous pages left the reader toolbar visible. For a toolbar check, choose an unobstructed point in the central tap zone inside a visible `rkit-continuous-page-*` rectangle. Recheck page bounds after spacing changes and verify the toolbar state.

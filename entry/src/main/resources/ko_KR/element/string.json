@@ -1615,6 +1615,10 @@
       "value": "메뉴"
     },
     {
+      "name": "reader_continuous_page_gap_none",
+      "value": "간격 없음"
+    },
+    {
       "name": "reader_page_gap_compact",
       "value": "컴팩트"
     },
@@ -2671,8 +2675,16 @@
       "value": "웹툰 페이지 넘김 거리"
     },
     {
+      "name": "settings_row_reader_continuous_page_gap_title",
+      "value": "웹툰 페이지 간격"
+    },
+    {
       "name": "settings_row_reader_page_gap_title",
       "value": "페이지 간격"
+    },
+    {
+      "name": "settings_row_reader_continuous_page_gap_detail",
+      "value": "세로로 연속해서 읽을 때 페이지 사이의 간격"
     },
     {
       "name": "settings_row_reader_page_gap_detail",

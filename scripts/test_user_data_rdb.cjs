@@ -1564,6 +1564,37 @@ test('keyed migration retries atomically and a cleared domain never reloads reta
   }
 })
 
+test('v23 reader tables gain nullable local strip spacing without replacing existing page gaps', async () => {
+  const rdb = createRdbPort()
+  const context = { filesDir: '/strip-spacing-v23' }
+  try {
+    const before = await fixture(new Map(), new Map(), rdb).load('UserDataDatabase').openUserDataDatabase(context)
+    for (const table of ['reader_preferences', 'book_reader_preferences']) {
+      before.executeSync(`ALTER TABLE ${table} DROP COLUMN continuous_page_gap_mode`)
+    }
+    before.executeSync("INSERT INTO reader_preferences (id, page_gap_mode) VALUES (1, 'wide')")
+    before.executeSync("INSERT INTO book_reader_preferences (comic_id, page_gap_mode) VALUES ('strip', 'compact')")
+    before.version = 23
+    const updated = fixture(new Map(), new Map(), rdb)
+    const db = await updated.load('UserDataDatabase').openUserDataDatabase(context)
+    assert.equal(db.version, 24)
+    const { PreferenceColumnRows } = updated.load('PreferenceColumnRows')
+    const name = 'koma_reader_preferences_v1'
+    const global = new PreferenceColumnRows(db, name, '')
+    const books = new PreferenceColumnRows(db, name, 'reader.bookOverrides.v1')
+    const key = 'reader.continuousPageGapMode'
+    assert.equal(global.get(key), undefined)
+    assert.equal(global.get('reader.pageGapMode'), '"wide"')
+    assert.deepEqual(JSON.parse(books.get('strip')), { pageGapMode: 'compact' })
+    global.put(key, '"normal"')
+    books.put('strip', JSON.stringify({ pageGapMode: 'compact', continuousPageGapMode: 'none' }))
+    assert.equal(global.get(key), '"normal"')
+    assert.equal(JSON.parse(books.get('strip')).continuousPageGapMode, 'none')
+  } finally {
+    rdb.close()
+  }
+})
+
 test('a version 15 library upgrades paper and reader indicator settings without losing overrides', async () => {
   const rdb = createRdbPort()
   const context = { filesDir: '/paper-settings-v15' }

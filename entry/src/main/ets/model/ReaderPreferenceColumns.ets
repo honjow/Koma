@@ -38,6 +38,7 @@ const fields: ReaderPreferenceField[] = [
   { key: 'reader.tapZonePreset', column: 'tap_zone_preset', type: 'string' },
   { key: 'reader.tapZoneInvert', column: 'tap_zone_invert', type: 'string' },
   { key: 'reader.pageGapMode', column: 'page_gap_mode', type: 'string' },
+  { key: 'reader.continuousPageGapMode', column: 'continuous_page_gap_mode', type: 'string' },
   { key: 'reader.webtoonWidth', column: 'webtoon_width', type: 'number' },
   { key: 'reader.imageScaleType', column: 'image_scale_type', type: 'number' },
   { key: 'reader.zoomStart', column: 'zoom_start', type: 'number' },
@@ -106,6 +107,7 @@ export const CREATE_BOOK_READER_PREFERENCES = 'CREATE TABLE IF NOT EXISTS book_r
 /** @throws 读取或扩展偏好表失败时向迁移事务所有者传播。 */
 export async function addLocalReaderPreferenceColumns(transaction: relationalStore.Transaction): Promise<void> {
   const addedFields = fields.filter((field: ReaderPreferenceField): boolean =>
+    field.key === 'reader.continuousPageGapMode' ||
     field.key === 'reader.webtoonWidth' || field.key === 'reader.webtoonTurnDistance' ||
     field.key === 'reader.imageScaleType' || field.key === 'reader.zoomStart' ||
     field.key === 'reader.superResolutionInputPercent' ||

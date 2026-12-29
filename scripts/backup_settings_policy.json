@@ -406,6 +406,7 @@
       "reader.tapZonePreset",
       "reader.tapZoneInvert",
       "reader.pageGapMode",
+      "reader.continuousPageGapMode",
       "reader.webtoonWidth",
       "reader.imageScaleType",
       "reader.zoomStart",

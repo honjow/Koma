@@ -30,6 +30,7 @@ import {
   ReaderColumnMode,
   ReaderImageScalingQuality,
   ReaderPageGapMode,
+  ReaderContinuousPageGapMode,
   ReaderPageMode,
   ReaderScreenOrientation,
   getReaderPageModeLabel,
@@ -53,6 +54,7 @@ import {
   READER_TAP_ZONE_PRESET_OPTIONS,
   READER_TAP_ZONE_INVERT_OPTIONS,
   READER_PAGE_GAP_OPTIONS,
+  READER_CONTINUOUS_PAGE_GAP_OPTIONS,
   READER_WIDE_IMAGE_OPTIONS,
   readerTapZoneDisplayPreset,
   READER_DOUBLE_TAP_INTERVALS,
@@ -60,6 +62,7 @@ import {
   READER_PRELOAD_MAX_PAGES,
   getReaderBackgroundModeLabel,
   getReaderPageGapModeLabel,
+  getReaderContinuousPageGapModeLabel,
   getReaderTapZoneInvertLabel,
   getReaderTapZonePresetLabel,
   getReaderWideImageModeLabel,
@@ -81,7 +84,9 @@ const LAYOUT_SETTINGS: string[] = [
 ]
 
 const PAGED_LAYOUT_SETTINGS = LAYOUT_SETTINGS.concat(['reader_image_scale_type', 'reader_zoom_start'])
-const WEBTOON_SETTINGS: string[] = ['reader_webtoon_width', 'reader_webtoon_turn_distance']
+const WEBTOON_SETTINGS: string[] = [
+  'reader_webtoon_width', 'reader_webtoon_turn_distance', 'settings_row_reader_continuous_page_gap_title'
+]
 
 const TAP_ZONES_SETTINGS: string[] = [
   'settings_row_reader_tap_zone_preset_title',
@@ -232,6 +237,7 @@ export struct ReaderSettingsContent {
       tapZonePreset: p.tapZonePreset,
       tapZoneInvert: p.tapZoneInvert,
       pageGapMode: p.pageGapMode,
+      continuousPageGapMode: p.continuousPageGapMode,
       webtoonWidth: p.webtoonWidth,
       imageScaleType: p.imageScaleType,
       zoomStart: p.zoomStart,
@@ -326,6 +332,12 @@ export struct ReaderSettingsContent {
   private setGap(mode: ReaderPageGapMode): void {
     const next = this.copyPreferences()
     next.pageGapMode = mode
+    this.update(next)
+  }
+
+  private setContinuousGap(mode: ReaderContinuousPageGapMode): void {
+    const next = this.copyPreferences()
+    next.continuousPageGapMode = mode
     this.update(next)
   }
 
@@ -521,6 +533,17 @@ export struct ReaderSettingsContent {
   }
 
   @Builder
+  private ContinuousGapMenu(select: (action: () => void) => void) {
+    Menu() {
+      ForEach(READER_CONTINUOUS_PAGE_GAP_OPTIONS, (mode: ReaderContinuousPageGapMode) => {
+        MenuItem({ content: getReaderContinuousPageGapModeLabel(mode),
+          symbolEndIcon: this.preferences.continuousPageGapMode === mode ? new SymbolGlyphModifier($r('sys.symbol.checkmark')) : undefined })
+          .onClick((): void => { select((): void => { this.setContinuousGap(mode) }) })
+      }, (mode: ReaderContinuousPageGapMode): string => mode)
+    }
+  }
+
+  @Builder
   private WideMenu(select: (action: () => void) => void) {
     Menu() {
       ForEach(READER_WIDE_IMAGE_OPTIONS, (mode: ReaderWideImageMode) => {
@@ -655,6 +678,10 @@ export struct ReaderSettingsContent {
     if (key === 'reader_image_scale_type' || key === 'reader_zoom_start') {
       ReaderScaleRow({ setting: key, preferences: this.preferences,
         onChange: (next: ReaderPreferences): void => { this.update(next) } })
+    } else if (key === 'settings_row_reader_continuous_page_gap_title') {
+      ConciseListRow({ title: s(key), trailingText: getReaderContinuousPageGapModeLabel(this.preferences.continuousPageGapMode),
+        trailingDropdown: true, dropdownMenuEnabled: true,
+        dropdownMenuBuilder: (select: (action: () => void) => void) => { this.ContinuousGapMenu(select) } })
     } else if (key === 'reader_webtoon_width' || key === 'reader_webtoon_turn_distance') {
       SettingSlider({ sliderId: key + '-slider', title: s(key),
         header: 'plain', max: WEBTOON_PERCENT_MAX, unit: '%',

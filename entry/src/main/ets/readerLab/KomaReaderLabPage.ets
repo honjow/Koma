@@ -54,7 +54,7 @@ import { ThemeConstants } from '../theme/ThemeConstants'
 import { optionalColor } from '../theme/OptionalColor'
 import { appMembership, MembershipService } from '../membership/MembershipService'
 import { ReaderColumnMode, ReaderEntryFormat, ReaderPreferences, ReaderPreferencesStore,
-  normalizeReaderPreferences, normalizeReaderTapZonePreset, normalizeReaderTapZoneInvert,
+  continuousPageGapVp, normalizeReaderPreferences, normalizeReaderTapZonePreset, normalizeReaderTapZoneInvert,
   readerPreferencesAllowFormatDetection } from '../model/ReaderPreferencesStore'
 import { readerTapZoneRegions, resolveReaderTapZoneAction } from '../model/ReaderTapZoneGeometry'
 import { KomaReaderScreenOrientation } from './KomaReaderScreenOrientation'
@@ -2334,8 +2334,10 @@ export struct KomaReaderLabPage {
   private readerPageGap(): number {
     const pageMode = this.hostPreferences?.pageMode ?? this.readerMode.pageMode
     const direction = this.hostPreferences?.readingDirection ?? this.readerMode.readingDirection
-    if (pageMode === 'continuous_scroll' || pageMode === 'horizontal_continuous_scroll' ||
-      (pageMode !== 'vertical_page' && direction === ReadingDirection.WEBTOON)) return 0
+    if (pageMode === 'horizontal_continuous_scroll') return 0
+    if (pageMode === 'continuous_scroll' || (pageMode !== 'vertical_page' && direction === ReadingDirection.WEBTOON)) {
+      return continuousPageGapVp(this.hostPreferences?.continuousPageGapMode ?? this.readerMode.continuousPageGapMode)
+    }
     const mode = this.hostPreferences?.pageGapMode ?? this.readerMode.pageGapMode
     if (mode === 'compact') return 2
     if (mode === 'wide') return 18

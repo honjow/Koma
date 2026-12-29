@@ -182,6 +182,7 @@ import {
   READER_TAP_ZONE_PRESET_OPTIONS,
   READER_TAP_ZONE_INVERT_OPTIONS,
   READER_PAGE_GAP_OPTIONS,
+  READER_CONTINUOUS_PAGE_GAP_OPTIONS,
   READER_WIDE_IMAGE_OPTIONS,
   readerTapZoneDisplayPreset,
   READER_PRELOAD_MIN_PAGES,
@@ -192,6 +193,7 @@ import {
   ReaderBackgroundMode,
   ReaderImageScalingQuality,
   ReaderPageGapMode,
+  ReaderContinuousPageGapMode,
   ReaderPageMode,
   ReaderScreenOrientation,
   getReaderScreenOrientationLabel,
@@ -207,6 +209,7 @@ import {
   getReaderBackgroundModeLabel,
   getReaderKeepScreenAwakeLabel,
   getReaderPageGapModeLabel,
+  getReaderContinuousPageGapModeLabel,
   getReaderPageModeLabel,
   getReaderProgressControlsLabel,
   getReaderTapZoneInvertLabel,
@@ -412,6 +415,8 @@ function createSettingsSections(): SettingsSection[] {
         { key: 'reader-webtoon-width', titleKey: 'reader_webtoon_width', detailKey: 'reader_webtoon_settings' },
         { key: 'reader-webtoon-turn-distance', titleKey: 'reader_webtoon_turn_distance', detailKey: 'reader_webtoon_settings' },
         { key: 'reader-page-gap', titleKey: 'settings_row_reader_page_gap_title', detailKey: 'settings_row_reader_page_gap_detail',
+          leadingIcon: $r('sys.symbol.arrowtriangle_2_inward_square') },
+        { key: 'reader-continuous-page-gap', titleKey: 'settings_row_reader_continuous_page_gap_title', detailKey: 'settings_row_reader_continuous_page_gap_detail',
           leadingIcon: $r('sys.symbol.arrowtriangle_2_inward_square') },
         { key: 'reader-wide-image-mode', titleKey: 'settings_row_reader_wide_image_mode_title', detailKey: 'settings_row_reader_wide_image_mode_detail',
           leadingIcon: $r('sys.symbol.rectangle_portrait_rotate') },
@@ -1073,6 +1078,9 @@ export struct SettingsPage {
     if (row.key === 'reader-tap-zone-invert') {
       return getReaderTapZoneInvertLabel(this.readerTapZoneInvert)
     }
+    if (row.key === 'reader-continuous-page-gap') {
+      return getReaderContinuousPageGapModeLabel(this.readerPreferences.continuousPageGapMode)
+    }
     if (row.key === 'reader-page-gap') {
       return getReaderPageGapModeLabel(this.readerPageGapMode)
     }
@@ -1231,7 +1239,7 @@ export struct SettingsPage {
         { key: 'reader-layout', titleKey: 'settings_reader_group_layout', rows: this.rowsByKeys([
           'page-mode', 'reading-direction', 'reader-spread-layout', 'reader-page-animation', 'reader-wide-image-mode', 'reader_image_scale_type', 'reader_zoom_start', 'reader-page-gap']) },
         { key: 'reader-webtoon', titleKey: 'reader_webtoon_settings', rows: this.rowsByKeys([
-          'reader-webtoon-width', 'reader-webtoon-turn-distance']) },
+          'reader-webtoon-width', 'reader-webtoon-turn-distance', 'reader-continuous-page-gap']) },
         { key: 'reader-display', titleKey: 'settings_reader_group_display', rows: this.rowsByKeys([
           'reader-display-effects', 'reader-background', 'reader-image-scaling', 'reader-screen-orientation', 'reader-fullscreen', 'reader-keep-screen-awake']) },
         { key: 'reader-indicators', titleKey: READER_INDICATOR_GROUP_TITLE, rows: this.rowsByKeys(
@@ -2108,6 +2116,13 @@ export struct SettingsPage {
       })
   }
 
+  private saveReaderContinuousPageGapMode(mode: ReaderContinuousPageGapMode): void {
+    void this.preferencesStore().saveContinuousPageGapMode(mode).catch((error: Error): void => {
+      DiagnosticLogger.warn('settings_page', 'save_reader_continuous_page_gap_failed',
+        '[Settings] step=save_reader_continuous_page_gap_failed code=' + safeSettingsErrorCode(error))
+    })
+  }
+
   private saveReaderPageGapMode(pageGapMode: ReaderPageGapMode): void {
     this.readerPageGapMode = pageGapMode
     void this.preferencesStore().savePageGapMode(pageGapMode)
@@ -2733,6 +2748,7 @@ export struct SettingsPage {
       row.key === 'reader-tap-zone-preset' ||
       row.key === 'reader-tap-zone-invert' ||
       row.key === 'reader-page-gap' ||
+      row.key === 'reader-continuous-page-gap' ||
       row.key === 'reader-wide-image-mode' ||
       row.key === 'cache-limit' ||
       row.key === 'library-layout-mode' || row.key === 'library-view-mode' ||
@@ -3166,6 +3182,11 @@ export struct SettingsPage {
           this.SelectionMenuItem(select, getReaderPageGapModeLabel(mode), this.readerPageGapMode === mode,
             (): void => { this.saveReaderPageGapMode(mode) })
         }, (mode: ReaderPageGapMode): string => mode)
+      } else if (row.key === 'reader-continuous-page-gap') {
+        ForEach(READER_CONTINUOUS_PAGE_GAP_OPTIONS, (mode: ReaderContinuousPageGapMode) => {
+          this.SelectionMenuItem(select, getReaderContinuousPageGapModeLabel(mode), this.readerPreferences.continuousPageGapMode === mode,
+            (): void => { this.saveReaderContinuousPageGapMode(mode) })
+        }, (mode: ReaderContinuousPageGapMode): string => mode)
       } else if (row.key === 'reader-wide-image-mode') {
         ForEach(READER_WIDE_IMAGE_OPTIONS, (mode: ReaderWideImageMode) => {
           this.SelectionMenuItem(select, getReaderWideImageModeLabel(mode), this.readerWideImageMode === mode,
