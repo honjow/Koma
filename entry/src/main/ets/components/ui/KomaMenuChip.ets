@@ -6,6 +6,7 @@ import { ThemeConstants } from '../../theme/ThemeConstants'
 @ComponentV2
 export struct KomaMenuChip {
   @Param label: string = ''
+  @Param prefixLabel: string = ''
   @Param active: boolean = false
   @Param maxWidth: number = 220
   @Param placeholder: boolean = false
@@ -179,6 +180,12 @@ export struct KomaMenuChip {
 
   build() {
     Row({ space: ThemeConstants.SPACE_XS }) {
+      if (this.prefixLabel.length > 0) {
+        Text(this.prefixLabel).fontSize(ThemeConstants.FONT_SIZE_TAG)
+          .fontColor(this.highlighted() && this.tintedWhenActive ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_TERTIARY)
+          .opacity(this.highlighted() && this.tintedWhenActive ? 0.78 : 1)
+          .maxLines(1).flexShrink(0)
+      }
       if (this.leadingIcon !== undefined) {
         if (this.motionPrefix !== undefined) {
           Stack() {

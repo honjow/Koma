@@ -1,3 +1,4 @@
+import type { TitleAliasInput } from '../readerTranslation/services/TitleAliasAiService'
 import type { MangaMigrationProvider, MigrationCatalog, SourceSelectionFeed } from '../viewmodel/MangaMigrationProvider'
 import type { ReaderShelfScope } from '../model/ReaderNextBook'
 import type { ReaderSessionConfig } from '../model/ReaderSessionStore'
@@ -118,6 +119,9 @@ export interface MangaMigrationRouteParam {
 }
 
 export interface MangaMigrationSearchRouteParam {
+  aliasBook?: TitleAliasInput
+  languageCode?: string
+  onOpenTextAi: () => void
   catalog?: MigrationCatalog
   chrome: SearchRouteChromeState
   sourceIds: string[]

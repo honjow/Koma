@@ -6,7 +6,7 @@ import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
 import { ReaderSessionStore } from '../model/ReaderSessionStore'
 import { MangaMigrationPreferencesStore } from '../model/MangaMigrationPreferencesStore'
 import { canMigrateLibraryComic, MangaMigrationOptions } from '../model/SourceMangaMigration'
-import { prepareMangaMigration, commitMangaMigration } from '../model/SourceMangaMigrationService'
+import { prepareMangaMigration, commitMangaMigration, inspectPreparedMigration, PreparedReadInspection } from '../model/SourceMangaMigrationService'
 import { MihonImportService } from '../model/MihonImportService'
 import { mihonPlaceholder, suggestedMihonShelfWorks } from '../model/MihonImportPlanning'
 import { SourceManga, SourceMangaList } from '../model/SourceModels'
@@ -56,7 +56,7 @@ export class LocalMangaMigration implements MangaMigrationProvider {
       if (!source.enabled || !source.capabilities.includes('search')) continue
       this.installed.set(source.sourceId, source)
       this.sources.push({ sourceId: source.sourceId, displayName: source.displayName, icon: source.icon,
-        language: sourceLanguageName(source.language),
+        language: sourceLanguageName(source.language), languageCode: source.language,
         label: (locale: string): string =>
           resolveSourceLocalizedName(source.displayName, source.localizedNames, locale, source.presentation) })
     }
@@ -110,7 +110,9 @@ export class LocalMangaMigration implements MangaMigrationProvider {
     const cached = this.cachedMihonTarget(manga)
     const prepared = cached ? undefined : await prepareMangaMigration(this.registry, manga, current)
     return { comic: cached ?? prepared!.comic,
-      commit: async (options: MangaMigrationOptions, active: () => boolean): Promise<MigrationResult> => {
+      inspectReadPlan: !this.fromMihon && prepared ? (): PreparedReadInspection =>
+        inspectPreparedMigration(this.context, this.library, this.reader, comic.id, prepared) : undefined,
+      commit: async (options: MangaMigrationOptions, active: () => boolean, approvedChapterMappings?: Map<string, string>): Promise<MigrationResult> => {
         if (!active() || !this.persistence) throw new Error('migration_save_failed')
         if (this.fromMihon) {
           const selection = prepared?.comic ?? this.cachedMihonTarget(manga)?.id
@@ -120,7 +122,7 @@ export class LocalMangaMigration implements MangaMigrationProvider {
         }
         if (!prepared) throw new Error('migration_source_changed')
         return commitMangaMigration(this.context, this.registry, this.library, this.persistence, this.reader,
-          comic.id, prepared, options)
+          comic.id, prepared, options, approvedChapterMappings)
       } }
   }
 }

@@ -33,6 +33,16 @@ function hintFor(value: string): string {
   return hint.split('-')[0]
 }
 
+// Labels follow the model fields, never script detection (Latin can also be romaji).
+export function aliasLanguageKey(result: TitleAliases, value: string): string {
+  if (value === result.romaji.trim()) return 'text_ai_alias_romaji'
+  if (value === result.english.trim()) return 'text_ai_alias_english'
+  if (value === result.japanese.trim()) return 'text_ai_alias_japanese'
+  if (value === result.chinese.trim()) return 'text_ai_alias_chinese'
+  if (value === result.korean.trim()) return 'text_ai_alias_korean'
+  return ''
+}
+
 export function rankAliasesForTarget(result: TitleAliases, targetHint: string): string[] {
   const hint = hintFor(targetHint)
   const preferred: string[] = []

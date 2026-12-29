@@ -61,6 +61,9 @@ export struct KomaDialogWithPendingActions {
 
 @ComponentV2
 export struct KomaDialogTextAction {
+  // 文字操作显式跟随应用主题，调用方可弱化次操作。
+  @Param fontColor: ResourceColor = ThemeConstants.BRAND_PRIMARY
+  @Param fontWeight: FontWeight = FontWeight.Medium
   @Require @Param label: string
   @Param isEnabled: boolean = true
   @Event action: () => void = () => {}
@@ -68,6 +71,7 @@ export struct KomaDialogTextAction {
   build() {
     Button(this.label)
       .buttonStyle(ButtonStyleMode.TEXTUAL)
+      .fontColor(this.fontColor).fontWeight(this.fontWeight)
       .width('100%')
       .constraintSize({ minHeight: ThemeConstants.BUTTON_HEIGHT })
       .enabled(this.isEnabled)

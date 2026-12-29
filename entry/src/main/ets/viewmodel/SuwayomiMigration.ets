@@ -73,6 +73,7 @@ export class SuwayomiMigration implements MangaMigrationProvider, MigrationCatal
       const artwork = serverSourceIcon(row)
       this.sources.push({ sourceId: row.id, displayName: row.name, label: (): string => this.sourceName(row.id, row.name),
         adult: row.contentWarning === 'NSFW',
+        languageCode: row.lang,
         language: suwayomiLanguage(sourceCatalogLanguage(row.lang === 'multi' ? 'all' : row.lang)),
         artwork, loadIcon: (): void => { void loadServerSourceIcon(this.context, server, row.iconUrl, artwork) } })
     }

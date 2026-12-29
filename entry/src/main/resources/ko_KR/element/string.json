@@ -1,5 +1,16 @@
 {
   "string": [
+    {"name": "text_ai_alias_romaji", "value": "로마자"},
+    {"name": "text_ai_alias_english", "value": "영어"},
+    {"name": "text_ai_alias_japanese", "value": "일본어"},
+    {"name": "text_ai_alias_chinese", "value": "중국어"},
+    {"name": "text_ai_alias_korean", "value": "한국어"},
+    {"name": "text_ai_alias_manual", "value": "직접 선택"},
+    {"name": "text_ai_alias_change", "value": "매칭 변경"},
+    {"name": "text_ai_mapping_count", "value": "미매칭 %s개"},
+    {"name": "text_ai_mapping_adjust", "value": "조정"},
+    {"name": "text_ai_mapping_done", "value": "%s개 적용됨"},
+    {"name": "text_ai_alias_try_another", "value": "위의 다른 별칭을 사용해 보세요"},
     {"name": "text_ai_alias_generate", "value": "AI로 다국어 별칭 생성"},
     {"name": "text_ai_alias_search", "value": "AI 별칭 검색"},
     {"name": "text_ai_alias_loading", "value": "다국어 별칭 생성 중…"},

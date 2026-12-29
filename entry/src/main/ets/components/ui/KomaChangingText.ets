@@ -14,6 +14,12 @@ export function controlFeedback(): AnimateParam {
     appMotion().duration(CONTROL_CHANGE_MS), curve: Curve.EaseInOut }
 }
 
+// A disabled layout must also suppress the implicit transition on inserted nodes.
+export function controlTransition(): TransitionEffect {
+  const feedback = controlFeedback()
+  return feedback.duration === 0 ? TransitionEffect.IDENTITY : TransitionEffect.OPACITY.animation(feedback)
+}
+
 // Chapter choices reverse their contrast. Interpolating both colours (or
 // crossfading two entire faces) makes the letters disappear halfway through.
 // Only identical captions can share ComicCoverComparison's split edge.

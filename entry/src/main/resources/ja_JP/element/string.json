@@ -1,5 +1,16 @@
 {
   "string": [
+    {"name": "text_ai_alias_romaji", "value": "ローマ字"},
+    {"name": "text_ai_alias_english", "value": "英語"},
+    {"name": "text_ai_alias_japanese", "value": "日本語"},
+    {"name": "text_ai_alias_chinese", "value": "中国語"},
+    {"name": "text_ai_alias_korean", "value": "韓国語"},
+    {"name": "text_ai_alias_manual", "value": "手動選択"},
+    {"name": "text_ai_alias_change", "value": "一致先を変更"},
+    {"name": "text_ai_mapping_count", "value": "未対応の章：%s"},
+    {"name": "text_ai_mapping_adjust", "value": "調整"},
+    {"name": "text_ai_mapping_done", "value": "%s件適用済み"},
+    {"name": "text_ai_alias_try_another", "value": "上の別名を試してください"},
     {"name": "text_ai_alias_generate", "value": "AIで多言語の別名を生成"},
     {"name": "text_ai_alias_search", "value": "AI別名検索"},
     {"name": "text_ai_alias_loading", "value": "多言語の別名を生成中…"},

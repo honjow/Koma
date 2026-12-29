@@ -27,6 +27,9 @@ export class SearchRouteChromeState {
   @Trace query: string = ''
   @Trace queryChangeSeq: number = 0
   @Trace querySubmitSeq: number = 0
+  @Trace aliasRequestSeq: number = 0
+  @Trace aliasActive: boolean = false
+  @Trace aliasLoading: boolean = false
   @Trace filterRequestSeq: number = 0
   @Trace resultModeRequestSeq: number = 0
 

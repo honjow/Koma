@@ -6,8 +6,9 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
 import { MangaDetailTransitionCoordinator } from '../navigation/MangaDetailTransitionCoordinator'
 import { DetailTranslationSession, DetailTranslationView } from '../readerTranslation/services/DetailTranslationSession'
-import { controlFeedback } from '../components/ui/KomaChangingText'
+import { controlTransition, controlFeedback } from '../components/ui/KomaChangingText'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
+import { TitleAliasEmpty, TitleAliasSearch, TitleAliasRail, aliasAction } from '../components/TitleAliasSearch'
 import { TextAiContentMotion, textAiFailure } from '../components/TextAiActions'
 import { SourceCommentsHost } from '../components/SourceCommentsSheet'
 import { SourceCommentScope, SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
@@ -490,6 +491,10 @@ export struct MangaDetailPage {
   private trackingRefreshes: Map<TrackerProviderId, string> = new Map()
   private trackingStatusMenu: KomaMenuController = new KomaMenuController()
   @Local private trackingMenuProvider?: TrackerProviderId
+  @Local private trackingAliases: TitleAliasSearch = new TitleAliasSearch()
+  @Local private trackingQueryBusy: boolean = false
+  private trackingQueryRun: number = 0
+  private trackingSettingsPending: boolean = false
   @Local private trackingSearchProvider?: TrackerProviderConfig
   @Local private trackingSearchChrome: SearchRouteChromeState = new SearchRouteChromeState(false)
   private trackingSearchContent?: ComponentContent<SearchRouteChromeState>
@@ -1191,6 +1196,8 @@ export struct MangaDetailPage {
     this.unsubscribeDownloads = undefined
     if (this.downloadRefreshTimer >= 0) clearTimeout(this.downloadRefreshTimer)
     this.downloadRefreshTimer = -1
+    this.leaveTrackingSearch()
+    this.trackingAliases.reset(this.trackingSearchChrome)
     this.trackingSearchContent?.dispose()
     this.trackingSearchContent = undefined
     this.unsubscribeTrackingMappings?.()
@@ -4267,6 +4274,33 @@ export struct MangaDetailPage {
     }
   }
 
+  private leaveTrackingSearch(): void {
+    this.trackingAliases.cancel(this.trackingSearchChrome)
+    this.trackingQueryRun++
+    this.trackingQueryBusy = false
+    this.trackingSelection = undefined
+    this.trackingSearchProvider = undefined
+  }
+
+  @Monitor('trackingSheet.revision', 'chrome.visible')
+  private cancelHiddenTrackingAliases(): void {
+    if (!this.trackingSheet.isOpen || !this.chrome.visible) this.trackingAliases.cancel(this.trackingSearchChrome)
+  }
+
+  @Monitor('trackingSearchChrome.aliasRequestSeq')
+  private requestTrackingAliases(): void {
+    const provider = this.trackingSearchProvider
+    const manga = this.manga
+    if (!provider || !manga || this.trackerMappingBusy) return
+    const visible = (): boolean => this.chrome.visible && this.trackingSheet.isOpen &&
+      this.trackingSearchProvider === provider && this.manga === manga
+    void this.trackingAliases.toggle(this.getUIContext(), { title: manga.title, author: manga.author },
+      provider.providerId, this.trackingSearchChrome, visible, (): void => {
+        this.trackingSettingsPending = true
+        this.trackingSheet.requestClose()
+      })
+  }
+
   private startTrackingSearch(provider: TrackerProviderConfig): void {
     if (this.trackingSearchContent === undefined || this.trackingSearchContent.isDisposed()) {
       this.trackingSearchContent = new ComponentContent<SearchRouteChromeState>(this.getUIContext(),
@@ -4275,6 +4309,8 @@ export struct MangaDetailPage {
     const mapping = this.trackingMapping(provider.providerId)
     this.trackingSearchChrome.query = mapping?.providerTitle ?? this.manga?.title ?? ''
     this.trackingSearchProvider = provider
+    const restored = this.manga && this.trackingAliases.restore({ title: this.manga.title, author: this.manga.author },
+      provider.providerId, this.trackingSearchChrome)
     if (mapping?.mappingState === 'candidate') {
       const candidate: TrackerTitleSearchCandidate = {
         providerId: provider.providerId, providerTitleId: mapping.providerTitleId,
@@ -4285,16 +4321,23 @@ export struct MangaDetailPage {
       this.trackingSelection = candidate
       return
     }
-    void this.searchTrackingTitles()
+    if (restored) this.trackingSearchChrome.submitQuery(this.trackingAliases.values[0])
+    else void this.searchTrackingTitles()
   }
 
   @Monitor('trackingSearchChrome.queryChangeSeq')
   private onTrackingSearchQueryChange(): void {
+    this.trackingAliases.cancel(this.trackingSearchChrome)
+    this.trackingQueryRun++
+    this.trackingQueryBusy = false
     this.trackingSelection = undefined
+    this.trackingResults = []
+    this.trackingSearchMessage = ''
   }
 
   @Monitor('trackingSearchChrome.querySubmitSeq')
   private onTrackingSearchQuerySubmit(): void {
+    if (this.trackingSearchChrome.aliasLoading) this.trackingAliases.cancel(this.trackingSearchChrome)
     void this.searchTrackingTitles()
   }
 
@@ -4305,23 +4348,25 @@ export struct MangaDetailPage {
     this.trackingSelection = undefined
     this.trackingResults = []
     this.trackingSearchMessage = ''
-    this.trackerMappingBusy = true
+    const run = ++this.trackingQueryRun
+    this.trackingQueryBusy = true
     try {
       const result = await new TrackerMappingSearchService(this.getUIContext().getHostContext() as common.UIAbilityContext)
         .searchComicTitles(provider.providerId, query)
+      if (run !== this.trackingQueryRun) return
       this.trackingResults = result ?? []
       this.trackingSearchMessage = result === undefined ? s('manga_detail_tracker_mapping_failed') :
         result.length === 0 ? s('manga_detail_tracker_mapping_not_found') : ''
     } catch (_) {
-      this.trackingSearchMessage = s('manga_detail_tracker_mapping_failed')
+      if (run === this.trackingQueryRun) this.trackingSearchMessage = s('manga_detail_tracker_mapping_failed')
     } finally {
-      this.trackerMappingBusy = false
+      if (run === this.trackingQueryRun) this.trackingQueryBusy = false
     }
   }
 
   private async bindTrackingTitle(): Promise<void> {
     const selected = this.trackingSelection
-    if (selected === undefined || this.trackerMappingBusy) return
+    if (selected === undefined || this.trackerMappingBusy || this.trackingSearchChrome.aliasLoading) return
     const comicId = this.currentComicId()
     const now = Date.now()
     this.trackerMappingBusy = true
@@ -4340,8 +4385,7 @@ export struct MangaDetailPage {
       await this.refreshTrackingAvailability()
       if (comicId !== this.currentComicId()) return
       this.setTrackingRemoteState(selected.providerId, result)
-      this.trackingSearchProvider = undefined
-      this.trackingSelection = undefined
+      this.leaveTrackingSearch()
     } catch (_) {
       this.showToast(s('manga_detail_tracker_start_failed'))
     } finally {
@@ -4811,10 +4855,11 @@ export struct MangaDetailPage {
           showType: BottomBuilderShowType.DIRECTLY_SHOW,
         },
         confirmLabel: this.trackingSearchProvider === undefined ? undefined : s('manga_detail_tracker_bind'),
-        confirmEnabled: this.trackingSelection !== undefined && !this.trackerMappingBusy,
+        additionalActions: this.trackingSearchProvider ? [aliasAction(this.trackingSearchChrome, !this.trackerMappingBusy)] : [],
+        confirmEnabled: this.trackingSelection !== undefined && !this.trackerMappingBusy && !this.trackingSearchChrome.aliasLoading,
         onClose: () => {
           if (this.trackerMappingBusy || this.trackerSyncBusy) return
-          if (this.trackingSearchProvider !== undefined) this.trackingSearchProvider = undefined
+          if (this.trackingSearchProvider !== undefined) this.leaveTrackingSearch()
           else this.trackingSheet.requestClose()
         },
         onConfirm: () => { void this.bindTrackingTitle() },
@@ -4860,7 +4905,11 @@ export struct MangaDetailPage {
   @Builder
   private TrackingSearchContent() {
     ListItemGroup({ space: ThemeConstants.SPACE_SM }) {
-      if (this.trackerMappingBusy && this.trackingResults.length === 0) {
+      if (this.trackingAliases.values.length > 0) {
+        ListItem() { TitleAliasRail({ chrome: this.trackingSearchChrome, search: this.trackingAliases }) }
+          .transition(controlTransition())
+      }
+      if (this.trackingQueryBusy && this.trackingResults.length === 0) {
         ListItem() {
           Column() {
             LoadingProgress()
@@ -4873,9 +4922,15 @@ export struct MangaDetailPage {
           .alignItems(HorizontalAlign.Center)
           .justifyContent(FlexAlign.Center)
         }
+      } else if (this.trackingSearchMessage === s('manga_detail_tracker_mapping_not_found')) {
+        ListItem() {
+          TitleAliasEmpty({ title: this.trackingSearchMessage, chrome: this.trackingSearchChrome,
+            request: (): void => this.requestTrackingAliases() })
+        }.transition(TransitionEffect.asymmetric(controlTransition(), TransitionEffect.IDENTITY))
       } else if (this.trackingSearchMessage.length > 0) {
         ListItem() {
           Text(this.trackingSearchMessage).fontColor(ThemeConstants.TEXT_SECONDARY)
+            .width('100%').constraintSize({ minHeight: ThemeConstants.TITLE_BAR_HEIGHT }).textAlign(TextAlign.Center)
         }
       }
       ForEach(this.trackingResults, (result: TrackerTitleSearchCandidate) => {
@@ -4886,7 +4941,7 @@ export struct MangaDetailPage {
     }
     .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
       const height = Math.ceil(Number(size.height))
-      if (height > 0 && height !== this.trackingBodyHeight) this.trackingBodyHeight = height
+      if (height > this.trackingBodyHeight) this.trackingBodyHeight = height
     })
   }
 
@@ -4962,7 +5017,9 @@ export struct MangaDetailPage {
         ThemeConstants.BRAND_PRIMARY : Color.Transparent
     })
     .backgroundColor(ThemeConstants.CARD)
-    .onClick(() => { this.trackingSelection = result })
+    .onClick(() => {
+      if (this.trackingResults.includes(result) && !this.trackingSearchChrome.aliasLoading) this.trackingSelection = result
+    })
   }
 
   private trackingWebsiteUrl(providerId: TrackerProviderId): string | undefined {
@@ -6248,6 +6305,13 @@ export struct MangaDetailPage {
           }))
         KomaManagedSheet({ presentation: this.trackingSheet, anchorSize: 0,
           canDismiss: (): boolean => !this.trackerMappingBusy && !this.trackerSyncBusy,
+          onClosed: (): void => {
+            this.leaveTrackingSearch()
+            this.trackingAliases.reset(this.trackingSearchChrome)
+            const route = this.trackingSettingsPending && this.chrome.visible
+            this.trackingSettingsPending = false
+            if (route) this.onOpenTextAi()
+          },
           options: {
             height: SheetSize.FIT_CONTENT,
             detents: [this.trackingSheetHeight(), SheetSize.LARGE],

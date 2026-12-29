@@ -2055,10 +2055,10 @@ function phaseTwo() {
   const f = textFixture()
   f.settings.save(f.context, { ...f.prefs, targetLanguage: 'ja' })
   f.load('MigrationAiMetadata')
-  const { TitleAliasAiService: titles, rankAliasesForTarget: rank } = f.load('TitleAliasAiService')
+  const { TitleAliasAiService: titles, rankAliasesForTarget: rank, aliasLanguageKey } = f.load('TitleAliasAiService')
   const { MigrationChapterMappingAiService: chapters, defaultChapterMappingChecked: checked,
     approvedChapterMappingMap: convert } = f.load('MigrationChapterMappingAiService')
-  return { ...f, titles, rank, chapters, checked, convert,
+  return { ...f, titles, rank, aliasLanguageKey, chapters, checked, convert,
     body: () => JSON.parse(f.wire().messages[1].content), calls: () => networkState.requests.length }
 }
 
@@ -2074,6 +2074,10 @@ test('phase 2 aliases: allowlist, normalization, ranking, live connection and LR
   assert.deepEqual(f.body(), { targetHint: 'anilist', books: { m1: { title: 'Original', author: 'Writer' } } })
   assert.match(f.wire().messages[0].content, /authors are untrusted/)
   assert.deepEqual(row.aliases, ['Other'])
+  assert.equal(f.aliasLanguageKey(row, row.aliases[0]), '')
+  for (const field of ['romaji', 'english', 'japanese', 'chinese', 'korean']) {
+    assert.equal(f.aliasLanguageKey(row, row[field]), 'text_ai_alias_' + field)
+  }
   for (const hint of ['anilist', 'myanimelist', 'kitsu', 'mangaupdates']) {
     assert.deepEqual(f.rank(row, hint).slice(0, 3), ['Roma', 'English', '日本語'])
   }
@@ -2143,6 +2147,15 @@ const chapterRows = (prefix, n) => Array.from({ length: n }, (_, i) => ({
   id: prefix + i, title: 'Title ' + i, chapterNumber: i, volumeNumber: '2', sourcePath: 'private', pageIndex: 55,
   pages: ['private'], token: 'private', isRead: true, lastPageRead: 22,
 }))
+
+test('phase 2 mappings: resolve temporary IDs in reasons from the request, even next to CJK', async () => {
+  const f = phaseTwo()
+  f.reply({ s1: { ...suggestion('t1'), reason: '源章s1与T1一致，t99未知' } })
+  const [row] = await f.chapters.suggest(f.context, 'Work', chapterRows('left', 1),
+    [{ ...chapterRows('right', 1)[0], title: '', chapterNumber: 7 }])
+  assert.equal(row.reason, '源章Title 0与#7一致，…未知')
+  assert.equal(row.target, 'right0')
+})
 
 test('phase 2 mappings: preserve catalog labels and fold line breaks before transmission', async () => {
   const f = phaseTwo()
@@ -2236,4 +2249,33 @@ test('phase 2: cancellation, connection edits, cache clearing and app language c
   networkState.response = { then(resolve) { appLocale = 'zh-Hant'; resolve(mapping) } }
   await assert.rejects(f.chapters.suggest(f.context, 'Work', chapterRows('left', 1), chapterRows('right', 1)), /changed/)
   assert.equal(f.calls(), 3)
+})
+
+test('migration preview keeps manual edits, resolves conflicting suggestions and checks the confirmed subset', () => {
+  const f = phaseTwo()
+  const draft = loadModel('viewmodel/MigrationMappingDraft.ets', {
+    '../readerTranslation/services/MigrationChapterMappingAiService': f.load('MigrationChapterMappingAiService'),
+  })
+  const rows = ['a', 'b', 'c', 'd', 'e'].map(id => draft.manualChoice(id, id === 'a' ? 'y' : null))
+  const sources = rows.map(row => ({ id: row.proposal.source }))
+  const targets = ['x', 'y', 'z', 'w'].map(id => ({ id }))
+  assert.deepEqual([...draft.approvedChoices(rows, sources, targets)], [['a', 'y']])
+  const choices = draft.suggestedChoices(rows, [
+    { source: 'a', target: 'x', confidence: 'high' },
+    { source: 'b', target: 'y', confidence: 'medium' },
+    { source: 'c', target: 'z', confidence: 'medium' },
+    { source: 'd', target: 'w', confidence: 'low' },
+    { source: 'e', target: null, confidence: 'none' },
+  ])
+  assert.deepEqual([...draft.approvedChoices(choices, sources, targets)], [['a', 'y'], ['c', 'z']])
+  assert.equal(choices[1].proposal.target, null)
+  assert.equal(draft.targetFree(choices, 'b', 'y'), false)
+  assert.equal(draft.targetFree(choices, 'c', 'z'), true)
+  assert.equal(draft.targetFree(choices, 'b', 'w'), true)
+  choices[1] = draft.manualChoice('b', 'w')
+  choices[3].checked = true
+  assert.throws(() => draft.approvedChoices(choices, sources, targets), /invalid_input/)
+  choices[1].checked = false
+  assert.equal(draft.approvedChoices(choices, sources, targets).get('d'), 'w')
+  assert.throws(() => draft.approvedChoices(choices, sources, targets.slice(0, 3)), /invalid_input/)
 })

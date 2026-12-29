@@ -1,8 +1,19 @@
+import { common } from '@kit.AbilityKit'
+import { textAiFailure } from '../components/TextAiActions'
+import { CONTROL_CHANGE_MS, controlTransition, controlFeedback, KomaChangingText } from '../components/ui/KomaChangingText'
+import { KomaActionButton } from '../components/ui/KomaActionButton'
+import { KomaSheetPresentation, createKomaSheetPresentation } from '../components/KomaManagedSheet'
+import { MigrationChapterMappingSheet } from '../components/MigrationChapterMappingSheet'
+import { PreparedReadInspection } from '../model/SourceMangaMigrationService'
+import { TitleAliasAiService, TitleAliases, TitleAliasInput, rankAliasesForTarget } from '../readerTranslation/services/TitleAliasAiService'
 import { PrivateLibraryFailure, PrivateLibraryState } from '../components/PrivateLibraryState'
 import { komaToastOptions, komaShowToast, komaAlertOptions, komaCustomDialogOptions } from '../theme/KomaPopupOptions'
-import { CustomContentDialogV2 } from '@kit.ArkUI'
+import { AnimatorResult, CustomContentDialogV2, LengthMetrics } from '@kit.ArkUI'
+import { appMotion } from '../state/AppMotion'
+import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
+import { UiLayoutFrame } from '../utils/UiLayoutFrame'
 import { AppStrings } from '../i18n/AppStrings'
-import { Comic } from '../model/ComicModels'
+import { Chapter, Comic } from '../model/ComicModels'
 import { SourceManga } from '../model/SourceModels'
 import { LibraryStore, InMemoryLibraryStore } from '../model/LibraryStore'
 import { LibraryStorePersistenceService } from '../model/LibraryPersistence'
@@ -16,7 +27,9 @@ import { SecondaryListScaffold } from '../components/SecondaryListScaffold'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { KomaDialogActionRow, KomaDialogTextAction, KomaDialogWithPendingActions } from '../components/ui/KomaTextInputDialog'
 import { GroupedListSection, ListDivider, SectionHeader } from '../components/ui/GroupedListSection'
-import { MangaGridItem } from '../components/MangaGridItem'
+import type { MangaGridCoverOptions } from '../components/MangaGridItem'
+import { CachedCoverImage, NativeCoverImage, cachedCoverFailureKey, coverDecodeEdgeForDisplay } from '../components/CachedCoverImage'
+import { parseComicZipPage } from '../import/ComicZipPage'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -29,6 +42,7 @@ import { SearchPage } from './SearchPage'
 function s(key: string): string { return AppStrings.get(key) }
 
 interface MigrationRowUpdate {
+  alias?: string
   comic: Comic
   state: 'idle' | 'searching' | 'ready' | 'failed' | 'skipped' | 'done'
   target?: SourceManga
@@ -52,7 +66,186 @@ class MigrationRow {
   @Trace unmatchedReadCount?: number = undefined
   @Trace targetComicId?: string = undefined
 
+  @Trace retryingAlias: boolean = false
+  @Trace alias?: string = undefined
+  @Trace unmatched: number = 0
+  @Trace approved?: Map<string, string> = undefined
+
   constructor(comic: Comic) { this.comic = comic }
+}
+
+// 条件插入会先让列表占满重搜条高度。沿用 ListDisclosureContent 的测量方式，
+// 让提示和上间距一起展开，异步结果折返时从当前高度接续。
+@ComponentV2
+struct MigrationRevealSlot {
+  @Require @Param expanded: boolean
+  @BuilderParam content: () => void
+  @Local private progress: number = 0
+  @Local private mounted: boolean = false
+  private animator?: AnimatorResult
+
+  aboutToAppear(): void {
+    this.mounted = this.expanded
+    this.progress = this.expanded ? 1 : 0
+  }
+
+  private stop(): void {
+    const previous = this.animator
+    this.animator = undefined
+    previous?.cancel()
+  }
+
+  aboutToDisappear(): void { this.stop() }
+
+  @Monitor('expanded')
+  private change(): void {
+    this.stop()
+    const begin = this.progress
+    const end = this.expanded ? 1 : 0
+    if (begin === end || connectLibraryCoverLayout().layoutMotion === 'off') {
+      this.mounted = this.expanded
+      this.progress = end
+      return
+    }
+    const cold = this.expanded && !this.mounted
+    this.mounted = true
+    const ui = this.getUIContext()
+    const animator = ui.createAnimator({
+      duration: Math.max(1, appMotion().duration(CONTROL_CHANGE_MS * Math.abs(end - begin))),
+      easing: 'ease-in-out', delay: 0, fill: 'forwards', direction: 'normal', iterations: 1, begin, end,
+    })
+    this.animator = animator
+    animator.onFrame = (value: number): void => {
+      if (this.animator === animator) this.progress = value
+    }
+    animator.onFinish = (): void => {
+      if (this.animator !== animator) return
+      this.animator = undefined
+      this.progress = end
+      if (!this.expanded) this.mounted = false
+    }
+    if (!cold) {
+      animator.play()
+      return
+    }
+    // 先完整布局一帧零高度。离页或反向后，旧回调不得再启动。
+    ui.postFrameCallback(new UiLayoutFrame((): void => {
+      if (this.animator !== animator) return
+      ui.postFrameCallback(new UiLayoutFrame((): void => {
+        if (this.animator === animator) animator.play()
+      }))
+    }))
+  }
+
+  onMeasureSize(_self: GeometryInfo, children: Measurable[], constraint: ConstraintSizeOptions): SizeResult {
+    if (!this.mounted || children.length === 0) return { width: Number(constraint.minWidth) || 0, height: 0 }
+    const content = children[0].measure(constraint)
+    return { width: content.width, height: content.height * this.progress }
+  }
+
+  onPlaceChildren(_self: GeometryInfo, children: Layoutable[], _constraint: ConstraintSizeOptions): void {
+    children[0]?.layout({ x: 0, y: 0 })
+  }
+
+  build() {
+    if (this.mounted) {
+      Column() {
+        this.content()
+      }.width('100%')
+        // 0–1 vp 只触发逐帧重测，不撑高操作栏。
+        .constraintSize({ minHeight: this.progress })
+        .opacity(this.progress).clip(true)
+        .hitTestBehavior(this.expanded ? HitTestMode.Default : HitTestMode.None)
+        .accessibilityLevel(this.expanded ? 'auto' : 'no-hide-descendants')
+    }
+  }
+}
+
+// 迁移卡两侧共享固定尺寸。封面身份与 MangaGridItem 一致，服务端书源不能走本机运行时。
+@ComponentV2
+struct MigrationCoverThumb {
+  @Require @Param manga: SourceManga
+  @Param coverOptions: MangaGridCoverOptions | undefined = undefined
+  @Local failedKey: string = ''
+  private retryOnReturn: boolean = false
+
+  private markFailure(key: string): () => void {
+    return (): void => { if (this.failureKey() === key) this.failedKey = key }
+  }
+
+  private runtimeId(): string {
+    return this.coverOptions?.remoteServerId ? '' : this.manga.sourceId
+  }
+
+  private failureKey(): string {
+    return cachedCoverFailureKey(this.manga.coverUrl ?? '', this.runtimeId(), this.coverOptions?.imageId ?? this.manga.id,
+      this.coverOptions?.sourceKind, this.coverOptions?.remoteServerId, this.manga.url, this.manga.coverHeaders)
+  }
+
+  build() {
+    Stack() {
+      SymbolGlyph(this.coverOptions?.folder ? $r('sys.symbol.folder') : $r('sys.symbol.book'))
+        .fontSize(ThemeConstants.FONT_SIZE_H2).fontColor([ThemeConstants.TEXT_TERTIARY])
+      if ((this.manga.coverUrl ?? '').length > 0) {
+        if (this.coverOptions?.nativeImage === true && parseComicZipPage(this.manga.coverUrl ?? '') === undefined) {
+          if (this.failedKey !== this.failureKey()) {
+            NativeCoverImage({ uri: this.manga.coverUrl ?? '', onError: this.markFailure(this.failureKey()) })
+          }
+        } else {
+          CachedCoverImage({
+            uri: this.manga.coverUrl ?? '',
+            coverOwnerId: JSON.stringify([this.coverOptions?.remoteServerId, this.manga.sourceId, this.manga.id]),
+            objectFit: ImageFit.Cover,
+            decodeMaxEdge: coverDecodeEdgeForDisplay(this.getUIContext(), 54),
+            sourceRuntimeId: this.runtimeId(),
+            sourceImageId: this.coverOptions?.imageId ?? this.manga.id,
+            sourceMangaUrl: this.manga.url ?? '',
+            sourceCoverHeaders: this.manga.coverHeaders,
+            sourceKind: this.coverOptions?.sourceKind,
+            remoteServerId: this.coverOptions?.remoteServerId ?? '',
+          })
+        }
+      }
+    }
+    .width(40).height(54).backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
+    .borderRadius(ThemeConstants.RADIUS_COVER).clip(true)
+    .onVisibleAreaChange([0.01], (visible: boolean): void => {
+      if (!visible) {
+        this.retryOnReturn = this.failedKey === this.failureKey()
+      } else if (this.retryOnReturn) {
+        this.retryOnReturn = false
+        this.failedKey = ''
+      }
+    })
+  }
+}
+
+@ComponentV2
+struct MigrationComparisonSide {
+  @Require @Param manga: SourceManga
+  @Param coverOptions: MangaGridCoverOptions | undefined = undefined
+  @Require @Param sourceName: string
+  @Param summary: string | undefined = undefined
+  @Event preview: (manga: SourceManga) => void = () => {}
+
+  build() {
+    Row({ space: 6 }) {
+      MigrationCoverThumb({ manga: this.manga, coverOptions: this.coverOptions })
+      Column({ space: 2 }) {
+        Text(this.manga.title)
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontWeight(FontWeight.Medium).fontColor(ThemeConstants.TEXT_PRIMARY)
+          .wordBreak(WordBreak.BREAK_WORD)
+        Text(this.sourceName)
+          .fontSize(ThemeConstants.FONT_SIZE_TAG).fontColor(ThemeConstants.TEXT_SECONDARY)
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.summary !== undefined) {
+          Text(this.summary)
+            .fontSize(ThemeConstants.FONT_SIZE_TAG).fontColor(ThemeConstants.TEXT_SECONDARY)
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    }.width('100%').alignItems(VerticalAlign.Top).onClick((): void => this.preview(this.manga))
+  }
 }
 
 @ComponentV2
@@ -64,6 +257,13 @@ export struct MangaMigrationPage {
   @Param chrome: MangaMigrationRouteChromeState = new MangaMigrationRouteChromeState()
   @Param libraryStore: LibraryStore = new InMemoryLibraryStore()
   @Param persistence?: LibraryStorePersistenceService = undefined
+  @Event onOpenTextAi: () => void = () => {}
+  @Local private mappingSheet: KomaSheetPresentation = createKomaSheetPresentation()
+  @Local private mappingPlan?: PreparedReadInspection = undefined
+  @Local private mappingRow?: MigrationRow = undefined
+  @Local private aliasBusy: boolean = false
+  private aliasRun: number = 0
+  private abortAliases?: () => void
   @Event onComplete: (targetIds: string[]) => void = () => {}
   @Event onBusyChanged: (busy: boolean) => void = () => {}
   @Event onOpenSearch: (param: MangaMigrationSearchRouteParam) => void = () => {}
@@ -140,7 +340,176 @@ export struct MangaMigrationPage {
     }
   }
 
-  aboutToDisappear(): void { this.active = false; this.closeSingleConfirmation() }
+  aboutToDisappear(): void {
+    this.active = false
+    this.mappingSheet.requestClose()
+    this.mappingRow = undefined
+    this.mappingPlan = undefined
+    this.stopAliases()
+    this.closeSingleConfirmation()
+  }
+
+  private localAi(): boolean { return !this.fromMihon && this.provider.catalog === undefined }
+
+  private aliasBook(row: MigrationRow): TitleAliasInput | undefined {
+    return this.localAi() ? { title: row.comic.title, author: row.comic.author } : undefined
+  }
+
+  private aliasLanguage(): string {
+    return this.selected().find((source: MigrationSource): boolean => !!source.languageCode)?.languageCode ?? ''
+  }
+
+  private stopAliases(): void {
+    this.aliasRun++
+    this.abortAliases?.()
+    this.abortAliases = undefined
+    this.aliasBusy = false
+    for (const row of this.rows) row.retryingAlias = false
+  }
+
+  private async retryAliases(rows: MigrationRow[]): Promise<void> {
+    const ui = this.getUIContext()
+    if (this.aliasBusy) {
+      ui.animateTo(controlFeedback(), (): void => this.stopAliases())
+      return
+    }
+    if (!this.localAi() || this.committing || this.stage !== 'matches') return
+    // Keep failed rows actionable. A native retry, skip or manual selection
+    // supersedes the reserved generation even while its batch is in flight.
+    const pending = rows.filter((row: MigrationRow): boolean => row.state === 'failed')
+    const generations = pending.map((row: MigrationRow): number => this.generations.get(row.comic.id) ?? 0)
+    const run = ++this.aliasRun
+    const current = (): boolean => this.active && this.stage === 'matches' && run === this.aliasRun
+    const valid = (row: MigrationRow): boolean => current() && row.state === 'failed' &&
+      (this.generations.get(row.comic.id) ?? 0) === generations[pending.indexOf(row)]
+    ui.animateTo(controlFeedback(), (): void => {
+      this.aliasBusy = true
+      for (const row of pending) row.retryingAlias = true
+    })
+    try {
+      for (let i = 0; current() && i < pending.length; i += 10) {
+        const group = pending.slice(i, i + 10).filter(valid)
+        if (!group.length) continue
+        const results = await TitleAliasAiService.generateBatch(ui.getHostContext() as common.UIAbilityContext,
+          group.map((row: MigrationRow): TitleAliasInput => ({ title: row.comic.title, author: row.comic.author })),
+          this.aliasLanguage(), { current, registerCancel: (cancel: () => void): void => { this.abortAliases = cancel } })
+        for (let j = 0; current() && j < group.length; j++) {
+          const row = group[j]
+          if (!valid(row)) continue
+          await this.matchAliases(row, results[j], (): boolean => valid(row))
+          if (current()) ui.animateTo(controlFeedback(), (): void => { row.retryingAlias = false })
+        }
+      }
+    } catch (error) {
+      if (current()) textAiFailure(ui, error as Error, this.onOpenTextAi)
+    } finally {
+      if (run === this.aliasRun) ui.animateTo(controlFeedback(), (): void => this.stopAliases())
+    }
+  }
+
+  private async matchAliases(row: MigrationRow, aliases: TitleAliases, current: () => boolean): Promise<void> {
+    let best: MigrationCandidate | undefined
+    let selected: SourceManga | undefined
+    let used = ''
+    for (const source of this.selected()) {
+      for (const alias of rankAliasesForTarget(aliases, source.languageCode ?? '')) {
+        if (!current()) return
+        try {
+          const hits = await this.provider.search(source.sourceId, alias, current)
+          if (!current()) return
+          const target = chooseMigrationCandidate(alias, hits.manga.filter((manga: SourceManga): boolean =>
+            manga.sourceId !== this.provider.sourceId(row.comic) || manga.id !== row.comic.remoteResourceId), false)
+          if (!target) continue
+          const candidate = await this.provider.prepare(row.comic, target, current)
+          if (!current()) return
+          if (!best || (latestMigrationChapter(candidate.comic.chapters) ?? 0) > (latestMigrationChapter(best.comic.chapters) ?? 0)) {
+            best = candidate
+            selected = target
+            used = alias
+          }
+          break
+        } catch (_) {
+          // Keep the row's original retry/verification route on source failure.
+          break
+        }
+      }
+      if (best && !this.prioritizeChapters) break
+    }
+    if (!current() || !best || !selected) return
+    this.prepared.set(row.comic.id, best)
+    this.updateRow(row.comic.id, { comic: row.comic, state: 'ready', target: selected, alias: used })
+  }
+
+  private inspect(row: MigrationRow, state: string = row.state, enabled: boolean = this.readProgress): PreparedReadInspection | undefined {
+    if (!enabled || state !== 'ready') return undefined
+    try {
+      return this.prepared.get(row.comic.id)?.inspectReadPlan?.()
+    } catch (_) {
+      // A removed original cannot be previewed. The write path checks it again.
+      return undefined
+    }
+  }
+
+  // A retry of the same destination can return a different catalogue.
+  // Recheck approvals before displaying their count and before reusing the draft.
+  private refreshDraft(row: MigrationRow, plan?: PreparedReadInspection): number {
+    if (!plan) return 0
+    const approved = row.approved
+    if (approved && approved.size > 0) {
+      const sources = new Set<string>(plan.inspection.unmatched.map((c: Chapter): string => c.id))
+      const targets = new Set<string>(plan.target.chapters.map((c: Chapter): string => c.id))
+      const valid = new Map<string, string>()
+      approved.forEach((target: string, source: string): void => {
+        if (sources.has(source) && !plan.inspection.occupiedTargetIds.has(target) && targets.delete(target)) {
+          valid.set(source, target)
+        }
+      })
+      if (valid.size !== approved.size) row.approved = valid
+    }
+    return plan.inspection.unmatched.length
+  }
+
+  private mappingLabel(row: MigrationRow): string {
+    const count = row.approved?.size ?? 0
+    if (count === row.unmatched && count > 0) return s('text_ai_mapping_done').replace('%s', String(count))
+    return count ? s('text_ai_mapping_applied').replace('%s', String(count)).replace('%s', String(row.unmatched - count)) :
+      s('text_ai_mapping_pending').replace('%s', String(row.unmatched))
+  }
+
+  private openMapping(row: MigrationRow): void {
+    if (this.committing || !this.mappingSheet.canOpen || this.mappingRow) return
+    const plan = this.inspect(row)
+    if (!plan?.inspection.unmatched.length) {
+      row.unmatched = 0
+      row.approved = undefined
+      return
+    }
+    row.unmatched = this.refreshDraft(row, plan)
+    this.mappingPlan = plan
+    this.mappingRow = row
+    if (this.rows.length === 1) this.closeSingleConfirmation()
+    else this.mappingSheet.open()
+  }
+
+  private mappingClosed(settings: boolean): void {
+    this.mappingPlan = undefined
+    this.mappingRow = undefined
+    if (!this.active || !this.chrome.visible) return
+    if (settings) this.onOpenTextAi()
+    else if (this.rows.length === 1) this.showSingleConfirmation()
+  }
+
+  @Builder
+  private aliasButton() {
+    Column({ space: ThemeConstants.SPACE_SM }) {
+      KomaActionButton({ fillColor: ThemeConstants.SOFT_TINT, contentColor: ThemeConstants.BRAND_PRIMARY,
+        fullWidth: true, icon: $r('sys.symbol.AI'), animateContent: true,
+        label: this.aliasBusy ? s('common_cancel') : s('text_ai_alias_batch').replace('%s', String(this.chrome.failedCount)),
+        isEnabled: !this.committing, action: (): void => { void this.retryAliases(this.rows) } })
+      KomaChangingText({ value: s(this.aliasBusy ? 'text_ai_alias_searching' : 'text_ai_alias_batch_hint'),
+        textSize: ThemeConstants.FONT_SIZE_CAPTION, ink: ThemeConstants.TEXT_SECONDARY, lines: undefined })
+    }.width('100%').padding({ top: ThemeConstants.SPACE_SM - 2 })
+  }
 
   private syncChrome(): void {
     this.chrome.stage = this.stage
@@ -152,9 +521,10 @@ export struct MangaMigrationPage {
     this.syncSearchVisibility()
   }
 
-  @Monitor('chrome.visible', 'singleConfirmationShown')
+  @Monitor('chrome.visible', 'singleConfirmationShown', 'mappingRow')
   private syncSearchVisibility(): void {
-    this.chrome.search.visible = this.chrome.visible && this.stage === 'search' && !this.singleConfirmationShown
+    if (!this.chrome.visible && this.aliasBusy) this.stopAliases()
+    this.chrome.search.visible = this.chrome.visible && this.stage === 'search' && !this.singleConfirmationShown && !this.mappingRow
   }
 
   @Monitor('chrome.commandSeq')
@@ -167,6 +537,7 @@ export struct MangaMigrationPage {
     else if (this.chrome.command === 'finish') this.finish()
     else if (this.chrome.command === 'retryFailed') void this.runMatches(this.rows.filter((row: MigrationRow): boolean => row.state === 'failed'), true)
     else if (this.chrome.command === 'sources') {
+      this.stopAliases()
       this.matchingRun += 1
       this.rows.filter((row: MigrationRow): boolean => row.state === 'searching').forEach((row: MigrationRow): void => {
         this.generations.set(row.comic.id, (this.generations.get(row.comic.id) ?? 0) + 1)
@@ -205,14 +576,27 @@ export struct MangaMigrationPage {
   private updateRow(id: string, next: MigrationRowUpdate): void {
     const row = this.rows.find((value: MigrationRow): boolean => value.comic.id === id)
     if (!this.active || row === undefined) return
-    row.state = next.state
-    row.target = next.target
-    row.error = next.error
-    row.errorSourceId = next.errorSourceId
-    row.progressBlocked = next.progressBlocked === true
-    row.unmatchedReadCount = next.unmatchedReadCount
-    row.targetComicId = next.targetComicId
-    this.syncChrome()
+    // Keep a confirmed draft across a failed write and a retry of that exact destination.
+    const sameTarget = !!row.target && !!next.target && row.target.sourceId === next.target.sourceId &&
+      row.target.id === next.target.id
+    const unmatched = this.refreshDraft(row, this.inspect(row, next.state))
+    const publish = (): void => {
+      row.state = next.state
+      row.target = next.target
+      row.error = next.error
+      row.errorSourceId = next.errorSourceId
+      row.progressBlocked = next.progressBlocked === true
+      row.unmatchedReadCount = next.unmatchedReadCount
+      row.targetComicId = next.targetComicId
+      row.retryingAlias = false
+      row.alias = next.alias
+      if (!sameTarget || next.state === 'done') row.approved = undefined
+      row.unmatched = unmatched
+      // 最后一项失败消失或再出现时，顶部重搜条与行内容要在同一次布局动画中更新。
+      this.syncChrome()
+    }
+    if (this.localAi()) this.getUIContext().animateTo(controlFeedback(), publish)
+    else publish()
   }
 
   private toggleSource(id: string): void {
@@ -382,7 +766,7 @@ export struct MangaMigrationPage {
       this.searchComicId = row.comic.id
       this.batchSearch = chrome
       this.onOpenSearch({
-        chrome,
+        chrome, aliasBook: this.aliasBook(row), languageCode: this.aliasLanguage(), onOpenTextAi: this.onOpenTextAi,
         sourceIds: this.selectedSources.slice(), catalog: this.provider.catalog,
         fromMihon: this.fromMihon,
         onChooseSources: (): void => { this.chrome.request('sources') },
@@ -434,7 +818,12 @@ export struct MangaMigrationPage {
 
   private setReadProgress(value: boolean): void {
     if (this.committing || value === this.readProgress) return
-    this.readProgress = value
+    const counts = this.rows.map((row: MigrationRow): number =>
+      this.refreshDraft(row, this.inspect(row, row.state, value)))
+    this.getUIContext().animateTo(controlFeedback(), (): void => {
+      this.readProgress = value
+      this.rows.forEach((row: MigrationRow, i: number): void => { row.unmatched = counts[i] })
+    })
     if (value) return
     // Keep the exact chosen destination. The next confirmation still checks
     // both catalogues. A transport or write failure always needs a fresh retry.
@@ -480,6 +869,7 @@ export struct MangaMigrationPage {
 
   private async commit(copy: boolean, selection: Map<string, MigrationCandidate> = this.readySelection()): Promise<void> {
     if (this.committing || !selection.size || !this.active) return
+    this.stopAliases()
     this.committing = true
     this.syncChrome()
     this.onBusyChanged(true)
@@ -503,7 +893,7 @@ export struct MangaMigrationPage {
         if (!current()) continue
         try {
           if (conflicts.has(target.comic.id)) throw new Error('migration_same_manga')
-          const result = await target.commit(options, current)
+          const result = await target.commit(options, current, options.readProgress ? row.approved : undefined)
           this.updateRow(id, { comic: row.comic, target: row.target, state: 'done',
             unmatchedReadCount: result.unmatchedReadCount, targetComicId: result.targetComicId })
         } catch (error) {
@@ -556,40 +946,74 @@ export struct MangaMigrationPage {
     return row.state === 'ready' || row.state === 'done' || row.progressBlocked
   }
 
+  // 无结果只在空目标处说明并重试。有候选的准备失败仍要保留候选及其重试路径。
+  private noMatchOnly(row: MigrationRow): boolean {
+    return row.state === 'failed' && row.target === undefined &&
+      (!row.error || row.error === s('migration_no_match')) && !this.provider.canVerify?.(row.errorSourceId ?? '')
+  }
+
+  @Builder
+  private EmptyTarget(row: MigrationRow) {
+    if (row.state === 'skipped') {
+      Text('—').fontColor(ThemeConstants.TEXT_TERTIARY).fontSize(ThemeConstants.FONT_SIZE_META)
+        .accessibilityLevel('no').transition(TransitionEffect.IDENTITY)
+    } else if (this.noMatchOnly(row)) {
+      Column({ space: ThemeConstants.SPACE_XS }) {
+        Text(s('migration_no_match')).fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
+        Button(s('common_retry'))
+          .fontSize(ThemeConstants.FONT_SIZE_META).fontWeight(FontWeight.Medium)
+          .fontColor(ThemeConstants.BRAND_PRIMARY).backgroundColor(Color.Transparent)
+          .padding(0).height(28).responseRegion({ x: -6, y: -6, width: 56, height: 40 })
+          .onClick((): void => {
+            if (this.committing || !this.noMatchOnly(row)) return
+            if (this.fromMihon) this.searchManually(row)
+            else void this.match(row)
+          })
+      }.alignItems(HorizontalAlign.Start).enabled(!this.committing)
+        .transition(this.localAi() ? this.matchTransition() : TransitionEffect.IDENTITY)
+    } else {
+      Text(s(row.state === 'failed' ? 'migration_no_match' : 'migration_searching'))
+        .fontColor(ThemeConstants.TEXT_SECONDARY).fontSize(ThemeConstants.FONT_SIZE_META)
+        .transition(TransitionEffect.IDENTITY)
+    }
+  }
+
   @Builder
   private MatchComparison(row: MigrationRow) {
-      Row({ space: ThemeConstants.SPACE_MD }) {
-        Column({ space: ThemeConstants.SPACE_SM }) {
-          MangaGridItem({ manga: this.originalManga(row.comic), coverOptions: this.provider.cover?.(this.originalManga(row.comic)),
-            onMangaTap: (): void => { this.previewManga(this.originalManga(row.comic)) } })
-          Text(this.sourceName(this.provider.sourceId(row.comic), row.comic.sourceMetadata?.sourceName ?? '')).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-            .fontColor(ThemeConstants.TEXT_SECONDARY).maxLines(2)
-          Text(this.originalChapterSummary(row))
-            .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
-        }.layoutWeight(1)
-        SymbolGlyph($r('sys.symbol.arrow_right')).fontSize(ThemeConstants.FONT_SIZE_BODY).fontColor([ThemeConstants.TEXT_SECONDARY])
-        Column({ space: ThemeConstants.SPACE_SM }) {
-          if (row.target !== undefined) {
-            MangaGridItem({ manga: row.target, coverOptions: this.provider.cover?.(row.target), onMangaTap: (manga: SourceManga): void => {
-              this.previewManga(manga)
-            } })
-            Text(this.sourceName(row.target.sourceId)).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-              .fontColor(ThemeConstants.TEXT_SECONDARY).maxLines(2)
-            if (this.hasComparison(row)) {
-              Text(this.targetChapterSummary(row))
-                .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
-            }
-          } else {
-            Text(s(row.state === 'searching' ? 'migration_searching' : 'migration_no_match'))
-              .fontColor(ThemeConstants.TEXT_SECONDARY).fontSize(ThemeConstants.FONT_SIZE_BODY)
-          }
-        }.layoutWeight(1)
-      }.alignItems(VerticalAlign.Center).padding(ThemeConstants.SPACE_MD)
+    // 两侧均从顶部排，长书名不能拉低封面。外卡 24 = 分组 4 + 留白 8 + 封面圆角 12。
+    Row({ space: ThemeConstants.SPACE_XS }) {
+      MigrationComparisonSide({
+        manga: this.originalManga(row.comic),
+        coverOptions: this.provider.cover?.(this.originalManga(row.comic)),
+        sourceName: this.sourceName(this.provider.sourceId(row.comic), row.comic.sourceMetadata?.sourceName ?? ''),
+        summary: this.originalChapterSummary(row),
+        preview: (manga: SourceManga): void => this.previewManga(manga),
+      }).layoutWeight(1)
+      SymbolGlyph($r('sys.symbol.arrow_right'))
+        .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor([ThemeConstants.TEXT_SECONDARY])
+        .alignSelf(ItemAlign.Center)
+      // 固定空槽下限，旧目标立即退出，避免重搜时两个结果同时占高。
+      Stack({ alignContent: Alignment.Start }) {
+        if (row.target !== undefined) {
+          MigrationComparisonSide({
+            manga: row.target,
+            coverOptions: this.provider.cover?.(row.target),
+            sourceName: this.sourceName(row.target.sourceId),
+            summary: this.hasComparison(row) ? this.targetChapterSummary(row) : undefined,
+            preview: (manga: SourceManga): void => this.previewManga(manga),
+          }).transition(this.localAi() ? this.matchTransition() : TransitionEffect.IDENTITY)
+        } else {
+          this.EmptyTarget(row)
+        }
+      }.layoutWeight(1).constraintSize({ minHeight: 54 })
+    }.alignItems(VerticalAlign.Top).padding(ThemeConstants.SPACE_SM)
   }
 
   private chapterSummary(count: number, latest?: number): string {
-    const text = s('migration_chapter_count').replace('%s', `${count}`)
-    return latest === undefined ? text : text + ' · ' + s('migration_latest_chapter').replace('%s', `${latest}`)
+    // 数字与单位一起换行，段间的普通空格保留折行机会。
+    const text = s('migration_chapter_count').replace(/ /g, '\u00A0').replace('%s', `${count}`)
+    if (latest === undefined) return text
+    return text + ' · ' + s('migration_latest_chapter').replace(/ /g, '\u00A0').replace('%s', `${latest}`)
   }
 
   private originalChapterSummary(row: MigrationRow): string {
@@ -603,6 +1027,150 @@ export struct MangaMigrationPage {
     return chapters === undefined ? '' : this.chapterSummary(chapters.length, latestMigrationChapter(chapters))
   }
 
+  // Only the incoming face may draw. The outgoing subtree must never share
+  // a frame with the replacement, including during the last batch collapse.
+  private matchTransition(): TransitionEffect {
+    return TransitionEffect.asymmetric(controlTransition(), TransitionEffect.IDENTITY)
+  }
+
+  @Builder
+  private mappingBanner(row: MigrationRow) {
+    Row({ space: ThemeConstants.SPACE_SM }) {
+      SymbolGlyph((row.approved?.size ?? 0) > 0 ? $r('sys.symbol.checkmark_circle') : $r('sys.symbol.exclamationmark_triangle'))
+        .fontSize(ThemeConstants.FONT_SIZE_BODY)
+        .fontColor([(row.approved?.size ?? 0) > 0 ? ThemeConstants.ORGANIZE_SUCCESS : ThemeConstants.ORGANIZE_WARNING])
+      Text((row.approved?.size ?? 0) > 0 ? this.mappingLabel(row) :
+        s('text_ai_mapping_count').replace('%s', String(row.unmatched)))
+        .fontSize(ThemeConstants.FONT_SIZE_META).fontWeight(FontWeight.Medium).layoutWeight(1)
+        .fontColor((row.approved?.size ?? 0) > 0 ? ThemeConstants.ORGANIZE_SUCCESS : ThemeConstants.ORGANIZE_WARNING)
+      KomaActionButton({ label: s((row.approved?.size ?? 0) > 0 ? 'text_ai_mapping_adjust' : 'text_ai_mapping_preview'),
+        kind: 'ghost', compact: true, controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
+        isEnabled: !this.committing, action: (): void => this.openMapping(row) })
+    }.width('100%').padding({ left: 12, right: 4, top: 4, bottom: 4 }).borderRadius(ThemeConstants.RADIUS_MD)
+      .backgroundColor((row.approved?.size ?? 0) > 0 ? ThemeConstants.ORGANIZE_SUCCESS_FILL : ThemeConstants.ORGANIZE_WARNING_FILL)
+      .transition(controlTransition())
+  }
+
+  @Builder
+  private failureStrip(row: MigrationRow) {
+    Row({ space: ThemeConstants.SPACE_SM }) {
+      SymbolGlyph($r('sys.symbol.exclamationmark_triangle')).fontSize(ThemeConstants.FONT_SIZE_META)
+        .fontColor([ThemeConstants.DANGER])
+      Text(row.error ?? s('migration_failed')).fontColor(ThemeConstants.TEXT_SECONDARY)
+        .fontSize(ThemeConstants.FONT_SIZE_CAPTION).layoutWeight(1)
+      if (this.provider.canVerify?.(row.errorSourceId ?? '')) {
+        Button(s('source_web_open')).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .backgroundColor(Color.Transparent).fontColor(ThemeConstants.BRAND_PRIMARY)
+          .height(32).padding(0).onClick((): void => this.verify(row))
+      }
+      Button(s('common_retry')).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+        .backgroundColor(Color.Transparent).fontColor(ThemeConstants.BRAND_PRIMARY)
+        .height(32).padding({ left: 6, right: 6 }).onClick((): void => {
+          if (row.target !== undefined) void this.selectTarget(row.comic, row.target)
+          else void this.match(row)
+        })
+    }.width('100%').padding({ left: 10, right: 4, top: 2, bottom: 2 })
+      .borderRadius(ThemeConstants.RADIUS_MD).backgroundColor($r('sys.color.comp_background_tertiary'))
+      .transition(this.matchTransition())
+  }
+
+  @Builder
+  private readyStrip(row: MigrationRow) {
+    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center,
+      space: { main: LengthMetrics.vp(ThemeConstants.SPACE_SM), cross: LengthMetrics.vp(ThemeConstants.SPACE_XS) } }) {
+      if (row.alias) {
+        Text(s('text_ai_alias_used').replace('%s', row.alias))
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.TEXT_SECONDARY)
+          .padding({ left: 8, right: 8, top: 5, bottom: 5 }).borderRadius(ThemeConstants.RADIUS_MD)
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: '100%' })
+          .backgroundColor($r('sys.color.comp_background_tertiary'))
+      }
+      if (this.readProgress && row.unmatched > 0) {
+        Button(this.mappingLabel(row)).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontColor((row.approved?.size ?? 0) > 0 ? ThemeConstants.ORGANIZE_SUCCESS : ThemeConstants.BRAND_PRIMARY)
+          .backgroundColor((row.approved?.size ?? 0) > 0 ? ThemeConstants.ORGANIZE_SUCCESS_FILL : ThemeConstants.SOFT_TINT)
+          .padding({ left: 10, right: 10 }).height(30).constraintSize({ maxWidth: '100%' })
+          .accessibilityText(this.mappingLabel(row)).onClick((): void => this.openMapping(row))
+          .transition(this.matchTransition())
+      }
+    }.width('100%').constraintSize({ minHeight: 36 }).transition(this.matchTransition())
+  }
+
+  @Builder
+  private localActions(row: MigrationRow) {
+    Column() {
+      Stack({ alignContent: Alignment.Start }) {
+        if (row.state === 'failed' && !this.noMatchOnly(row)) {
+          this.failureStrip(row)
+        } else if (row.state === 'ready' && (row.alias || (this.readProgress && row.unmatched > 0))) {
+          this.readyStrip(row)
+        }
+      }.width('100%').padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM,
+        bottom: (row.state === 'failed' && !this.noMatchOnly(row)) || (row.state === 'ready' &&
+          (row.alias || (this.readProgress && row.unmatched > 0))) ? ThemeConstants.SPACE_SM : 0 })
+      ListDivider()
+      Row() {
+        if (row.state === 'skipped') {
+          Text(s('migration_skipped')).fontColor(ThemeConstants.TEXT_SECONDARY).fontSize(ThemeConstants.FONT_SIZE_META)
+            .margin({ left: 8 }).transition(this.matchTransition())
+          Blank()
+          KomaActionButton({ kind: 'ghost', compact: true, controlHeight: 44,
+            label: s('common_retry'), action: (): void => { void this.match(row) } })
+            .transition(this.matchTransition())
+        } else {
+          if (row.state === 'failed') {
+            // Never replace or disable the pressed native label. Only the outer
+            // hit area locks, and the spinner paints over a reserved icon slot.
+            Stack() {
+              Button() {
+                Row({ space: 5 }) {
+                  Stack() {
+                    SymbolGlyph($r('sys.symbol.AI')).fontSize(16).fontColor([ThemeConstants.BRAND_PRIMARY])
+                      .opacity(row.retryingAlias ? 0 : 1)
+                    if (row.retryingAlias) {
+                      LoadingProgress().width(16).height(16).color(ThemeConstants.BRAND_PRIMARY)
+                        .transition(controlTransition())
+                    }
+                  }.width(18).height(18)
+                  Text(s('text_ai_alias_search')).fontSize(ThemeConstants.FONT_SIZE_META)
+                    .fontWeight(FontWeight.Medium).fontColor(ThemeConstants.BRAND_PRIMARY).maxLines(1)
+                }
+              }.height(44).backgroundColor(Color.Transparent).padding({ left: 8, right: 8 })
+                .onClick((): void => {
+                  if (!this.committing && !this.aliasBusy && row.state === 'failed') void this.retryAliases([row])
+                })
+            }.enabled(!this.aliasBusy).opacity(this.aliasBusy && !row.retryingAlias ? 0.5 : 1)
+              .transition(this.matchTransition())
+          }
+          Button() {
+            KomaChangingText({ value: s(row.state === 'failed' ? 'text_ai_alias_manual' : 'text_ai_alias_change'),
+              textSize: ThemeConstants.FONT_SIZE_META, ink: ThemeConstants.TEXT_PRIMARY, weight: FontWeight.Medium })
+          }.height(44).backgroundColor(Color.Transparent).padding({ left: 8, right: 8 })
+            .onClick((): void => this.searchManually(row)).transition(this.matchTransition())
+          Blank()
+          Button(s('migration_skip')).height(44).backgroundColor(Color.Transparent)
+            .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
+            .padding({ left: 8, right: 8 }).onClick((): void => this.skip(row)).transition(this.matchTransition())
+        }
+      }.width('100%').height(44).padding({ left: 4, right: 4 })
+    }.width('100%').enabled(!this.committing).transition(this.matchTransition())
+  }
+
+  @Builder
+  private FailureActions(row: MigrationRow) {
+    ConciseListRow({ title: row.error ?? s('migration_failed'), wrapTitle: true, showChevron: false,
+      isEnabled: !this.committing,
+      actionButtonText: s('common_retry'), actionButtonAction: (): void => {
+        if (row.target !== undefined) void this.selectTarget(row.comic, row.target)
+        else if (this.fromMihon) this.searchManually(row)
+        else void this.match(row)
+      } })
+    if (this.provider.canVerify?.(row.errorSourceId ?? '')) {
+      ConciseListRow({ title: s('source_web_open'), isEnabled: !this.committing,
+        action: (): void => { this.verify(row) } })
+    }
+  }
+
   @Builder
   private MatchRow(row: MigrationRow) {
     if (this.fromMihon && row.state === 'idle') {
@@ -613,24 +1181,16 @@ export struct MangaMigrationPage {
     } else {
     GroupedListSection() {
       this.MatchComparison(row)
-      if (row.state === 'failed') {
-        ConciseListRow({ title: row.error ?? s('migration_failed'), wrapTitle: true, showChevron: false,
-          isEnabled: !this.committing,
-          actionButtonText: s('common_retry'), actionButtonAction: (): void => {
-            if (row.target !== undefined) void this.selectTarget(row.comic, row.target)
-            else if (this.fromMihon) this.searchManually(row)
-            else void this.match(row)
-          } })
-        if (this.provider.canVerify?.(row.errorSourceId ?? '')) {
-          ConciseListRow({ title: s('source_web_open'), isEnabled: !this.committing,
-            action: (): void => { this.verify(row) } })
-        }
+      if (!this.localAi() && row.state === 'failed' && !this.noMatchOnly(row)) {
+        this.FailureActions(row)
       }
       if (row.state === 'done') {
         ConciseListRow({ title: s('migration_done'), showChevron: false,
           subtitle: (row.unmatchedReadCount ?? 0) > 0
             ? this.provider.unmatchedNotice?.(row.unmatchedReadCount ?? 0) ??
               s('migration_unmatched_read').replace('%s', `${row.unmatchedReadCount}`) : '' })
+      } else if (this.localAi()) {
+        this.localActions(row)
       } else if (row.state === 'skipped') {
         ConciseListRow({ title: s('migration_skipped'), showChevron: false, isEnabled: !this.committing,
           actionButtonText: s('common_retry'), actionButtonAction: (): void => {
@@ -698,6 +1258,9 @@ export struct MangaMigrationPage {
     this.singleConfirmationShown = true
     this.getUIContext().getPromptAction().openCustomDialog(komaCustomDialogOptions({
       builder: () => { this.SingleConfirmation() },
+      onDidDisappear: (): void => {
+        if (this.active && this.mappingRow && this.mappingSheet.canOpen) this.mappingSheet.open()
+      },
       alignment: DialogAlignment.Center,
       autoCancel: true,
       onWillDismiss: (action: DismissDialogAction): void => {
@@ -740,6 +1303,7 @@ export struct MangaMigrationPage {
               if (this.rows[0].state === 'failed' && !this.committing) {
                 if (this.provider.canVerify?.(this.rows[0].errorSourceId ?? '')) {
                   Button(s('source_web_open'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+                    .fontColor(ThemeConstants.BRAND_PRIMARY)
                     .fontSize(ThemeConstants.FONT_SIZE_CAPTION).height(24)
                     .onClick((): void => { this.closeSingleConfirmation(); this.verify(this.rows[0]) })
                 }
@@ -756,13 +1320,18 @@ export struct MangaMigrationPage {
             }.width('100%').constraintSize({ minHeight: 24 })
             if (!hideTransferOptions) {
               Row({ space: ThemeConstants.SPACE_SM }) {
-                Checkbox({ name: 'migrationReadProgress' }).select(this.readProgress).enabled(!this.committing)
+                Checkbox({ name: 'migrationReadProgress' }).selectedColor(ThemeConstants.BRAND_PRIMARY)
+                  .select(this.readProgress).enabled(!this.committing)
                   .onChange((checked: boolean): void => { this.setReadProgress(checked) })
                 Text(s('migration_read_progress')).layoutWeight(1).fontColor(ThemeConstants.TEXT_PRIMARY)
                   .onClick((): void => { this.setReadProgress(!this.readProgress) })
               }.width('100%')
+              if (this.readProgress && this.rows[0].unmatched > 0 && this.rows[0].state === 'ready') {
+                this.mappingBanner(this.rows[0])
+              }
               Row({ space: ThemeConstants.SPACE_SM }) {
-                Checkbox({ name: 'migrationCategories' }).select(this.categories).enabled(!this.committing)
+                Checkbox({ name: 'migrationCategories' }).selectedColor(ThemeConstants.BRAND_PRIMARY)
+                  .select(this.categories).enabled(!this.committing)
                   .onChange((checked: boolean): void => { this.categories = checked })
                 Text(s('migration_categories')).layoutWeight(1).fontColor(ThemeConstants.TEXT_PRIMARY)
                   .onClick((): void => { if (!this.committing) this.categories = !this.categories })
@@ -789,10 +1358,13 @@ export struct MangaMigrationPage {
   @Builder
   private SingleActions() {
     KomaDialogTextAction({ label: s('migration_show_manga'), isEnabled: !this.committing,
+      fontColor: ThemeConstants.TEXT_SECONDARY, fontWeight: FontWeight.Normal,
       action: (): void => { const target = this.rows[0]?.target; if (target !== undefined) this.previewManga(target) } })
     KomaDialogTextAction({ label: s('migration_copy'), isEnabled: !this.committing && this.rows[0]?.state === 'ready',
+      fontColor: ThemeConstants.TEXT_SECONDARY, fontWeight: FontWeight.Normal,
       action: (): void => { void this.commit(true) } })
     KomaDialogTextAction({ label: s('migration_move'), isEnabled: !this.committing && this.rows[0]?.state === 'ready',
+      fontColor: ThemeConstants.BRAND_PRIMARY, fontWeight: FontWeight.Medium,
       action: (): void => { void this.commit(false) } })
   }
 
@@ -811,7 +1383,8 @@ export struct MangaMigrationPage {
     if (this.sourceLoading || this.sourceFailure) {
       PrivateLibraryState({ loading: this.sourceLoading, failure: this.sourceFailure })
     } else if (this.stage === 'search') {
-      SearchPage({ chrome: this.chrome.search, migrationSources: this.selectedSources, migrationCatalog: this.provider.catalog,
+      SearchPage({ chrome: this.chrome.search, aliasBook: this.aliasBook(this.rows[0]),
+        languageCode: this.aliasLanguage(), onOpenTextAi: this.onOpenTextAi, migrationSources: this.selectedSources, migrationCatalog: this.provider.catalog,
         onMigrationShelfResults: (query: string): CrossSearchSection | undefined => this.mihonShelfResults(query),
         automaticallyOpenWebChallenge: !this.fromMihon,
         libraryStore: this.libraryStore, libraryPersistenceService: this.persistence,
@@ -869,11 +1442,29 @@ export struct MangaMigrationPage {
       } else {
         if (!this.fromMihon) {
           ListItem() {
-            ConciseListRow({ title: s('migration_matching_progress')
-              .replace('%s', `${this.rows.filter((row: MigrationRow): boolean => row.state !== 'searching' && row.state !== 'idle').length}`)
-              .replace('%s', `${this.rows.length}`),
-              subtitle: s('migration_ready_progress').replace('%s', `${this.readyCount()}`)
-                .replace('%s', `${this.chrome.failedCount}`), showChevron: false })
+            if (this.localAi()) {
+              Column() {
+                GroupedListSection() {
+                  KomaChangingText({ value: s('migration_matching_progress')
+                    .replace('%s', String(this.rows.filter((row: MigrationRow): boolean =>
+                      row.state !== 'searching' && row.state !== 'idle').length)).replace('%s', String(this.rows.length)) +
+                    ' · ' + s('migration_ready_progress').replace('%s', String(this.readyCount()))
+                      .replace('%s', String(this.chrome.failedCount)),
+                    textSize: ThemeConstants.FONT_SIZE_BODY, weight: FontWeight.Medium,
+                    ink: ThemeConstants.TEXT_PRIMARY, lines: undefined })
+                    .width('100%').padding(ThemeConstants.SPACE_MD)
+                }
+                MigrationRevealSlot({ expanded: this.chrome.failedCount > 0 || this.aliasBusy,
+                  content: () => { this.aliasButton() } })
+                  .width('100%').clip(true)
+              }.width('100%')
+            } else {
+              ConciseListRow({ title: s('migration_matching_progress')
+                .replace('%s', `${this.rows.filter((row: MigrationRow): boolean => row.state !== 'searching' && row.state !== 'idle').length}`)
+                .replace('%s', `${this.rows.length}`),
+                subtitle: s('migration_ready_progress').replace('%s', `${this.readyCount()}`)
+                  .replace('%s', `${this.chrome.failedCount}`), showChevron: false })
+            }
           }
         }
         ForEach(this.rows, (row: MigrationRow) => {
@@ -886,6 +1477,14 @@ export struct MangaMigrationPage {
         }
       }
     }
+    }
+    if (this.localAi()) {
+      MigrationChapterMappingSheet({ presentation: this.mappingSheet, plan: this.mappingPlan,
+        title: this.mappingRow?.comic.title ?? '', approved: this.mappingRow?.approved,
+        onApply: (approved: Map<string, string>): void => {
+          if (this.mappingRow) this.mappingRow.approved = approved
+        },
+        onClosed: (settings: boolean): void => this.mappingClosed(settings) })
     }
     }.width('100%').height('100%')
   }

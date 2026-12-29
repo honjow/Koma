@@ -5,6 +5,9 @@ import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticatio
 import { appSourceCatalogFilters } from '../state/SourceCatalogFilterState'
 import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
 import { PrivateLibraryFailure, PrivateLibraryState } from '../components/PrivateLibraryState'
+import { TitleAliasInput } from '../readerTranslation/services/TitleAliasAiService'
+import { controlTransition } from '../components/ui/KomaChangingText'
+import { TitleAliasEmpty, TitleAliasRail, TitleAliasSearch } from '../components/TitleAliasSearch'
 import { KomaActionButton } from '../components/ui/KomaActionButton'
 import { appDeviceSync, DeviceSyncViewState } from '../deviceSync/DeviceSyncRuntime'
 import { SearchResultRow, SearchResultRowSource } from '../model/SearchResultRowSource'
@@ -95,6 +98,21 @@ export struct SearchPage {
   @Local private candidate?: SourceManga = undefined
   @Local private previewShown: boolean = false
   private coverCommitted: boolean = false
+  @Param aliasBook?: TitleAliasInput = undefined
+  @Param languageCode: string = ''
+  @Event onOpenTextAi: () => void = () => {}
+  @Local private aliases: TitleAliasSearch = new TitleAliasSearch()
+
+  @Monitor('chrome.aliasRequestSeq')
+  private toggleAliases(): void {
+    const book = this.aliasBook
+    const code = this.languageCode
+    if (!book) return
+    void this.aliases.toggle(this.getUIContext(), book, code, this.chrome,
+      (): boolean => this.routeActive && this.chrome.visible && this.languageCode === code &&
+        this.aliasBook?.title === book.title && this.aliasBook?.author === book.author, this.onOpenTextAi)
+  }
+
   @Param migrationCatalog?: MigrationCatalog = undefined
   @Param migrationSources: string[] | undefined = undefined
   @Event onMigrationShelfResults: (query: string) => CrossSearchSection | undefined = (_query: string) => undefined
@@ -201,7 +219,12 @@ export struct SearchPage {
 
   @Monitor('sections', 'migrationSources', 'chrome.resultsOnly', 'libraryRevision')
   private updateResultRows(): void {
-    this.resultRows.update(this.visibleSearchSections(), this.chrome.resultsOnly)
+    const sections = this.visibleSearchSections()
+    // One empty state for the whole search. Keep continuation, failure and
+    // authentication rows actionable, even with zero visible results.
+    const empty = this.aliasBook && sections.every((section: CrossSearchSection): boolean => !section.items.length)
+    this.resultRows.update(empty ? sections.filter((section: CrossSearchSection): boolean =>
+      section.state !== 'empty' || !!section.hasMore || !!section.authentication) : sections, this.chrome.resultsOnly)
     this.resultRowCount = this.resultRows.totalCount()
   }
 
@@ -272,10 +295,15 @@ export struct SearchPage {
   }
 
   aboutToReuse(): void {
+    if (this.aliasBook) {
+      this.aliases.cancel(this.chrome)
+      this.aliases.restore(this.aliasBook, this.languageCode, this.chrome)
+    }
     this.consumeChromeQuery()
   }
 
   aboutToDisappear(): void {
+    if (this.aliasBook) this.aliases.reset(this.chrome)
     this.filterMenu.close()
     this.invalidateWebChallenges()
     this.service?.cancelPendingSearch()
@@ -303,6 +331,7 @@ export struct SearchPage {
   @Monitor('chrome.visible', 'chrome.formRouteActive')
   private synchronizeWebChallengeVisibility(): void {
     if (!this.chrome.visible) {
+      if (this.aliasBook) this.aliases.cancel(this.chrome)
       if (!this.chrome.formRouteActive) this.invalidateWebChallenges()
     }
     else if (this.candidate !== undefined) this.previewShown = true
@@ -793,11 +822,13 @@ export struct SearchPage {
 
   @Monitor('chrome.queryChangeSeq')
   private onChromeQueryChanged(): void {
+    if (this.aliasBook && this.chrome.aliasLoading) this.aliases.cancel(this.chrome)
     this.consumeChromeQuery()
   }
 
   @Monitor('chrome.querySubmitSeq')
   private onChromeQuerySubmitted(): void {
+    if (this.aliasBook && this.chrome.aliasLoading) this.aliases.cancel(this.chrome)
     this.consumeChromeQuery()
   }
 
@@ -1652,6 +1683,18 @@ export struct SearchPage {
         floatingTabTailPadding: !this.serverShelf && this.migrationSources === undefined ? ThemeConstants.FLOATING_TAB_BAR_CLEARANCE : 0,
         reserveTitleBar: true,
       }) {
+          if (this.aliasBook && this.aliases.values.length > 0) {
+            ListItem() { TitleAliasRail({ chrome: this.chrome, search: this.aliases }) }
+              .padding(SEARCH_SIDE_PADDING).transition(controlTransition())
+          }
+          if (this.aliasBook && !this.loading && this.hasMeaningfulSearchQuery() &&
+            this.resultRowCount === 0 && this.totalResultCount() === 0 && this.feedbackText.length === 0) {
+            ListItem() {
+              TitleAliasEmpty({ title: s('search_empty_results_title'), chrome: this.chrome,
+                hint: this.matchMode !== DEFAULT_SEARCH_MATCH_MODE ? s('search_match_no_results_hint') : '',
+                request: (): void => this.toggleAliases() })
+            }.padding(SEARCH_SIDE_PADDING).transition(TransitionEffect.asymmetric(controlTransition(), TransitionEffect.IDENTITY))
+          }
           if (this.serverShelf || this.privateShelfAccess !== undefined) {
             ListItem() {
               Text(s('search_filter_label') + ': ' + s(this.serverShelf ? 'suwayomi_library' : 'library_private_shelf'))
@@ -1677,7 +1720,7 @@ export struct SearchPage {
             }
             .padding(SEARCH_SIDE_PADDING)
           }
-          if (!this.loading && this.hasMeaningfulSearchQuery() && this.resultRowCount === 0 && this.totalResultCount() === 0 && this.feedbackText.length === 0) {
+          if (!this.aliasBook && !this.loading && this.hasMeaningfulSearchQuery() && this.resultRowCount === 0 && this.totalResultCount() === 0 && this.feedbackText.length === 0) {
             ListItem() {
               this.EmptyResults()
             }

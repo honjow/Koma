@@ -1,5 +1,16 @@
 {
   "string": [
+    {"name": "text_ai_alias_romaji", "value": "Romaji"},
+    {"name": "text_ai_alias_english", "value": "English"},
+    {"name": "text_ai_alias_japanese", "value": "Japanese"},
+    {"name": "text_ai_alias_chinese", "value": "Chinese"},
+    {"name": "text_ai_alias_korean", "value": "Korean"},
+    {"name": "text_ai_alias_manual", "value": "Choose manually"},
+    {"name": "text_ai_alias_change", "value": "Change match"},
+    {"name": "text_ai_mapping_count", "value": "%s unmatched"},
+    {"name": "text_ai_mapping_adjust", "value": "Adjust"},
+    {"name": "text_ai_mapping_done", "value": "Applied %s matches"},
+    {"name": "text_ai_alias_try_another", "value": "Try another title above"},
     {"name": "text_ai_alias_generate", "value": "Generate multilingual aliases with AI"},
     {"name": "text_ai_alias_search", "value": "Search with AI aliases"},
     {"name": "text_ai_alias_loading", "value": "Generating multilingual aliases…"},

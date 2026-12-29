@@ -195,6 +195,7 @@ import { SuwayomiMigration } from '../viewmodel/SuwayomiMigration'
 import type { MangaMigrationProvider } from '../viewmodel/MangaMigrationProvider'
 import type { SuwayomiMigrationOrigin, SuwayomiMigrationRequest } from '../model/SuwayomiMigrationService'
 import { MigrationCommand } from '../state/MangaMigrationRouteChromeState'
+import { aliasAction } from '../components/TitleAliasSearch'
 import { MangaMigrationRouteParam, MangaMigrationSearchRouteParam } from '../common/RouterHelper'
 import { SOURCE_SEARCH_TITLE_BOTTOM_HEIGHT, SourceSearchTitleFieldContentBuilder } from '../components/SourceSearchTitleField'
 import { SOURCE_BROWSE_TITLE_BOTTOM_HEIGHT, SourceBrowseTitleFieldContentBuilder } from '../components/SourceBrowseTitleField'
@@ -6192,7 +6193,8 @@ struct Index {
   private MigrationSearchDestination(param: MangaMigrationSearchRouteParam) {
     HdsNavDestination() {
       SearchPage({ chrome: param.chrome, migrationSources: param.sourceIds, migrationCatalog: param.catalog,
-        onMigrationShelfResults: param.onShelfResults,
+        onMigrationShelfResults: param.onShelfResults, aliasBook: param.aliasBook,
+        languageCode: param.languageCode, onOpenTextAi: param.onOpenTextAi,
         automaticallyOpenWebChallenge: !param.fromMihon,
         libraryStore: this.libraryStore, libraryRevision: this.libraryRevision,
         libraryPersistenceService: this.ensureLibraryPersistenceService(),
@@ -6201,7 +6203,7 @@ struct Index {
         },
       })
     }
-    .titleBar(this.migrationSearchTitleBarOpts(param.chrome, param.fromMihon, true, (): void => {
+    .titleBar(this.migrationSearchTitleBarOpts(param.chrome, param.fromMihon, true, param.aliasBook !== undefined, (): void => {
       if (this.closeMigrationSearch(param)) param.onChooseSources()
     }))
     .dynamicHideTitleBar(this.compactDynamicHideTitleBar(false, false, param.chrome.searchFocused))
@@ -6456,6 +6458,7 @@ struct Index {
           chrome: RouterHelper.ensureMigrationRouteChrome(param as MangaMigrationRouteParam),
           libraryStore: this.libraryStore, persistence: this.ensureLibraryPersistenceService(),
           onBusyChanged: (busy: boolean): void => { (param as MangaMigrationRouteParam).committing = busy },
+          onOpenTextAi: (): void => { this.openSettingsPane('text-ai') },
           onOpenSearch: (search: MangaMigrationSearchRouteParam): void => {
             const top = this.appPathStack.getAllPathName().length - 1
             if (top >= 0 && this.appPathStack.getParamByIndex(top) === param) {
@@ -8905,7 +8908,7 @@ struct Index {
     }
   }
 
-  private migrationSearchTitleBarOpts(chrome: SearchRouteChromeState, fromMihon: boolean, enabled: boolean,
+  private migrationSearchTitleBarOpts(chrome: SearchRouteChromeState, fromMihon: boolean, enabled: boolean, aliases: boolean,
     onChooseSources: () => void): Record<string, Object> {
     const options = this.searchTitleBarOpts({ chrome }, true)
     const content = options['content'] as Record<string, Object>
@@ -8915,7 +8918,8 @@ struct Index {
     const itemContent: Record<string, Object> = { 'label': AppStrings.get('migration_choose_sources'),
       'icon': $r('sys.symbol.funnel'), 'isEnabled': enabled, 'action': onChooseSources }
     const item: Record<string, Object> = { 'content': itemContent }
-    content['menu'] = { 'value': [item], 'maxCount': 1 } as Record<string, Object>
+    content['menu'] = aliases ? { 'value': [aliasAction(chrome, enabled), item], 'maxCount': 2 } as Record<string, Object> :
+      { 'value': [item], 'maxCount': 1 } as Record<string, Object>
     return options
   }
 
@@ -8923,6 +8927,7 @@ struct Index {
     const chrome = RouterHelper.ensureMigrationRouteChrome(param)
     if (chrome.stage === 'search') {
       return this.migrationSearchTitleBarOpts(chrome.search, param.fromMihon === true, !chrome.busy,
+        param.provider.catalog === undefined && !param.fromMihon,
         (): void => { chrome.request('sources') })
     }
     const items: Record<string, Object>[] = []

@@ -62,17 +62,32 @@ test('page matching consumes similarity, source priority and the latest-chapter 
   assert.deepEqual(requested, ['a', 'b']); assert.equal(subject.row.state, 'ready')
 })
 
-test('retry-failed title action preserves ready, skipped and completed matches', async () => {
+function migrationSubject(services = {}) {
   const page = fs.readFileSync('entry/src/main/ets/pages/MangaMigrationPage.ets', 'utf8').replace('export struct MangaMigrationPage', 'export class MangaMigrationPage')
   const ast = ts.createSourceFile('migration.ts', page, ts.ScriptTarget.Latest, true)
   const owner = ast.statements.find(n => ts.isClassDeclaration(n) && n.name?.text === 'MangaMigrationPage')
-  const methods = owner.members.filter(n => ['handleTitleCommand', 'runMatches', 'updateRow', 'skip', 'readySelection', 'commit'].includes(n.name?.getText(ast)))
+  const methods = owner.members.filter(n => ['chapterSummary', 'handleTitleCommand', 'runMatches', 'updateRow', 'skip', 'readySelection', 'commit',
+    'stopAliases', 'retryAliases', 'matchAliases', 'aliasLanguage', 'localAi', 'inspect', 'refreshDraft'].includes(n.name?.getText(ast)))
     .map(n => n.getText(ast).replace(/@Monitor\([^\n]*\)\s*/, '')).join('\n')
   const js = ts.transpileModule('exports.Subject = class { ' + methods + ' }', {
     compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText
-  const exports = {}; new Function('exports', js)(exports)
+  const exports = {}
+  const deps = { controlFeedback: () => ({}), chooseMigrationCandidate: choose, latestMigrationChapter: latest,
+    textAiFailure: (ui, error) => { throw error }, ...services }
+  new Function('exports', ...Object.keys(deps), js)(exports, ...Object.values(deps))
+  return Object.assign(new exports.Subject(), { aliasRun: 0, provider: {},
+    getUIContext: () => ({ getHostContext() {}, animateTo: (_, change) => change() }) })
+}
+
+test('chapter summary keeps spaces breakable only around the separator', () => {
+  const strings = JSON.parse(fs.readFileSync('entry/src/main/resources/zh_CN/element/string.json', 'utf8')).string
+  const page = migrationSubject({ s: key => strings.find(entry => entry.name === key).value })
+  assert.equal(page.chapterSummary(125, 121), '125\u00a0章 · 最新\u00a0121\u00a0话')
+})
+
+test('retry-failed title action preserves ready, skipped and completed matches', async () => {
   const processed = [], retained = { id: 'chosen' }
-  const subject = Object.assign(new exports.Subject(), { active: true, stage: 'matches', matchingRun: 0,
+  const subject = Object.assign(migrationSubject(), { active: true, stage: 'matches', matchingRun: 0,
     prepared: new Map(), generations: new Map(), syncChrome() {}, committing: false, handledCommandSeq: 0, chrome: { commandSeq: 1, command: 'retryFailed', busy: false },
     rows: ['ready', 'failed', 'skipped', 'done'].map(state => ({ comic: { id: state }, state, target: retained })),
     match: async row => { processed.push(row.comic.id) } })
@@ -101,4 +116,62 @@ test('retry-failed title action preserves ready, skipped and completed matches',
   await subject.commit(true, accepted)
   assert.deepEqual(written, ['1'])
   assert.equal(subject.rows[1].state, 'ready')
+})
+
+test('alias retry packs only failures, uses the language code, ignores skipped work and waits for confirmation', async () => {
+  const batches = [], commits = [], ranks = []
+  const subject = migrationSubject({
+    TitleAliasAiService: { async generateBatch(_, books, hint) {
+      batches.push([books.length, hint])
+      if (batches.length === 1) subject.skip(subject.rows[2])
+      return books.map(book => book.title)
+    } },
+    rankAliasesForTarget: (book, code) => { ranks.push(code); return ['alias-' + book] },
+  })
+  Object.assign(subject, { active: true, stage: 'matches', readProgress: true, syncChrome() {}, onBusyChanged() {},
+    rows: Array.from({ length: 13 }, (_, i) => ({ comic: { id: String(i), title: String(i) }, state: i ? 'failed' : 'done' })),
+    prepared: new Map(), generations: new Map(), selected: () => [{ sourceId: 's', language: '英语', languageCode: 'en' }],
+    provider: { sourceId: () => 'old', search: async (_, alias) => ({ manga: [item(alias)] }),
+      prepare: async (comic, target) => ({ comic: { id: target.id, chapters: [] },
+        inspectReadPlan: () => ({ inspection: { unmatched: [{}] } }),
+        async commit(options, current, approved) { commits.push([comic.id, approved?.get('a')]); return {} } }) } })
+  await subject.retryAliases(subject.rows)
+  assert.deepEqual(batches, [[10, 'en'], [2, 'en']])
+  assert.deepEqual(ranks, Array(11).fill('en'))
+  assert.equal(subject.rows[2].state, 'skipped')
+  assert.equal(subject.rows[1].alias, 'alias-1')
+  assert.equal(subject.rows[1].unmatched, 1)
+  assert.equal(subject.readySelection().size, 11)
+  assert.deepEqual(commits, [])
+  subject.rows[1].approved = new Map([['a', 'x']])
+  await subject.commit(true)
+  assert.deepEqual(commits[0], ['1', 'x'])
+  assert.ok(commits.slice(1).every(([, value]) => value === undefined))
+  subject.rows[1].state = 'failed'
+  subject.provider.prepare = async () => { subject.stopAliases(); return { comic: {} } }
+  await subject.retryAliases([subject.rows[1]])
+  assert.equal(subject.rows[1].state, 'failed')
+  assert.equal(subject.aliasBusy, false)
+})
+
+test('a failed write preserves the approved draft for the same target only', async () => {
+  const approved = new Map([['a', 'b']])
+  const target = { sourceId: 'A', id: 't' }
+  const row = { comic: { id: '1' }, state: 'ready', target, approved }
+  const subject = Object.assign(migrationSubject(), { active: true, readProgress: true, rows: [row],
+    prepared: new Map([['1', { comic: { id: 't' }, async commit() { throw new Error('write failed') } }]]),
+    failureText: error => error.message, syncChrome() {}, onBusyChanged() {} })
+  await subject.commit(true)
+  assert.equal(row.state, 'failed')
+  subject.updateRow('1', { state: 'searching', target })
+  subject.updateRow('1', { state: 'ready', target: { ...target } })
+  assert.equal(row.approved, approved)
+  subject.prepared.set('1', { inspectReadPlan: () => ({
+    target: { chapters: [{ id: 'b' }] }, inspection: { unmatched: [{ id: 'a' }], occupiedTargetIds: new Set(['b']) }
+  }) })
+  subject.updateRow('1', { state: 'ready', target })
+  assert.equal(row.approved.size, 0)
+  row.approved = new Map([['a', 'b']])
+  subject.updateRow('1', { state: 'searching', target: { ...target, sourceId: 'B' } })
+  assert.equal(row.approved, undefined)
 })

@@ -24,7 +24,7 @@ export function textAiFailure(ui: UIContext, error: Error, openSettings: () => v
     return
   }
   const known = ['text_ai_load_failed', 'text_ai_changed', 'text_ai_too_few', 'text_ai_invalid_input', 'text_ai_invalid_response',
-    'text_ai_scope_empty', 'text_ai_copy_failed']
+    'text_ai_scope_empty', 'text_ai_copy_failed', 'text_ai_budget_exceeded']
   komaShowToast(ui, komaToastOptions({ message: AppStrings.get(known.includes(key) ? key : 'text_ai_failed') }))
 }
 

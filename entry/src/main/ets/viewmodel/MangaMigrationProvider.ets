@@ -1,3 +1,4 @@
+import type { PreparedReadInspection } from '../model/SourceMangaMigrationService'
 import type { MangaGridCoverOptions } from '../components/MangaGridItem'
 import type { SourceIdentityIconState } from '../components/ui/ConciseListRow'
 import type { Comic } from '../model/ComicModels'
@@ -15,6 +16,7 @@ export interface MigrationSource {
   displayName: string
   label: (locale: string) => string
   language: string
+  languageCode?: string
   adult?: boolean
   icon?: string
   artwork?: SourceIdentityIconState
@@ -29,7 +31,8 @@ export interface MigrationResult {
 export interface MigrationCandidate {
   comic: Comic
   original?: Comic
-  commit: (options: MangaMigrationOptions, current: () => boolean) => Promise<MigrationResult>
+  inspectReadPlan?: () => PreparedReadInspection
+  commit: (options: MangaMigrationOptions, current: () => boolean, approvedChapterMappings?: Map<string, string>) => Promise<MigrationResult>
 }
 
 // Optional catalogues supply only the search data. Global search, local
