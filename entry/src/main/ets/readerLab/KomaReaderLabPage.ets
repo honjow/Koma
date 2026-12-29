@@ -1,6 +1,6 @@
 import { komaBlurDisabled } from '../theme/KomaMaterial'
 import { KOMA_READER_STATUS_FONT_SIZE, KOMA_READER_STATUS_HEIGHT_VP, ReaderCornerIndicators } from './ReaderCornerIndicators'
-import { SourceCommentsSheet } from '../components/SourceCommentsSheet'
+import { SourceCommentsHost } from '../components/SourceCommentsSheet'
 import { SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
 import { hasSourceComments } from '../sourceRuntime/SourceCommentsService'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
@@ -65,7 +65,7 @@ import { ReaderMode, ReaderSessionConfig } from '../model/ReaderSessionStore'
 import { READER_RUNTIME_SHAPE_POLICY, ReaderImagePixelSize, readerPolicyRotatesPage, readerReadingShape } from '@reader-kit/core'
 import { readerSessionFormatForOpen } from '../model/ReaderLocalFormatProbe'
 import { ReaderSettingsContent } from '../components/ReaderSettingsContent'
-import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
+import { KomaModalScaffold } from '../components/KomaModalScaffold'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { AppStrings } from '../i18n/AppStrings'
 import { KomaReaderCatalogHost } from './KomaReaderCatalogHost'
@@ -258,6 +258,7 @@ export struct KomaReaderLabPage {
   @Event persistObserved: (position: ReaderObservedPosition, column: ReaderColumnMode) => void = () => {}
   @Event observeReadingPages: (work: string, chapter: string, pages: number[]) => void = () => {}
   @Event flushObserved: () => void = () => {}
+  @Event onOpenTextAi: () => void = () => {}
   @Event onOpenMangaDetail: (work: string) => void = () => {}
   @Event onInstallServerSource: (unit: ReaderUnitKey, current: () => boolean,
     managing: () => void) => Promise<boolean> = async () => false
@@ -1919,18 +1920,6 @@ export struct KomaReaderLabPage {
     this.commentsShown = true
   }
 
-  @Builder
-  private CommentsSheet() {
-    if (this.commentsTarget !== undefined) {
-      SourceCommentsSheet({
-        registry: appSourceRuntimeRegistry,
-        target: this.commentsTarget,
-        isVisible: () => this.commentsShown && this.routeActive && !this.readerClosed,
-        onClose: () => { this.commentsShown = false },
-      })
-    }
-  }
-
   private handleHostAction(id: string, source: ReaderUnitKey, navigation: number, index: number,
     imageTarget?: ReaderImageMenuTarget): void {
     if (id === 'copy_page_image' || id === 'set_page_cover') {
@@ -2493,11 +2482,9 @@ export struct KomaReaderLabPage {
     Column() {
       SourceAuthenticationSheetHost({ request: this.authentication, active: this.routeActive && this.labVisibility.foreground,
         onPresentedChanged: (shown: boolean) => { this.authenticationShown = shown } })
-      Column() {}.width(0).height(0)
-        .bindSheet($$this.commentsShown, this.CommentsSheet, komaModalSheetOptions({
-          height: SheetSize.LARGE, detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false,
-          enableOutsideInteractive: false, scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-        }))
+      SourceCommentsHost({ shown: this.commentsShown, registry: appSourceRuntimeRegistry, target: this.commentsTarget,
+        isVisible: () => this.commentsShown && this.routeActive && !this.readerClosed,
+        onClose: () => { this.commentsShown = false }, onOpenTextAi: this.onOpenTextAi })
       Column() {}.width(0).height(0)
         .bindSheet($$this.webChallengeShown, this.ReaderWebChallengeSheet, komaSheetOptions({
           detents: [SheetSize.LARGE], showClose: false,

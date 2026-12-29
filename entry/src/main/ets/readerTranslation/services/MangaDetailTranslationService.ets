@@ -48,30 +48,79 @@ export function parseDetailTranslation(raw: string, input: DetailTranslationInpu
   return result
 }
 
+/** @throws A digest failure must never alias a different work. */
+function cacheKey(sourceId: string, mangaId: string, data: DetailPayload, request: TextAiRequest): string {
+  // A different connection must never be credited with the preceding model's output.
+  const binding = request.settings
+  const hash = textAiHash([data.description, JSON.stringify(data.tags)])
+  return textAiHash([sourceId, mangaId, hash, data.targetLanguage, data.scope,
+    binding.sourceProfileId, binding.modelId, String(binding.sourceRevision ?? 0)])
+}
+
+// Keep link destinations on the device. Never turn a model-supplied URL into a tappable link.
+function maskLinks(text: string, links: string[]): string {
+  if (text.includes('KOMALINK_')) throw new Error('text_ai_invalid_input')
+  return text.replace(/https?:\/\/[^\s<>\])]+/gi, (url: string): string => {
+    links.push(url)
+    return 'KOMALINK_' + links.length + '_END'
+  })
+}
+
+function restoreLinks(text: string, links: string[]): string {
+  if (/https?:\/\//i.test(text)) throw new Error('text_ai_invalid_response')
+  let restored = text
+  for (let i = 0; i < links.length; i++) {
+    const marker = 'KOMALINK_' + (i + 1) + '_END'
+    if (restored.split(marker).length !== 2) throw new Error('text_ai_invalid_response')
+    restored = restored.split(marker).join(links[i])
+  }
+  return restored
+}
+
 export class MangaDetailTranslationService {
+  // The page lifecycle has access only to this local path. A miss cannot fall through to complete().
+  static async cached(context: common.UIAbilityContext, sourceId: string, mangaId: string,
+    input: DetailTranslationInput, options: TextAiRequestOptions = {}): Promise<DetailTranslation | undefined> {
+    const request = new TextAiRequest(context, options)
+    if (!request.settings.modelId || !request.settings.sourceProfileId) return undefined
+    const data = payload(input, request.language, request.settings.detailTranslateScope)
+    const raw = await TextAiTranslationCache.read(context, cacheKey(sourceId, mangaId, data, request))
+    request.check()
+    return raw ? parseDetailTranslation(raw, data) : undefined
+  }
+
   /** @throws Invalid content, unavailable digest, stale binding or provider failure rejects the action. */
   static async translate(context: common.UIAbilityContext, sourceId: string, mangaId: string,
-    input: DetailTranslationInput, options: TextAiRequestOptions = {}): Promise<DetailTranslation> {
+    input: DetailTranslationInput, options: TextAiRequestOptions = {}, force: boolean = false): Promise<DetailTranslation> {
     const request = new TextAiRequest(context, options)
     const data = payload(input, request.language, request.settings.detailTranslateScope)
-    const hash = textAiHash([data.description, JSON.stringify(data.tags)])
-    const key = textAiHash([sourceId, mangaId, hash, data.targetLanguage, data.scope])
-    let cached: DetailTranslation | undefined = undefined
-    try {
-      const raw = await TextAiTranslationCache.read(context, key)
-      if (raw) cached = parseDetailTranslation(raw, data)
-    } catch (_error) {
-      // A corrupt or evicted local entry is a miss on this explicit tap.
+    const key = cacheKey(sourceId, mangaId, data, request)
+    if (!request.settings.modelId || !request.settings.sourceProfileId) throw new Error('llm_binding_not_configured')
+    if (!force) {
+      let cached: DetailTranslation | undefined = undefined
+      try {
+        const raw = await TextAiTranslationCache.read(context, key)
+        if (raw) cached = parseDetailTranslation(raw, data)
+      } catch (_error) {
+        // A corrupt entry is a miss only on an explicit tap.
+      }
+      request.check()
+      if (cached) return cached
     }
-    request.check()
-    if (cached) return cached
+    const links: string[] = []
+    const wire = payload(data, data.targetLanguage, data.scope)
+    wire.description = maskLinks(data.description, links)
     const raw = await request.complete('Translate the nonempty description and given tags. Return ' +
       '{"description":"...","tags":{"original tag":"translation"}}. Omit absent fields. ' +
-      'Use original tag keys exactly. Omit uncertain tags. Never invent tags.', JSON.stringify(data))
+      'Keep Markdown and each KOMALINK_N_END token intact. Use original tag keys exactly. ' +
+      'Omit uncertain tags. Never invent tags.', JSON.stringify(wire))
     request.check()
     const result = parseDetailTranslation(raw, data)
+    if (result.description) result.description = restoreLinks(result.description, links)
+    const normalized = JSON.stringify(result)
+    parseDetailTranslation(normalized, data)
     try {
-      await TextAiTranslationCache.write(context, key, raw, request.cacheRevision)
+      await TextAiTranslationCache.write(context, key, normalized, request.cacheRevision)
     } catch (_error) {
       // Cache failures must not discard a completed translation.
     }

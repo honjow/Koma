@@ -24,7 +24,7 @@
   "title": "Koma 当前工作",
   "state": "应用开发与验证",
   "outcome": "查看应用问题、已验收范围和剩余工作。",
-  "updatedAt": "2026-12-29T09:41:31+08:00",
+  "updatedAt": "2026-12-29T11:54:10+08:00",
   "target": "/Users/honjow/git/Koma；共享阅读器依赖固定在third_party/reader-kit",
   "activeId": "LIBRARY_MODERN_SCROLL_JANK",
   "activity": "197、103、201 已对照书架分类和惯性滚动。本轮还处理了冷启动、存储统计和书源管理的整批计算，详见 #481。",
@@ -13047,9 +13047,9 @@
       "priority": "P3（后续增强）",
       "kind": "active",
       "progressPhase": "verification",
-      "status": "文本 AI 1A 隔离候选已接入设置、章节继承和详情评论服务，消费界面与实机验证留到 1B。长目录候选沿用 #511 阅读器，主机回放、签名构建及同签核对通过，真机由总管接续。237 在原候选上确认切换接口，冷启后主动分析成功。综合包保留原连接，取消连接菜单后正常返回，未再次分析。普通文本输入和其他 HTTP 400 原因待核。",
-      "updatedAt": "2026-12-29T09:41:31+08:00",
-      "stage": "文本 AI 1A 离线验证。原记录：v1.8.7 发版暂停，智谱修正已合入，长目录候选待真机核对",
+      "status": "文本 AI 1B 修订包在 237 核对浅深色详情圆钮、取消、原译切换与重译，评论翻页自动续译、途中关闭及独立讨论。原词搜索在前版核对。阅读器入口和楼内回复尚未实机核对。长目录候选沿用 #511 阅读器，主机回放、签名构建及同签核对通过，真机由总管接续。237 在原候选上确认切换接口，冷启后主动分析成功。综合包保留原连接，取消连接菜单后正常返回，未再次分析。普通文本输入和其他 HTTP 400 原因待核。",
+      "updatedAt": "2026-12-29T11:54:10+08:00",
+      "stage": "文本 AI 1B 修订候选已在 237 复拍，未提交。原记录：v1.8.7 发版暂停，智谱修正已合入，长目录候选待真机核对",
       "owner": "Root：入口与验收；DSH：模型请求",
       "dependencies": [],
       "relatedItems": [],
@@ -15876,6 +15876,31 @@
   "evidenceNote": "当前设备原件在Koma/.hvigor/outputs/user-flow-audit；下列旧清理证据仅为历史回查，不代表当前产品验收。",
   "excluded": "不新增工作树/源码副本/归档/报告/脚本，不做哈希核验，不擅改已定样式，不清用户数据。旧清理工时和目录数不换算产品完成度。",
   "timeline": [
+    {
+      "id": "text-ai-1b-follow-20261229",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "at": "2026-12-29T11:54:10+08:00",
+      "kind": "verification",
+      "title": "详情图标与评论自动续译",
+      "detail": "用户看图后取消详情文字胶囊、译文提示行和手动翻译新增。离线核对分页及回复串行续译、取消重开、讨论并行和失败停止。237 首轮实拍发现隐私副标题沿用旧文案，六语言同步修正后重新验签覆盖，复核浅深色翻译、讨论及设置。原配置保留，已恢复设备。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        "scripts/test_chapter_order_model_service.cjs"
+      ]
+    },
+    {
+      "id": "text-ai-1b-20261229",
+      "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",
+      "at": "2026-12-29T11:00:51+08:00",
+      "kind": "verification",
+      "title": "详情原位翻译与原站评论讨论要点",
+      "detail": "237 覆盖同签候选，保留原章节独立连接。修复 Markdown 切换后正文滞留。手动翻译新增前后对照及未配置引导已核对。请求次数用离线网络替身验证。",
+      "evidence": [
+        "docs/plans/active/ai-capabilities.md",
+        "scripts/test_chapter_order_model_service.cjs",
+        "scripts/test_manga_synopsis.cjs"
+      ]
+    },
     {
       "id": "text-ai-1a-20261229",
       "itemId": "LLM_SOURCE_MANGA_RULE_ASSISTANCE",

@@ -105,7 +105,7 @@ export struct ChapterOrderSettingsContent {
       this.failure = ''
       return true
     } catch (_error) {
-      this.failure = 'chapter_order_settings_save_failed'
+      this.failure = this.defaultModel ? 'text_ai_save_failed' : 'chapter_order_settings_save_failed'
       return false
     }
   }

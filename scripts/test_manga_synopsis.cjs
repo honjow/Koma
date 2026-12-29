@@ -35,22 +35,27 @@ test('native synopsis keeps nested links, emphasis and quotes without executing 
   assert(quote.some(span => span.text === '原站' && span.bold && span.italic && span.quote && span.url === address))
   assert(quote.some(span => span.text === '第二行' && span.quote))
   assert(quote.some(span => span.text === '後段' && !span.quote))
+  const original = MarkdownSynopsis.spans('[Read](https://example.org/a)')
+  const translated = MarkdownSynopsis.spans('[阅读](https://example.org/a)')
+  const refreshed = MarkdownSynopsis.spans('[阅读](https://example.org/b)')
+  assert.notEqual(original[0].key, translated[0].key)
+  assert.notEqual(translated[0].key, refreshed[0].key)
+  assert.equal(translated[0].url, original[0].url)
   const refused = MarkdownSynopsis.spans('[危险](javascript:evil)')
   assert.equal(refused[0].url, '')
   assert.deepEqual(MarkdownSynopsis.spans('普通简介\n\n第二段'), [])
 })
 
 test('synopsis expansion immediately follows its comic and persists both toggles', async () => {
-  const local = new Map()
-  let disk = new Map()
+  // 6e1bd9a98 moved the backing store to keyed RDB records. Preserve the immediate
+  // read and both persistence assertions, including deletion on collapse.
+  const disk = new Map()
   const store = {
-    getSync: (key, fallback) => local.get(key) ?? fallback,
-    putSync: (key, value) => local.set(key, value),
-    deleteSync: key => local.delete(key),
-    flush: async () => { disk = new Map(local) },
+    get: key => disk.has(key) ? JSON.stringify(disk.get(key)) : undefined,
+    put: (key, value) => value === undefined ? disk.delete(key) : disk.set(key, JSON.parse(value)),
   }
   const { MangaSynopsisPreferences } = load('model/MangaSynopsisPreferences', {
-    '@kit.ArkData': { preferences: { getPreferencesSync: () => store } },
+    './MigratedPreferenceRecords': { synopsisRecords: { prepared: () => store, prepare: async () => store } },
   })
   const context = {}
   assert.equal(MangaSynopsisPreferences.isExpanded(context, 'first'), false)

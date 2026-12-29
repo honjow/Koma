@@ -1652,7 +1652,9 @@ function textFixture() {
     networkState.response = { responseCode: 200, result: JSON.stringify({ choices: [{ message: { content } }] }) }
   }
   const wire = () => JSON.parse(networkState.requests.at(-1).options.extraData)
-  return { files, context, cache, detail, comments, settings, chapter, source, prefs, reply, wire }
+  const detailUi = load('DetailTranslationSession')
+  const commentUi = load('CommentTranslationSession')
+  return { files, context, cache, detail, comments, settings, chapter, source, prefs, reply, wire, detailUi, commentUi }
 }
 
 test('text AI: v1 inheritance, independent overrides, two revision guards and damaged files', () => {
@@ -1708,6 +1710,24 @@ test('text AI: v1 inheritance, independent overrides, two revision guards and da
   chapter.save(context, { ...chapter.load(context), useDefaultTextModel: false })
   assert.deepEqual(chapter.resolveEffectiveBinding(context), old)
   assert(!chapter.isCurrent(context, old, next))
+})
+
+test('text AI: a single complete JSON fence survives a cache round trip without relaxing validation', async () => {
+  const { context, detail, settings, prefs, reply } = textFixture()
+  settings.save(context, prefs)
+  const run = description => detail.translate(context, 's', 'm', { description, tags: ['tag'] })
+  const fence = body => '```json\r\n' + body + '\r\n```'
+  const good = fence('{"description":"ok"}')
+  reply(good)
+  assert.equal((await run('first')).description, 'ok')
+  assert.equal((await run('first')).description, 'ok')
+  assert.equal(networkState.requests.length, 1)
+  for (const bad of ['before' + good, good + 'after', fence(good), good + good, good.slice(0, -1),
+    fence('{"description":"x","tags":{"tag":"a","t\\u0061g":"b"}}'),
+    fence('{"description":"x","extra":false}'), fence(JSON.stringify({ description: 'x'.repeat(24001) }))]) {
+    reply(bad)
+    await assert.rejects(run('second'), /invalid_response/)
+  }
 })
 
 test('text AI: detail allowlist, strict output, original tags, invalidation and local LRU', async () => {
@@ -1766,6 +1786,49 @@ test('text AI: detail allowlist, strict output, original tags, invalidation and 
   assert.equal((await cache.stat(context)).bytes, 0)
 })
 
+test('text AI: detail lifecycle, link privacy, original tag identity, force and cancellation', async () => {
+  const { context, settings, prefs, reply, wire, detailUi } = textFixture()
+  settings.save(context, prefs)
+  const session = new detailUi.DetailTranslationSession()
+  const data = { description: '[Read](https://example.org/book)', tags: ['A', 'B'] }
+  let view
+  const act = (action, id = 'm') => session.update(context, 's', id, data, action, v => { view = v }, () => true)
+  await act('open')
+  assert.equal(networkState.requests.length, 0)
+  reply({ description: '[读](KOMALINK_1_END)', tags: { B: '乙', A: '甲' } })
+  await act('tap')
+  assert(!wire().messages[1].content.includes('example.org'))
+  assert.equal(view.result.description, '[读](https://example.org/book)')
+  assert.deepEqual(data.tags.map(tag => detailUi.detailTag(tag, view)), [{ original: 'A', label: '甲' }, { original: 'B', label: '乙' }])
+  const off = act('tap')
+  assert.equal(data.tags.map(tag => detailUi.detailTag(tag, view))[1].label, 'B')
+  await off
+  const on = act('tap')
+  assert(view.showing)
+  await on
+  await act('open', 'other')
+  assert(!view.result)
+  await act('open')
+  assert(view.showing)
+  assert.equal(networkState.requests.length, 1)
+  reply({ description: '[新](KOMALINK_1_END)' })
+  await act('refresh')
+  assert.equal(view.result.description, '[新](https://example.org/book)')
+  assert.equal(networkState.requests.length, 2)
+  const late = act('refresh')
+  assert(view.loading)
+  await act('tap')
+  await late
+  assert(!view.loading && !view.showing)
+  const stale = act('refresh')
+  await act('open', 'next')
+  await stale
+  assert(!view.result)
+  settings.save(context, { ...prefs, targetLanguage: 'ja' })
+  await act('open')
+  assert(!view.result)
+})
+
 test('text AI: comment IDs, partial memory hits, visible-only summary, bounds and spoiler separation', async () => {
   const { context, cache, comments, settings, prefs, reply, wire } = textFixture()
   settings.save(context, prefs)
@@ -1809,6 +1872,164 @@ test('text AI: comment IDs, partial memory hits, visible-only summary, bounds an
   reply(points)
   assert.deepEqual(await summarize(lines), points)
   assert.deepEqual(JSON.parse(wire().messages[1].content), lines)
+})
+
+test('text AI: expanded replies, mixed single and batch, automatic paging and cached title toggles', async () => {
+  const { context, settings, prefs, reply, comments, commentUi, wire } = textFixture()
+  settings.save(context, prefs)
+  const location = { sourceId: 'source', mangaId: 'm', chapterId: '' }
+  const rows = []
+  const append = (id, content, parent = '', deleted = false) =>
+    commentUi.appendCommentText(rows, { id, author: 'private', content, deleted }, parent)
+  append('1', 'first')
+  append('1', 'reply', '1')
+  append('2', 'deleted', '', true)
+  append('3', '  ')
+  append('4', 'last')
+  assert.deepEqual(rows.map(row => row.content), ['first', 'reply', 'last'])
+  assert.notEqual(rows[0].id, rows[1].id)
+  let state
+  const failures = []
+  const queue = new commentUi.CommentTranslationQueue({
+    visible: () => true, rows: () => rows,
+    publish: view => { state = view }, failure: error => failures.push(error.message),
+    translate: async (batch, options) => {
+      reply({ items: batch.map(r => ({ id: r.id, text: '译' + r.content })).reverse() })
+      const items = await comments.translate(context, location, batch, options)
+      assert.deepEqual(JSON.parse(wire().messages[1].content), batch)
+      return items
+    }
+  })
+  await queue.resume()
+  assert.equal(networkState.requests.length, 0)
+  await queue.single(rows[1].id)
+  assert.equal(state.text(rows[1].id, 'reply'), '译reply')
+  await queue.single(rows[1].id)
+  assert.equal(state.text(rows[1].id, 'reply'), 'reply')
+  await queue.resume()
+  assert.equal(state.showing, false)
+  assert.equal(networkState.requests.length, 1)
+  await queue.toggleAll()
+  assert.equal(state.text(rows[0].id, 'first'), '译first')
+  assert.equal(state.text(rows[1].id, 'reply'), '译reply')
+  // The revised 1B decision grants continuation only while the title toggle is on.
+  append('5', 'page 2')
+  await queue.resume()
+  assert.deepEqual(state.missing(rows), [])
+  assert.equal(networkState.requests.length, 3)
+  await queue.toggleAll()
+  assert.equal(state.text(rows[0].id, 'first'), 'first')
+  for (let n = 0; n < 21; n++) append('other' + n, 'text')
+  append('1', 'later reply', '5')
+  await queue.resume()
+  assert.equal(networkState.requests.length, 3)
+  const enabled = queue.toggleAll()
+  assert.equal(state.text(rows[0].id, 'first'), '译first')
+  await enabled
+  assert.deepEqual(state.missing(rows), [])
+  assert.equal(networkState.requests.length, 5)
+  assert.equal(JSON.parse(wire().messages[1].content).length, 2)
+  append('2', 'expanded reply', '5')
+  await queue.resume()
+  assert.equal(state.text(rows.at(-1).id, ''), '译expanded reply')
+  assert.equal(networkState.requests.length, 6)
+  await queue.toggleAll()
+  await queue.toggleAll()
+  assert.equal(networkState.requests.length, 6)
+  assert.equal(commentUi.commentBatch([{ content: 'a'.repeat(12000) }, rows[0]], 20, 12000).length, 1)
+  assert.deepEqual(failures, [])
+})
+
+test('text AI: one worker follows changes during a batch, cancellation leaves discussion live', async () => {
+  const { commentUi, comments, settings, context, prefs, reply } = textFixture()
+  settings.save(context, prefs)
+  const rows = Array.from({ length: 21 }, (_, i) => ({ id: String(i), content: 'row' + i }))
+  const pending = [], errors = []
+  let view, cancelled = 0, busy = 0, peak = 0
+  const queue = new commentUi.CommentTranslationQueue({
+    visible: () => true, rows: () => rows,
+    publish: state => { view = state }, failure: error => errors.push(error.message),
+    translate: (batch, options) => new Promise(resolve => {
+      peak = Math.max(peak, ++busy)
+      options.registerCancel(() => cancelled++)
+      pending.push(() => {
+        busy--
+        resolve(batch.map(row => ({ id: row.id, text: 'translated' })))
+      })
+    })
+  })
+  const work = queue.toggleAll()
+  rows.push({ id: 'reply', content: 'hello' })
+  await queue.resume()
+  assert.equal(pending.length, 1)
+  pending.shift()()
+  await Promise.resolve()
+  assert.equal(view.missing(rows).length, 2)
+  const discussion = new commentUi.CommentAiTask()
+  const opts = discussion.begin(() => true)
+  const points = { sentiment: 'ok', highlights: ['one'], cautions: [], spoilerMentions: [] }
+  reply(points)
+  const summary = comments.summarize(context, ['one', 'two', 'three'], opts)
+  await queue.toggleAll()
+  assert.equal(cancelled, 1)
+  assert.equal(view.showing, false)
+  assert.equal(view.text('0', 'original'), 'original')
+  assert.deepEqual(await summary, points)
+  assert.equal(opts.current(), true)
+  await queue.toggleAll()
+  assert.equal(view.text('0', 'original'), 'translated')
+  assert.equal(pending.length, 1)
+  pending.shift()()
+  await Promise.resolve()
+  assert.equal(view.has('reply'), false)
+  await queue.single('0')
+  assert.equal(view.text('0', 'original'), 'original')
+  discussion.stop()
+  assert.equal(opts.current(), false)
+  pending.shift()()
+  await work
+  assert.equal(peak, 1)
+  assert.equal(view.has('reply'), true)
+  assert.equal(view.text('0', 'original'), 'original')
+  assert.deepEqual(errors, [])
+})
+
+test('text AI: bad responses, credentials, oversized rows and later batch failures stop without retries', async () => {
+  const { commentUi } = textFixture()
+  for (const cause of ['empty', 'oversize', 'http_401', 'http_429', 'network']) {
+    const rows = [{ id: '0', content: cause === 'oversize' ? 'x'.repeat(12001) : 'x' }]
+    const failures = []
+    let count = 0, view, recover = false
+    const later = ['network', 'http_429'].includes(cause)
+    if (later) rows.push({ id: '1', content: 'y'.repeat(12000) })
+    if (cause === 'oversize') rows.push({ id: 'short', content: 'short' })
+    const queue = new commentUi.CommentTranslationQueue({
+      visible: () => true, rows: () => rows,
+      publish: state => { view = state }, failure: error => failures.push(error.message),
+      translate: async batch => {
+        count++
+        if (recover) return batch.map(r => ({ id: r.id, text: 'recovered' }))
+        if (cause === 'empty' && count === 1) return []
+        if (later && count === 1) return [{ id: '0', text: 'done' }]
+        throw new Error(cause)
+      }
+    })
+    await queue.toggleAll()
+    assert.equal(view.showing, later)
+    rows.push({ id: 'extra', content: 'new' })
+    await queue.resume()
+    await queue.resume()
+    assert.equal(count, cause === 'oversize' ? 0 : later ? 2 : 1)
+    assert.deepEqual(failures, [cause === 'empty' ? 'text_ai_invalid_response' :
+      cause === 'oversize' ? 'text_ai_invalid_input' : cause])
+    if (later) {
+      recover = true
+      await queue.toggleAll()
+      await queue.toggleAll()
+      assert.equal(view.text('1', ''), 'recovered')
+      assert.equal(failures.length, 1)
+    }
+  }
 })
 
 test('text AI: stale completion, cancellation and cleared cache never publish', async () => {

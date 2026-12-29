@@ -84,11 +84,14 @@ export function strictText(value: Object, limit: number): string {
 export function strictResponse(raw: string, keys: string[]): Record<string, Object> {
   if (raw.length > 65536) throw new Error('text_ai_invalid_response')
   try {
-    const parsed = strictRecord(JSON.parse(raw) as Object, keys)
+    // Unwrap one complete document only. Validate duplicates on the same text as JSON.parse.
+    const fence = /^```(?:json)?[ \t]*\r?\n([\s\S]+?)\r?\n```$/i.exec(raw.trim())
+    const document = fence === null ? raw : fence[1]
+    const parsed = strictRecord(JSON.parse(document) as Object, keys)
     // JSON.parse keeps the last duplicate. Check object keys after syntax validation,
     // including escape-equivalent IDs, so an earlier unknown ID cannot disappear.
     const stack: Set<string>[] = []
-    const tokens = raw.match(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/g) ?? []
+    const tokens = document.match(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/g) ?? []
     for (const token of tokens) {
       if (token === '{') stack.push(new Set<string>())
       else if (token === '}') stack.pop()

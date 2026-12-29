@@ -5,7 +5,9 @@ import { mangaDetailEntryPerformance } from '../navigation/MangaDetailEntryPerfo
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
 import { MangaDetailTransitionCoordinator } from '../navigation/MangaDetailTransitionCoordinator'
-import { SourceCommentsSheet } from '../components/SourceCommentsSheet'
+import { DetailTranslationSession, DetailTranslationView } from '../readerTranslation/services/DetailTranslationSession'
+import { textAiFailure } from '../components/TextAiActions'
+import { SourceCommentsHost } from '../components/SourceCommentsSheet'
 import { SourceCommentScope, SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
 import { hasSourceComments } from '../sourceRuntime/SourceCommentsService'
 import { SourceAuthenticationSheetHost } from '../components/SourceAuthenticationSheetHost'
@@ -569,6 +571,10 @@ export struct MangaDetailPage {
   @Param sourceRegistry: SourceRuntimeRegistry = new SourceRuntimeRegistry()
   @Param chrome: MangaDetailRouteChromeState = new MangaDetailRouteChromeState()
   @Event onBack: () => void = () => {}
+  @Event onOpenTextAi: () => void = () => {}
+  private textSession: DetailTranslationSession = new DetailTranslationSession()
+  @Local private textView: DetailTranslationView = { loading: false, showing: false, model: '' }
+
   @Event onOpenChapterOrder: (route: ChapterOrderWorkbenchRoute) => void = () => {}
   @Event onOpenSuwayomi: (target: SuwayomiRoute) => void = () => {}
   @Event onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => void =
@@ -999,6 +1005,7 @@ export struct MangaDetailPage {
     }
     this.syncTitleActions()
     this.loadInitialDetailWhenVisible()
+    this.syncTextTranslation()
     this.unsubscribeTrackingMappings = this.trackingStore().subscribeMappings(() => {
       void this.refreshTrackingAvailability()
     })
@@ -1161,6 +1168,7 @@ export struct MangaDetailPage {
   }
 
   aboutToDisappear(): void {
+    this.textSession.leave()
     this.closeLocalMetadataDialog?.()
     this.chrome.suwayomi?.dispose()
     this.chrome.suwayomi = undefined
@@ -4590,6 +4598,41 @@ export struct MangaDetailPage {
     }
   }
 
+  @Monitor('manga', 'chrome.visible', 'languageState.effectiveLocale')
+  private syncTextTranslation(): void {
+    if (!this.chrome.visible || !this.manga) {
+      this.textSession.leave()
+      return
+    }
+    this.updateTextTranslation('open')
+  }
+
+  private updateTextTranslation(action: 'open' | 'tap' | 'refresh'): void {
+    const manga = this.manga
+    if (!this.chrome.visible || !manga) return
+    const description = manga.description ?? ''
+    const tags = manga.tags?.slice() ?? []
+    if (!description.trim() && !tags.length) {
+      this.textSession.leave()
+      this.textView = { loading: false, showing: false, model: '' }
+      return
+    }
+    const source = manga.sourceId ?? this.params.sourceId ?? ''
+    const id = manga.sourceImageId || manga.id || this.currentComicId()
+    const active = (): boolean => {
+      const now = this.manga
+      return this.chrome.visible && now !== undefined && (now.sourceId ?? this.params.sourceId ?? '') === source &&
+        (now.sourceImageId || now.id || this.currentComicId()) === id && (now.description ?? '') === description &&
+        JSON.stringify(now.tags ?? []) === JSON.stringify(tags)
+    }
+    void this.textSession.update(this.getUIContext().getHostContext() as common.UIAbilityContext,
+      source, id, { description: description, tags: tags }, action,
+      (view: DetailTranslationView): void => { this.textView = view }, active)
+      .catch((error: Error): void => {
+        if (action !== 'open' && active()) textAiFailure(this.getUIContext(), error, this.onOpenTextAi)
+      })
+  }
+
   private sourceCommentsAvailable(scope: SourceCommentScope): boolean {
     const manga = this.manga
     return manga !== undefined && manga.sourceId !== undefined && (manga.sourceImageId?.length ?? 0) > 0 &&
@@ -4603,18 +4646,6 @@ export struct MangaDetailPage {
     this.commentsTarget = { sourceId: manga.sourceId, mangaId: manga.sourceImageId,
       chapterId, subtitle: title || manga.title }
     this.commentsShown = true
-  }
-
-  @Builder
-  private CommentsSheet() {
-    if (this.commentsTarget !== undefined) {
-      SourceCommentsSheet({
-        registry: this.sourceRegistry,
-        target: this.commentsTarget,
-        isVisible: () => this.commentsShown && this.chrome.visible,
-        onClose: () => { this.commentsShown = false },
-      })
-    }
   }
 
   // The approved Suwayomi row keeps both downloads visible, then tracking,
@@ -5646,7 +5677,10 @@ export struct MangaDetailPage {
             expandOnlyWhenOverflow: true })
         }
         MangaDescriptionSection({
-          description: this.manga.description,
+          description: this.textView.showing ? this.textView.result?.description ?? this.manga.description :
+            this.manga.description,
+          translation: this.manga.description?.trim() ? this.textView : undefined,
+          onTranslate: (refresh: boolean) => this.updateTextTranslation(refresh ? 'refresh' : 'tap'),
           formatSynopsis: true,
           synopsisComicId: this.currentComicId(),
           onLinkClick: (url: string) => { this.openMangaExternalLink(url) },
@@ -5659,6 +5693,9 @@ export struct MangaDetailPage {
     } else if (this.manga !== undefined && (this.detailBodyReady || this.usesDetailPanes) &&
       this.shouldRenderDetailMetadata()) {
       MangaTagsSection({
+        useHeading: !this.manga.description?.trim() && (this.manga.tags?.length ?? 0) > 0,
+        translation: this.textView,
+        onTranslate: (refresh: boolean) => this.updateTextTranslation(refresh ? 'refresh' : 'tap'),
         tags: this.manga.tags === undefined ? [] : this.manga.tags,
         onTagClick: (tag: string) => {
           RouterHelper.openSearch({ query: tag })
@@ -6187,11 +6224,9 @@ export struct MangaDetailPage {
           } }) {
           this.TrackingSheet()
         }
-        Column() {}.width(0).height(0)
-          .bindSheet($$this.commentsShown, this.CommentsSheet, komaModalSheetOptions({
-            height: SheetSize.LARGE, detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false,
-            enableOutsideInteractive: false, scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-          }))
+        SourceCommentsHost({ shown: this.commentsShown, registry: this.sourceRegistry, target: this.commentsTarget,
+          isVisible: () => this.commentsShown && this.chrome.visible,
+          onClose: () => { this.commentsShown = false }, onOpenTextAi: this.onOpenTextAi })
         Column() {}.width(0).height(0)
           .bindSheet($$this.coverEnhancementShown, this.CoverEnhancement, komaModalSheetOptions({
             height: SheetSize.FIT_CONTENT, detents: [this.coverEnhancementHeight(), SheetSize.LARGE],

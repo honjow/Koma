@@ -26,7 +26,10 @@ export class MarkdownSynopsis {
   private static add(spans: MarkdownInline[], text: string, style: SynopsisStyle): void {
     if (text.length === 0) return
     const span = new MarkdownInline()
-    span.key = 'synopsis_' + spans.length
+    // Native Span builders retain both text and link handlers for the same key.
+    // Original and translated paragraphs can have identical positions and different destinations.
+    span.key = JSON.stringify([String(spans.length), text, style.url ?? '', String(!!style.bold),
+      String(!!style.italic), String(!!style.code), String(!!style.strike), String(!!style.quote)])
     span.text = text
     span.bold = style.bold ?? false
     span.italic = style.italic ?? false

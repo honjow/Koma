@@ -5934,6 +5934,7 @@ struct Index {
   @Builder
   private ReaderDestination() {
     KomaReaderLabPage({
+        onOpenTextAi: (): void => { this.openSettingsPane('text-ai') },
         request: this.sharedReaderRequest,
         productionEntry: true,
         inputLocked: this.continuationRuntime.continuedAway,
@@ -6248,6 +6249,7 @@ struct Index {
       .hideTitleBar(true)
     } else if (name === 'ReaderLab') {
       KomaReaderLabPage({ request: param as ReaderLabRequest,
+        onOpenTextAi: (): void => { this.openSettingsPane('text-ai') },
         catalogHost: this.createReaderLabCatalogHost(),
         readInitialColumn: (work: string, unit: string): 'odd_left' | 'even_left' => {
           return this.readReaderLabInitialColumn(work, unit)
@@ -6317,6 +6319,7 @@ struct Index {
               .transition(TransitionEffect.IDENTITY)
           }
           MangaDetailPage({
+            onOpenTextAi: (): void => { this.openSettingsPane('text-ai') },
             onRelinkLocalArchive: (comic: Comic) => this.relinkLocalArchive(comic),
             params: param as MangaDetailRouteParam,
             readerBackdropColor: sourceBackdropColor(this.getUIContext(),

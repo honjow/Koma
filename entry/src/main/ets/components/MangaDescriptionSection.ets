@@ -6,6 +6,8 @@ import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaActionButton } from './ui/KomaActionButton'
 import { MangaDetailSectionTitle } from './MangaDetailHeader'
+import { TextAiHeading, TextAiRefresh } from './TextAiActions'
+import { DetailTranslationView } from '../readerTranslation/services/DetailTranslationSession'
 import { MarkdownQuotedSynopsis, MarkdownSpans } from './MarkdownContent'
 import { MarkdownInline } from '../parser/MarkdownDocument'
 import { MarkdownSynopsis } from '../parser/MarkdownSynopsis'
@@ -22,6 +24,8 @@ export struct MangaDescriptionSection {
   @Param formatSynopsis: boolean = false
   @Param synopsisComicId: string = ''
   @Event onLinkClick: (url: string) => void = (_url: string) => {}
+  @Param translation?: DetailTranslationView = undefined
+  @Event onTranslate: (refresh: boolean) => void = () => {}
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private expanded: boolean = false
   @Local private overflowsPreview: boolean = false
@@ -82,50 +86,69 @@ export struct MangaDescriptionSection {
     return this.expanded ? s('common_collapse') : s('common_expand')
   }
 
+  @Builder
+  private SynopsisBody() {
+    if (this.hasQuotedSynopsis) {
+      MarkdownQuotedSynopsis({ segments: this.synopsisSpans, expanded: this.expanded, onLinkClick: this.onLinkClick })
+    } else {
+      Text(this.synopsisSpans.length > 0 ? undefined :
+        (this.hasDescription() ? this.normalizedDescription() : s('manga_detail_description_empty'))) {
+        if (this.synopsisSpans.length > 0) {
+          MarkdownSpans(this.synopsisSpans, ThemeConstants.TEXT_PRIMARY, false, this.onLinkClick, false)
+        }
+      }
+        .width('100%')
+        .fontSize(ThemeConstants.FONT_SIZE_BODY)
+        .lineHeight(ThemeConstants.LINE_HEIGHT_TITLE)
+        .fontColor(this.hasDescription() ? ThemeConstants.TEXT_PRIMARY : ThemeConstants.TEXT_SECONDARY)
+        // Expanded source descriptions must include their trailing aliases.
+        // Keep the existing three-line collapsed preview and empty placeholder.
+        .maxLines(this.expanded ? undefined : (this.hasDescription() ? 3 : 20))
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .copyOption(this.formatSynopsis && this.hasDescription() ? CopyOptions.LocalDevice : CopyOptions.None)
+        .animation({ duration: 180, curve: Curve.EaseInOut })
+        .onAreaChange((_oldArea: Area, area: Area) => {
+          this.contentWidth = Number(area.width)
+          this.measurePreviewOverflow()
+        })
+    }
+  }
+
   build() {
     Column({ space: ThemeConstants.SPACE_MD }) {
-      MangaDetailSectionTitle(s(this.titleKey))
-
-      if (this.hasQuotedSynopsis) {
-        MarkdownQuotedSynopsis({ segments: this.synopsisSpans, expanded: this.expanded, onLinkClick: this.onLinkClick })
+      if (this.translation) {
+        TextAiHeading({ title: s(this.titleKey), view: this.translation, action: () => this.onTranslate(false) })
       } else {
-        Text(this.synopsisSpans.length > 0 ? undefined :
-          (this.hasDescription() ? this.normalizedDescription() : s('manga_detail_description_empty'))) {
-          if (this.synopsisSpans.length > 0) {
-            MarkdownSpans(this.synopsisSpans, ThemeConstants.TEXT_PRIMARY, false, this.onLinkClick, false)
-          }
-        }
-          .width('100%')
-          .fontSize(ThemeConstants.FONT_SIZE_BODY)
-          .lineHeight(ThemeConstants.LINE_HEIGHT_TITLE)
-          .fontColor(this.hasDescription() ? ThemeConstants.TEXT_PRIMARY : ThemeConstants.TEXT_SECONDARY)
-          // Expanded source descriptions must include their trailing aliases.
-          // Keep the existing three-line collapsed preview and empty placeholder.
-          .maxLines(this.expanded ? undefined : (this.hasDescription() ? 3 : 20))
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .copyOption(this.formatSynopsis && this.hasDescription() ? CopyOptions.LocalDevice : CopyOptions.None)
-          .animation({ duration: 180, curve: Curve.EaseInOut })
-          .onAreaChange((_oldArea: Area, area: Area) => {
-            this.contentWidth = Number(area.width)
-            this.measurePreviewOverflow()
-          })
+        MangaDetailSectionTitle(s(this.titleKey))
       }
 
+      // MarkdownSpans receives builder arguments by value. A different description needs
+      // a fresh Text subtree, including its link handlers. Keep expansion on this section.
+      ForEach([this.normalizedDescription()], (_content: string) => {
+        this.SynopsisBody()
+      }, (content: string) => content)
+
       if (this.hasDescription() && (!this.expandOnlyWhenOverflow || this.overflowsPreview)) {
-        KomaActionButton({
-          label: this.toggleLabel(),
-          kind: 'ghost',
-          compact: true,
-          controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
-          action: () => {
-            this.expanded = !this.expanded
-            if (this.formatSynopsis) {
-              const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-              void MangaSynopsisPreferences.save(context, this.synopsisComicId, this.expanded)
-                .catch((): void => { DiagnosticLogger.warn('manga_synopsis', 'save_failed', 'reason=storage_write_failed') })
-            }
-          },
-        })
+        Row() {
+          KomaActionButton({
+            label: this.toggleLabel(),
+            kind: 'ghost',
+            compact: true,
+            controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
+            action: () => {
+              this.expanded = !this.expanded
+              if (this.formatSynopsis) {
+                const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+                void MangaSynopsisPreferences.save(context, this.synopsisComicId, this.expanded)
+                  .catch((): void => { DiagnosticLogger.warn('manga_synopsis', 'save_failed', 'reason=storage_write_failed') })
+              }
+            },
+          })
+          if (this.translation?.showing) {
+            Blank()
+            TextAiRefresh(() => this.onTranslate(true))
+          }
+        }.width('100%')
       }
     }
     .width('100%')

@@ -88,7 +88,7 @@ export struct KomaModalScaffold {
   @Event onTabHeaderHeightChange: (height: number) => void = () => {}
   @Local private tabHeaderHeight: number = KOMA_MODAL_TABS_HEADER_HEIGHT
   @BuilderParam content: () => void
-  private scroller: Scroller = new Scroller()
+  @Param scroller: Scroller = new Scroller()
   @Local private viewport?: CutoutRect = undefined
   @Local private layout: LayoutSafeAreaState = connectLayoutSafeArea()
 
