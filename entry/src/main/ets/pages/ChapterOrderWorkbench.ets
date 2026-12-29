@@ -1150,10 +1150,14 @@ export struct ChapterOrderWorkbench {
       ListItem() {
         Row({ space: ThemeConstants.SPACE_SM }) {
           SymbolGlyph($r('sys.symbol.checkmark_circle')).fontSize(16).fontColor([ThemeConstants.ORGANIZE_SUCCESS])
-          Text(this.noSuggestion).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            .margin({ top: 1 })
+          Text(this.noSuggestion).layoutWeight(1)
             .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor(ThemeConstants.ORGANIZE_SUCCESS)
-        }.width('100%').padding(ThemeConstants.SPACE_SM).backgroundColor(ThemeConstants.ORGANIZE_SUCCESS_FILL)
-          .borderRadius(ThemeConstants.RADIUS_THUMB)
+            .lineHeight(ThemeConstants.LINE_HEIGHT_CAPTION + 2)
+        }.width('100%').alignItems(VerticalAlign.Top)
+          .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD, top: 10, bottom: 10 })
+          .backgroundColor(ThemeConstants.ORGANIZE_SUCCESS_FILL)
+          .borderRadius(ThemeConstants.RADIUS_MD)
       }
     }
   }
