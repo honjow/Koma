@@ -84,7 +84,11 @@ const LAYOUT_SETTINGS: string[] = [
   'reader_page_turn_animation_title',
 ]
 
-const PAGED_LAYOUT_SETTINGS = LAYOUT_SETTINGS.concat(['reader_image_scale_type', 'reader_zoom_start'])
+// SettingsPage.rowsByKeys preserves the declaration order in settingsSections.
+const PAGED_LAYOUT_SETTINGS = LAYOUT_SETTINGS.concat([
+  'reader_image_scale_type', 'reader_zoom_start',
+  'settings_row_reader_page_gap_title', 'settings_row_reader_wide_image_mode_title',
+])
 const WEBTOON_SETTINGS: string[] = [
   'reader_webtoon_width', 'reader_webtoon_turn_distance', 'settings_row_reader_continuous_page_gap_title'
 ]
@@ -94,11 +98,6 @@ const TAP_ZONES_SETTINGS: string[] = [
   'settings_row_reader_tap_zone_invert_title',
   'reader_double_tap_zoom_title',
   'reader_double_tap_interval_title',
-]
-
-const PAGE_GAP_SETTINGS: string[] = [
-  'settings_row_reader_page_gap_title',
-  'settings_row_reader_wide_image_mode_title',
 ]
 
 const DISPLAY_SETTINGS: string[] = [
@@ -717,7 +716,8 @@ export struct ReaderSettingsContent {
     } else if (key === 'reader_double_tap_interval_title') {
       ConciseListRow({ title: s('reader_double_tap_interval_title'), trailingText: `${this.preferences.doubleTapIntervalMs} ms`, trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.DoubleTapIntervalMenu(select) } })
     } else if (key === 'settings_row_reader_page_gap_title') {
-      ConciseListRow({ title: s('settings_row_reader_page_gap_title'), trailingText: getReaderPageGapModeLabel(this.preferences.pageGapMode), trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.GapMenu(select) } })
+      ConciseListRow({ title: s('settings_row_reader_page_gap_title'), subtitle: s('settings_row_reader_page_gap_detail'), subtitleMaxLines: 5,
+        trailingText: getReaderPageGapModeLabel(this.preferences.pageGapMode), trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.GapMenu(select) } })
     } else if (key === 'settings_row_reader_wide_image_mode_title') {
       ConciseListRow({ title: s('settings_row_reader_wide_image_mode_title'), trailingText: getReaderWideImageModeLabel(this.preferences.wideImageMode), trailingDropdown: true, dropdownMenuEnabled: true, isEnabled: !this.isWebtoonLayout(), dropdownMenuBuilder: (select: (action: () => void) => void) => { this.WideMenu(select) } })
     } else if (key === 'reader_screen_orientation_title') {
@@ -808,7 +808,6 @@ export struct ReaderSettingsContent {
       if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', () => WEBTOON_SETTINGS, true)
       this.ImageSettings('crop', true)
       this.PreferenceSection('settings_reader_group_tap_zones', () => TAP_ZONES_SETTINGS, true)
-      this.PreferenceSection('settings_row_reader_page_gap_title', () => PAGE_GAP_SETTINGS, true)
       this.ImageSettings('enhancement', true)
       this.PreferenceSection('settings_reader_group_display', () => DISPLAY_SETTINGS, true)
       this.PreferenceSection(READER_INDICATOR_GROUP_TITLE, () => INDICATOR_SETTINGS, true)
@@ -841,7 +840,6 @@ export struct ReaderSettingsContent {
             if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', () => WEBTOON_SETTINGS)
             this.ImageSettings('crop')
             this.PreferenceSection('settings_reader_group_tap_zones', () => TAP_ZONES_SETTINGS)
-            this.PreferenceSection('settings_row_reader_page_gap_title', () => PAGE_GAP_SETTINGS)
           } else if (index === 1) {
             this.ImageSettings('enhancement')
             this.PreferenceSection('settings_reader_group_display', () => DISPLAY_SETTINGS)

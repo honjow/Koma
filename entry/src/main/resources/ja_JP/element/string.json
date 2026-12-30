@@ -2697,7 +2697,7 @@
     },
     {
       "name": "settings_row_reader_page_gap_title",
-      "value": "ページ間隔"
+      "value": "ページめくり間隔"
     },
     {
       "name": "settings_row_reader_continuous_page_gap_detail",
@@ -2705,7 +2705,7 @@
     },
     {
       "name": "settings_row_reader_page_gap_detail",
-      "value": "ページ間のスペース"
+      "value": "ページをめくるときと見開きを左右別々に表示するときの余白です。横長ページを分割した左右の間には余白を入れません。"
     },
     {
       "name": "settings_row_reader_trim_page_margins_title",

@@ -315,7 +315,7 @@ function seedSettings({ stores, backup }) {
     'reader.layoutPresets.v1': JSON.stringify({ 'layout-demo': {
       name: '右开', sortOrder: 0, createdAt: 100, updatedAt: 120, pageMode: 'double_page',
       readingDirection: 'right_to_left', spreadLayoutMode: 'split', wideImageMode: 'split_wide_pages',
-      imageScaleType: 4, zoomStart: 3, pageGapMode: 'compact', continuousPageGapMode: 'wide',
+      imageScaleType: 4, zoomStart: 3, pageGapMode: 'none', continuousPageGapMode: 'wide',
       webtoonWidth: 80, trimPageMarginsEnabled: true, cropStrength: 'strong',
     } }),
     'reader.favoriteSettings.v1': '{"reader_screen_orientation_title":true}',
@@ -753,6 +753,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     [key.slice('reader.'.length), 'saved:' + key]))
   readerSettings.imageScaleType = 4
   readerSettings.zoomStart = 3
+  readerSettings.pageGapMode = 'none'
   readerSettings.continuousPageGapMode = 'wide'
   readerSettings.webtoonWidth = 60
   readerSettings.tapZonePreset = 'menu_only'
@@ -932,7 +933,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     },
     './ReaderPreferencesStore': { DEFAULT_READER_PREFERENCES: {
       ...legacyIndicatorDefaults,
-      continuousPageGapMode: 'none', imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
+      pageGapMode: 'normal', continuousPageGapMode: 'none', imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
     }, ReaderPreferencesStore: class {
       async load() { return readerSettings }
       async exportBannerOverrides() { return { comic: 'banner-off' } }
@@ -1048,6 +1049,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   const legacySettings = { ...document.settings }
   delete legacySettings.imageScaleType
   delete legacySettings.zoomStart
+  delete legacySettings.pageGapMode
   delete legacySettings.continuousPageGapMode
   delete legacySettings.webtoonWidth
   delete legacySettings.webtoonTurnDistance
@@ -1056,7 +1058,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   assert.equal(pageExport.exportPageBookmarks(pageDatabase).length, 1)
   assert.deepEqual(restoredReader, {
     ...legacySettings, ...legacyIndicatorDefaults,
-    continuousPageGapMode: 'none', imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
+    pageGapMode: 'normal', continuousPageGapMode: 'none', imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
   })
   // Use the actual selective worker and restore service with distinct source and destination rows.
   const selection = evaluate(read('model/BackupSelection.ets'), {})

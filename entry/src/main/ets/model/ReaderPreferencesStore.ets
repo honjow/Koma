@@ -34,7 +34,7 @@ export type ReaderThemeMode = 'system' | 'light' | 'dark'
 export type ReaderBackgroundMode = 'black' | 'gray' | 'white' | 'auto'
 export type ReaderImageFitMode = 'contain' | 'fit_width' | 'fit_height'
 export type ReaderImageScalingQuality = 'low' | 'medium' | 'high'
-export type ReaderPageGapMode = 'compact' | 'normal' | 'wide'
+export type ReaderPageGapMode = 'none' | 'compact' | 'normal' | 'wide'
 export type ReaderContinuousPageGapMode = 'none' | 'compact' | 'normal' | 'wide'
 export type ReaderTapZonePreset = 'edge' | 'wide_edges' | 'right_left' | 'l_shaped' | 'kindle' | 'menu_only'
 export type ReaderTapZoneInvert = 'none' | 'horizontal' | 'vertical' | 'both'
@@ -53,7 +53,7 @@ export const READER_BACKGROUND_OPTIONS: ReaderBackgroundMode[] = ['black', 'gray
 export const READER_IMAGE_SCALING_OPTIONS: ReaderImageScalingQuality[] = ['low', 'medium', 'high']
 export const READER_TAP_ZONE_PRESET_OPTIONS: ReaderTapZonePreset[] = ['right_left', 'l_shaped', 'kindle', 'edge', 'menu_only']
 export const READER_TAP_ZONE_INVERT_OPTIONS: ReaderTapZoneInvert[] = ['none', 'horizontal', 'vertical', 'both']
-export const READER_PAGE_GAP_OPTIONS: ReaderPageGapMode[] = ['compact', 'normal', 'wide']
+export const READER_PAGE_GAP_OPTIONS: ReaderPageGapMode[] = ['none', 'compact', 'normal', 'wide']
 export const READER_CONTINUOUS_PAGE_GAP_OPTIONS: ReaderContinuousPageGapMode[] = ['none', 'compact', 'normal', 'wide']
 export const READER_WIDE_IMAGE_OPTIONS: ReaderWideImageMode[] = ['keep_single', 'split_wide_pages', 'rotate_wide_pages']
 
@@ -347,10 +347,18 @@ export function normalizeReaderPreloadPages(value: number): number {
 }
 
 export function normalizeReaderPageGapMode(value: string): ReaderPageGapMode {
-  if (value === 'compact' || value === 'wide') {
+  if (value === 'none' || value === 'compact' || value === 'wide') {
     return value
   }
   return 'normal'
+}
+
+// Keep the existing paged scale and fallback even when both menus share labels.
+export function pagedPageGapVp(mode: string): number {
+  if (mode === 'none') return 0
+  if (mode === 'compact') return 2
+  if (mode === 'wide') return 18
+  return 8
 }
 
 export function normalizeReaderContinuousPageGapMode(value: string): ReaderContinuousPageGapMode {
@@ -825,6 +833,7 @@ export function getReaderImageFitModeLabel(mode: ReaderImageFitMode): string {
 }
 
 export function getReaderPageGapModeLabel(mode: ReaderPageGapMode): string {
+  if (mode === 'none') return AppStrings.get('reader_continuous_page_gap_none')
   if (mode === 'compact') {
     return AppStrings.get('reader_page_gap_compact')
   }
@@ -835,7 +844,7 @@ export function getReaderPageGapModeLabel(mode: ReaderPageGapMode): string {
 }
 
 export function getReaderContinuousPageGapModeLabel(mode: ReaderContinuousPageGapMode): string {
-  return mode === 'none' ? AppStrings.get('reader_continuous_page_gap_none') : getReaderPageGapModeLabel(mode)
+  return getReaderPageGapModeLabel(mode)
 }
 
 /** Older saved wide-edge presets use the same geometry and selection as Edge. */

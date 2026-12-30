@@ -242,6 +242,12 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
   const reset=await presets.loadForComic(field);
   for (const key of keys) assert.equal(reset[key],latest[key],key);
  }
+ assert.deepEqual([...mod.READER_PAGE_GAP_OPTIONS],['none','compact','normal','wide']);
+ assert.deepEqual([...mod.READER_PAGE_GAP_OPTIONS,'unknown'].map(mod.pagedPageGapVp),[0,2,8,18,8]);
+ assert.equal(mod.normalizeReaderPageGapMode('unknown'),'normal');
+ const paged=await store.loadForComic('paged');
+ await store.saveChangesForComic('paged',paged,{...paged,pageGapMode:'none'});
+ assert.equal((await new mod.ReaderPreferencesStore(ctx).loadForComic('paged')).pageGapMode,'none');
  const webtoonDefault=await store.load();
  assert.equal(webtoonDefault.continuousPageGapMode,'none');
  assert.equal(mod.normalizeReaderContinuousPageGapMode('unknown'),'none');

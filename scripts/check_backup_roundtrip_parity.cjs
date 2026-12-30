@@ -30,6 +30,7 @@ async function seed(env, tag, active = false, keepServers = false) {
     url: structuredValues['source_index.url'], repositories: JSON.parse(structuredValues['source_index.repositories.v1']),
   }, true, true)
   const layouts = JSON.parse(structuredValues['reader.layoutPresets.v1'])
+  layouts['layout-demo'].pageGapMode = old ? 'compact' : 'none'
   layouts['layout-demo'].name = '分页-' + tag
   layouts['layout-strip'] = { ...layouts['layout-demo'], name: '条漫-' + tag, sortOrder: 1,
     pageMode: 'continuous_scroll', webtoonWidth: old ? 60 : 90, updatedAt: 140 }
@@ -38,7 +39,7 @@ async function seed(env, tag, active = false, keepServers = false) {
   await settings.backup.importApplicationSettings(context, values)
   await env.reader.saveForBackupRestore({ ...ports.ReaderPreferencesStore.DEFAULT_READER_PREFERENCES,
     showReaderClock: !old, showReaderBattery: true, webtoonWidth: old ? 80 : 60, continuousPageGapMode: 'wide',
-    pageMode: 'double_page', readingDirection: 'right_to_left', zoomStart: 3, imageScaleType: 4 })
+    pageGapMode: old ? 'wide' : 'none', pageMode: 'double_page', readingDirection: 'right_to_left', zoomStart: 3, imageScaleType: 4 })
   const comicId = 'fixture:' + tag
   await env.reader.restoreBannerOverrides({ [comicId]: 'off' })
   const tracker = new ports.TrackerModels.TrackerPreferencesStore(context)

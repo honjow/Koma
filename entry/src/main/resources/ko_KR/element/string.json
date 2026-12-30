@@ -2697,7 +2697,7 @@
     },
     {
       "name": "settings_row_reader_page_gap_title",
-      "value": "페이지 간격"
+      "value": "페이지 넘김 간격"
     },
     {
       "name": "settings_row_reader_continuous_page_gap_detail",
@@ -2705,7 +2705,7 @@
     },
     {
       "name": "settings_row_reader_page_gap_detail",
-      "value": "페이지 간의 간격"
+      "value": "페이지를 넘길 때와 두 페이지를 나란히 분리해 볼 때의 간격입니다. 넓은 페이지를 나눈 두 부분 사이에는 간격이 없습니다."
     },
     {
       "name": "settings_row_reader_trim_page_margins_title",

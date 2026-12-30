@@ -325,6 +325,7 @@ function s(name: string): string {
 // Rows that only apply to paged reading layouts; hidden when the current
 // layout is webtoon/continuous scroll (see isReaderWebtoonLayout).
 const READER_PAGED_ROW_KEYS: string[] = [
+  'reader-page-gap',
   'reader-spread-layout',
   'reader_image_scale_type', 'reader_zoom_start',
   'reader-page-animation',
@@ -3473,8 +3474,9 @@ export struct SettingsPage {
             (this.settingRequiresPro(row.key) ? '' : getLibraryUpdateNextDueLabel(this.libraryUpdatePreferences))
             : row.key === 'reader-tap-zone-preset' && this.readerTapZonePreset === 'menu_only' ? s('reader_tap_zone_menu_only_detail')
             : row.key === 'animation-speed' || row.key === 'detail-transition' || row.key === 'detail-entry-mode' || row.key === 'detail-read-position' ||
-              row.key === 'auto-hide-bottom-bar'
+              row.key === 'auto-hide-bottom-bar' || row.key === 'reader-page-gap'
               ? this.rowBaseDetail(row) : '',
+          subtitleMaxLines: row.key === 'reader-page-gap' ? 5 : 2,
           trailingText: this.rowDetail(row),
           trailingMaxLines: this.rowDetailMaxLines(row),
           trailingDropdown: true,

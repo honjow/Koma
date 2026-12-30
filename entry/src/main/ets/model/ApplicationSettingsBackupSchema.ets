@@ -163,7 +163,7 @@ function checkPortableValue(name: string, key: string, value: ApplicationSetting
         !['left_to_right', 'right_to_left', 'webtoon'].includes(item['readingDirection'] as string) ||
         !['split', 'joined'].includes(item['spreadLayoutMode'] as string) ||
         !['keep_single', 'split_wide_pages', 'rotate_wide_pages'].includes(item['wideImageMode'] as string) ||
-        !['compact', 'normal', 'wide'].includes(item['pageGapMode'] as string) ||
+        !['none', 'compact', 'normal', 'wide'].includes(item['pageGapMode'] as string) ||
         !['none', 'compact', 'normal', 'wide'].includes(item['continuousPageGapMode'] as string) ||
         !['standard', 'conservative', 'strong'].includes(item['cropStrength'] as string) ||
         width < 20 || width > 100 || width % 10 !== 0 || !Number.isInteger(scale) || scale < 1 || scale > 6 ||

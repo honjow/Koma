@@ -64,7 +64,7 @@ import { optionalColor } from '../theme/OptionalColor'
 import { appMembership, MembershipService } from '../membership/MembershipService'
 import { PRESET_LAYOUT_KEYS } from '../model/ReaderPreferenceColumns'
 import { ReaderColumnMode, ReaderEntryFormat, ReaderPreferences, ReaderPreferencesStore,
-  continuousPageGapVp, normalizeReaderPreferences, normalizeReaderTapZonePreset, normalizeReaderTapZoneInvert,
+  continuousPageGapVp, pagedPageGapVp, normalizeReaderPreferences, normalizeReaderTapZonePreset, normalizeReaderTapZoneInvert,
   readerPreferencesAllowFormatDetection } from '../model/ReaderPreferencesStore'
 import { readerTapZoneRegions, resolveReaderTapZoneAction } from '../model/ReaderTapZoneGeometry'
 import { KomaReaderScreenOrientation } from './KomaReaderScreenOrientation'
@@ -2613,9 +2613,7 @@ export struct KomaReaderLabPage {
       return continuousPageGapVp(this.hostPreferences?.continuousPageGapMode ?? this.readerMode.continuousPageGapMode)
     }
     const mode = this.hostPreferences?.pageGapMode ?? this.readerMode.pageGapMode
-    if (mode === 'compact') return 2
-    if (mode === 'wide') return 18
-    return 8
+    return pagedPageGapVp(mode)
   }
 
   private sharedTapZoneAction(action: string): ReaderTapAction {
