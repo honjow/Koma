@@ -34,7 +34,7 @@ declare module '@ohos.data.preferences' {
 }
 `
 
-const { inventory, checkStorage, runtimeFiles } = require('./backup_storage_inventory.cjs')
+const { inventory, checkStorage, runtimeFiles, openInventoryDatabase, checkColumns } = require('./backup_storage_inventory.cjs')
 
 function preferenceInventory() {
   const options = { target: ts.ScriptTarget.ES2022, allowJs: true, allowNonTsExtensions: true, noEmit: true }
@@ -152,10 +152,12 @@ function preferenceInventory() {
   return { inventory, dynamic }
 }
 
+const compiled = new Map()
 function evaluate(source, ports, resolve = name => ports[name] ?? {}) {
-  const code = ts.transpileModule(source, {
+  if (!compiled.has(source)) compiled.set(source, ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, experimentalDecorators: true },
-  }).outputText
+  }).outputText)
+  const code = compiled.get(source)
   const exports = {}
   new Function('require', 'exports', 'ObservedV2', 'Trace', code)(resolve, exports, () => {}, () => {})
   return exports
@@ -217,8 +219,7 @@ function checkInventory(portable) {
   return [...inventory.values()].reduce((total, keys) => total + keys.size, 0)
 }
 
-async function verifyRoundTrip() {
-  const stores = new Map()
+function settingsFixture(stores = new Map()) {
   let download = { foregroundConcurrencyLimit: 10, wifiOnly: false, pause: true }
   let restoring = false
   let mutations = 0
@@ -230,6 +231,7 @@ async function verifyRoundTrip() {
       const values = stores.get(name)
       return {
         getAll: async () => values,
+        clear: async () => { for (const key of Object.keys(values)) delete values[key] },
         has: async key => Object.hasOwn(values, key),
         hasSync: key => Object.hasOwn(values, key),
         get: async (key, fallback) => values[key] ?? fallback,
@@ -299,7 +301,12 @@ async function verifyRoundTrip() {
   const schema = evaluate(read('model/ApplicationSettingsBackupSchema.ets'), ports)
   ports['./ApplicationSettingsBackupSchema'] = schema
   const backup = { ...schema, ...evaluate(read(applicationSettingsModule), ports) }
-  const count = checkInventory(schema.PORTABLE_FIELDS)
+  return { stores, rdb, ports, backup, get mutations() { return mutations },
+    get download() { return download }, set download(value) { download = value },
+    set restoring(value) { restoring = value } }
+}
+
+function seedSettings({ stores, backup }) {
   const valuesForStore = {}
   const structuredValues = {
     'chapterList.overrides.v1': '{"work":{"sortBasis":"name"}}',
@@ -371,20 +378,30 @@ async function verifyRoundTrip() {
     'browse.showRecentSources': true, 'browse.recentSourceIds': '["source-a"]',
   })
   stores.get('koma_appearance_preferences_v1')['appearance.materialLevel'] = 'off'
+  return { valuesForStore, structuredValues }
+}
+
+async function verifyRoundTrip() {
+  const fixture = settingsFixture()
+  const { ports, stores, rdb, backup } = fixture
+  const coverage = checkColumns(await openInventoryDatabase(fixture, { filesDir: '/inventory' }), policy)
+  console.log('Backup RDB columns passed:', coverage)
+  const count = checkInventory(backup.PORTABLE_FIELDS)
+  const { valuesForStore, structuredValues } = seedSettings(fixture)
   const exported = JSON.parse(JSON.stringify(await backup.exportApplicationSettings({ filesDir: "/source" })))
   const destination = { filesDir: "/destination" }
   assert.deepEqual(Object.fromEntries(exported.preferences.map(group => [group.name, group.values])), valuesForStore)
   assert.deepEqual(exported.downloadPreferences, { foregroundConcurrencyLimit: 10, wifiOnly: false })
-  assert.equal(mutations, 0, 'Export must not change local settings')
+  assert.equal(fixture.mutations, 0, 'Export must not change local settings')
   for (const store of Object.keys(valuesForStore)) stores.set(store, { 'test.deviceOnly': 'destination' })
   stores.get('koma_source_browse_preferences_v1')['sourceBrowse.rootSection'] = 'libraries'
   const localShortcuts = { 'browse.recentSourceIds': '["source-b"]' }
   Object.assign(stores.get('koma_source_catalog_filters_v1'), localShortcuts)
   stores.get('koma_appearance_preferences_v1')['appearance.materialLevel'] = 'light'
-  download = { foregroundConcurrencyLimit: 9, wifiOnly: true, pause: false }
+  fixture.download = { foregroundConcurrencyLimit: 9, wifiOnly: true, pause: false }
   await assert.rejects(backup.importApplicationSettings(destination, exported), /backup_restore_not_active/)
-  assert.equal(mutations, 0)
-  restoring = true
+  assert.equal(fixture.mutations, 0)
+  fixture.restoring = true
   for (const invalid of [
     { ...exported, schemaVersion: 999 },
     { ...exported, preferences: [...exported.preferences, exported.preferences[0]] },
@@ -397,7 +414,7 @@ async function verifyRoundTrip() {
       values: { 'sourceBrowse.autoHealthIntervalMinutes': 45 } }] },
   ]) {
     await assert.rejects(backup.importApplicationSettings(destination, invalid), /backup_application_settings_invalid/)
-    assert.equal(mutations, 0, 'Invalid documents must fail before the first write')
+    assert.equal(fixture.mutations, 0, 'Invalid documents must fail before the first write')
   }
   await backup.importApplicationSettings(destination, exported)
   const restored = await backup.exportApplicationSettings(destination)
@@ -411,11 +428,11 @@ async function verifyRoundTrip() {
     if (store === 'koma_appearance_preferences_v1') expected['appearance.materialLevel'] = 'light'
     assert.deepEqual(stores.get(store), expected)
   }
-  assert.deepEqual(download, { foregroundConcurrencyLimit: 10, wifiOnly: false, pause: false })
-  const before = mutations
+  assert.deepEqual(fixture.download, { foregroundConcurrencyLimit: 10, wifiOnly: false, pause: false })
+  const before = fixture.mutations
   await backup.importApplicationSettings(destination, undefined)
   await backup.importApplicationSettings(destination, { schemaVersion: 1, preferences: [] })
-  assert.equal(mutations, before, 'Legacy backups without the settings group preserve destination settings')
+  assert.equal(fixture.mutations, before, 'Legacy backups without the settings group preserve destination settings')
   await backup.importApplicationSettings(destination, { schemaVersion: 2, preferences: [
     { name: 'koma_reader_preferences_v1', values: {}, clearedKeys: [] },
   ] })
@@ -443,10 +460,10 @@ async function verifyRoundTrip() {
   assert.equal(Object.hasOwn(languageStore, 'app.language'), false,
     'An explicit v2 cleared key restores an intentionally unset preference')
   for (const clearedKeys of [['app.language', 'app.language'], ['test.credential']]) {
-    const countBefore = mutations
+    const countBefore = fixture.mutations
     await assert.rejects(backup.importApplicationSettings(destination, { schemaVersion: 2,
       preferences: [{ name: 'koma_app_preferences_v1', values: {}, clearedKeys }] }), /backup_application_settings_invalid/)
-    assert.equal(mutations, countBefore, 'Invalid clear lists must fail before writes')
+    assert.equal(fixture.mutations, countBefore, 'Invalid clear lists must fail before writes')
   }
   languageStore['app.language'] = languageBefore
   const sourceStore = stores.get('koma_source_package_manager_v1')
@@ -480,9 +497,9 @@ async function verifyRoundTrip() {
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.animationSpeed': 'unknown' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailEntryMode': 'unknown' }, clearedKeys: [] },
   ]) {
-    const countBefore = mutations
+    const countBefore = fixture.mutations
     await assert.rejects(backup.importApplicationSettings(destination, { schemaVersion: 2, preferences: [invalid] }), /backup_application_settings_invalid/)
-    assert.equal(mutations, countBefore, 'Malformed portable choices fail before the first live write')
+    assert.equal(fixture.mutations, countBefore, 'Malformed portable choices fail before the first live write')
   }
   await backup.importApplicationSettings(destination, { schemaVersion: 2, preferences: [{ name: sourceGroup.name,
     values: {}, clearedKeys: ['source_index.repositories.v1', 'source_index.url'] }] })
@@ -491,7 +508,7 @@ async function verifyRoundTrip() {
   assert.equal(sourceStore['source_index.url'], 'https://destination-only.example.test/')
   await verifyFootprints(ports)
   await verifyCheckpoint(ports, backup, stores)
-  await verifyBackupDocument(ports, backup, stores, value => { restoring = value })
+  await verifyBackupDocument(ports, backup, stores, value => { fixture.restoring = value })
   rdb.close()
   console.log(`Backup settings gate passed (${count} Preferences owner/key pairs; application settings export/restore verified).`)
   for (const [owner, keys] of Object.entries(policy.pending)) {
@@ -1204,27 +1221,31 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   assert.equal(automaticValues[attemptKey], 0)
 }
 
-checkStorage(policy)
-const fixtureDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'backup-inventory-'))
-try {
-  const source = path.join(fixtureDir, 'unclassified.ts')
-  fs.writeFileSync(source, [
-    "const key = 'brand.new.alias'; attrs.set(asset.Tag.ALIAS, encode(key))",
-    "const file = context.filesDir + '/source-runtime/unregistered.cfg'",
-    "const nested = context.filesDir + '/source-runtime/' + name + '.json'",
-    "map.set(asset.Tag.ALIAS, 'koma.tracker' + '.' + suffix)",
-    "const cache = path.join(context.cacheDir, 'transient')",
-    "db.executeSync('CREATE TABLE IF NOT EXISTS unregistered(id INTEGER)')",
-  ].join('\n'))
-  const extra = inventory([source])
-  assert(extra.paths.includes('filesDir/source-runtime/unregistered.cfg'))
-  assert(extra.paths.includes('cacheDir/transient'))
-  assert(extra.assets.includes('brand.new.alias'))
-  assert(extra.assets.some(v => v.includes('suffix')))
-  assert(extra.paths.some(v => v.includes('source-runtime/') && v.includes('name')))
-  fs.writeFileSync(source,"db.executeSync('CREATE TABLE IF NOT EXISTS ' + prefix + '_secrets (id TEXT)')")
-  assert.throws(() => inventory([source]), /Unresolved RDB table/)
-  assert(extra.tables.includes('unregistered'))
-  assert.throws(() => checkStorage(policy, extra), /Unclassified paths:[\s\S]*Unclassified assets:[\s\S]*Unclassified tables:/)
-} finally { fs.rmSync(fixtureDir, {recursive:true,force:true}) }
-verifyRoundTrip().catch(error => { console.error(error); process.exitCode = 1 })
+module.exports = { settingsFixture, seedSettings }
+function main() {
+  checkStorage(policy)
+  const fixtureDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'backup-inventory-'))
+  try {
+    const source = path.join(fixtureDir, 'unclassified.ts')
+    fs.writeFileSync(source, [
+      "const key = 'brand.new.alias'; attrs.set(asset.Tag.ALIAS, encode(key))",
+      "const file = context.filesDir + '/source-runtime/unregistered.cfg'",
+      "const nested = context.filesDir + '/source-runtime/' + name + '.json'",
+      "map.set(asset.Tag.ALIAS, 'koma.tracker' + '.' + suffix)",
+      "const cache = path.join(context.cacheDir, 'transient')",
+      "db.executeSync('CREATE TABLE IF NOT EXISTS unregistered(id INTEGER)')",
+    ].join('\n'))
+    const extra = inventory([source])
+    assert(extra.paths.includes('filesDir/source-runtime/unregistered.cfg'))
+    assert(extra.paths.includes('cacheDir/transient'))
+    assert(extra.assets.includes('brand.new.alias'))
+    assert(extra.assets.some(v => v.includes('suffix')))
+    assert(extra.paths.some(v => v.includes('source-runtime/') && v.includes('name')))
+    fs.writeFileSync(source,"db.executeSync('CREATE TABLE IF NOT EXISTS ' + prefix + '_secrets (id TEXT)')")
+    assert.throws(() => inventory([source]), /Unresolved RDB table/)
+    assert(extra.tables.includes('unregistered'))
+    assert.throws(() => checkStorage(policy, extra), /Unclassified paths:[\s\S]*Unclassified assets:[\s\S]*Unclassified tables:/)
+  } finally { fs.rmSync(fixtureDir, {recursive:true,force:true}) }
+  verifyRoundTrip().catch(error => { console.error(error); process.exitCode = 1 })
+}
+if (require.main === module) main()

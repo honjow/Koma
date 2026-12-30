@@ -8,6 +8,16 @@ const ts = require(process.env.KOMA_TYPESCRIPT_PATH ??
 
 const root = path.resolve(__dirname, '../entry/src/main/ets/deviceSync')
 let deferredRows, sharedDelta
+// Cache only emitted code. Each simulated replica still evaluates a fresh
+// module against its own globals and persistence ports.
+const emitted = new Map()
+function transpile(source) {
+  if (!emitted.has(source)) emitted.set(source, ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+  }).outputText)
+  return emitted.get(source)
+}
+
 function compile(file, ports = {}, globals = {}) {
   if (file === 'DeviceSyncStorage' || file === 'DeviceSyncStateDelta') {
     deferredRows ??= compile('DeviceSyncDeferredRows', { './DeviceSyncMetrics': metrics })
@@ -61,9 +71,7 @@ function compile(file, ports = {}, globals = {}) {
     }
   }
   const source = fs.readFileSync(path.join(root, file + '.ets'), 'utf8')
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
-  }).outputText
+  const compiled = transpile(source)
   const exports = {}
   new Function('require', 'exports', ...Object.keys(globals), compiled)(key => {
     if (key === '../Sha256') return compile('../Sha256', ports)

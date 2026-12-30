@@ -122,4 +122,54 @@ function checkStorage(policy, actual = inventory()) {
   if (errors.length) throw new Error(errors.join('\n'))
   console.log('Backup storage inventory passed:', actual.paths.length, 'paths,', actual.assets.length, 'asset bindings,', actual.tables.length, 'tables')
 }
-module.exports = { inventory, checkStorage, runtimeFiles }
+
+// Eight v5 tables only exist on the database rename path. Supply empty
+// predecessor tables so the real migration creates their destination schemas.
+async function openInventoryDatabase({ rdb, ports }, context) {
+  const previous = await rdb.relationalStore.getRdbStore(context, { name: 'koma-user-data.db' })
+  previous.version = 5
+  for (const name of ['local_data_migrations', 'search_history', 'library_document', 'library_works',
+    'library_chapters', 'library_memberships', 'library_lists', 'reading_works', 'reading_chapter_states',
+    'reading_local_records']) previous.executeSync('CREATE TABLE ' + name + ' (unused INTEGER)')
+  const db = await ports['./UserDataDatabase'].openUserDataDatabase(context)
+  // Subscriptions are split lazily on first use, after the database upgrade.
+  await ports['../sourceRuntime/SourceSubscriptionStorage'].loadSourceSubscriptionPreferences(context)
+  return db
+}
+
+function tableInfo(db, name) {
+  if (!/^[a-z0-9_]+$/.test(name)) throw Error('Invalid table: ' + name)
+  const cursor = db.querySqlSync('PRAGMA table_info(' + name + ')')
+  const fields = []
+  try {
+    while (cursor.goToNextRow()) fields.push({ name: cursor.getString(1), pk: cursor.getLong(5) })
+  } finally { cursor.close() }
+  if (!fields.length) throw Error('Missing backup table: ' + name)
+  return fields
+}
+
+function checkColumns(db, policy) {
+  const { backedUpTables, backedUpTableColumns: portable, deviceOnlyTableColumns: local } = policy
+  const errors = []
+  let count = 0, excluded = 0
+  for (const table of new Set([...Object.keys(portable), ...Object.keys(local)])) {
+    if (!backedUpTables.includes(table)) errors.push('Unknown backup table: ' + table)
+  }
+  for (const table of backedUpTables) {
+    const actual = tableInfo(db, table).map(f => f.name)
+    const device = local[table]?.split(' ') ?? []
+    const expected = [...(portable[table]?.split(' ') ?? []), ...device]
+    count += actual.length
+    excluded += device.length
+    for (const column of actual) {
+      if (!expected.includes(column)) errors.push('Unclassified column: ' + table + '.' + column)
+    }
+    for (const column of expected) {
+      if (!actual.includes(column)) errors.push('Stale column: ' + table + '.' + column)
+      if (expected.indexOf(column) !== expected.lastIndexOf(column)) errors.push('Duplicate column: ' + table + '.' + column)
+    }
+  }
+  if (errors.length) throw Error(errors.join('\n'))
+  return { tables: backedUpTables.length, columns: count, deviceOnly: excluded }
+}
+module.exports = { inventory, checkStorage, runtimeFiles, openInventoryDatabase, tableInfo, checkColumns }

@@ -24,6 +24,15 @@
 - 自动备份先保存本地，另存华为云时由系统上传。云副本失败保留本地并单独说明。会员到期不影响本地计划、已有备份的取回、校验和恢复。轮换只处理符合条件的自有自动备份。[目录与轮换](../../scripts/test_backup_local_storage.cjs)
 - 恢复和 Mihon 导入等在途写入完成后独占，CBZ 转换按章让出。同一进程连续恢复时复用附件暂存父目录，每次选择使用独立子目录，结束只清理自己的子目录。先写完回滚副本再发布检查点。失败回收本次新增内容，不撤销原授权。区分进程内回滚和重启恢复。[任务状态](../../scripts/test_backup_task_state.cjs)
 
+### 离线备份对账
+
+在仓库根运行 `bash scripts/check_release_preflight.sh`。单独定位时可运行 `node scripts/check_backup_settings.cjs`、`node scripts/check_backup_roundtrip_parity.cjs`、`node --test scripts/test_backup_parity_gate.cjs` 和 `node --test scripts/test_backup_local_storage.cjs`。使用 Node 24 或 26 自带的 SQLite。脚本默认读取 DevEco 的 TypeScript 包，其他环境设置 `KOMA_TYPESCRIPT_PATH` 指向包目录，CI 预检也会从 `COMMANDLINE_TOOLS_HOME` 查找。
+
+- [列清单](../../scripts/backup_storage_inventory.cjs)在内存执行旧库改名迁移和首次订阅读取，按 `PRAGMA table_info` 核对[归类](../../scripts/backup_settings_policy.json)。每列只登记一次，列名用空格分隔。新列需要非默认值往返样本，不能仅补登记。旧库迁移输入表在新备份中可为空。门禁打印有数据的表数，空表仍检查多余记录。
+- [双机检查](../../scripts/check_backup_roundtrip_parity.cjs)使用独立文件、模块、数据库、凭据和浏览器槽。按主键比较可迁移列，封面路径按文件 SHA-256 比较，Suwayomi 先核对服务器、登录和身份账本再按端点归一，翻译配置忽略本机写入修订号。空机测停用草稿，已有相同端点的机器另测活跃连接和草稿。明文同时检查普通 JSON 和索引文件解包内容。故障回滚额外比较本机列、原始路径、父域 Cookie 和 WebDAV 引用。附件目录冲突发生在敏感写入之前，按校验阶段查日志。
+- 基线 `2c9c254c25b6` 的边界与待确认差异。书源 `session_storage_identity` 随安装位置变化，另验 WASM 摘要和凭据归属。下载任务 `request_id`、`is_canceling` 是本机在途状态。`normalizeBackupDownloadQueuePayload` 还会遗漏 `is_automatic`，原自动任务恢复后可能无法自动续传。当前按本机执行状态单列并输出该差异，未决定跨设备自动启动下载。若要迁移该标记，须一并调整导出、恢复、列归类及旧备份兼容。私库同址独立登录可生成不同身份和凭据引用，明文覆盖配置后可能需要重新登录，不得仅凭同址复用旧账号。
+- [反例](../../scripts/test_backup_parity_gate.cjs)实际添加未登记列、修改恢复后的记录并删除本机足迹，另验平台拒写与明文泄漏。离线端口模拟包安装、图像信息、任务调度和平台存储，不执行 WASM、网络或设备操作。
+
 ## 诊断与隐私
 
 遵守[隐私与权限](../PRIVACY_AND_PERMISSIONS.md)。日志脱敏后才持久化或分享。新文件使用 .log，旧 .txt 保持可读。文件成功关闭才报告导出完成，后续提示失败不改变导出结果。[日志测试](../../scripts/test_diagnostics.cjs)

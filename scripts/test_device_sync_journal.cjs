@@ -8,9 +8,9 @@ const { randomUUID } = require('node:crypto')
 // Only NetworkKit, native credentials and owner persistence are host substitutes.
 const support = new Function('require', '__dirname',
   fs.readFileSync(path.join(__dirname, 'test_device_sync.cjs'), 'utf8') +
-  '\nreturn { ts, compile, wire, facts, data, journal, metrics, planner, engineFixture, runtimeFixture, A, B, C, dot, edit };')(
+  '\nreturn { ts, compile, transpile, wire, facts, data, journal, metrics, planner, engineFixture, runtimeFixture, A, B, C, dot, edit };')(
   name => name === 'node:test' ? () => {} : require(name), __dirname)
-const { ts, compile, wire, facts, data, journal, metrics, planner, engineFixture, runtimeFixture, A, B, C, dot, edit } = support
+const { ts, compile, transpile, wire, facts, data, journal, metrics, planner, engineFixture, runtimeFixture, A, B, C, dot, edit } = support
 const models = compile('../remote/WebDavModels')
 const xml = compile('../remote/WebDavClient', {
   './WebDavModels': models, './PrivateLibraryRequest': compile('../remote/PrivateLibraryRequest'),
@@ -871,7 +871,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     if (rdbModules.has(name)) return rdbModules.get(name)
     const exports = {}; rdbModules.set(name, exports)
     const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets', name + '.ets'), 'utf8')
-    const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText
+    const js = transpile(source)
     new Function('require', 'exports', js)(key => {
       if (key === '@kit.ArkData') return { relationalStore: rdb.relationalStore }
       if (key === '@kit.ArkTS') return arkts
