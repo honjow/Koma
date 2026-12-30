@@ -1,7 +1,6 @@
 import { PageBookmarkGallery } from '../components/PageBookmarkGallery'
 import { openUserDataDatabase } from '../model/UserDataDatabase'
-import { pageBookmarksFor, changePageBookmark } from '../model/PageBookmarkRows'
-import { removeBookmarkImages } from '../model/PageBookmarkFiles'
+import { pageBookmarksFor, removePageBookmarks } from '../model/PageBookmarkRows'
 import { connectIncognitoState } from '../state/IncognitoState'
 import { PageBookmark } from '../model/PageBookmark'
 import { connectMangaDetailTransition, MangaDetailTransitionPhase,
@@ -1482,7 +1481,9 @@ export struct MangaDetailPage {
     })
   }
 
-  private async deletePageBookmark(mark: PageBookmark): Promise<void> {
+  private async deletePageBookmarks(marks: PageBookmark[]): Promise<void> {
+    const mark = marks[0]
+    if (!mark) return
     if (!this.pageBookmarkAccess(mark.comicId)) return
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
     try {
@@ -1495,14 +1496,15 @@ export struct MangaDetailPage {
         this.showToast(s('page_bookmark_failed'))
         return
       }
-      if (!changePageBookmark(store, mark, true, true, incognito)) {
-        this.showToast(s('page_bookmark_incognito'))
+      if (!removePageBookmarks(store, context.filesDir, mark.comicId, marks, true, incognito)) {
+        this.showToast(s(incognito ? 'page_bookmark_incognito' : 'page_bookmark_failed'))
         return
       }
-      removeBookmarkImages(context.filesDir, [mark.id])
       this.refreshPageBookmarks()
-      this.showToast(s('page_bookmark_removed'))
+      this.showToast(s(marks.length === 1 ? 'page_bookmark_removed' : 'page_bookmarks_deleted'))
     } catch (_) {
+      if (!this.pageBookmarksShown || !this.pageBookmarkAccess(mark.comicId)) return
+      this.refreshPageBookmarks()
       this.showToast(s('page_bookmark_failed'))
     }
   }
@@ -1522,7 +1524,8 @@ export struct MangaDetailPage {
       onClose: (): void => { this.pageBookmarksShown = false } }) {
       if (!this.bookmarksLocked) {
         PageBookmarkGallery({ marks: this.pageBookmarks,
-          removePage: (mark: PageBookmark): void => { void this.deletePageBookmark(mark) },
+          active: this.pageBookmarksShown,
+          removePages: (marks: PageBookmark[]): void => { void this.deletePageBookmarks(marks) },
           openPage: (mark: PageBookmark): void => {
             if (!this.pageBookmarkAccess(mark.comicId)) return
             this.bookmarkDestination = mark

@@ -1,9 +1,10 @@
 import { common } from '@kit.AbilityKit'
 import { AppStrings } from '../i18n/AppStrings'
 import { PageBookmark } from '../model/PageBookmark'
-import { bookmarkImagePath, matchesBookmarkImage } from '../model/PageBookmarkFiles'
+import { matchesBookmarkImage } from '../model/PageBookmarkFiles'
 import { ThemeConstants } from '../theme/ThemeConstants'
-import { KomaIconButton } from './ui/KomaIconButton'
+import { komaContextMenuOptions } from '../theme/KomaPopupOptions'
+import { KomaSelectionToolbar, KomaSelectionToolbarAction, SELECTION_TOOLBAR_CLEARANCE } from './ui/KomaSelectionToolbar'
 import { controlFeedback, controlTransition } from './ui/KomaChangingText'
 
 interface BookmarkRow {
@@ -16,9 +17,12 @@ export struct PageBookmarkGallery {
   @Param marks: PageBookmark[] = []
   @Param headerHeight: number = 0
   @Event openPage: (mark: PageBookmark) => void = () => {}
-  @Event removePage: (mark: PageBookmark) => void = () => {}
+  @Param active: boolean = false
+  @Event removePages: (marks: PageBookmark[]) => void = () => {}
   @Event scrolled: (pastTop: boolean) => void = () => {}
-  @Local private managing: boolean = false
+  @Local private selecting: boolean = false
+  @Local private selected: Set<string> = new Set<string>()
+  @Local private menuId: string = ''
   @Local private columns: number = 0
   private filesDir: string = ''
 
@@ -26,9 +30,89 @@ export struct PageBookmarkGallery {
     this.filesDir = (this.getUIContext().getHostContext() as common.UIAbilityContext).filesDir
   }
 
-  @Monitor('marks')
-  private finishManagement(): void {
-    if (!this.marks.length) this.managing = false
+  // The reader hides this gallery to preserve its scroll position. A hidden
+  // segment must not carry a menu or selection into the next visit.
+  @Monitor('marks', 'active')
+  private reconcileSelection(): void {
+    if (!this.active || !this.marks.length) {
+      this.menuId = ''
+      this.selecting = false
+      this.selected = new Set<string>()
+      return
+    }
+    const ids = new Set(this.marks.map((mark: PageBookmark): string => mark.id))
+    if (!ids.has(this.menuId)) this.menuId = ''
+    if (this.selecting) {
+      this.selected = new Set(Array.from(this.selected).filter((id: string): boolean => ids.has(id)))
+    }
+  }
+
+  private select(ids: string[], enabled: boolean = true): void {
+    if (!this.active) return
+    this.getUIContext().animateTo(controlFeedback(), (): void => {
+      this.selecting = enabled
+      this.selected = new Set(ids)
+    })
+  }
+
+  private current(mark: PageBookmark): boolean {
+    return this.active && this.marks.some((item: PageBookmark): boolean =>
+      item.id === mark.id && item.comicId === mark.comicId && item.updatedAt === mark.updatedAt)
+  }
+
+  private tap(mark: PageBookmark): void {
+    if (!this.current(mark)) return
+    if (!this.selecting) {
+      this.openPage(mark)
+      return
+    }
+    const next = new Set(this.selected)
+    if (!next.delete(mark.id)) next.add(mark.id)
+    this.select(Array.from(next))
+  }
+
+  @Computed
+  private get actions(): KomaSelectionToolbarAction[] {
+    const all = AppStrings.get(this.selected.size === this.marks.length ?
+      'chapter_organize_unselect_all' : 'library_action_select_all')
+    const remove = AppStrings.get('common_delete')
+    const done = AppStrings.get('page_bookmark_done')
+    return [
+      { id: 'page-bookmark-all', label: all, accessibilityText: all, icon: $r('sys.symbol.checkmark_circle'),
+        enabled: true, onClick: (): void => {
+          if (this.selecting) this.select(this.selected.size === this.marks.length ? [] :
+            this.marks.map((item: PageBookmark): string => item.id))
+        } },
+      { id: 'page-bookmark-delete', label: remove, accessibilityText: remove, icon: $r('sys.symbol.trash'),
+        enabled: this.selected.size > 0, onClick: (): void => {
+          if (this.active && this.selecting && this.selected.size > 0) {
+            this.removePages(this.marks.filter((item: PageBookmark): boolean => this.selected.has(item.id)))
+          }
+        } },
+      { id: 'page-bookmark-done', label: done, accessibilityText: done, icon: $r('sys.symbol.checkmark'),
+        primary: true, enabled: true, onClick: (): void => { this.select([], false) } },
+    ]
+  }
+
+  @Builder
+  private PageMenu(mark: PageBookmark) {
+    Menu() {
+      MenuItem({ content: AppStrings.get('page_bookmark_jump') })
+        .contentFontColor(ThemeConstants.TEXT_PRIMARY)
+        .onClick((): void => {
+          if (this.current(mark) && !this.selecting) this.openPage(mark)
+        })
+      MenuItem({ content: AppStrings.get('common_select') })
+        .contentFontColor(ThemeConstants.TEXT_PRIMARY)
+        .onClick((): void => {
+          if (this.current(mark) && !this.selecting) this.select([mark.id])
+        })
+      MenuItem({ content: AppStrings.get('common_delete') })
+        .contentFontColor(ThemeConstants.DANGER)
+        .onClick((): void => {
+          if (this.current(mark) && !this.selecting) this.removePages([mark])
+        })
+    }
   }
 
   @Computed
@@ -57,17 +141,18 @@ export struct PageBookmarkGallery {
       SymbolGlyph($r('sys.symbol.bookmark')).fontSize(ThemeConstants.FONT_SIZE_H2)
         .fontColor([ThemeConstants.TEXT_TERTIARY])
       if (matchesBookmarkImage(mark.id, mark.thumbPath)) {
-        Image('file://' + bookmarkImagePath(this.filesDir, mark.id))
+        Image('file://' + this.filesDir + '/' + mark.thumbPath)
+          .interpolation(ImageInterpolation.Medium)
           .objectFit(ImageFit.Cover).width('100%').height('100%').draggable(false)
       }
       Column() {
         Row() {
           Blank()
-          if (this.managing) {
-            KomaIconButton({ icon: $r('sys.symbol.trash'), kind: 'danger',
-              accessibilityLabel: AppStrings.get('common_delete') + ' P' + (mark.sourceIndex + 1),
-              iconSize: ThemeConstants.FONT_SIZE_TITLE, controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
-              action: (): void => { this.removePage(mark) } })
+          if (this.selecting) {
+            SymbolGlyph(this.selected.has(mark.id) ? $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.circle'))
+              .fontSize(ThemeConstants.FONT_SIZE_H2)
+              .fontColor([this.selected.has(mark.id) ? ThemeConstants.BRAND_PRIMARY : ThemeConstants.TEXT_SECONDARY])
+              .backgroundColor(ThemeConstants.BG_PRIMARY).borderRadius(ThemeConstants.RADIUS_ROUND)
               .transition(controlTransition())
           }
         }.width('100%').height(ThemeConstants.ACTION_CHIP_HEIGHT)
@@ -80,10 +165,22 @@ export struct PageBookmarkGallery {
       }.width('100%').height('100%').padding(ThemeConstants.SPACE_XS).alignItems(HorizontalAlign.Start)
     }.layoutWeight(1).aspectRatio(0.75).clip(true).borderRadius(ThemeConstants.RADIUS_COVER)
       .backgroundColor(ThemeConstants.SOFT_TINT)
-      .onClick((): void => { if (!this.managing) this.openPage(mark) })
+      .outline({ width: this.selected.has(mark.id) ? 2 : 0, color: ThemeConstants.BRAND_PRIMARY,
+        radius: ThemeConstants.RADIUS_COVER })
+      .id('page-bookmark-' + mark.id)
+      .accessibilityText('P' + (mark.sourceIndex + 1))
+      .onClick((): void => { this.tap(mark) })
+      .gesture(LongPressGesture().onAction((): void => {
+        if (!this.selecting && this.current(mark)) this.menuId = mark.id
+      }))
+      .bindContextMenu(this.active && !this.selecting && this.menuId === mark.id, this.PageMenu(mark),
+        komaContextMenuOptions({ onDisappear: (): void => {
+          if (this.menuId === mark.id) this.menuId = ''
+        } }))
   }
 
-  build() {
+  @Builder
+  private GalleryList() {
     List({ space: ThemeConstants.SPACE_MD }) {
       if (this.marks.length === 0) {
         ListItem() {
@@ -95,17 +192,6 @@ export struct PageBookmarkGallery {
           }.padding(ThemeConstants.SPACE_XL).width('100%')
         }
       } else {
-        ListItem() {
-          Row() {
-            Blank()
-            Button(this.managing ? $r('app.string.page_bookmark_done') : $r('app.string.page_bookmark_manage'))
-              .height(ThemeConstants.ACTION_CHIP_HEIGHT).fontSize(ThemeConstants.FONT_SIZE_BODY)
-              .fontColor(ThemeConstants.BRAND_PRIMARY).backgroundColor(ThemeConstants.SOFT_TINT)
-              .onClick((): void => {
-                this.getUIContext().animateTo(controlFeedback(), (): void => { this.managing = !this.managing })
-              })
-          }.width('100%')
-        }
         ForEach(this.rows, (row: BookmarkRow) => {
           ListItem() {
             Column({ space: ThemeConstants.SPACE_SM }) {
@@ -127,11 +213,22 @@ export struct PageBookmarkGallery {
           mark.id + ':' + mark.sourceIndex + ':' + (mark.thumbPath ?? ''))))
       }
     }.width('100%').height('100%').contentStartOffset(this.headerHeight)
-      .contentEndOffset(ThemeConstants.SPACE_XL).scrollBar(BarState.Off)
+      .contentEndOffset(ThemeConstants.SPACE_XL + (this.selecting ? SELECTION_TOOLBAR_CLEARANCE : 0)).scrollBar(BarState.Off)
       .onAreaChange((_old: Area, area: Area): void => {
         const width = Number(area.width)
-        if (width > 0) this.columns = width < 440 ? 2 : Math.max(3, Math.floor((width + ThemeConstants.SPACE_SM) / 140))
+        if (width > 0) this.columns = Math.max(3, Math.floor((width + ThemeConstants.SPACE_SM) / 112))
       })
       .onScrollIndex((start: number): void => { this.scrolled(start > 0) })
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      this.GalleryList()
+      if (this.active && this.selecting && this.marks.length > 0) {
+        KomaSelectionToolbar({ actions: this.actions, sheetFeedback: true,
+          countText: AppStrings.format('page_bookmarks_selected', this.selected.size),
+          countValue: String(this.selected.size), countCaption: AppStrings.get('page_bookmarks_selected_caption') })
+      }
+    }.width('100%').height('100%')
   }
 }

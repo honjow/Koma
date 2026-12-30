@@ -3641,3 +3641,92 @@ test('page anchors follow stable identities and reject ambiguous, contradictory 
     assert.equal(resolve([original[0],{...original[1],dhash:'aaa'}], [{...original[1],dhash:'bbb'}]), -1)
   } finally { env.close() }
 })
+
+test('page bookmark batch deletion respects access, rolls back and removes only committed JPEGs', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-marks-'))
+  const env = fixture(new Map(), new Map([['@kit.CoreFileKit', { fileIo: { ...fs, accessSync: fs.existsSync } }]]))
+  try {
+    const db = await env.load('UserDataDatabase').openUserDataDatabase({ filesDir: dir })
+    const { removePageBookmarks, putPageBookmark, pageBookmarksFor } = env.load('PageBookmarkRows')
+    fs.mkdirSync(path.join(dir, 'page-bookmarks'))
+    const names = ['one.jpg', 'two.v2.jpg', 'keep.v2.jpg']
+    for (const [index, name] of names.entries()) {
+      putPageBookmark(db, { id:name.split('.')[0], comicId:'book', chapterId:'ch', chapterTitle:'A', chapterIndex:0,
+        sourceIndex:index, pageCount:3, pageKey:name, pageUrlHash:'', entryPath:'', note:'', createdAt:1, updatedAt:1 },
+        false, 'page-bookmarks/' + name)
+      fs.writeFileSync(path.join(dir, 'page-bookmarks', name), name)
+    }
+    const read = () => pageBookmarksFor(db, 'book', true)
+    const marks = read().filter(row => row.id !== 'keep')
+    const remove = (access, incognito) => removePageBookmarks(db, dir, 'book', marks, access, incognito)
+    assert.equal(remove(true, true), false)
+    assert.equal(remove(false, false), false)
+    assert.throws(() => removePageBookmarks(db, dir, 'book', [marks[0], {...marks[1], comicId:'other'}], true, false))
+    env.failNextCommit()
+    assert.throws(() => remove(true, false), /interrupted/)
+    assert.equal(read().length, 3)
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'page-bookmarks')).sort(), names.slice().sort())
+    assert.equal(remove(true, false), true)
+    assert.deepEqual(read().map(row => row.id), ['keep'])
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'page-bookmarks')), ['keep.v2.jpg'])
+  } finally { env.close(); fs.rmSync(dir, { recursive:true, force:true }) }
+})
+
+test('page bookmark thumbnail upgrades legacy JPEGs with bounded crop and high quality filtering', async () => {
+  let oldWidth = 360, original = {width:4000,height:6000}, fail = false
+  const calls = [], released = [], files = new Set(['/test/page-bookmarks/id.jpg'])
+  const resource = (name, methods) => ({...methods, release: async () => released.push(name)})
+  const image = {
+    AntiAliasingLevel:{ HIGH:3, MEDIUM:2 }, CropAndScaleStrategy:{ CROP_FIRST:1 },
+    createImageSource: input => resource('source', {
+      getImageInfo: async () => ({size: input === 1 ? original : {width:oldWidth}}),
+      createPixelMap: async ({desiredSize,desiredRegion}) => {
+        calls.push([desiredRegion,desiredSize])
+        return resource('decoded', {
+          getImageInfoSync: () => ({size:desiredSize}),
+          createScaledPixelMap: async (x,y,level) => {
+            calls.push([x*desiredSize.width,y*desiredSize.height,level])
+            return resource('scaled', {})
+          },
+        })
+      },
+    }),
+    createImagePacker: () => resource('packer', {packToData: async (_, options) => {
+      calls.push(options.quality)
+      if (fail) throw Error('encode')
+      return new ArrayBuffer(50000)
+    }}),
+  }
+  const fileIo = { accessSync: name => files.has(name), statSync: name => ({isFile:()=>files.has(name),size:1}),
+    open: async () => ({fd:1}), close: async () => {}, OpenMode:{}, mkdirSync() {},
+    write: async (_, data) => data.byteLength, renameSync: (_, name) => files.add(name), unlinkSync: name => files.delete(name) }
+  const env = fixture(new Map(), new Map([['@kit.CoreFileKit',{fileIo}], ['@kit.ImageKit',{image}],
+    ['@kit.ArkTS',{util:{generateRandomUUID:()=> 'tmp'}}]]))
+  try {
+    const { fillBookmarkImage } = env.load('../readerLab/PageBookmarkThumbnail')
+    const mark = {id:'id',thumbPath:'page-bookmarks/id.jpg'}
+    const db = {querySqlSync:()=>({goToNextRow:()=>true,close(){}}),executeSync:(_,args)=> { mark.thumbPath=args[0] }}
+    const fill = (allowed=true) => fillBookmarkImage(db,'/test',mark,'/original',()=>allowed)
+    assert.equal(await fill(), false)
+    oldWidth = 359
+    assert.equal(await fill(false), false)
+    assert.deepEqual(calls, [])
+    oldWidth = 216
+    fail = true
+    assert.equal(await fill(), false)
+    assert.deepEqual(released.slice(-4), ['packer','scaled','decoded','source'])
+    assert(files.has('/test/page-bookmarks/id.jpg'))
+    fail = false
+    calls.length = 0
+    assert(await fill())
+    assert.deepEqual(calls, [[{x:0,y:333,size:{width:4000,height:5333}},{width:1080,height:1440}],[480,640,3],85])
+    assert.equal(files.has('/test/page-bookmarks/id.jpg'), false)
+    assert(files.has('/test/' + mark.thumbPath))
+    files.clear()
+    calls.length = 0
+    original = {width:240,height:320}
+    assert(await fill())
+    assert.equal(await fill(), false)
+    assert.deepEqual(calls, [[{x:0,y:0,size:original},original],85])
+  } finally { env.close() }
+})

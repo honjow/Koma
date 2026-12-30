@@ -2,6 +2,7 @@ import { komaGlass, komaBlurDisabled } from '../../theme/KomaMaterial'
 import { uiMaterial } from '@kit.ArkUI'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { LibraryContentMotion } from '../../state/LibraryMotion'
+import { controlTransition } from './KomaChangingText'
 import { KomaRollingNumber } from './KomaRollingNumber'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 
@@ -31,6 +32,8 @@ export struct KomaSelectionToolbar {
   // The optional visual pair shares one localized accessibility announcement.
   @Param countValue: string = ''
   @Param countCaption: string = ''
+  // Sheet controls share the gallery's feedback clock, including motion off.
+  @Param sheetFeedback: boolean = false
   @Param bottomInset: number = 0
   @Param contentColor: ResourceColor = ThemeConstants.TEXT_PRIMARY
   @Param disabledContentColor: ResourceColor = ThemeConstants.TEXT_TERTIARY
@@ -241,7 +244,7 @@ export struct KomaSelectionToolbar {
     .width('100%')
     .height('100%')
     .hitTestBehavior(HitTestMode.Transparent)
-    .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: ThemeConstants.SPACE_SM }))
+    .transition(this.sheetFeedback ? controlTransition() : TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: ThemeConstants.SPACE_SM }))
       .animation({ duration: TOOLBAR_TRANSITION_MS, curve: Curve.EaseOut }))
   }
 

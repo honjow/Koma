@@ -1,4 +1,5 @@
-import { matchesBookmarkImage } from './PageBookmarkFiles'
+import { BackupRestoreActivity } from './BackupRestoreActivity'
+import { matchesBookmarkImage, removeBookmarkImages } from './PageBookmarkFiles'
 import { PRIVATE_FOOTPRINT_WORK } from './FootprintScope'
 import { relationalStore } from '@kit.ArkData'
 import { collectLocalRows, LocalDataReader, textColumn } from './LocalDataRows'
@@ -50,5 +51,33 @@ export function changePageBookmark(store: relationalStore.RdbStore, mark: PageBo
       putPageBookmark(store, mark)
     }
   })
+  return true
+}
+
+// The gallery can outlive a refresh. Verify the entire selection against the
+// visible work before deleting anything, then retire JPEGs only after commit.
+/** @throws 选中项已失效或提交失败时保留全部书签与图片。 */
+export function removePageBookmarks(store: relationalStore.RdbStore, filesDir: string, comicId: string,
+  marks: PageBookmark[], accessible: boolean, incognito: boolean): boolean {
+  if (!comicId || !marks.length || !canChangePageBookmarks(accessible, incognito) ||
+    BackupRestoreActivity.isRestoring()) return false
+  const ids = new Set<string>()
+  writeUserRecords(store, (): void => {
+    const visible = new Map<string, PageBookmark>()
+    for (const row of pageBookmarksFor(store, comicId, accessible)) visible.set(row.id, row)
+    for (const mark of marks) {
+      const row = visible.get(mark.id)
+      if (mark.comicId !== comicId || !row || row.updatedAt !== mark.updatedAt ||
+        row.chapterId !== mark.chapterId || row.sourceIndex !== mark.sourceIndex ||
+        row.pageKey !== mark.pageKey || row.pageUrlHash !== mark.pageUrlHash || row.entryPath !== mark.entryPath) {
+        throw new Error('page_bookmark_stale')
+      }
+      ids.add(mark.id)
+    }
+    for (const id of ids) {
+      store.executeSync('DELETE FROM reader_page_bookmarks WHERE comic_id = ? AND id = ?', [comicId, id])
+    }
+  })
+  removeBookmarkImages(filesDir, Array.from(ids))
   return true
 }

@@ -4,14 +4,20 @@ export function validPageBookmarkId(id: string): boolean {
   return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id)
 }
 
+// Separate the new JPEG from the decoder-sized legacy file. Both ArkUI's
+// image cache and the gallery row key must see a different URI after repair.
+export function bookmarkImageName(id: string): string {
+  return 'page-bookmarks/' + id + '.v2.jpg'
+}
+
 export function matchesBookmarkImage(id: string, path: string | undefined): boolean {
-  return validPageBookmarkId(id) && path === 'page-bookmarks/' + id + '.jpg'
+  return validPageBookmarkId(id) && (path === 'page-bookmarks/' + id + '.jpg' || path === bookmarkImageName(id))
 }
 
 export function hasBookmarkImage(filesDir: string, id: string, path: string | undefined): boolean {
   if (!matchesBookmarkImage(id, path)) return false
   try {
-    const stat = fs.statSync(bookmarkImagePath(filesDir, id))
+    const stat = fs.statSync(filesDir + '/' + path)
     return stat.isFile() && stat.size > 0
   } catch (_) {
     return false
@@ -22,19 +28,23 @@ export function bookmarkDirectory(filesDir: string): string {
   return filesDir + '/page-bookmarks'
 }
 
-export function bookmarkImagePath(filesDir: string, id: string): string {
-  return bookmarkDirectory(filesDir) + '/' + id + '.jpg'
+export function removeLegacyBookmarkImage(filesDir: string, id: string): void {
+  if (validPageBookmarkId(id)) unlinkImage(bookmarkDirectory(filesDir) + '/' + id + '.jpg')
 }
 
-// Only generated names are allowed. No path from a restored database is trusted.
+function unlinkImage(path: string): void {
+  try {
+    if (fs.accessSync(path)) fs.unlinkSync(path)
+  } catch (_) {
+    // Cleanup after commit must not turn success into a failed edit.
+  }
+}
+
+// Never unlink a path supplied by an imported row.
 export function removeBookmarkImages(filesDir: string, ids: string[]): void {
   for (const id of ids) {
     if (!validPageBookmarkId(id)) continue
-    try {
-      const path = bookmarkImagePath(filesDir, id)
-      if (fs.accessSync(path)) fs.unlinkSync(path)
-    } catch (_) {
-      // Metadata has committed. A missing/unavailable derivative cannot undo that commit.
-    }
+    removeLegacyBookmarkImage(filesDir, id)
+    unlinkImage(filesDir + '/' + bookmarkImageName(id))
   }
 }

@@ -2,8 +2,8 @@ import { PageBookmarkGallery } from '../components/PageBookmarkGallery'
 import { controlFeedback } from '../components/ui/KomaChangingText'
 import { relationalStore } from '@kit.ArkData'
 import { PageBookmark, PageBookmarkIndex, pageAnchors, resolvePageBookmark } from '../model/PageBookmark'
-import { pageBookmarksFor, changePageBookmark } from '../model/PageBookmarkRows'
-import { removeBookmarkImages } from '../model/PageBookmarkFiles'
+import { pageBookmarksFor, changePageBookmark, removePageBookmarks } from '../model/PageBookmarkRows'
+import { bookmarkImageName } from '../model/PageBookmarkFiles'
 import { openUserDataDatabase } from '../model/UserDataDatabase'
 import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 import { fillBookmarkImage } from './PageBookmarkThumbnail'
@@ -1452,7 +1452,7 @@ export struct KomaReaderLabPage {
       if (this.chapterCatalogIncomplete && !this.productionEntry) return
     }
     if (this.chapterChoices.length > 0) {
-      if (this.productionEntry) this.reloadPageBookmarks()
+      if (this.productionEntry) this.refreshDisplayedBookmarks()
       const sourceIndex = snapshot.anchor?.sourceIndexHint ?? 0
       let selected = this.chapterChoices.findIndex((choice: KomaReaderLabChapterChoice): boolean =>
         choice.key.unit === source.unit && choice.pageIndex === undefined)
@@ -1998,7 +1998,18 @@ export struct KomaReaderLabPage {
     komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get(key) }))
   }
 
-  @Monitor('bookmarkAccessible', 'routeActive')
+  // A permission change or reopening the picker can make an old thumbnail
+  // repairable without changing the reading position. Never reset progress
+  // deduplication or request an image just to retry a local derivative.
+  @Monitor('bookmarkAccessible', 'routeActive', 'bookmarkIncognito')
+  private refreshDisplayedBookmarks(): void {
+    this.reloadPageBookmarks()
+    if (!this.productionEntry || !this.routeActive || !this.labVisibility.foreground ||
+      !this.pageBookmarks.length || !this.writableBookmarks(this.unitKey.work)) return
+    const position = this.session?.snapshot().observedPosition()
+    if (position) this.repairPageBookmarks(position)
+  }
+
   private reloadPageBookmarks(): void {
     if (!this.bookmarkAccessible) {
       if (this.pendingBookmark) this.chapterPickerTarget = null
@@ -2034,16 +2045,23 @@ export struct KomaReaderLabPage {
       !this.readerClosed && this.unitKey.work === work && !BackupRestoreActivity.isRestoring()
   }
 
-  private supplyBookmarkThumbnail(mark: PageBookmark, uri: string): void {
+  private supplyBookmarkThumbnail(mark: PageBookmark, uri: string, displayedIndex?: number): void {
     const store = this.bookmarkStore
     if (!store || !this.writableBookmarks(mark.comicId)) return
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-    void fillBookmarkImage(store, context.filesDir, mark, uri, (): boolean =>
-      this.writableBookmarks(mark.comicId)).then((changed: boolean): void => {
+    // A legacy upgrade may finish after a swipe. Check the actual displayed
+    // index (which can differ from the saved ordinal after an insertion).
+    void fillBookmarkImage(store, context.filesDir, mark, uri, (): boolean => {
+      if (!this.writableBookmarks(mark.comicId)) return false
+      if (displayedIndex === undefined) return true
+      const current = this.session?.snapshot().observedPosition()
+      return this.routeActive && this.labVisibility.foreground && !!current &&
+        current.anchor.unit.unit === mark.chapterId && current.displayedSourceIndexes.includes(displayedIndex)
+    }).then((changed: boolean): void => {
       if (!changed || !this.writableBookmarks(mark.comicId)) return
       // Opening the picker reads fresh rows. A repaired JPEG alone does not
       // change any anchor, so keep the chapter index while scrolling.
-      mark.thumbPath = 'page-bookmarks/' + mark.id + '.jpg'
+      mark.thumbPath = bookmarkImageName(mark.id)
       if (this.chapterPickerShown) this.reloadPageBookmarks()
     })
   }
@@ -2059,12 +2077,14 @@ export struct KomaReaderLabPage {
       const item = state?.window.find((row: ReaderPagedItemSnapshot): boolean =>
         row.frames.some((f: ReaderPagedFrame): boolean => f.part.unit.equals(key) && f.part.sourceIndex === index))
       const frame = (item?.frames ?? state?.frames ?? []).find((f: ReaderPagedFrame): boolean =>
-        f.part.unit.equals(key) && f.part.sourceIndex === index && f.asset.phase === 'displayed')
-      if (frame) this.supplyBookmarkThumbnail(mark, frame.asset.saveUri)
+        f.part.unit.equals(key) && f.part.sourceIndex === index && f.asset.kind === 'original' && f.asset.phase === 'displayed')
+      if (frame) this.supplyBookmarkThumbnail(mark, frame.asset.saveUri, index)
     }
   }
 
-  private changeBookmark(mark: PageBookmark, remove: boolean, uri: string = ''): void {
+  private changeBookmark(marks: PageBookmark[], remove: boolean, uri: string = ''): void {
+    const mark = marks[0]
+    if (!mark) return
     if (!this.bookmarkAccessible || !this.routeActive || !this.labVisibility.foreground ||
       this.unitKey.work !== mark.comicId) return
     if (this.bookmarkIncognito || !this.request.progressReadWrite) {
@@ -2072,19 +2092,18 @@ export struct KomaReaderLabPage {
       return
     }
     try {
-      if (!this.bookmarkStore || !this.writableBookmarks(mark.comicId) ||
-        !changePageBookmark(this.bookmarkStore, mark, remove, this.bookmarkAccessible, this.bookmarkIncognito)) {
+      const store = this.bookmarkStore
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      if (!store || !this.writableBookmarks(mark.comicId) ||
+        !(remove ? removePageBookmarks(store, context.filesDir, mark.comicId, marks, this.bookmarkAccessible, this.bookmarkIncognito)
+          : changePageBookmark(store, mark, false, this.bookmarkAccessible, this.bookmarkIncognito))) {
         this.bookmarkToast('page_bookmark_failed')
         return
-      }
-      if (remove) {
-        const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-        removeBookmarkImages(context.filesDir, [mark.id])
       }
       this.reloadPageBookmarks()
       if (!remove) this.supplyBookmarkThumbnail(this.pageBookmarks.find((row: PageBookmark): boolean =>
         row.id === mark.id) ?? mark, uri)
-      this.bookmarkToast(remove ? 'page_bookmark_removed' : 'page_bookmark_saved')
+      this.bookmarkToast(!remove ? 'page_bookmark_saved' : marks.length === 1 ? 'page_bookmark_removed' : 'page_bookmarks_deleted')
     } catch (_) {
       this.bookmarkToast('page_bookmark_failed')
     }
@@ -2096,7 +2115,7 @@ export struct KomaReaderLabPage {
     if (!item) return
     const saved = this.adapter?.bookmarkAt(key, item.sourceIndex, this.bookmarkIndex)
     if (saved) {
-      this.changeBookmark(saved, true)
+      this.changeBookmark([saved], true)
       return
     }
     const config = this.adapter?.sessionConfig(key)
@@ -2109,7 +2128,7 @@ export struct KomaReaderLabPage {
       chapterTitle: this.adapter?.chapterTitle(key) ?? '', chapterIndex: config.chapterIds.indexOf(key.unit),
       pageKey: anchor.pageKey, pageUrlHash: anchor.pageUrlHash, entryPath: anchor.entryPath,
       sourceIndex: item.sourceIndex, pageCount: pages.length, note: '', createdAt: now, updatedAt: now }
-    this.changeBookmark(mark, false, item.uri)
+    this.changeBookmark([mark], false, item.uri)
   }
 
   private bookmarkMenuOptions(options: ContextMenuOptions): ContextMenuOptions {
@@ -2754,7 +2773,8 @@ export struct KomaReaderLabPage {
         PageBookmarkGallery({
           marks: this.pageBookmarks, headerHeight: this.pickerHeader,
           scrolled: (pastTop: boolean): void => { this.bookmarkScrolled = pastTop },
-          removePage: (mark: PageBookmark): void => { this.changeBookmark(mark, true) },
+          active: this.chapterPickerShown && this.bookmarkTab === 1,
+          removePages: (marks: PageBookmark[]): void => { this.changeBookmark(marks, true) },
           openPage: (mark: PageBookmark): void => {
             if (!this.bookmarkAccessible || mark.comicId !== this.unitKey.work) return
             this.pendingBookmark = mark
