@@ -11,6 +11,7 @@ import { MangaChapterItem } from '../model/MangaDetailModels'
  * never drives the title bar of another route still retained in the stack.
  */
 export enum MangaDetailTitleAction {
+  OPEN_PAGE_BOOKMARKS = 'open_page_bookmarks',
   SELECT_CHAPTERS = 'select_chapters',
   REVIEW_CHAPTER_ORDER = 'review_chapter_order',
   SELECT_ALL_CHAPTERS = 'select_all_chapters',
@@ -64,6 +65,8 @@ export class MangaDetailRouteChromeState extends ReaderEntrySurface {
   // The page monitors nested selection state to keep chapter actions in sync.
   @Trace chapterPresentation: ChapterListPresentation = new ChapterListPresentation()
   @Trace displayedChapters: MangaChapterItem[] = []
+  @Trace pageBookmarkCount: number = 0
+  @Trace pageBookmarkWork: string = ''
   @Trace chapterDownloadAvailable: boolean = false
   @Trace chapterOrderReviewAvailable: boolean = false
   @Trace selectedChapterDownloadEnabled: boolean = false

@@ -917,6 +917,8 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     files.set(file, content)
   }
   const nativeFs = { fileIo }
+  const bookmarkFiles = compile('../model/PageBookmarkFiles', { '@kit.CoreFileKit': nativeFs })
+  rdbModules.set('model/PageBookmarkFiles', bookmarkFiles)
   const signals = compile('DeviceSyncSignals')
   const backup = compile('../model/BackupRestoreActivity')
   const comics = compile('../model/ComicModels')
@@ -957,6 +959,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
     './LibraryTitleSort': compile('../model/LibraryTitleSort', {}),
     './LibrarySmartCategory': smart, '../i18n/AppStrings': strings, '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } } })
   const persistence = compile('../model/LibraryPersistence', {
+    './PageBookmarkFiles': bookmarkFiles,
     '@kit.ArkTS': arkts,
     './ComicModels': comics, './LibraryStore': stores, './LibrarySmartCategory': smart, '@kit.CoreFileKit': nativeFs,
     './AppFileTextPersistence': { writeAppTextFile }, '../deviceSync/DeviceSyncSignals': signals,
@@ -978,6 +981,7 @@ async function readingDevice(fixture, id, installed, withShelf = false, afterRea
   await persistence.prepareLiveLibraryStorage(context, true)
   await sessions.prepareLiveReaderStorage(context, true)
   const backupExport = compile('../model/BusinessBackupExport', {
+    './PageBookmarkRows': dbLoad('model/PageBookmarkRows'), './PageBookmarkFiles': bookmarkFiles,
     './LibraryPersistence': persistence, './ReaderSessionStore': sessions,
     '../deviceSync/DeviceSyncData': data, '../deviceSync/DeviceSyncFacts': facts,
     './UserDataDatabase': databaseApi, './UserKeyedRecords': dbLoad('model/UserKeyedRecords'),

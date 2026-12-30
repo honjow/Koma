@@ -8,7 +8,7 @@ import { addShelfCoverEnhancement, movePublicReadingAddresses, splitShelfScope }
 
 const DATABASE_NAME = 'Koma.db'
 const PREVIOUS_DATABASE_NAME = 'koma-user-data.db'
-const DATABASE_VERSION = 24
+const DATABASE_VERSION = 25
 const PREVIOUS_DATABASE_VERSION = 5
 const RENAMED_DATABASE = 'business-database-renamed-v1'
 const SHARED_DATA_SPLIT = 'shared-business-columns-v1'
@@ -39,6 +39,13 @@ function cloudTableLayout(sql: string): string {
 }
 
 const READER_TABLES: string[] = [
+  // v25 is additive. Replaying after a crash between commit and version publication is safe.
+  'CREATE TABLE IF NOT EXISTS reader_page_bookmarks (' +
+    'id TEXT PRIMARY KEY NOT NULL, comic_id TEXT NOT NULL, chapter_id TEXT NOT NULL, chapter_title TEXT NOT NULL, ' +
+    'chapter_index INTEGER NOT NULL, page_key TEXT NOT NULL, page_url_hash TEXT NOT NULL, entry_path TEXT NOT NULL, ' +
+    'source_index INTEGER NOT NULL, page_count INTEGER NOT NULL, dhash TEXT, thumb_path TEXT, note TEXT NOT NULL, private_pending INTEGER NOT NULL DEFAULT 0, ' +
+    'created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE(comic_id, chapter_id, page_key, page_url_hash, entry_path))',
+  'CREATE INDEX IF NOT EXISTS reader_page_bookmarks_recent ON reader_page_bookmarks(comic_id, created_at DESC)',
   'CREATE TABLE IF NOT EXISTS reader_current_positions ' + READER_CURRENT_LAYOUT,
   'CREATE TABLE IF NOT EXISTS reader_chapter_states ' + READER_CHAPTER_LAYOUT,
   'CREATE TABLE IF NOT EXISTS reader_source_history ' + READER_SOURCE_LAYOUT,

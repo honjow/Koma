@@ -8,6 +8,7 @@
 | --- | --- |
 | 书架与本地作品 | `library-store.v1.json`、本地文件夹与重扫协议均为 v1。损坏的书架不能清空现有作品和分类。 |
 | 阅读进度 | `reader-sessions.v1.json` 的 v1、v2 从页位生成章节状态，v3 起保留独立已读状态。v4 可存 OPDS 搜索条件，不存带签名的订阅地址。 |
+| 页书签 | v25 从 v24 在建库事务中幂等新增独立表和索引，不回填章节书签或阅读进度。旧包没有 `pageBookmarks` 时保留本机记录，明确的空数组才清空所选范围。[备份和隐私边界](agent-guides/data-and-sync.md#备份与恢复) |
 | 阅读设置 | 旧组 `koma_reader_preferences_v1` 中的 `reader.seriesOverrides.v1` 保留作品覆盖。数据库 v13 增加超分输入比例。旧库缺值时作品继承全局，全局默认自动，明确保存的 100% 仍是固定值。 |
 | 书源 | `source-runtime/` 下的 `source-settings.json`、`source-filter-preferences.json` 和 `source-runtime-registry.json` 均兼容 v1。普通设置排除凭据，筛选按书源现有选项校验。 |
 | 下载 | v1 的 `queue.v1.json` 和章节 `manifest.json` 要与本机实际文件核对。备份里有记录不代表可以离线阅读。 |

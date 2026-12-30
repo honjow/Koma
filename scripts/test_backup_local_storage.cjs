@@ -1120,6 +1120,7 @@ test('background app-managed backup writes an encrypted file and fails closed wh
  deps['./LibraryPersistence'].libraryStoreBackupPayload = v => v
  deps['./ReaderSessionStore'].normalizeReaderSessionBackupPayload = v => v
  deps['./BusinessBackupExport'].exportFootprints = () => []
+ deps["./BusinessBackupExport"].exportPageBookmarks = () => []
  deps['./BackupBusinessSnapshot'] = evaluate('BackupBusinessSnapshot', name => deps[name] || {})
  const exports = evaluate('BackgroundMaintenanceWorker', name => deps[name] || {})
  await exports.executeBackgroundMaintenance({ filesDir: priv }, 7102, {}, () => false)

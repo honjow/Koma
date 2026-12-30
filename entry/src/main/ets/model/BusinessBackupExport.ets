@@ -1,12 +1,15 @@
 /** Whole-database JSON belongs exclusively to explicit backup export.
  * Import, sync and recovery must use their RDB owners and record scopes. */
+import { hasBookmarkImage, validPageBookmarkId } from './PageBookmarkFiles'
+import { PageBookmark } from './PageBookmark'
+import { BOOKMARK_FIELDS, putPageBookmark, readPageBookmark } from './PageBookmarkRows'
 import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
 import { validFootprintForm } from '../deviceSync/DeviceSyncData'
 import { isSyncReplica } from '../deviceSync/DeviceSyncFacts'
 import { FOOTPRINT_FIELDS, PRIVATE_FOOTPRINT_WORK, readFootprintEvent, putFootprint } from './FootprintScope'
 import { FootprintEvent, footprintParent } from './FootprintTimeline'
-import { collectLocalRows } from './LocalDataRows'
+import { collectLocalRows, textColumn } from './LocalDataRows'
 import { openUserDataDatabase } from './UserDataDatabase'
 import { writeUserRecords } from './UserKeyedRecords'
 import { Comic, CustomLibraryCategory } from './ComicModels'
@@ -127,4 +130,104 @@ export async function restoreFootprints(context: common.Context, rows: BackupFoo
         hiddenHere && (!event.localOnly || event.shareableAfterPrivacy === true))
     }
   })
+}
+
+export interface BackupPageBookmark extends PageBookmark {
+  privateWork?: boolean
+}
+
+// The snapshot sees membership and pages together. A standalone restore must
+// not publish previously private pages under a matching public work ID.
+/** @throws 快照读取失败时中止导出，不能将失败视为空书签。 */
+export function exportPageBookmarks(snapshot: relationalStore.Transaction): BackupPageBookmark[] {
+  return collectLocalRows(snapshot.querySqlSync('SELECT ' + BOOKMARK_FIELDS +
+    ', private_pending OR EXISTS (' + PRIVATE_FOOTPRINT_WORK + 'reader_page_bookmarks.comic_id) FROM reader_page_bookmarks'),
+    (row: relationalStore.ResultSet): BackupPageBookmark => {
+      const mark = readPageBookmark(row) as BackupPageBookmark
+      if (row.getLong(14)) mark.privateWork = true
+      return mark
+    })
+}
+
+/** @throws 拒绝外部路径和非法索引，在恢复其他业务表之前完成校验。 */
+export function validatePageBookmarks(rows: BackupPageBookmark[]): void {
+  if (!Array.isArray(rows)) throw new Error('backup_content_invalid')
+  const ids = new Set<string>()
+  for (const row of rows) {
+    if (!row || (row.privateWork !== undefined && typeof row.privateWork !== 'boolean') ||
+      !validPageBookmarkId(row.id) || ids.has(row.id) ||
+      typeof row.comicId !== 'string' || !row.comicId || typeof row.chapterId !== 'string' || !row.chapterId ||
+      typeof row.chapterTitle !== 'string' || typeof row.note !== 'string' ||
+      typeof row.pageKey !== 'string' || !row.pageKey || /[?\\]|:\/\/|^\//.test(row.pageKey) ||
+      typeof row.pageUrlHash !== 'string' || !/^(?:[0-9a-f]{16})?$/.test(row.pageUrlHash) ||
+      typeof row.entryPath !== 'string' || /^(?:\/|[a-z]+:)|\\|(?:^|\/)\.\.(?:\/|$)/i.test(row.entryPath) ||
+      (row.dhash !== undefined && typeof row.dhash !== 'string') ||
+      !Number.isSafeInteger(row.chapterIndex) || !Number.isSafeInteger(row.sourceIndex) ||
+      !Number.isSafeInteger(row.pageCount) || row.sourceIndex < 0 || row.sourceIndex >= row.pageCount ||
+      !Number.isSafeInteger(row.createdAt) || !Number.isSafeInteger(row.updatedAt)) {
+      throw new Error('backup_content_invalid')
+    }
+    ids.add(row.id)
+  }
+}
+
+// Capture membership before a full restore can replace the shelf. Never accept an image path from the package.
+/** @throws 读取旧分类失败时停止恢复。 */
+export async function privateBookmarkWorks(context: common.Context): Promise<Set<string>> {
+  const store = await openUserDataDatabase(context)
+  return new Set<string>(collectLocalRows(store.querySqlSync('SELECT DISTINCT comic_id FROM reader_page_bookmarks ' +
+    'WHERE EXISTS (' + PRIVATE_FOOTPRINT_WORK + 'reader_page_bookmarks.comic_id)'),
+    (row: relationalStore.ResultSet): string => row.getString(0)))
+}
+
+function sameBookmarkPage(old: PageBookmark, next: PageBookmark): boolean {
+  return old.comicId === next.comicId && old.chapterId === next.chapterId && old.pageKey === next.pageKey &&
+    old.pageUrlHash === next.pageUrlHash && old.entryPath === next.entryPath && old.sourceIndex === next.sourceIndex &&
+    old.pageCount === next.pageCount && old.dhash === next.dhash
+}
+
+/** @throws 失败由业务事务及外层数据库检查点回滚。缩略图只在外层提交后回收。 */
+export async function restorePageBookmarks(context: common.Context, rows: BackupPageBookmark[],
+  privateBefore?: Set<string>): Promise<string[]> {
+  validatePageBookmarks(rows)
+  const store = await openUserDataDatabase(context)
+  const oldPrivate = privateBefore ?? await privateBookmarkWorks(context)
+  const obsolete = new Set<string>()
+  writeUserRecords(store, (): void => {
+    const images = new Map<string, PageBookmark>()
+    const previous = store.querySqlSync('SELECT ' + BOOKMARK_FIELDS + ', thumb_path, private_pending FROM reader_page_bookmarks')
+    try {
+      while (previous.goToNextRow()) {
+        const id = previous.getString(0)
+        obsolete.add(id)
+        const path = textColumn(previous, 14)
+        if (!path || (previous.getLong(15) && !oldPrivate.has(previous.getString(1)))) continue
+        const mark = readPageBookmark(previous)
+        mark.thumbPath = path
+        images.set(id, mark)
+      }
+    } finally {
+      previous.close()
+    }
+    store.executeSync('DELETE FROM reader_page_bookmarks')
+    for (const row of rows) {
+      const hidden = store.querySqlSync(PRIVATE_FOOTPRINT_WORK + '?', [row.comicId])
+      let isPrivate = false
+      try {
+        isPrivate = hidden.goToNextRow()
+      } finally {
+        hidden.close()
+      }
+      const old = images.get(row.id)
+      let localThumb: string | undefined = undefined
+      if (old && sameBookmarkPage(old, row) && isPrivate === (row.privateWork === true) &&
+        oldPrivate.has(row.comicId) === isPrivate &&
+        hasBookmarkImage(context.filesDir, row.id, old.thumbPath)) {
+        localThumb = old.thumbPath
+        obsolete.delete(row.id)
+      }
+      putPageBookmark(store, row, row.privateWork === true && !isPrivate, localThumb)
+    }
+  })
+  return Array.from(obsolete)
 }

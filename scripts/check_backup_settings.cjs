@@ -277,6 +277,7 @@ function settingsFixture(stores = new Map()) {
     return module
   }
   const database = loadSchema('./UserDataDatabase')
+  loadSchema('./PageBookmarkRows')
   const keyed = evaluate(read('model/UserKeyedRecords.ets'), ports)
   ports['../model/UserDataDatabase'] = ports['./UserDataDatabase'] = database
   ports['../model/UserKeyedRecords'] = ports['./UserKeyedRecords'] = keyed
@@ -765,6 +766,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   let restoredBanners
   const credentialEvents = []
   let failSecrets = false
+  let lateCheckpoint
+  let pageAtFailure
   let committed = false
   let sourceConstructionFailure = false
   let restoreActive = false
@@ -799,6 +802,13 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   // Selective files need a new version so old clients reject the empty library placeholder.
   for (const version of [1, 2, 3, 5]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), true)
   for (const version of [0, 4, 6]) assert.equal(backupPreviewAnalysis.isAcceptedPlaintextSchemaVersion(version), false)
+  const pageDatabase = await ports['./UserDataDatabase'].openUserDataDatabase({filesDir: '/test'})
+  const pageExport = evaluate(read('model/BusinessBackupExport.ets'), ports)
+  const pageMark = { id: 'page-fixture', comicId: 'comic', chapterId: 'chapter', chapterTitle: 'One',
+    chapterIndex: 0, pageKey: 'a', pageUrlHash: '', entryPath: '01.png', sourceIndex: 2, pageCount: 4,
+    note: '', createdAt: 10, updatedAt: 10 }
+  ports['./PageBookmarkRows'].putPageBookmark(pageDatabase, pageMark)
+  pageDatabase.executeSync("UPDATE reader_page_bookmarks SET thumb_path='page-bookmarks/page-fixture.jpg'")
   const snapshotPorts = {
     './BackupSelection': evaluate(read('model/BackupSelection.ets'), {}),
     '@kit.ArkData': { relationalStore: { TransactionType: { DEFERRED: 0 } } },
@@ -807,6 +817,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     }) },
     './BusinessBackupExport': {
       exportFootprints: () => [],
+      exportPageBookmarks: () => pageExport.exportPageBookmarks(pageDatabase),
       exportLibraryBackup: directory => JSON.stringify(libraryPersistence.readLibraryBackupDocument(directory)),
       exportReaderBackup: () => undefined,
     },
@@ -838,6 +849,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
       restoreBackupSensitiveData: async (_context, data, undo) => {
         credentialEvents.push(data.marker)
         undo.add(async () => { credentialEvents.push('undo') })
+        if (lateCheckpoint) pageAtFailure = pageExport.exportPageBookmarks(pageDatabase)[0]
         if (failSecrets) throw Error('backup_credential_write_failed')
       },
     },
@@ -879,15 +891,24 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     } },
     '../deviceSync/DeviceSyncSignals': evaluate(read('deviceSync/DeviceSyncSignals.ets'), {}),
     './BackupRestoreCheckpoint': { BackupRestoreCheckpoint: {
-      prepare: async () => ({ commit: () => { committed = true; credentialEvents.push('commit') },
-        rollback: async () => { credentialEvents.push('rollback') }, completeRollback() {} }),
+      prepare: async ctx => {
+        if (lateCheckpoint) await ports['./UserDataDatabase'].backupUserDataDatabase(ctx, lateCheckpoint)
+        return { commit: () => { committed = true; credentialEvents.push('commit') },
+          rollback: async () => {
+            credentialEvents.push('rollback')
+            if (lateCheckpoint) await ports['./UserDataDatabase'].restoreUserDataDatabase(ctx, lateCheckpoint)
+          }, completeRollback() {} }
+      },
     } },
     './AppFileTextPersistence': { writeAppTextFile() {} },
     './AutomationStateEpoch': { beginAutomationRestore() {}, finishAutomationRestore() {}, resetGeneratedAutomationWork() {} },
     '@kit.CoreFileKit': { fileIo: {
       accessSync: file => localFiles.has(file), readTextSync: file => localFiles.get(file),
     } },
-    './BusinessBackupExport': { restoreFootprints: async () => {}, exportLibraryBackup: directory => {
+    './PageBookmarkFiles': evaluate(read('model/PageBookmarkFiles.ets'), { '@kit.CoreFileKit': { fileIo: {
+      accessSync: file => localFiles.has(file), unlinkSync: file => localFiles.delete(file),
+    } } }),
+    './BusinessBackupExport': { ...pageExport, restoreFootprints: async () => {}, exportLibraryBackup: directory => {
       const document = libraryPersistence.readLibraryBackupDocument(directory)
       return document === undefined ? undefined : JSON.stringify(document)
     }, exportReaderBackup: () => undefined },
@@ -937,6 +958,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     } },
     '../viewmodel/SourcePackageManagerCache': { appSourcePackageManagerCache: { invalidate() {} } },
     '../sourceRuntime/SourceRuntimeAppRegistry': { exportInstalledSourcePackages: () => [],
+      restoreInstalledSourcePackagesAfterBackup: () => true,
       prepareSourcePackagesFromBackup: async () => ({ ok: true, plan: { commit: async () => ({ ok: true }), discard() {} } }) },
     '../sourceRuntime/SourceSettingsStore': { configureSourceSettingsStore() {},
       appSourceSettingsStore: { exportAll: () => ({}), importAll() {} } },
@@ -948,7 +970,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
     } },
     '../sourceRuntime/SourceSettingObservations': { checkedSourceSettingObservationSources: value => value },
     './ImageRuleStore': { ImageRuleStore: {
-      forContext: () => ({ exportSnapshot: async () => ({ subscriptions: [] }), async restore() {} }),
+      forContext: () => ({ exportSnapshot: async () => ({ subscriptions: [] }), async restore() {}, async reload() {} }),
     } },
     '../diagnostics/DiagnosticLogger': { DiagnosticLogger: { info() {}, exception() {} } },
   })
@@ -972,7 +994,11 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   for (const field of ['applicationSettings', 'sourcePackages', 'downloadQueue', 'trackerMappings', 'remoteServers', 'settings']) {
     assert.equal(notes[field], undefined)
   }
+  assert.equal(notes.pageBookmarks, undefined)
   const raw = await service.export(content)
+  assert.deepEqual(JSON.parse(raw).pageBookmarks, [pageMark])
+  assert(!raw.includes('page-fixture.jpg'))
+  pageDatabase.executeSync('DELETE FROM reader_page_bookmarks')
   assert(!raw.includes('local-only-ai') && !raw.includes('local-model'))
   const document = JSON.parse(raw)
   assert.equal(document.localChoices, undefined)
@@ -991,6 +1017,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   // Restore into different local values so a missing import call cannot pass.
   stores.get('koma_app_preferences_v1')['app.language'] = 'destination'
   await service.import(raw)
+  assert.deepEqual(JSON.parse(JSON.stringify(pageExport.exportPageBookmarks(pageDatabase))), [pageMark])
   for (const [file, value] of privateFiles) assert.equal(localFiles.get(file), value)
   assert(committed)
   assert.deepEqual(JSON.parse(JSON.stringify(restoredLibrarySnapshot)), JSON.parse(document.libraryStore))
@@ -1016,7 +1043,8 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   delete legacySettings.webtoonWidth
   delete legacySettings.webtoonTurnDistance
   for (const key of Object.keys(legacyIndicatorDefaults)) delete legacySettings[key]
-  await service.import(JSON.stringify({ ...document, settings: legacySettings }))
+  await service.import(JSON.stringify({ ...document, settings: legacySettings, pageBookmarks: undefined }))
+  assert.equal(pageExport.exportPageBookmarks(pageDatabase).length, 1)
   assert.deepEqual(restoredReader, {
     ...legacySettings, ...legacyIndicatorDefaults,
     continuousPageGapMode: 'none', imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
@@ -1034,6 +1062,27 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   await assert.rejects(service.importDecrypted(secrets, undefined, undefined, ['credentials']))
   failSecrets = false
   assert.deepEqual(credentialEvents,['authenticated','undo','rollback'])
+  // The page transaction commits before credentials. Exercise the real whole-database image across that failure.
+  const checkpointDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'koma-page-checkpoint-'))
+  try {
+    pageDatabase.executeSync("UPDATE reader_page_bookmarks SET thumb_path='page-bookmarks/page-fixture.jpg'")
+    const changed = JSON.stringify({ ...JSON.parse(secrets), parts: ['bookmarks', 'credentials'],
+      readingProgress: JSON.stringify({progress: [], chapters: []}), pageBookmarks: [{ ...pageMark, entryPath: 'other.png' }] })
+    destinationReading = {progress: [], chapters: []}
+    lateCheckpoint = path.join(checkpointDir, 'Koma.db')
+    const image = path.join(context.filesDir, 'page-bookmarks/page-fixture.jpg')
+    localFiles.set(image, 'old image')
+    failSecrets = true
+    await assert.rejects(service.importDecrypted(changed, undefined, undefined, ['bookmarks', 'credentials']), /backup_credential_write_failed/)
+    assert.equal(pageAtFailure?.entryPath, 'other.png')
+    const restored = ports['./PageBookmarkRows'].pageBookmarksFor(pageDatabase, 'comic', true)
+    assert.deepEqual(JSON.parse(JSON.stringify(restored)), [{ ...pageMark, thumbPath: 'page-bookmarks/page-fixture.jpg' }])
+    assert.equal(localFiles.get(image), 'old image')
+  } finally {
+    failSecrets = false
+    lateCheckpoint = undefined
+    fs.rmSync(checkpointDir, { recursive: true, force: true })
+  }
   const source = { id: 'work', personalNotes: 'new', customCoverUri: 'file://source', enhancedCoverUri: 'file://large' }
   const bookmark = { comicId: 'work', chapterId: 'chapter', isRead: false, bookmarked: true, updatedAt: 3 }
   const projected = { ...notes, parts: ['notes', 'bookmarks'], readingProgress: JSON.stringify({

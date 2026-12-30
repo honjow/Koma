@@ -1,3 +1,4 @@
+import { PageBookmark } from '../model/PageBookmark'
 import { ReaderCancellation, ReaderUnitKey } from '@reader-kit/core'
 import { Comic } from '../model/ComicModels'
 import { ReaderSessionConfig, cloneReaderSessionConfig } from '../model/ReaderSessionStore'
@@ -10,6 +11,7 @@ export interface KomaReaderChapterCatalogUpdate {
 
 /** Koma-owned catalog seam; reader-kit never resolves providers, downloads or library state. */
 export class KomaReaderCatalogHost {
+  pageBookmark?: PageBookmark
   cachedEntry?: ReaderSessionConfig
   randomEntry: boolean = false
 

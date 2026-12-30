@@ -63,6 +63,17 @@ async function seed(env, tag, active = false, keepServers = false) {
     progress: [progress], sourceHistory: [], chapters: [{ comicId, chapterId: 'chapter', position: progress,
       isRead: false, bookmarked: true, updatedAt: 100 }],
   })
+  // The reader records either a URL fingerprint or an archive entry for a page.
+  const [web, archive] = ports.PageBookmark.pageAnchors({ chapterId: 'chapter',
+    pageIds: ['illustration-' + tag, 'spread-' + tag],
+    pageUris: ['https://fixture.invalid/image?page=4', '/local/book.cbz#pages/08.jpg'] })
+  const mark = { comicId, chapterId: 'chapter', chapterTitle: '章节', chapterIndex: 2, pageCount: 10,
+    createdAt: 1700000000100, updatedAt: 1700000000200 }
+  env.db.executeSync('DELETE FROM reader_page_bookmarks')
+  ports.PageBookmarkRows.putPageBookmark(env.db, { ...mark, ...web, id: 'web-' + tag,
+    sourceIndex: 3, note: '插画 ' + tag, dhash: 'af34982b76dc0185' }, false, 'page-bookmarks/web-' + tag + '.jpg')
+  ports.PageBookmarkRows.putPageBookmark(env.db, { ...mark, ...archive, id: 'archive-' + tag,
+    sourceIndex: 7, note: '跨页 ' + tag }, !old)
   env.orders.restoreFromBackup({ version: 3, orders: [
     { sourceId: entry.sourceId, workId: comicId, orderedIds: ['second', 'chapter'] },
   ] })
@@ -152,9 +163,9 @@ async function restore(env, file, encrypted = true) {
   return encrypted ? env.service.importDecrypted(opened.reference) : env.service.import(opened.reference)
 }
 
-function tableSnapshot(env, local = false) {
+function tableSnapshot(env, local = false, selected = policy.backedUpTables) {
   const tables = {}
-  for (const table of policy.backedUpTables) {
+  for (const table of selected) {
     const fields = tableInfo(env.db, table)
     const pk = fields.filter(f => f.pk).sort((a, b) => a.pk - b.pk).map(f => f.name)
     const columns = local ? fields.map(f => f.name) : policy.backedUpTableColumns[table].split(' ')
@@ -275,8 +286,25 @@ async function readDocument(env, file, encrypted) {
   return env.ports.BackupDocumentJson.parseBackupDocumentJson(await index.readIndexedBackupDocument(reference))
 }
 
+function checkBookmarkExport(document) {
+  assert.equal(document.pageBookmarks.length, 2)
+  for (const mark of document.pageBookmarks) {
+    assert.equal(mark.privateWork === true, mark.id.startsWith('archive-'))
+    assert.equal(mark.thumbPath, undefined)
+  }
+}
+
+function checkRestoredBookmarks(env) {
+  // private_pending is rebuilt from privateWork and the destination's shelf membership.
+  const [archive, web] = tableSnapshot(env, true, ['reader_page_bookmarks']).reader_page_bookmarks
+  assert.equal(archive.private_pending, 1)
+  assert.equal(web.private_pending, 0)
+  assert.equal(web.thumb_path, null)
+}
+
 function checkSource(snapshot, encrypted) {
   const { tables, sensitive, ai, orders } = snapshot
+  checkBookmarkExport(encrypted)
   assert.equal(tables.work_footprints_local[0].source_id, '')
   assert.equal(tables.work_footprints_local[0].shareable, 0)
   assert.ok(encrypted.footprints.some(row => row.sourceId === '' && row.localOnly === true))
@@ -417,7 +445,12 @@ async function matrix(create) {
   const coverage = checkColumns(a.db, policy)
   await seed(a, 'A')
   const expected = await canonicalDeviceSnapshot(a)
-  const queued = tableSnapshot(a, true).offline_download_tasks[0]
+  const local = tableSnapshot(a, true)
+  const [archive, web] = local.reader_page_bookmarks
+  assert.equal(archive.entry_path, 'pages/08.jpg')
+  assert.match(web.page_url_hash, /^[a-f0-9]{16}$/)
+  assert.equal(web.thumb_path, 'page-bookmarks/web-A.jpg')
+  const queued = local.offline_download_tasks[0]
   assert.equal(queued.is_automatic, 1)
   assert.ok(queued.request_id)
   const file = await encode(a, true)
@@ -430,6 +463,7 @@ async function matrix(create) {
   assert.equal(b.ports.SourceRuntimeAppRegistry.appSourceRuntimeRegistry.list().length, 0)
   await restore(b, file)
   assertParity(await canonicalDeviceSnapshot(b), expected)
+  checkRestoredBookmarks(b)
   assert.equal(b.sync.pendingConfiguration.enabled, false)
   assert.equal(b.sync.active, undefined)
   const task = tableSnapshot(b, true).offline_download_tasks[0]
@@ -446,8 +480,10 @@ async function matrix(create) {
   const expected2 = await canonicalDeviceSnapshot(a2)
   assert.ok(expected2.sensitive.webdav.active.password)
   await a2.reader.saveForBackupRestore({ ...expected2.reader, webtoonWidth: 75 })
+  a2.db.executeSync("UPDATE reader_page_bookmarks SET note = '再次编辑' WHERE id = 'web-next'")
   const file3 = await encode(a2, true)
   const expected3 = await canonicalDeviceSnapshot(a2)
+  assert.notDeepEqual(expected3.tables.reader_page_bookmarks, expected2.tables.reader_page_bookmarks)
   assert.notEqual(expected3.reader.webtoonWidth, expected2.reader.webtoonWidth)
   const b1 = await create()
   b1.entry.sessionStorageIdentity = 'relocated'
@@ -455,6 +491,7 @@ async function matrix(create) {
   b1.jar.configCookieSync(b1.origin, 'sid=parent; Domain=.example.invalid; Path=/')
   await restore(b1, file2)
   assertParity(await canonicalDeviceSnapshot(b1), expected2)
+  checkRestoredBookmarks(b1)
   const header = b1.jar.fetchCookieSync(b1.origin + '/')
   assert.ok(header.startsWith('sid=parent; sid='))
   assert.equal(b1.entry.sessionStorageIdentity, 'relocated')
@@ -473,6 +510,7 @@ async function matrix(create) {
   try { await restore(b1, file3) } finally { io.access = access }
   assert.ok(raced, 'Expected the existing staging directory')
   assertParity(await canonicalDeviceSnapshot(b1), expected3)
+  checkRestoredBookmarks(b1)
   assert.equal(b1.jar.fetchCookieSync(b1.origin + '/'), header)
   console.log('B1 PASS: relocated WASM, inherited cookie, two different encrypted restores in one process')
 
@@ -483,11 +521,15 @@ async function matrix(create) {
   await seed(b2, 'old', true, true)
   const before = await canonicalDeviceSnapshot(b2)
   assert.notEqual(before.sensitive.llm.apiKey, expected3.sensitive.llm.apiKey)
-  assertPlaintextSafe(JSON.parse(await a2.service.export(a2.parts)))
+  const json = JSON.parse(await a2.service.export(a2.parts))
   const plaintext = await encode(a2, false)
-  assertPlaintextSafe(await readDocument(a2, plaintext, false))
+  for (const doc of [json, await readDocument(a2, plaintext, false)]) {
+    assertPlaintextSafe(doc)
+    checkBookmarkExport(doc)
+  }
   await restore(b2, plaintext, false)
   assertParity(await canonicalDeviceSnapshot(b2), { ...expected3, sensitive: before.sensitive })
+  checkRestoredBookmarks(b2)
   console.log('B2 PASS: plain JSON and indexed file, local credentials preserved')
 
   const b3 = await create()

@@ -176,6 +176,13 @@ export class SuwayomiBackupIds {
         item.id = this.key(item.id, !localBooks || localBooks.has(this.key(item.id, false)))
       }
     }
+    if (keys.includes('bookmarks')) {
+      for (const mark of doc.pageBookmarks ?? []) {
+        mark.comicId = this.key(mark.comicId)
+        mark.chapterId = this.key(mark.chapterId)
+        mark.pageKey = this.key(mark.pageKey)
+      }
+    }
     if (keys.includes('footprints')) {
       for (const event of doc.footprints ?? []) {
         event.comicId = this.key(event.comicId)
@@ -316,6 +323,7 @@ export function filterBackupMetadata(doc: KomaBackupDocument, keys: string[]): v
   if (!keys.includes('servers')) doc.remoteServers = undefined
   if (!keys.includes('chapterOrders')) doc.chapterOrders = undefined
   if (!keys.includes('footprints')) doc.footprints = undefined
+  if (!keys.includes('bookmarks')) doc.pageBookmarks = undefined
   if (!keys.includes('ai')) doc.aiConfiguration = undefined
   if (!keys.includes('credentials')) doc.sensitiveData = undefined
   if (doc.applicationSettings !== undefined) {

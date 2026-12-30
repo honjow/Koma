@@ -1,3 +1,12 @@
+import { PageBookmarkGallery } from '../components/PageBookmarkGallery'
+import { controlFeedback } from '../components/ui/KomaChangingText'
+import { relationalStore } from '@kit.ArkData'
+import { PageBookmark, PageBookmarkIndex, pageAnchors, resolvePageBookmark } from '../model/PageBookmark'
+import { pageBookmarksFor, changePageBookmark } from '../model/PageBookmarkRows'
+import { removeBookmarkImages } from '../model/PageBookmarkFiles'
+import { openUserDataDatabase } from '../model/UserDataDatabase'
+import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
+import { fillBookmarkImage } from './PageBookmarkThumbnail'
 import { komaBlurDisabled } from '../theme/KomaMaterial'
 import { KOMA_READER_STATUS_FONT_SIZE, KOMA_READER_STATUS_HEIGHT_VP, ReaderCornerIndicators } from './ReaderCornerIndicators'
 import { SourceCommentsHost } from '../components/SourceCommentsSheet'
@@ -39,7 +48,7 @@ import { ReadButtonTransition } from '../navigation/ReadButtonTransition'
 import { resumeCoverPlaceholder } from '../components/ResumeCardContent'
 import { HdsNavDestination } from '@kit.UIDesignKit'
 import { ReaderCancellation, ReaderDisplayPolicy, ReaderImageMenuTarget, ReaderImageSaveChoice, ReaderImageSaveHost, ReaderImageSaveTarget, ReaderImageShareHost, ReaderInputPort, ReaderMoveIntent,
-  ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderUnit, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
+  ReaderPagedSnapshot, ReaderReadingAnchor, ReaderObservedPosition, ReaderPagedSession, ReaderUnitKey, ReaderUnit, ReaderLayout, ReaderVariantPreference, ReaderAsset, ReaderPage, ReaderPagedFrame, ReaderPagedItemSnapshot,
   ReaderProcessingState } from '@reader-kit/core'
 import { ReaderActivitySink, ReaderAutoReadControlParams, ReaderAutoReadPolicy, ReaderCenterAction, ReaderCropPolicy, ReaderChapterNavigation, ReaderHostAction, ReaderHostActionBadge, ReaderHostSettings, ReaderObservationSink, ReaderPreferenceSink, ReaderHostActions, ReaderMediaActions, ReaderKeepScreenOn, ReaderLabRequest, ReaderLabSurface, ReaderSurface, ReaderTrialLayoutCommit, ReaderTrialWindow,
   ReaderLabVisibilityState, ReaderSystemImageSaveHost, ReaderVolumeKeys, connectReaderLabVisibility, ReaderTapAction,
@@ -65,7 +74,7 @@ import { ReaderMode, ReaderSessionConfig } from '../model/ReaderSessionStore'
 import { READER_RUNTIME_SHAPE_POLICY, ReaderImagePixelSize, readerPolicyRotatesPage, readerReadingShape } from '@reader-kit/core'
 import { readerSessionFormatForOpen } from '../model/ReaderLocalFormatProbe'
 import { ReaderSettingsContent } from '../components/ReaderSettingsContent'
-import { KomaModalScaffold } from '../components/KomaModalScaffold'
+import { KomaModalScaffold, KOMA_MODAL_TABS_HEADER_HEIGHT } from '../components/KomaModalScaffold'
 import { ConciseListRow } from '../components/ui/ConciseListRow'
 import { AppStrings } from '../i18n/AppStrings'
 import { KomaReaderCatalogHost } from './KomaReaderCatalogHost'
@@ -99,6 +108,19 @@ class KomaReaderCropTarget {
     this.pageCount = pageCount
     this.session = session
     this.adapter = adapter
+  }
+}
+
+// ReaderSurface and ReaderChrome validate a pressed strip frame before opening
+// its native menu. Queries also happen during build, so only cache the verified
+// anchor here. Dispatch still checks the live frame, navigation and asset.
+class KomaReaderPagedSession extends ReaderPagedSession {
+  verifiedPress: ReaderReadingAnchor | null = null
+
+  imageMenuSnapshot(target: ReaderImageMenuTarget): ReaderPagedSnapshot | null {
+    const snapshot = super.imageMenuSnapshot(target)
+    this.verifiedPress = snapshot?.anchor ?? null
+    return snapshot
   }
 }
 
@@ -145,6 +167,17 @@ export struct KomaReaderLabPage {
   @Local private displayPreview: ReaderDisplayPreviewState = connectReaderDisplayPreview()
   @Require @Param request: ReaderLabRequest
   @Param productionEntry: boolean = false
+  @Param bookmarkAccessible: boolean = false
+  @Param bookmarkIncognito: boolean = false
+  @Local private pageBookmarks: PageBookmark[] = []
+  @Local private bookmarkPageIndex: number = -1
+  private bookmarkStore?: relationalStore.RdbStore
+  @Local private bookmarkMenuAnchor: ReaderReadingAnchor | null = null
+  @Computed
+  private get bookmarkIndex(): PageBookmarkIndex {
+    return new PageBookmarkIndex(this.pageBookmarks)
+  }
+  private pendingBookmark?: PageBookmark
   @Param inputLocked: boolean = false
   @Param readButtonTransition?: ReadButtonTransition = undefined
   @Param routeTransition: ReaderRouteTransition = new ReaderRouteTransition()
@@ -217,8 +250,16 @@ export struct KomaReaderLabPage {
       topActionSpacing: ThemeConstants.SPACE_XS, fixedCounterSides: false, mediaActionsInMenu: true,
       groupMoreActions: true, compactMoreActions: this.productionEntry,
       disableControlBlur: komaBlurDisabled(),
-      resolveMenuOptions: komaReaderMenuOptions,
-      resolveImageContextMenuOptions: this.productionEntry ? komaReaderContextMenuOptions : undefined,
+      resolveMenuOptions: (options: MenuOptions): MenuOptions => {
+        // Only openMenu(false) supplies BottomRight. Submenu styling can run
+        // during build and must never publish a selection.
+        if (this.productionEntry && options.placement === Placement.BottomRight) {
+          this.bindBookmarkMenu(options, this.session?.snapshot().anchor ?? null)
+        }
+        return komaReaderMenuOptions(options)
+      },
+      resolveImageContextMenuOptions: this.productionEntry ?
+        (options: ContextMenuOptions): ContextMenuOptions => this.bookmarkMenuOptions(options) : undefined,
       applyInformationDialogSurface: applyKomaInformationDialogSurface,
       resolveMoreMenuTextColor: komaReaderMenuTextColor,
       spreadControlsLeading: true,
@@ -414,6 +455,10 @@ export struct KomaReaderLabPage {
   @Local private hostPreferences: ReaderPreferences | null = null
   private hdrAvailable: boolean = false
   @Local private tapZonePreviewRevision: number = 0
+  @Local private bookmarkTab: number = 0
+  @Local private pickerHeader: number = KOMA_MODAL_TABS_HEADER_HEIGHT
+  @Local private bookmarkScrolled: boolean = false
+  @Local private chaptersScrolled: boolean = false
   @Local private chapterPickerShown: boolean = false
   @Local private commentsShown: boolean = false
   @Local private commentsTarget?: SourceCommentsTarget = undefined
@@ -638,6 +683,10 @@ export struct KomaReaderLabPage {
     this.usableEnhancementModel = ''
     this.enhancementModelCheck += 1
     this.observedCatalogUnit = null
+    this.pageBookmarks = []
+    this.bookmarkMenuAnchor = null
+    this.bookmarkPageIndex = -1
+    this.pendingBookmark = undefined
     this.manualCropTarget = null
     this.manualCropDirty = false
     this.manualCropSaving = false
@@ -704,7 +753,7 @@ export struct KomaReaderLabPage {
         (page: ReaderPage, path: string) => adapter.cropSource(page, path), undefined,
         (page: ReaderPage, cancellation: ReaderCancellation): Promise<ReaderAsset> => adapter.load(page, 'original', cancellation, false))
       this.translationProvider = translation
-      const session = new ReaderPagedSession(adapter, translation, adapter, adapter)
+      const session = new KomaReaderPagedSession(adapter, translation, adapter, adapter)
       adapter.skipChapter = (work: string, chapter: string): boolean =>
         this.skipReadChapters && this.isChapterRead(work, chapter)
       adapter.automaticPaging = (): boolean => this.hostPreferences?.pageMode === 'auto_page'
@@ -785,6 +834,34 @@ export struct KomaReaderLabPage {
         this.initialPageIndex = this.readInitialPage(this.unitKey.work, this.unitKey.unit)
       }
       if (cancellation.isCancelled() || this.readerClosed) return
+      if (this.productionEntry) {
+        const mark = this.catalogHost?.pageBookmark
+        try {
+          this.bookmarkStore = await openUserDataDatabase(context)
+          if (cancellation.isCancelled() || this.readerClosed) return
+          this.reloadPageBookmarks()
+          if (mark !== undefined) {
+            // Resolve against the prepared catalog (including deferred archives) before
+            // mounting ReaderSurface. No intermediate page can become an observation.
+            await this.adapter?.prepare(this.unitKey, cancellation)
+            if (cancellation.isCancelled() || this.readerClosed) return
+            this.initialPageIndex = this.resolveBookmarkTarget(mark, this.unitKey)
+            if (this.initialPageIndex < 0) {
+              this.bookmarkToast('page_bookmark_missing')
+              this.closeReader()
+              return
+            }
+            if (this.catalogHost) this.catalogHost.pageBookmark = undefined
+          }
+        } catch (_) {
+          if (cancellation.isCancelled() || this.readerClosed) return
+          if (mark !== undefined) {
+            this.bookmarkToast('page_bookmark_missing')
+            this.closeReader()
+            return
+          }
+        }
+      }
       session.setPolicy(KomaReaderInitialPolicy.resolve(preferences, column, this.request))
       this.entryDirectionPending = this.productionEntry && initialFormat === undefined && !bookModeOverride &&
         readerPreferencesAllowFormatDetection(preferences)
@@ -1158,14 +1235,21 @@ export struct KomaReaderLabPage {
   }
 
   private async openChapterTarget(target: ReaderUnitKey, sourceUnit: ReaderUnitKey,
-    reason: 'previous' | 'next' | 'picker'): Promise<void> {
+    reason: 'previous' | 'next' | 'picker', bookmark?: PageBookmark): Promise<void> {
     const session = this.session
     const adapter = this.adapter
-    if (session === null || adapter === null || this.readerClosed || target.equals(sourceUnit) ||
+    if (session === null || adapter === null || this.readerClosed || (!bookmark && target.equals(sourceUnit)) ||
       !this.routeActive || !this.labVisibility.foreground) return
     const current = session.snapshot()
     if (current.phase !== 'ready' || current.unit === null || !current.unit.key.equals(sourceUnit)) return
     if (target.scope !== sourceUnit.scope || target.work !== sourceUnit.work) return
+    if (bookmark && target.equals(sourceUnit)) {
+      this.cancelChapterRequest()
+      const index = this.resolveBookmarkTarget(bookmark, target)
+      if (index < 0) this.bookmarkToast('page_bookmark_missing')
+      else session.seekSource(index, target, current.navigationRevision)
+      return
+    }
     if (this.entryDirectionPending) this.rememberEntryFormat('default')
     this.chapterRequest?.cancel()
     DiagnosticLogger.info('reader', 'chapter_boundary', `[KomaReaderLab] chapter_boundary direction=${reason}`)
@@ -1196,7 +1280,13 @@ export struct KomaReaderLabPage {
       if (!isCurrent()) return
       // Backward continuation enters the prepared chapter at its real final page.
       // Forward continuation and explicit picker selection retain their first-page rule.
-      await session.open(target, reason === 'previous' ? prepared.pageCount - 1 : 0)
+      const targetPageIndex = bookmark ? this.resolveBookmarkTarget(bookmark, target) :
+        (reason === 'previous' ? prepared.pageCount - 1 : 0)
+      if (bookmark && (targetPageIndex < 0 || targetPageIndex >= prepared.pageCount)) {
+        this.bookmarkToast('page_bookmark_missing')
+        return
+      }
+      await session.open(target, targetPageIndex)
       const opened = session.snapshot()
       if (!cancellation.isCancelled() && !this.readerClosed && opened.phase === 'ready' &&
         opened.unit?.key.equals(target) === true && this.chapterRequest === cancellation &&
@@ -1358,9 +1448,10 @@ export struct KomaReaderLabPage {
       if (this.readerClosed || !this.routeActive || current?.phase !== 'ready' || current.unit === null ||
         !current.unit.key.equals(source) || current.navigationRevision !== navigation) return
       this.syncChapterChoices(source)
-      if (this.chapterCatalogIncomplete) return
+      if (this.chapterCatalogIncomplete && !this.productionEntry) return
     }
     if (this.chapterChoices.length > 0) {
+      if (this.productionEntry) this.reloadPageBookmarks()
       const sourceIndex = snapshot.anchor?.sourceIndexHint ?? 0
       let selected = this.chapterChoices.findIndex((choice: KomaReaderLabChapterChoice): boolean =>
         choice.key.unit === source.unit && choice.pageIndex === undefined)
@@ -1372,6 +1463,9 @@ export struct KomaReaderLabPage {
       // layout from overwriting the retained position before restoration.
       this.chapterPickerPositionReady = false
       this.chapterPickerOpening = true
+      this.bookmarkTab = 0
+      this.bookmarkScrolled = false
+      this.pendingBookmark = undefined
       this.chapterPickerShown = true
       this.syncKeepScreenOn()
       this.syncVolumeKeys()
@@ -1390,6 +1484,8 @@ export struct KomaReaderLabPage {
     this.chapterPickerLayoutRevision++
     const target = this.chapterPickerTarget
     const targetPage = this.chapterPickerTargetPage
+    const mark = this.pendingBookmark
+    this.pendingBookmark = undefined
     this.chapterPickerTarget = null
     this.chapterPickerTargetPage = undefined
     this.chapterPickerShown = false
@@ -1397,7 +1493,9 @@ export struct KomaReaderLabPage {
     this.syncVolumeKeys()
     const snapshot = this.session?.snapshot()
     if (target !== null && snapshot?.phase === 'ready' && snapshot.unit !== null) {
-      if (targetPage !== undefined && snapshot.unit.key.equals(target)) {
+      if (mark) {
+        void this.openChapterTarget(target, snapshot.unit.key.copy(), 'picker', mark)
+      } else if (targetPage !== undefined && snapshot.unit.key.equals(target)) {
         this.session?.seekSource(targetPage, target, snapshot.navigationRevision)
       } else if (!snapshot.unit.key.equals(target)) {
         void this.openChapterTarget(target, snapshot.unit.key.copy(), 'picker')
@@ -1431,6 +1529,10 @@ export struct KomaReaderLabPage {
     }
     // The validated observation already carries the current unit. Avoid projecting
     // the chapter and its native page window just to decide network eligibility.
+    if (this.productionEntry && this.bookmarkAccessible) {
+      this.bookmarkPageIndex = position.anchor.sourceIndexHint
+      this.repairPageBookmarks(position)
+    }
     session.setPreloadDepth(this.readerPreloadDepth(position.anchor.unit))
     if (this.observedCatalogUnit?.equals(position.anchor.unit) !== true) {
       const chapterChanged = this.observedCatalogUnit !== null
@@ -1888,9 +1990,166 @@ export struct KomaReaderLabPage {
       state.unit?.key.equals(source) === true && state.navigationRevision === navigation && state.anchor?.sourceIndexHint === index
   }
 
+  private bookmarkToast(key: string): void {
+    komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get(key) }))
+  }
+
+  @Monitor('bookmarkAccessible', 'routeActive')
+  private reloadPageBookmarks(): void {
+    if (!this.bookmarkAccessible) {
+      if (this.pendingBookmark) this.chapterPickerTarget = null
+      this.pendingBookmark = undefined
+      this.bookmarkTab = 0
+      this.bookmarkMenuAnchor = null
+      this.pageBookmarks = []
+      return
+    }
+    if (!this.bookmarkStore || !this.productionEntry) return
+    try {
+      const rows = pageBookmarksFor(this.bookmarkStore, this.unitKey.work, this.bookmarkAccessible)
+      if (this.chapterPickerShown) {
+        this.getUIContext().animateTo(controlFeedback(), (): void => { this.pageBookmarks = rows })
+      } else this.pageBookmarks = rows
+    } catch (_) {
+      this.pageBookmarks = []
+    }
+  }
+
+  private resolveBookmarkTarget(mark: PageBookmark, key: ReaderUnitKey): number {
+    if (!this.bookmarkAccessible || !this.bookmarkStore || key.work !== mark.comicId || key.unit !== mark.chapterId) return -1
+    const config = this.adapter?.sessionConfig(key)
+    if (!config || config.comicId !== key.work || config.chapterId !== key.unit ||
+      config.pageUris.includes('source-placeholder://chapter')) return -1
+    const current = this.pageBookmarks.find((item: PageBookmark): boolean => item.id === mark.id)
+    if (!current || current.chapterId !== key.unit || current.comicId !== key.work) return -1
+    return resolvePageBookmark(current, pageAnchors(config))
+  }
+
+  private writableBookmarks(work: string): boolean {
+    return this.bookmarkAccessible && this.request.progressReadWrite && !this.bookmarkIncognito &&
+      !this.readerClosed && this.unitKey.work === work && !BackupRestoreActivity.isRestoring()
+  }
+
+  private supplyBookmarkThumbnail(mark: PageBookmark, uri: string): void {
+    const store = this.bookmarkStore
+    if (!store || !this.writableBookmarks(mark.comicId)) return
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    void fillBookmarkImage(store, context.filesDir, mark, uri, (): boolean =>
+      this.writableBookmarks(mark.comicId)).then((changed: boolean): void => {
+      if (!changed || !this.writableBookmarks(mark.comicId)) return
+      // Opening the picker reads fresh rows. A repaired JPEG alone does not
+      // change any anchor, so keep the chapter index while scrolling.
+      mark.thumbPath = 'page-bookmarks/' + mark.id + '.jpg'
+      if (this.chapterPickerShown) this.reloadPageBookmarks()
+    })
+  }
+
+  private repairPageBookmarks(position: ReaderObservedPosition): void {
+    const key = position.anchor.unit
+    if (!this.writableBookmarks(key.work)) return
+    let state: ReaderPagedSnapshot | undefined
+    for (const index of position.displayedSourceIndexes) {
+      const mark = this.adapter?.bookmarkAt(key, index, this.bookmarkIndex)
+      if (!mark) continue
+      if (!state) state = this.session?.snapshot()
+      const item = state?.window.find((row: ReaderPagedItemSnapshot): boolean =>
+        row.frames.some((f: ReaderPagedFrame): boolean => f.part.unit.equals(key) && f.part.sourceIndex === index))
+      const frame = (item?.frames ?? state?.frames ?? []).find((f: ReaderPagedFrame): boolean =>
+        f.part.unit.equals(key) && f.part.sourceIndex === index && f.asset.phase === 'displayed')
+      if (frame) this.supplyBookmarkThumbnail(mark, frame.asset.saveUri)
+    }
+  }
+
+  private changeBookmark(mark: PageBookmark, remove: boolean, uri: string = ''): void {
+    if (!this.bookmarkAccessible || !this.routeActive || !this.labVisibility.foreground ||
+      this.unitKey.work !== mark.comicId) return
+    if (this.bookmarkIncognito || !this.request.progressReadWrite) {
+      this.bookmarkToast('page_bookmark_incognito')
+      return
+    }
+    try {
+      if (!this.bookmarkStore || !this.writableBookmarks(mark.comicId) ||
+        !changePageBookmark(this.bookmarkStore, mark, remove, this.bookmarkAccessible, this.bookmarkIncognito)) {
+        this.bookmarkToast('page_bookmark_failed')
+        return
+      }
+      if (remove) {
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+        removeBookmarkImages(context.filesDir, [mark.id])
+      }
+      this.reloadPageBookmarks()
+      if (!remove) this.supplyBookmarkThumbnail(this.pageBookmarks.find((row: PageBookmark): boolean =>
+        row.id === mark.id) ?? mark, uri)
+      this.bookmarkToast(remove ? 'page_bookmark_removed' : 'page_bookmark_saved')
+    } catch (_) {
+      this.bookmarkToast('page_bookmark_failed')
+    }
+  }
+
+  private togglePageBookmark(target: ReaderImageSaveTarget): void {
+    const key = target.unit.key
+    const item = target.items[0]
+    if (!item) return
+    const saved = this.adapter?.bookmarkAt(key, item.sourceIndex, this.bookmarkIndex)
+    if (saved) {
+      this.changeBookmark(saved, true)
+      return
+    }
+    const config = this.adapter?.sessionConfig(key)
+    if (!config || config.comicId !== key.work || config.chapterId !== key.unit) return
+    const pages = pageAnchors(config)
+    const anchor = pages[item.sourceIndex]
+    if (!anchor) return
+    const now = Date.now()
+    const mark: PageBookmark = { id: util.generateRandomUUID(true), comicId: key.work, chapterId: key.unit,
+      chapterTitle: this.adapter?.chapterTitle(key) ?? '', chapterIndex: config.chapterIds.indexOf(key.unit),
+      pageKey: anchor.pageKey, pageUrlHash: anchor.pageUrlHash, entryPath: anchor.entryPath,
+      sourceIndex: item.sourceIndex, pageCount: pages.length, note: '', createdAt: now, updatedAt: now }
+    this.changeBookmark(mark, false, item.uri)
+  }
+
+  private bookmarkMenuOptions(options: ContextMenuOptions): ContextMenuOptions {
+    const session = this.session
+    this.bindBookmarkMenu(options, session instanceof KomaReaderPagedSession ? session.verifiedPress : null)
+    return komaReaderContextMenuOptions(options)
+  }
+
+  private bindBookmarkMenu(options: MenuOptions | ContextMenuOptions, anchor: ReaderReadingAnchor | null): void {
+    const session = this.session
+    this.bookmarkMenuAnchor = anchor
+    const dismiss = options.onDisappear
+    options.onDisappear = (): void => {
+      if (this.bookmarkMenuAnchor === anchor) {
+        this.bookmarkMenuAnchor = null
+        if (session instanceof KomaReaderPagedSession) session.verifiedPress = null
+      }
+      dismiss?.()
+    }
+  }
+
+  private bookmarkActionLabel(): string {
+    const unit = this.observedCatalogUnit ?? this.unitKey
+    const layout = this.session?.displayPolicyForUnit(unit)?.layout
+    if (layout === 'spread') return AppStrings.get('page_bookmark_action')
+    const anchor = this.bookmarkMenuAnchor
+    const saved = this.adapter?.bookmarkAt(anchor?.unit ?? unit, anchor?.sourceIndexHint ?? this.bookmarkPageIndex,
+      this.bookmarkIndex)
+    return AppStrings.get(saved ? 'page_bookmark_remove' : 'page_bookmark_add')
+  }
+
+  private bookmarkSideLabel(frame: ReaderPagedFrame, side: string): string {
+    const index = frame.part.sourceIndex
+    const mark = this.adapter?.bookmarkAt(frame.part.unit, index, this.bookmarkIndex)
+    return AppStrings.get(side) + ' P' + (index + 1) + ' · ' +
+      AppStrings.get(mark ? 'page_bookmark_remove' : 'page_bookmark_add')
+  }
+
   private availableHostActions(): ReaderHostAction[] {
     const actions = this.hostActionDispatch.items().concat(this.translationActions())
     if (this.productionEntry) {
+      if (this.bookmarkAccessible) {
+        actions.push(new ReaderHostAction('bookmark_page', this.bookmarkActionLabel(), !this.pageImageActionBusy, false, false, 'page'))
+      }
       actions.push(new ReaderHostAction('copy_page_image', AppStrings.get('reader_copy_page_image'),
         !this.pageImageActionBusy, false, false, 'page'))
       if (this.request.progressReadWrite && this.canSetPageCover(this.unitKey.work)) {
@@ -1922,11 +2181,11 @@ export struct KomaReaderLabPage {
 
   private handleHostAction(id: string, source: ReaderUnitKey, navigation: number, index: number,
     imageTarget?: ReaderImageMenuTarget): void {
-    if (id === 'copy_page_image' || id === 'set_page_cover') {
+    if (id === 'copy_page_image' || id === 'set_page_cover' || id === 'bookmark_page') {
       const target = imageTarget === undefined ? undefined : this.session?.imageMenuSnapshot(imageTarget)
       const current = imageTarget === undefined ? this.translationTargetCurrent(source, navigation, index) :
         target?.unit?.key.equals(source) === true && target.anchor?.sourceIndexHint === index
-      if (current) void this.performPageImageAction(id === 'set_page_cover', imageTarget)
+      if (current) void this.performPageImageAction(id === 'set_page_cover', imageTarget, id === 'bookmark_page')
       return
     }
     if (id === 'chapter_comments') { this.openChapterComments(source, navigation); return }
@@ -1979,13 +2238,17 @@ export struct KomaReaderLabPage {
     this.refreshTranslationPresentation()
   }
 
-  private async performPageImageAction(setCover: boolean, imageTarget?: ReaderImageMenuTarget): Promise<void> {
+  private async performPageImageAction(setCover: boolean, imageTarget?: ReaderImageMenuTarget, bookmark: boolean = false): Promise<void> {
     const session = this.session
     if (session === null || this.pageImageActionBusy) return
     const currentSnapshot = () => imageTarget === undefined ? session.snapshot() : session.imageMenuSnapshot(imageTarget)
     const snapshot = currentSnapshot()
     const work = snapshot?.unit?.key.work
     if (snapshot === null || work === undefined || (setCover && (!this.request.progressReadWrite || !this.canSetPageCover(work)))) return
+    if (bookmark && (this.bookmarkIncognito || !this.request.progressReadWrite)) {
+      this.bookmarkToast('page_bookmark_incognito')
+      return
+    }
     this.pageImageActionBusy = true
     try {
       let choice: ReaderImageSaveChoice = 'current'
@@ -1993,9 +2256,11 @@ export struct KomaReaderLabPage {
         let selected: number
         try {
           const result = await this.getUIContext().getPromptAction().showActionMenu({
-            title: setCover ? $r('app.string.reader_set_page_cover') : $r('app.string.reader_copy_page_image'),
-            buttons: [{ text: AppStrings.get('reader_image_left_page'), color: '' },
-              { text: AppStrings.get('reader_image_right_page'), color: '' }],
+            title: bookmark ? AppStrings.get('page_bookmarks') : setCover ? $r('app.string.reader_set_page_cover') : $r('app.string.reader_copy_page_image'),
+            buttons: [{ text: bookmark ? this.bookmarkSideLabel(snapshot.frames[0], 'reader_image_left_page') :
+              AppStrings.get('reader_image_left_page'), color: '' },
+              { text: bookmark ? this.bookmarkSideLabel(snapshot.frames[1], 'reader_image_right_page') :
+                AppStrings.get('reader_image_right_page'), color: '' }],
           })
           selected = result.index
         } catch (_) { return }
@@ -2011,6 +2276,10 @@ export struct KomaReaderLabPage {
       }
       if (target === null) throw new Error('reader_page_image_not_ready')
       if (!current()) return
+      if (bookmark) {
+        this.togglePageBookmark(target)
+        return
+      }
       if (setCover) {
         if (!await this.setPageCover(work, target.items[0].uri, current)) return
       } else {
@@ -2428,12 +2697,23 @@ export struct KomaReaderLabPage {
   @Builder
   private ReaderHostChapterPickerSheet() {
     KomaModalScaffold({
+      tabLabels: this.productionEntry && this.bookmarkAccessible ? [AppStrings.get('reader_control_chapter'), this.pageBookmarks.length > 0 ?
+        AppStrings.get('page_bookmarks_count').replace('%s', this.pageBookmarks.length.toString()) :
+        AppStrings.get('page_bookmarks')] : [],
+      selectedTab: this.bookmarkTab,
+      tabScrolled: this.bookmarkTab === 0 ? this.chaptersScrolled : this.bookmarkScrolled,
+      onTabHeaderHeightChange: (height: number): void => { this.pickerHeader = height },
+      onTabSelect: (index: number): void => {
+        if (!this.productionEntry || !this.bookmarkAccessible) return
+        this.getUIContext().animateTo(controlFeedback(), (): void => { this.bookmarkTab = index })
+      },
       title: this.chapterChoices.some((choice: KomaReaderLabChapterChoice): boolean => choice.pageIndex !== undefined)
         ? $r('app.string.reader_control_contents') : $r('app.string.reader_control_chapter'),
       modalSurfaceColor: ThemeConstants.BG_SUB,
       contentOwnsScrolling: true,
       onClose: (): void => { this.chapterPickerShown = false },
     }) {
+      Stack() {
       List({ scroller: this.chapterPickerScroller, space: ThemeConstants.SPACE_SM,
         initialIndex: this.chapterPickerInitialIndex() }) {
         ForEach(this.chapterChoices, (choice: KomaReaderLabChapterChoice, index: number) => {
@@ -2450,7 +2730,8 @@ export struct KomaReaderLabPage {
           }
         }, (choice: KomaReaderLabChapterChoice): string => `${choice.key.unit}:${choice.pageIndex ?? -1}:${choice.title}`)
       }.width('100%').height('100%')
-        .padding({ top: ThemeConstants.SPACE_SM, bottom: ThemeConstants.SPACE_XL })
+        .contentStartOffset(this.productionEntry && this.bookmarkAccessible ? this.pickerHeader : ThemeConstants.SPACE_SM)
+        .contentEndOffset(ThemeConstants.SPACE_XL)
         .scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .onAppear((): void => { this.restoreChapterPickerPosition() })
         .onAreaChange((_oldArea: Area, newArea: Area): void => {
@@ -2459,10 +2740,26 @@ export struct KomaReaderLabPage {
           if (this.chapterPickerOpening && Number(newArea.height) > 0) this.restoreChapterPickerPosition()
         })
         .onScrollIndex((start: number): void => {
+          this.chaptersScrolled = start > 0
           this.chapterPickerVisibleIndex = start
           this.rememberChapterPickerPosition(start)
         })
         .onDidScroll((): void => { this.rememberChapterPickerPosition(this.chapterPickerVisibleIndex) })
+        .visibility(this.bookmarkTab === 0 ? Visibility.Visible : Visibility.Hidden)
+      if (this.productionEntry && this.bookmarkAccessible) {
+        PageBookmarkGallery({
+          marks: this.pageBookmarks, headerHeight: this.pickerHeader,
+          scrolled: (pastTop: boolean): void => { this.bookmarkScrolled = pastTop },
+          removePage: (mark: PageBookmark): void => { this.changeBookmark(mark, true) },
+          openPage: (mark: PageBookmark): void => {
+            if (!this.bookmarkAccessible || mark.comicId !== this.unitKey.work) return
+            this.pendingBookmark = mark
+            this.chapterPickerTarget = new ReaderUnitKey(this.unitKey.scope, mark.comicId, mark.chapterId)
+            this.chapterPickerShown = false
+          },
+        }).visibility(this.bookmarkTab === 1 ? Visibility.Visible : Visibility.Hidden)
+      }
+      }.width('100%').height('100%')
     }
   }
 

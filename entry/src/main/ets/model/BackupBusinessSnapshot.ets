@@ -2,7 +2,7 @@ import { needsReadingSnapshot, needsShelfSnapshot } from './BackupSelection'
 import { common } from '@kit.AbilityKit'
 import { relationalStore } from '@kit.ArkData'
 import type { KomaBackupDocument } from './BackupService'
-import { exportFootprints, exportLibraryBackup, exportReaderBackup, serializeReaderSessionForBackup } from './BusinessBackupExport'
+import { exportPageBookmarks, exportFootprints, exportLibraryBackup, exportReaderBackup, serializeReaderSessionForBackup } from './BusinessBackupExport'
 import { libraryStoreBackupPayload } from './LibraryPersistence'
 import { LibraryRdbStorage } from './LibraryRdbStorage'
 import { ReaderRdbStorage } from './ReaderRdbStorage'
@@ -36,6 +36,7 @@ export async function captureBusinessBackup(context: common.Context, contentBase
         }
       }
       if (!document.parts || document.parts.includes('footprints')) document.footprints = exportFootprints(snapshot)
+      if (!document.parts || document.parts.includes('bookmarks')) document.pageBookmarks = exportPageBookmarks(snapshot)
       if (needsReadingSnapshot(document.parts)) {
         const reader = new ReaderRdbStorage(database)
         const readingJson = reader.migrated(snapshot) ? serializeReaderSessionForBackup(reader.readForBackup(snapshot)) :

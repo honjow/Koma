@@ -1589,7 +1589,7 @@ test('v23 reader tables gain nullable local strip spacing without replacing exis
     before.version = 23
     const updated = fixture(new Map(), new Map(), rdb)
     const db = await updated.load('UserDataDatabase').openUserDataDatabase(context)
-    assert.equal(db.version, 24)
+    assert.equal(db.version, 25)
     const { PreferenceColumnRows } = updated.load('PreferenceColumnRows')
     const name = 'koma_reader_preferences_v1'
     const global = new PreferenceColumnRows(db, name, '')
@@ -3485,5 +3485,149 @@ test('Suwayomi uses actual server history order and resumes imported chapters be
     assert.equal(sessions.openPageIndex(prepared, 'end'), 3)
     sessions.getChapterProgress = () => ({ ...state.position, updatedAt: 992000 })
     assert.equal(sessions.openPageIndex(prepared, 'resume'), 2)
+  } finally { env.close() }
+})
+
+test('v24 upgrades atomically, page marks survive retry, private restore and failed writes without changing chapter state', async () => {
+  const rdb = createRdbPort()
+  const context = { filesDir: '/bookmarks-v24' }
+  const reopen = () => fixture(new Map(), new Map(), rdb)
+  try {
+    const old = await reopen().load('UserDataDatabase').openUserDataDatabase(context)
+    old.executeSync('DROP TABLE reader_page_bookmarks')
+    old.executeSync("INSERT INTO reader_chapter_states(comic_id,chapter_id,is_read,bookmarked) VALUES ('book','ch',1,1)")
+    old.version = 24
+    rdb.failNextCommit()
+    await assert.rejects(reopen().load('UserDataDatabase').openUserDataDatabase(context), /interrupted/)
+    assert.equal(old.version, 24)
+    assert.throws(() => old.querySqlSync('SELECT * FROM reader_page_bookmarks'), /no such table/)
+    const env = reopen()
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    assert.equal(db.version, 25)
+    const { pageBookmarksFor, changePageBookmark } = env.load('PageBookmarkRows')
+    const mark = { id: 'm1', comicId: 'book', chapterId: 'ch', chapterTitle: 'Chapter 1', chapterIndex: 0,
+      pageKey: 'ch:page:4', sourceIndex: 3, pageCount: 6, pageUrlHash: '', entryPath: '04.png',
+      createdAt: 100, updatedAt: 100, note: 'keep' }
+    const read = () => plain(pageBookmarksFor(db, 'book', true))
+    assert.equal(changePageBookmark(db, mark, false, true, true), false)
+    assert.equal(changePageBookmark(db, mark, false, false, false), false)
+    assert.deepEqual(read(), [])
+    assert(changePageBookmark(db, mark, false, true, false))
+    assert.throws(() => changePageBookmark(db, {...mark, id:'duplicate'}, false, true, false), /UNIQUE/)
+    db.version = 24 // interruption after DDL commit, before version publication
+    await reopen().load('UserDataDatabase').openUserDataDatabase(context)
+    assert.deepEqual(read(), [mark])
+    assert.equal(changePageBookmark(db, mark, true, true, true), false)
+    assert.equal(changePageBookmark(db, mark, true, false, false), false)
+    db.executeSync("UPDATE reader_page_bookmarks SET thumb_path='page-bookmarks/m1.jpg'")
+    db.executeSync("INSERT INTO shelf_categories (category_id,is_private) VALUES ('hidden',1)")
+    db.executeSync("INSERT INTO shelf_works (comic_id) VALUES ('book')")
+    db.executeSync("INSERT INTO shelf_memberships VALUES ('book','hidden',0,0)")
+    assert.deepEqual(pageBookmarksFor(db, 'book', false), [])
+    assert.equal(read()[0].thumbPath, 'page-bookmarks/m1.jpg')
+    const { exportPageBookmarks, restorePageBookmarks } = env.load('BusinessBackupExport')
+    const backup = plain(exportPageBookmarks(db))
+    assert.deepEqual(backup, [{...mark, privateWork:true}])
+    rdb.failNextCommit()
+    await assert.rejects(restorePageBookmarks(context, []), /interrupted/)
+    assert.equal(read()[0].thumbPath, 'page-bookmarks/m1.jpg')
+    await assert.rejects(restorePageBookmarks(context, [{...mark, id:'../bad'}]), /backup_content_invalid/)
+    assert.deepEqual(await restorePageBookmarks(context, backup), ['m1'])
+    assert.deepEqual(read(), [mark])
+    db.executeSync('DELETE FROM shelf_memberships')
+    await restorePageBookmarks(context, backup)
+    assert.deepEqual(read(), [])
+    assert.deepEqual(plain(exportPageBookmarks(db)), backup)
+    db.executeSync("INSERT INTO shelf_memberships VALUES ('book','hidden',0,0)")
+    assert.deepEqual(read(), [mark])
+    assert(changePageBookmark(db, mark, true, true, false))
+    assert.deepEqual(read(), [])
+    assert(changePageBookmark(db, mark, false, true, false))
+    const removed = []
+    const library = new (env.load('LibraryRdbStorage').LibraryRdbStorage)(db, ids => removed.push(...ids))
+    rdb.failNextCommit()
+    await assert.rejects(library.removeLocalWorks(['book']), /interrupted/)
+    assert.deepEqual(removed, [])
+    assert.deepEqual(read(), [mark])
+    await library.removeLocalWorks(['book'])
+    assert.deepEqual(removed, ['m1'])
+    assert.deepEqual(read(), [])
+    const rows = db.querySqlSync("SELECT is_read,bookmarked FROM reader_chapter_states WHERE comic_id='book'")
+    assert(rows.goToNextRow())
+    assert.deepEqual([rows.getLong(0), rows.getLong(1)], [1,1])
+    rows.close()
+  } finally { rdb.close() }
+})
+
+test('same-device page restore keeps the local image only while its page and privacy still match', async () => {
+  const filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-page-restore-'))
+  const context = { filesDir }
+  const rdb = createRdbPort()
+  try {
+    const env = fixture(new Map(), new Map(), rdb)
+    const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
+    const { putPageBookmark, pageBookmarksFor } = env.load('PageBookmarkRows')
+    const { exportPageBookmarks, restorePageBookmarks } = env.load('BusinessBackupExport')
+    const thumbPath = 'page-bookmarks/local.jpg'
+    fs.mkdirSync(path.join(filesDir, 'page-bookmarks'))
+    fs.writeFileSync(path.join(filesDir, thumbPath), Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
+    putPageBookmark(db, { id: 'local', comicId: 'book', chapterId: 'ch', chapterTitle: 'One', chapterIndex: 0,
+      pageKey: 'ch:page:1', sourceIndex: 0, pageCount: 3, pageUrlHash: '', entryPath: '01.png',
+      note: '', createdAt: 1, updatedAt: 1 })
+    const link = () => db.executeSync('UPDATE reader_page_bookmarks SET thumb_path=?', [thumbPath])
+    const read = () => pageBookmarksFor(db, 'book', true)[0]
+    link()
+    const backup = plain(exportPageBookmarks(db))
+    assert.equal(backup[0].thumbPath, undefined)
+    assert.deepEqual(await restorePageBookmarks(context, backup), [])
+    assert.equal(read().thumbPath, thumbPath)
+    const replaced = { ...backup[0], entryPath: 'replacement.png' }
+    assert.deepEqual(await restorePageBookmarks(context, [replaced]), ['local'])
+    assert.equal(read().thumbPath, undefined)
+    link()
+    const before = await env.load('BusinessBackupExport').privateBookmarkWorks(context)
+    db.executeSync("INSERT INTO shelf_categories (category_id,is_private) VALUES ('hidden',1)")
+    db.executeSync("INSERT INTO shelf_works (comic_id) VALUES ('book')")
+    db.executeSync("INSERT INTO shelf_memberships VALUES ('book','hidden',0,0)")
+    const hidden = [{ ...replaced, privateWork: true }]
+    assert.deepEqual(await restorePageBookmarks(context, hidden, before), ['local'])
+    assert.equal(read().thumbPath, undefined)
+    link()
+    assert.deepEqual(await restorePageBookmarks(context, hidden), [])
+    assert.equal(read().thumbPath, thumbPath)
+  } finally {
+    rdb.close()
+    fs.rmSync(filesDir, { recursive: true, force: true })
+  }
+})
+
+test('page anchors follow stable identities and reject ambiguous, contradictory or shifted positions', () => {
+  const env = fixture()
+  try {
+    const { pageAnchors, resolvePageBookmark } = env.load('PageBookmark')
+    const url = 'https://example.invalid/image?token=test&page='
+    const pages = (pageIds, pageUris) => pageAnchors({chapterId:'u', pageIds, pageUris})
+    const resolve = (original, next) => resolvePageBookmark({...original[1], sourceIndex:1, pageCount:original.length}, next)
+    const original = pages(['a','b'], [url,url])
+    assert.equal(resolve(original, pages(['b','a'], [url,url])), 0)
+    assert.equal(resolve(original, pages(['b','a'], [url+'4',url])), 0)
+    assert(!JSON.stringify(original).includes('token='))
+    for (const id of ['u:page:2','u-page-2','u:1']) {
+      const a = pages(['u:0',id], [url+'1',url+'4'])
+      assert.equal(resolve(a, pages(['u:0',id,'u:2'], [url+'1',url+'7',url+'4'])), 2)
+      assert.equal(resolve(a, pages(['u:0',id], [url+'1',url+'7'])), -1)
+      assert.equal(resolve(a, pages(['u:0',id], [url+'4',url+'4'])), -1)
+      const fallback = pages(['u:0',id], ['',''])
+      assert.equal(resolve(fallback, fallback), 1)
+      assert.equal(resolve(fallback, fallback.concat(fallback[0])), -1)
+    }
+    const local = pages([], ['/private/a.jpg', '/private/b.jpg'])
+    assert.equal(resolve(local, local), 1)
+    assert.equal(resolve(local, pages([], ['/private/a.jpg', '/other/b.jpg'])), -1)
+    assert(!JSON.stringify(local).includes('/private/'))
+    const zip = names => pages([], names.map(n => 'koma-zip-page://archive/'+encodeURIComponent('c/'+n+'.jpg')))
+    assert.equal(resolve(zip(['a','b']), zip(['a','x','b'])), 2)
+    assert.equal(resolve(zip(['a','b']), zip(['a','x'])), -1)
+    assert.equal(resolve([original[0],{...original[1],dhash:'aaa'}], [{...original[1],dhash:'bbb'}]), -1)
   } finally { env.close() }
 })

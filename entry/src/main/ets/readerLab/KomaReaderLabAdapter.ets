@@ -1,3 +1,4 @@
+import type { PageBookmark, PageBookmarkIndex } from '../model/PageBookmark'
 import { chapterOrderLocalStore } from '../model/ChapterOrderLocalStore'
 import { chapterReadingChaptersFor, chapterReadingSortFor } from '../model/ChapterListPreferencesStore'
 import { SourceCommentsTarget } from '../sourceRuntime/SourceCommentsContract'
@@ -646,6 +647,12 @@ export class KomaReaderLabAdapter implements ReaderCatalog, ReaderAssetProvider,
   /** Catalog preparation is session-local and does not imply native image presentation. */
   chapterPrepared(unit: ReaderUnitKey): boolean {
     return this.preparedUnits.has(this.unitId(unit))
+  }
+
+  // Keep the prepared snapshot private. sessionConfig() clones its page arrays.
+  bookmarkAt(unit: ReaderUnitKey, index: number, bookmarks: PageBookmarkIndex): PageBookmark | undefined {
+    const config = this.configs.get(this.unitId(unit))
+    return config ? bookmarks.at(config, index) : undefined
   }
 
   sessionConfig(unit: ReaderUnitKey): ReaderSessionConfig | null {

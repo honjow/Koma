@@ -7,7 +7,9 @@ import { exportBackupTask } from './BackupExportWorker'
 import { APPEARANCE_PREFERENCES_STORE_NAME, RESUME_MINI_BAR_MODE_KEY,
   ResumeMiniBarMode, readResumeMiniBarMode } from './AppearancePreferenceValues'
 import { ChapterOrderDocument, chapterOrderLocalStore } from './ChapterOrderLocalStore'
-import { BackupFootprint, restoreFootprints } from './BusinessBackupExport'
+import { removeBookmarkImages } from './PageBookmarkFiles'
+import { BackupPageBookmark, BackupFootprint, privateBookmarkWorks, restoreFootprints, validatePageBookmarks,
+  restorePageBookmarks } from './BusinessBackupExport'
 import { BackupUndo } from './BackupUndo'
 import { KomaTranslationSettings } from '../readerTranslation/KomaTranslationSettings'
 import { BackupAiConfiguration, BackupSensitiveData, exportAiConfiguration, exportBackupSensitiveData,
@@ -218,6 +220,7 @@ export interface KomaBackupDocument {
   encryption: BackupEncryptionMetadata
   sensitiveData?: BackupSensitiveData
   footprints?: BackupFootprint[]
+  pageBookmarks?: BackupPageBookmark[]
   chapterOrders?: ChapterOrderDocument
   aiConfiguration?: BackupAiConfiguration
   libraryStore: string
@@ -747,6 +750,7 @@ async function prepareBackupRestoreDocument(json: BackupRestoreJson, allowEncryp
   const library = JSON.parse(document.libraryStore) as PersistedLibraryStoreDocument
   restoreLocalLibraryMetadataBackupEntries(library as Object as Record<string, Object>, document.localLibraryMetadata)
   validateLibraryStoreDocument(library)
+  if (document.pageBookmarks !== undefined) validatePageBookmarks(document.pageBookmarks)
   // These are device-local pending replacements, not portable shelf records.
   library.syncShelfMoves = undefined
   document.libraryStore = ''
@@ -1433,6 +1437,7 @@ export class BackupService {
     let sourcePlan: PreparedSourcePackageRestore | undefined
     const undo = new BackupUndo()
     let checkpoint: BackupRestoreCheckpoint | undefined
+    let obsoleteThumbnails: string[] = []
     let committed = false
     let refreshFailed = false
     let cleanupFailed = false
@@ -1456,6 +1461,8 @@ export class BackupService {
       const assetRunId = util.generateRandomUUID()
       const assets = new BackupRestoredAssetDirectories(this.context.filesDir, assetRunId)
       checkpoint = await BackupRestoreCheckpoint.prepare(this.context, false, assetRunId)
+      const privateBefore = keys.includes('bookmarks') && document.pageBookmarks !== undefined ?
+        await privateBookmarkWorks(this.context) : undefined
       if (document.schemaVersion >= BACKUP_SCHEMA_VERSION_V2 && document.sourcePackages !== undefined) {
         const sourcePreparation = await prepareSourcePackagesFromBackup(this.context, document.sourcePackages,
           attachments.items<SourcePackageBackupEntry>('sourcePackages'), assets.sources)
@@ -1603,6 +1610,10 @@ export class BackupService {
         chapterOrderLocalStore.ensureDirectory(this.context.filesDir)
         chapterOrderLocalStore.restoreFromBackup(document.chapterOrders)
       }
+      if (keys.includes('bookmarks') && document.pageBookmarks !== undefined) {
+        stage = 'restore_page_bookmarks_failed'
+        obsoleteThumbnails = await restorePageBookmarks(this.context, document.pageBookmarks, privateBefore)
+      }
       stage = 'restore_footprints_failed'
       if (keys.includes('footprints') && document.footprints !== undefined) await restoreFootprints(this.context, document.footprints)
       stage = 'restore_automation_failed'
@@ -1624,6 +1635,7 @@ export class BackupService {
       stage = 'restore_commit_failed'
       checkpoint.commit()
       committed = true
+      removeBookmarkImages(this.context.filesDir, obsoleteThumbnails)
       await undo.finish()
       const state = this.managementState()
       state.automaticPreferences = undefined

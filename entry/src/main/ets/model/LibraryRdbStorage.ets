@@ -536,7 +536,10 @@ export class LibraryRdbStorage {
   private readonly store: relationalStore.RdbStore
   private writeRevision: number = 0
 
-  constructor(store: relationalStore.RdbStore) {
+  private readonly removeImages: (ids: string[]) => void
+
+  constructor(store: relationalStore.RdbStore, removeImages: (ids: string[]) => void = () => {}) {
+    this.removeImages = removeImages
     this.store = store
   }
 
@@ -1685,12 +1688,22 @@ export class LibraryRdbStorage {
 
   /** @throws 创建、删除、提交或回滚事务失败时向调用者传播。 */
   async removeLocalWorks(ids: string[], excludedFolders: LocalFolderExcludedWork[] = []): Promise<void> {
+    const thumbnails: string[] = []
     const transaction = await this.store.createTransaction({ transactionType: relationalStore.TransactionType.IMMEDIATE })
     try {
       // Delete only the selected works and their owned rows without hydrating
       // imported pages or blocking the UI while SQLite commits the deletion.
       const empty = new ShelfWorkRows([])
-      for (const id of ids) await empty.replaceWork(transaction, id)
+      for (const id of ids) {
+        const rows = await transaction.querySql('SELECT id FROM reader_page_bookmarks WHERE comic_id = ?', [id])
+        try {
+          while (rows.goToNextRow()) thumbnails.push(rows.getString(0))
+        } finally {
+          rows.close()
+        }
+        await transaction.execute('DELETE FROM reader_page_bookmarks WHERE comic_id = ?', [id])
+        await empty.replaceWork(transaction, id)
+      }
       for (const work of excludedFolders) {
         await transaction.execute(REMEMBER_LOCAL_FOLDER_EXCLUSION, [work.sourcePath, work.rootUri])
       }
@@ -1700,6 +1713,7 @@ export class LibraryRdbStorage {
       await transaction.rollback()
       throw error as Error
     }
+    this.removeImages(thumbnails)
   }
 
   /** Local edits keep the existing work order and update only their own
@@ -1707,8 +1721,18 @@ export class LibraryRdbStorage {
    * @throws 事务提交失败时上层不发布作品变化，分类编辑恢复原状态 */
   saveLocalEdits(image: LibraryShelfSyncImage, removed: string[] = [], memberships: LibraryMembershipEdit[] = [],
     removedCategory?: string, excludedFolders: LocalFolderExcludedWork[] = []): void {
+    const thumbnails: string[] = []
     writeUserRecords(this.store, (): void => {
-      for (const id of removed) new ShelfWorkRows([]).replace(this.store, id)
+      for (const id of removed) {
+        const rows = this.store.querySqlSync('SELECT id FROM reader_page_bookmarks WHERE comic_id = ?', [id])
+        try {
+          while (rows.goToNextRow()) thumbnails.push(rows.getString(0))
+        } finally {
+          rows.close()
+        }
+        this.store.executeSync('DELETE FROM reader_page_bookmarks WHERE comic_id = ?', [id])
+        new ShelfWorkRows([]).replace(this.store, id)
+      }
       for (const work of excludedFolders) {
         this.store.executeSync(REMEMBER_LOCAL_FOLDER_EXCLUSION, [work.sourcePath, work.rootUri])
       }
@@ -1728,6 +1752,7 @@ export class LibraryRdbStorage {
       }
     })
     this.writeRevision += 1
+    this.removeImages(thumbnails)
   }
 
   /** @throws 书架同步事务失败时向提交或恢复流程传播。 */

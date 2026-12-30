@@ -1,3 +1,9 @@
+import { PageBookmarkGallery } from '../components/PageBookmarkGallery'
+import { openUserDataDatabase } from '../model/UserDataDatabase'
+import { pageBookmarksFor, changePageBookmark } from '../model/PageBookmarkRows'
+import { removeBookmarkImages } from '../model/PageBookmarkFiles'
+import { connectIncognitoState } from '../state/IncognitoState'
+import { PageBookmark } from '../model/PageBookmark'
 import { connectMangaDetailTransition, MangaDetailTransitionPhase,
   MangaDetailTransitionState } from '../state/MangaDetailTransitionState'
 import { automaticDetailEntryUsesSkeleton, connectAppearanceState, MangaDetailEntryMode } from '../state/AppearanceState'
@@ -564,6 +570,12 @@ export struct MangaDetailPage {
   private detailRefreshController: PullRefreshController = new PullRefreshController()
   private detailRefreshTask: Promise<void> | undefined = undefined
   private updatePolicyBusy: boolean = false
+  @Param bookmarksLocked: boolean = true
+  @Event canViewBookmarks: (work: string) => boolean = () => false
+  @Local private pageBookmarks: PageBookmark[] = []
+  @Local private pageBookmarksShown: boolean = false
+  private bookmarkDestination?: PageBookmark
+  private bookmarkReadRevision: number = 0
   @Param libraryStore?: LibraryStore = undefined
   @Param libraryPageUpdates: LibraryPageUpdateState = new LibraryPageUpdateState()
   @Param libraryRevision: number = 0
@@ -587,9 +599,9 @@ export struct MangaDetailPage {
 
   @Event onOpenChapterOrder: (route: ChapterOrderWorkbenchRoute) => void = () => {}
   @Event onOpenSuwayomi: (target: SuwayomiRoute) => void = () => {}
-  @Event onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => void =
+  @Event onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean, bookmark?: PageBookmark) => void =
     (_mangaId: string, _chapterId: string, _intent: ReaderChapterOpenIntent) => {}
-  @Event onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean) => void =
+  @Event onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean, bookmark?: PageBookmark) => void =
     (_request: SourceReaderSessionRequest, _intent: ReaderChapterOpenIntent) => {}
   @Event onMihonCatalogReady: (snapshot: SourceMangaDetailSnapshot, settingsFingerprint: string,
     isCurrent: () => boolean) => Promise<boolean> = async () => false
@@ -946,6 +958,7 @@ export struct MangaDetailPage {
       hiTraceMeter.finishTrace('KomaDetailSeed', 0)
     }
     const mount = ++this.detailMountGeneration
+    this.refreshPageBookmarks()
     const transition = this.detailTransition
     this.detailEntryFramePending = false
     this.detailEntryStage = DetailEntryStage.READY
@@ -1178,6 +1191,7 @@ export struct MangaDetailPage {
   }
 
   aboutToDisappear(): void {
+    this.clearPageBookmarks()
     this.textMotion.reset()
     this.textSession.leave()
     this.closeLocalMetadataDialog?.()
@@ -1434,7 +1448,99 @@ export struct MangaDetailPage {
     return catalog === undefined ? undefined : chapterOrderLocalStore.resolve(catalog)
   }
 
+  private clearPageBookmarks(): void {
+    this.bookmarkReadRevision++
+    this.bookmarkDestination = undefined
+    this.pageBookmarksShown = false
+    this.pageBookmarks = []
+    this.chrome.pageBookmarkWork = ''
+    this.chrome.pageBookmarkCount = 0
+  }
+
+  private pageBookmarkAccess(work: string): boolean {
+    return this.chrome.visible && !this.bookmarksLocked && work.length > 0 &&
+      this.currentComicId() === work && this.canViewBookmarks(work)
+  }
+
+  @Monitor('chrome.visible', 'activeLibraryComicId', 'manga', 'libraryRevision', 'bookmarksLocked')
+  private refreshPageBookmarks(): void {
+    const work = this.currentComicId()
+    if (!this.pageBookmarkAccess(work) || this.chrome.pageBookmarkWork !== work) this.clearPageBookmarks()
+    if (!this.pageBookmarkAccess(work)) return
+    const revision = ++this.bookmarkReadRevision
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    void openUserDataDatabase(context).then((store): void => {
+      if (revision !== this.bookmarkReadRevision || !this.pageBookmarkAccess(work)) return
+      const marks = pageBookmarksFor(store, work, true)
+      this.chrome.pageBookmarkWork = work
+      this.chrome.pageBookmarkCount = marks.length
+      if (this.pageBookmarksShown) {
+        this.getUIContext().animateTo(controlFeedback(), (): void => { this.pageBookmarks = marks })
+      } else this.pageBookmarks = marks
+    }).catch((): void => {
+      if (revision === this.bookmarkReadRevision) this.clearPageBookmarks()
+    })
+  }
+
+  private async deletePageBookmark(mark: PageBookmark): Promise<void> {
+    if (!this.pageBookmarkAccess(mark.comicId)) return
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+    try {
+      const store = await openUserDataDatabase(context)
+      if (!this.pageBookmarksShown || !this.pageBookmarkAccess(mark.comicId)) return
+      const state = connectIncognitoState()
+      const incognito = state.isEnabledForSource(this.manga?.sourceId || this.params.sourceId || '') ||
+        state.isSourceEnabled(this.libraryStore?.getComicSummary(mark.comicId)?.sourceRuntimeId)
+      if (BackupRestoreActivity.isRestoring()) {
+        this.showToast(s('page_bookmark_failed'))
+        return
+      }
+      if (!changePageBookmark(store, mark, true, true, incognito)) {
+        this.showToast(s('page_bookmark_incognito'))
+        return
+      }
+      removeBookmarkImages(context.filesDir, [mark.id])
+      this.refreshPageBookmarks()
+      this.showToast(s('page_bookmark_removed'))
+    } catch (_) {
+      this.showToast(s('page_bookmark_failed'))
+    }
+  }
+
+  private finishPageBookmarks(): void {
+    const mark = this.bookmarkDestination
+    this.bookmarkDestination = undefined
+    this.pageBookmarksShown = false
+    if (!mark || !this.pageBookmarkAccess(mark.comicId)) return
+    if (!this.pageBookmarks.some((item: PageBookmark): boolean => item.id === mark.id)) return
+    this.openDetailChapter(mark.chapterId, false, mark)
+  }
+
+  @Builder
+  private BookmarkSheet() {
+    KomaModalScaffold({ title: s('page_bookmarks'), contentOwnsScrolling: true,
+      onClose: (): void => { this.pageBookmarksShown = false } }) {
+      if (!this.bookmarksLocked) {
+        PageBookmarkGallery({ marks: this.pageBookmarks,
+          removePage: (mark: PageBookmark): void => { void this.deletePageBookmark(mark) },
+          openPage: (mark: PageBookmark): void => {
+            if (!this.pageBookmarkAccess(mark.comicId)) return
+            this.bookmarkDestination = mark
+            this.pageBookmarksShown = false
+          },
+        })
+      }
+    }
+  }
+
   private runTitleAction(action: MangaDetailTitleAction): void {
+    if (action === MangaDetailTitleAction.OPEN_PAGE_BOOKMARKS) {
+      if (this.pageBookmarks.length > 0 && this.pageBookmarkAccess(this.chrome.pageBookmarkWork)) {
+        this.bookmarkDestination = undefined
+        this.pageBookmarksShown = true
+      }
+      return
+    }
     if (action === MangaDetailTitleAction.REVIEW_CHAPTER_ORDER) {
       const catalog = this.currentChapterOrderCatalog()
       if (catalog === undefined) return
@@ -1880,14 +1986,14 @@ export struct MangaDetailPage {
     }
   }
 
-  private openServerChapter(work: SuwayomiWork, id: string, intent: ReaderChapterOpenIntent, fromButton: boolean): void {
+  private openServerChapter(work: SuwayomiWork, id: string, intent: ReaderChapterOpenIntent, fromButton: boolean, bookmark?: PageBookmark): void {
     const row = this.chapters.find((chapter: MangaChapterItem): boolean => chapter.id === id)
     const open = (): void => {
       if (!this.chapters.some((chapter: MangaChapterItem): boolean => chapter.id === id)) {
         this.showToast(s('suwayomi_missing_chapter'))
         return
       }
-      this.onOpenReader(work.comicId, id, intent, fromButton)
+      this.onOpenReader(work.comicId, id, intent, fromButton, bookmark)
     }
     // Let the reader validate existing pages first, including paused or
     // network-blocked partial copies. Some server versions can also serve
@@ -3621,7 +3727,7 @@ export struct MangaDetailPage {
     this.openDetailChapter(chapterId, false)
   }
 
-  private openDetailChapter(chapterId: string, fromButton: boolean): void {
+  private openDetailChapter(chapterId: string, fromButton: boolean, bookmark?: PageBookmark): void {
     if (this.chrome.suwayomi) this.applyChapterStatesToCurrent()
     if (this.chrome.suwayomi && !this.chapters.some((row: MangaChapterItem): boolean => row.id === chapterId)) {
       this.showToast(s('suwayomi_missing_chapter'))
@@ -3634,15 +3740,15 @@ export struct MangaDetailPage {
     const intent: ReaderChapterOpenIntent = !useWorkResumePoint && this.readerSessionStore.isChapterRead(comicId, chapterId)
       ? 'start' : 'resume'
     if (this.chrome.suwayomi) {
-      this.openServerChapter(this.chrome.suwayomi, chapterId, intent, fromButton)
+      this.openServerChapter(this.chrome.suwayomi, chapterId, intent, fromButton, bookmark)
       return
     }
     const transientRequest = this.isInLibrary ? undefined : this.sourceReaderSessionRequest(chapterId)
     if (transientRequest !== undefined) {
-      this.onOpenSourceReader(transientRequest, intent, fromButton)
+      this.onOpenSourceReader(transientRequest, intent, fromButton, bookmark)
       return
     }
-    this.onOpenReader(comicId, chapterId, intent, fromButton)
+    this.onOpenReader(comicId, chapterId, intent, fromButton, bookmark)
   }
 
   private sourceReaderSessionRequest(chapterId: string): SourceReaderSessionRequest | undefined {
@@ -6283,6 +6389,11 @@ export struct MangaDetailPage {
     if (this.languageState.effectiveLocale.length >= 0) {
       Stack({ alignContent: Alignment.TopEnd }) {
         SourceAuthenticationSheetHost({ request: this.authentication, active: this.chrome.formRouteActive })
+        Column() {}.width(0).height(0)
+          .bindSheet($$this.pageBookmarksShown, this.BookmarkSheet, komaModalSheetOptions({
+            detents: [SheetSize.MEDIUM, SheetSize.LARGE], showClose: false, enableOutsideInteractive: false,
+            onDisappear: (): void => { this.finishPageBookmarks() },
+          }))
         Column() {}.width(0).height(0)
           .bindSheet($$this.favoriteMatchesShown, this.FavoriteMatchesSheet, komaSheetOptions({
             height: SheetSize.MEDIUM, detents: [SheetSize.MEDIUM, SheetSize.LARGE],

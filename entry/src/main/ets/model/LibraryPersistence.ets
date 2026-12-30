@@ -1,3 +1,4 @@
+import { removeBookmarkImages } from './PageBookmarkFiles'
 import type { relationalStore } from '@kit.ArkData'
 import { deviceSyncShelfSpace, signalDeviceSyncChange, signalDeviceSyncLibrary, SyncLibrarySignal,
   SyncLocalShelfMove } from '../deviceSync/DeviceSyncSignals'
@@ -117,7 +118,8 @@ export async function prepareLiveLibraryStorage(context: common.Context, migrate
   importRecords: (context: common.Context, previousDatabase: boolean) => Promise<void> = importLegacyShelf): Promise<void> {
   const prepared = liveLibraryStorage.get(context.filesDir)
   if (prepared !== undefined && !migrate) return
-  const storage = prepared ?? new LibraryRdbStorage(await openUserDataDatabase(context))
+  const storage = prepared ?? new LibraryRdbStorage(await openUserDataDatabase(context),
+    (ids: string[]): void => removeBookmarkImages(context.filesDir, ids))
   if (!storage.migrated()) {
     const previousDatabase = storage.usesPreviousDatabase()
     if (!previousDatabase && !migrate) return

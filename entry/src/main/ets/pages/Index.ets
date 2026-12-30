@@ -1,3 +1,4 @@
+import { PageBookmark } from '../model/PageBookmark'
 import { sourceSettingsFingerprint } from '../sourceRuntime/SourceSettingsIdentity'
 import { ChapterOrderWorkbench, ChapterOrderWorkbenchRoute } from './ChapterOrderWorkbench'
 import { SuwayomiSelectionFilters } from './SuwayomiFilters'
@@ -529,7 +530,7 @@ struct Index {
   }
 
   private captureSharedReaderEntry(newRoute: boolean, animated: boolean = true,
-    entry?: ReaderEntrySurface | 'catalog'): boolean {
+    entry?: ReaderEntrySurface | 'catalog', bookmark?: PageBookmark): boolean {
     this.continuationObservedPage = undefined
     if (this.readerWebChallenge !== null) this.finishReaderWebChallenge(this.readerWebChallenge, false)
     if (newRoute) {
@@ -544,7 +545,7 @@ struct Index {
     }
     const config = this.readerSessionConfig
     this.entrySourceKey = newRoute && animated && entry !== undefined ? this.previewSourceKey(config) : ''
-    this.entryPreview = this.takeReaderResume(config)
+    this.entryPreview = bookmark ? undefined : this.takeReaderResume(config)
     const resume = this.entryPreview
     if (resume?.cachedChapter !== undefined) {
       this.readerSessionConfig = resume.cachedChapter
@@ -557,6 +558,7 @@ struct Index {
     request.progressReadWrite = true
     request.preferencesReadWrite = true
     this.sharedReaderCatalogHost = this.createReaderLabCatalogHost(true)
+    this.sharedReaderCatalogHost.pageBookmark = bookmark
     this.sharedReaderCatalogHost.cachedEntry = resume?.cachedChapter
     this.sharedReaderCatalogHost.randomEntry = newRoute && this.readerShelfScope?.randomWork === config.comicId
     this.sharedReaderRequest = request
@@ -2923,6 +2925,7 @@ struct Index {
     remoteEntry?: RemoteReadHistoryEntry,
     scope?: ReaderShelfScope,
     detail?: MangaDetailRouteChromeState,
+    bookmark?: PageBookmark,
   ): Promise<void> {
     if (!this.canOpenLibraryComic(comicId, detail)) return
     const openEpoch = ++this.readerOpenEpoch
@@ -3020,7 +3023,7 @@ struct Index {
         if (!isCurrent()) return
         if (validation?.status !== OfflineDownloadedChapterStatus.DOWNLOADED &&
           validation?.status !== OfflineDownloadedChapterStatus.PARTIAL) {
-          await this.openSourceReader(request, intent, offline, continuationPageIndex, entry, 'snapshot', scope, detail)
+          await this.openSourceReader(request, intent, offline, continuationPageIndex, entry, 'snapshot', scope, detail, bookmark)
           return
         }
       }
@@ -3088,7 +3091,7 @@ struct Index {
     this.readerPreparation = null
     const animatedRoute = continuationPageIndex === undefined
     this.readerEntryStage = 'chapter'
-    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, entry)
+    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, entry, bookmark)
     // Starting a chapter from a detail page that was opened by Reader updates
     // the already-mounted Reader beneath it.  It is not a second Reader route.
     if (readerDetailVisible) {
@@ -3146,6 +3149,7 @@ struct Index {
     catalog: SourceReaderCatalogMode = 'snapshot',
     scope?: ReaderShelfScope,
     detail?: MangaDetailRouteChromeState,
+    bookmark?: PageBookmark,
   ): Promise<void> {
     if (!this.canOpenLibraryComic(request.comicId, detail)) return
     const nextRequest = cloneSourceReaderSessionRequest(request, catalog)
@@ -3210,7 +3214,7 @@ struct Index {
     this.readerPreparation = null
     const animatedRoute = continuationPageIndex === undefined
     this.readerEntryStage = 'chapter'
-    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, entry)
+    const resumed = this.captureSharedReaderEntry(shouldPresentReader, animatedRoute, entry, bookmark)
     // This matches normal Reader chapter switching: a detail page opened from
     // Reader is popped before the already-mounted Reader receives its next
     // transient session.
@@ -5906,6 +5910,13 @@ struct Index {
     return this.readerRouteTransition.transition(this.getUIContext(), (_success: boolean): void => {})
   }
 
+  private pageBookmarkAccess(work: string, detail?: MangaDetailRouteChromeState): boolean {
+    if (!work || this.showPrivateRouteLock()) return false
+    if (this.canOpenLibraryComic(work, detail)) return true
+    const owner = this.activePrivateDetail()
+    return owner !== undefined && this.libraryPrivacy.detailWork(owner) === work && this.libraryPrivacy.visibleDetail(owner)
+  }
+
   private canSetReaderPageCover(work: string): boolean {
     return this.readerSessionConfig.comicId === work && !this.incognito.isSourceEnabled(this.readerSessionConfig.sourceRuntimeId) &&
       !this.incognito.enabled && this.canOpenLibraryComic(work) && this.libraryStore.getComic(work) !== undefined
@@ -5938,6 +5949,8 @@ struct Index {
         onOpenTextAi: (): void => { this.openSettingsPane('text-ai') },
         request: this.sharedReaderRequest,
         productionEntry: true,
+        bookmarkAccessible: this.pageBookmarkAccess(this.readerSessionConfig.comicId),
+        bookmarkIncognito: this.incognito.isEnabledForSource(this.readerSessionConfig.sourceRuntimeId ?? ''),
         inputLocked: this.continuationRuntime.continuedAway,
         routeTransition: this.readerRouteTransition,
         readButtonTransition: this.readButtonTransition,
@@ -6321,6 +6334,9 @@ struct Index {
               .transition(TransitionEffect.IDENTITY)
           }
           MangaDetailPage({
+            bookmarksLocked: this.showPrivateRouteLock(),
+            canViewBookmarks: (work: string): boolean => this.pageBookmarkAccess(work,
+              RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam)),
             onOpenTextAi: (): void => { this.openSettingsPane('text-ai') },
             onRelinkLocalArchive: (comic: Comic) => this.relinkLocalArchive(comic),
             params: param as MangaDetailRouteParam,
@@ -6347,19 +6363,19 @@ struct Index {
               this.appPathStack.pushPath({ name: RouteName.CHAPTER_ORDER_WORKBENCH, param: route })
             },
             onOpenSuwayomi: (target: SuwayomiRoute): void => { this.pushSuwayomi(target) },
-            onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
+            onOpenReader: (mangaId: string, chapterId: string, intent: ReaderChapterOpenIntent, fromButton: boolean, bookmark?: PageBookmark) => {
               const chrome = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam)
               void this.openReader(mangaId, chapterId, intent, chrome.suwayomi?.comic, undefined, undefined,
-                fromButton ? chrome : 'catalog', undefined, (param as MangaDetailRouteParam).shelfScope, chrome)
+                fromButton ? chrome : 'catalog', undefined, (param as MangaDetailRouteParam).shelfScope, chrome, bookmark)
             },
-            onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean) => {
+            onOpenSourceReader: (request: SourceReaderSessionRequest, intent: ReaderChapterOpenIntent, fromButton: boolean, bookmark?: PageBookmark) => {
               const chrome = RouterHelper.ensureMangaDetailRouteChrome(param as MangaDetailRouteParam)
               const importedId = (param as MangaDetailRouteParam).mihonImportId
               const imported = importedId === undefined ? undefined : this.libraryStore.getMihonImportWork(importedId)
               if (imported !== undefined && !imported.targetComicId) {
                 void this.openMihonImportedWork(imported.id, true, false, undefined, (param as MangaDetailRouteParam).shelfScope)
               } else void this.openSourceReader(request, intent, undefined, undefined,
-                fromButton ? chrome : 'catalog', 'published', (param as MangaDetailRouteParam).shelfScope, chrome)
+                fromButton ? chrome : 'catalog', 'published', (param as MangaDetailRouteParam).shelfScope, chrome, bookmark)
             },
             onMihonCatalogReady: async (snapshot: SourceMangaDetailSnapshot, fingerprint: string,
               isCurrent: () => boolean): Promise<boolean> => {
@@ -7279,6 +7295,12 @@ struct Index {
     if (!this.readerPrivateDetail) return
     this.libraryPrivacy.releaseWorkPrivacy(this.readerPrivateDetail)
     this.readerPrivateDetail = undefined
+  }
+
+  @Monitor('libraryPrivacy.unlocked', 'libraryPrivacy.categoryId', 'libraryPrivacy.independentShelfOpen',
+    'libraryPrivacy.workPrivacyRevision')
+  private guardDetailMenuPrivacy(): void {
+    if (this.showPrivateRouteLock()) this.detailMenu.close()
   }
 
   private showPrivateRouteLock(): boolean {
@@ -9031,6 +9053,9 @@ struct Index {
         'manga_detail_menu_check_local_refresh', MangaDetailTitleAction.CHECK_LOCAL_LIBRARY_REFRESH, !chrome.localRefreshBusy)
     }
     const chapters: KomaMenuAction[] = []
+    if (chrome.pageBookmarkCount > 0 && this.pageBookmarkAccess(chrome.pageBookmarkWork, chrome)) {
+      add(chapters, 'page_bookmarks_count', MangaDetailTitleAction.OPEN_PAGE_BOOKMARKS, true, chrome.pageBookmarkCount)
+    }
     if (chrome.hasDisplayedChapters) {
       if (chrome.chapterOrderReviewAvailable) add(chapters, 'chapter_order_review', MangaDetailTitleAction.REVIEW_CHAPTER_ORDER)
       add(chapters, 'chapter_list_menu_enter_selection', MangaDetailTitleAction.SELECT_CHAPTERS)
@@ -9147,7 +9172,8 @@ struct Index {
         'action': (): void => { chrome.requestAction(MangaDetailTitleAction.SHARE_LINK) },
       } as Record<string, Object> })
     }
-    if (chrome.pageActionsAvailable || chrome.sourceReloadAvailable || chrome.hasDisplayedChapters) {
+    if (chrome.pageActionsAvailable || chrome.sourceReloadAvailable || chrome.hasDisplayedChapters ||
+      (chrome.pageBookmarkCount > 0 && this.pageBookmarkAccess(chrome.pageBookmarkWork, chrome))) {
       items.push(this.mangaDetailOverflow(chrome))
     }
     if (items.length > 0) content['menu'] = { 'value': items, 'maxCount': 3 } as Record<string, Object>

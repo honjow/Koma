@@ -1765,3 +1765,94 @@ test('a long draft saves every ID within the byte quota, reopens and restores th
   assert.equal(reopened.saveOrganization(catalog, snapshot.snapshotId, snapshot.originalIds, {}), true)
   assert.equal(openStore().saved('source', 'book'), undefined)
 })
+
+test('page bookmark resolves before the single open, seeks in place and leaves a stale target untouched', async () => {
+  class ReaderCancellation {
+    cancel() { this.cancelled = true }
+    isCancelled() { return this.cancelled === true }
+  }
+  const model = loadHostModel('PageBookmark')
+  const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage', ['openChapterTarget','resolveBookmarkTarget','cancelChapterRequest','clearBookEnd'], {
+    ReaderCancellation, ...model, DiagnosticLogger: { info() {}, warn() {} },
+  })
+  const page = new Page(), opened = [], notices = []
+  let current = key('A')
+  const config = { comicId:'work', chapterId:'B', pageIds:['first','second','third'], pageUris:['a','b','c'] }
+  const mark = { id:'saved', ...model.pageAnchors(config)[2], comicId:'work', chapterId:'B', sourceIndex:2, pageCount:3 }
+  Object.assign(page, {
+    bookmarkStore: {}, bookmarkAccessible:true, pageBookmarks:[mark], routeActive:true, labVisibility:{foreground:true},
+    session: { snapshot: () => ({phase:'ready', unit:{key:current}, navigationRevision:5}),
+      open: async (target, index) => { opened.push([target.unit,index]); current=target },
+      seekSource: (index, target) => opened.push(['seek',target.unit,index]) },
+    adapter: { chapterPrepared:()=>true, prepare:async () => ({pageCount:3}), sessionConfig:()=>config, chapterTitle:()=>'' },
+    runChapterPreparationProbe:async()=>{}, syncChapterControls(){}, bookmarkToast:id=>notices.push(id),
+  })
+  await page.openChapterTarget(key('B'),current,'picker',mark)
+  await page.openChapterTarget(key('B'),current,'picker',mark)
+  config.pageIds[2]='replacement'
+  await page.openChapterTarget(key('B'),current,'picker',mark)
+  await page.openChapterTarget(key('A'),current,'previous')
+  await page.openChapterTarget(key('B'),current,'picker',mark)
+  assert.deepEqual(opened,[['B',2],['seek','B',2],['A',2]])
+  assert.deepEqual(notices,['page_bookmark_missing','page_bookmark_missing'])
+})
+
+test('strip menu uses the pressed frame only for its popup and reuses the prepared bookmark index', () => {
+  const { PageBookmarkIndex } = loadHostModel('PageBookmark')
+  const Adapter = subject('KomaReaderLabAdapter.ets', 'KomaReaderLabAdapter', ['unitId', 'bookmarkAt'])
+  const adapter = new Adapter()
+  const a = key('A'), b = key('B')
+  let reads = 0
+  const config = chapterId => ({ comicId: 'work', chapterId, totalPages: 2, pageIds: ['p0','p1'],
+    get pageUris() { reads++; return ['a','b'] } })
+  adapter.configs = new Map([[adapter.unitId(a), config('A')], [adapter.unitId(b), config('B')]])
+  const mark = { comicId: 'work', chapterId: 'B', pageKey: 'p1', pageUrlHash: '', entryPath: '',
+    pageCount: 2, sourceIndex: 1 }
+  const identity = value => value
+  const Placement = { BottomRight: 1, BottomLeft: 2 }
+  class Session {
+    snapshot() { return { anchor: this.anchor } }
+    displayPolicyForUnit() { return { layout: this.layout } }
+  }
+  const Page = subject('KomaReaderLabPage.ets', 'KomaReaderLabPage',
+    ['chromeAppearance','bookmarkMenuOptions','bindBookmarkMenu','bookmarkActionLabel','bookmarkSideLabel'], {
+      KomaReaderPagedSession: Session, Placement, Computed: () => {}, ThemeConstants: {},
+      komaReaderContextMenuOptions: identity, komaReaderMenuOptions: identity, komaBlurDisabled: () => false,
+      applyKomaInformationDialogSurface: identity, komaReaderMenuTextColor: identity, AppStrings: { get: identity },
+    })
+  const page = new Page(), session = new Session()
+  const saved = { unit: b, sourceIndexHint: 1 }, other = { unit: a, sourceIndexHint: 0 }
+  Object.assign(session, { layout: 'continuous', anchor: other, verifiedPress: saved })
+  Object.assign(page, { productionEntry: true, adapter, session, observedCatalogUnit: a, bookmarkPageIndex: 0,
+    bookmarkIndex: new PageBookmarkIndex([mark]) })
+  const chrome = page.chromeAppearance
+  let dismissed = 0
+  const pressed = chrome.resolveImageContextMenuOptions({onDisappear: () => dismissed++})
+  assert.equal(page.bookmarkActionLabel(), 'page_bookmark_remove')
+  chrome.resolveMenuOptions({})
+  assert.equal(page.bookmarkActionLabel(), 'page_bookmark_remove')
+  const more = chrome.resolveMenuOptions({placement: Placement.BottomRight})
+  assert.equal(page.bookmarkActionLabel(), 'page_bookmark_add')
+  pressed.onDisappear()
+  assert.equal(dismissed, 1)
+  assert.equal(page.bookmarkMenuAnchor, other)
+  more.onDisappear()
+  session.anchor = saved
+  session.verifiedPress = other
+  const next = chrome.resolveImageContextMenuOptions({})
+  assert.equal(page.bookmarkActionLabel(), 'page_bookmark_add')
+  next.onDisappear()
+  assert.equal(session.verifiedPress, null)
+  assert.equal(page.bookmarkMenuAnchor, null)
+  chrome.resolveMenuOptions({placement: Placement.BottomRight})
+  assert.equal(page.bookmarkActionLabel(), 'page_bookmark_remove')
+  session.layout = 'spread'
+  const side = i => page.bookmarkSideLabel({part:{unit:b, sourceIndex:i}}, 'side')
+  assert.equal(side(0), 'side P1 · page_bookmark_add')
+  assert.equal(side(1), 'side P2 · page_bookmark_remove')
+  assert.equal(reads, 1)
+  adapter.configs.set(adapter.unitId(b), { ...config('B'), pageIds:['p1','p0'] })
+  assert.equal(side(0), 'side P1 · page_bookmark_remove')
+  page.bookmarkIndex = new PageBookmarkIndex([])
+  assert.equal(side(0), 'side P1 · page_bookmark_add')
+})
