@@ -312,6 +312,12 @@ function seedSettings({ stores, backup }) {
   const structuredValues = {
     'chapterList.overrides.v1': '{"work":{"sortBasis":"name"}}',
     'reader.seriesModeOverrides.v1': '{"work":{"pageMode":"double_page","readingDirection":"right_to_left"}}',
+    'reader.layoutPresets.v1': JSON.stringify({ 'layout-demo': {
+      name: '右开', sortOrder: 0, createdAt: 100, updatedAt: 120, pageMode: 'double_page',
+      readingDirection: 'right_to_left', spreadLayoutMode: 'split', wideImageMode: 'split_wide_pages',
+      imageScaleType: 4, zoomStart: 3, pageGapMode: 'compact', continuousPageGapMode: 'wide',
+      webtoonWidth: 80, trimPageMarginsEnabled: true, cropStrength: 'strong',
+    } }),
     'reader.favoriteSettings.v1': '{"reader_screen_orientation_title":true}',
     'reader.bookOverrides.v1': '{"work":{"superResolutionEnabled":false,"red":91}}',
     // Per-work crop settings now outlive the reader session and round-trip with other reader settings.
@@ -439,6 +445,8 @@ async function verifyRoundTrip() {
   ] })
   const readerGroup = (await backup.exportApplicationSettings(destination)).preferences
     .find(group => group.name === 'koma_reader_preferences_v1')
+  assert.deepEqual(JSON.parse(readerGroup.values['reader.layoutPresets.v1']),
+    JSON.parse(structuredValues['reader.layoutPresets.v1']), 'Older backups preserve named layouts')
   assert.equal(readerGroup.values['reader.manualCrop.v1'], structuredValues['reader.manualCrop.v1'],
     'Backups made before custom crop preserve the destination work crops')
   await backup.importApplicationSettings(destination, { schemaVersion: 1,
@@ -491,6 +499,7 @@ async function verifyRoundTrip() {
     { name: 'koma_download_notifications_v1', values: { 'download.notifications.sound': 'unknown' }, clearedKeys: [] },
     { name: 'koma_download_format_v1', values: { 'download.saveAsCbz': 'false' }, clearedKeys: [] },
     { name: 'koma_download_format_v1', values: { 'download.pageConcurrency': 16 }, clearedKeys: [] },
+    { name: 'koma_reader_preferences_v1', values: { 'reader.layoutPresets.v1': '{"layout-bad":{"brightness":1}}' }, clearedKeys: [] },
     { name: 'koma_reader_preferences_v1', values: { 'reader.manualCrop.v1': '{"work":{}}' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailTransitionMode': 'unknown' }, clearedKeys: [] },
     { name: 'koma_appearance_preferences_v1', values: { 'appearance.detailReadOpacity': 75 }, clearedKeys: [] },

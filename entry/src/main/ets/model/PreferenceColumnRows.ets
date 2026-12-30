@@ -8,7 +8,7 @@ import { insertChapterDiscoveries, readLibraryUpdateJobRow, readLibraryUpdateRep
   writeLibraryUpdateSummaryRow } from './LibraryUpdateReportRows'
 import type { PersistedLibraryUpdateJobSnapshot, PersistedLibraryUpdateSummary } from './LibraryUpdateResultStore'
 import { UserKeyedRecords, UserRecordValues, writeUserRecords } from './UserKeyedRecords'
-import { BOOK_READER_FIELDS, BOOK_READER_PREFERENCES_KEY, isDeviceLocalReaderPageMode, READER_GLOBAL_DOMAIN,
+import { PRESET_FIELDS, READER_PRESETS_KEY, BOOK_READER_FIELDS, BOOK_READER_PREFERENCES_KEY, isDeviceLocalReaderPageMode, READER_GLOBAL_DOMAIN,
   readReaderPreferenceColumns, readerPreferenceWrites } from './ReaderPreferenceColumns'
 
 const TRIM_SPACES = '\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u1680\u2000\u2001\u2002\u2003' +
@@ -34,6 +34,8 @@ function field(name: string, column: string, type: string): PreferenceField {
 }
 
 function layoutFor(key: string): PreferenceLayout | undefined {
+  if (key === READER_PRESETS_KEY) return { table: 'reader_layout_presets', keyColumn: 'id',
+    fields: PRESET_FIELDS.map(item => field(item.key, item.column, item.type)) }
   if (key === BOOK_READER_PREFERENCES_KEY) return { table: 'book_reader_preferences', keyColumn: 'comic_id',
     fields: BOOK_READER_FIELDS.map(item => field(item.key, item.column, item.type)) }
   if (key === 'chapterList.overrides.v1') return { table: 'book_preferences', keyColumn: 'comic_id',

@@ -3,7 +3,7 @@ import { preferences } from '@kit.ArkData'
 import { openUserDataDatabase } from './UserDataDatabase'
 import type { UserRecordValues } from './UserKeyedRecords'
 import { PreferenceColumnRows } from './PreferenceColumnRows'
-import { BOOK_READER_PREFERENCES_KEY, READER_FAVORITE_SETTINGS_KEY } from './ReaderPreferenceColumns'
+import { READER_PRESETS_KEY, BOOK_READER_PREFERENCES_KEY, READER_FAVORITE_SETTINGS_KEY } from './ReaderPreferenceColumns'
 import { loadSourceSubscriptionPreferences, recoverSourceSubscriptionPreferences,
   SOURCE_INDEX_PREFERENCES, SOURCE_INDEX_REPOSITORIES, SOURCE_INDEX_URL } from '../sourceRuntime/SourceSubscriptionStorage'
 
@@ -283,10 +283,11 @@ export const readerBannerRecords = new MigratedPreferenceRecords(READER_GROUP, '
 export const readerBookRecords = new MigratedPreferenceRecords(READER_GROUP, BOOK_READER_PREFERENCES_KEY)
 export const readerEntryFormatRecords = new MigratedPreferenceRecords(READER_GROUP, 'reader.entryFormat.v1')
 export const readerManualCropRecords = new MigratedPreferenceRecords(READER_GROUP, 'reader.manualCrop.v1')
+export const readerPresetRecords = new MigratedPreferenceRecords(READER_GROUP, READER_PRESETS_KEY)
 export const readerFavoriteRecords = new MigratedPreferenceRecords(READER_GROUP, READER_FAVORITE_SETTINGS_KEY)
 export const readerGlobalRecords = new MigratedPreferenceRecords(READER_GROUP, '',
   [readerModeRecords.key, readerBannerRecords.key, readerBookRecords.key, readerManualCropRecords.key,
-    readerFavoriteRecords.key, readerEntryFormatRecords.key, 'reader.seriesOverrides.v1'])
+    readerPresetRecords.key, readerFavoriteRecords.key, readerEntryFormatRecords.key, 'reader.seriesOverrides.v1'])
 const trackerMappingCodec = orderedPreferenceRecords(['comicId', 'providerId'], 'tracker_mappings_invalid')
 export const trackerMappingRecords = new MigratedPreferenceRecords('koma_tracker_preferences_v1', 'tracker.comicMappings',
   [], trackerMappingCodec)
@@ -331,10 +332,10 @@ export const catalogFilterRecords = new MigratedPreferenceRecords('koma_source_c
 
 const backupPreferenceRecords: MigratedPreferenceRecords[] = [synopsisRecords, destinationRecords,
   chapterListRecords, readerModeRecords, readerBookRecords,
-  readerManualCropRecords, readerFavoriteRecords, catalogFilterRecords]
+  readerManualCropRecords, readerPresetRecords, readerFavoriteRecords, catalogFilterRecords]
 const checkpointPreferenceRecords: MigratedPreferenceRecords[] = [
   chapterListRecords, readerModeRecords, readerBannerRecords, readerBookRecords, readerManualCropRecords,
-  readerFavoriteRecords, trackerMappingRecords, catalogFilterRecords,
+  readerPresetRecords, readerFavoriteRecords, trackerMappingRecords, catalogFilterRecords,
 ]
 
 export function migratedBackupPreference(name: string, key: string): MigratedPreferenceRecords | undefined {

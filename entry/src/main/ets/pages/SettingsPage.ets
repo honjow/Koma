@@ -54,6 +54,7 @@ import {
   WEBTOON_PERCENT_MAX, WEBTOON_WIDTH_MIN, WEBTOON_WIDTH_STEP, WEBTOON_TURN_DISTANCE_MIN, WEBTOON_TURN_DISTANCE_STEP,
 } from '../model/ReaderWebtoonSettings'
 import { readerModeSelection, readerDirectionSelection, normalizeReaderPreferences } from '../model/ReaderPreferencesStore'
+import { ReaderPresetPanel, readerPresetCount } from '../components/ReaderPresetPanel'
 import { ReaderDirectionMenuItems } from '../components/ReaderDirectionMenu'
 import { ReaderDirectionChoice, readerControlDirection, readerControlDirectionSelection, readerControlDirectionLabelKey } from '../model/ReaderControlChoices'
 import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
@@ -271,6 +272,7 @@ export type SettingsPaneKey =
   'llm-sources' |
   'text-ai' |
   'chapter-order' |
+  'reader-presets' |
   'enhancement-models' |
   'diagnostics'
 
@@ -371,6 +373,8 @@ function createSettingsSections(): SettingsSection[] {
       key: 'reader',
       titleKey: 'settings_section_reader',
       rows: [
+        { key: 'reader-presets', titleKey: 'reader_presets', detailKey: 'reader_preset_save',
+          leadingIcon: $r('sys.symbol.slider_horizontal_2_square') },
         { key: 'page-mode', titleKey: 'settings_row_page_mode_title', detailKey: 'settings_row_page_mode_detail',
           leadingIcon: $r('sys.symbol.doc_text_on_doc_text') },
         { key: 'reading-direction', titleKey: 'settings_row_reading_direction_title', detailKey: 'settings_row_reading_direction_detail',
@@ -763,6 +767,7 @@ export function settingsPaneTitle(pane: SettingsPaneKey): string {
   if (pane === 'llm-sources') return s('llm_sources_title')
   if (pane === 'text-ai') return s('text_ai_title')
   if (pane === 'chapter-order') return s('chapter_order_settings_title')
+  if (pane === 'reader-presets') return s('reader_presets')
   if (pane === 'enhancement-models') return s('settings_reader_super_resolution_models')
   if (pane === 'diagnostics') return s('diagnostics_title')
   if (pane === 'appearance') {
@@ -1009,6 +1014,7 @@ export struct SettingsPage {
   }
 
   private rowDetail(row: SettingsRow, baseDetail?: string): string {
+    if (row.key === 'reader-presets') return readerPresetCount.label()
     if (row.key === 'reader-display-effects') return ''
     if (row.key === 'page-mode') {
       return getReaderPageModeLabel(this.horizontalPageMode())
@@ -1237,7 +1243,7 @@ export struct SettingsPage {
     if (pane === 'reader') {
       const groups: SettingsSection[] = [
         { key: 'reader-layout', titleKey: 'settings_reader_group_layout', rows: this.rowsByKeys([
-          'page-mode', 'reading-direction', 'reader-spread-layout', 'reader-page-animation', 'reader-wide-image-mode', 'reader_image_scale_type', 'reader_zoom_start', 'reader-page-gap']) },
+          'reader-presets', 'page-mode', 'reading-direction', 'reader-spread-layout', 'reader-page-animation', 'reader-wide-image-mode', 'reader_image_scale_type', 'reader_zoom_start', 'reader-page-gap']) },
         { key: 'reader-webtoon', titleKey: 'reader_webtoon_settings', rows: this.rowsByKeys([
           'reader-webtoon-width', 'reader-webtoon-turn-distance', 'reader-continuous-page-gap']) },
         { key: 'reader-display', titleKey: 'settings_reader_group_display', rows: this.rowsByKeys([
@@ -1441,6 +1447,7 @@ export struct SettingsPage {
   private paneTitle(pane: SettingsPaneKey): string {
     return this.t(pane === 'advanced' ? 'settings_pane_advanced_title' :
       pane === 'translation' ? 'comic_translation_settings_title' :
+      pane === 'reader-presets' ? 'reader_presets' :
       pane === 'enhancement-models' ? 'settings_reader_super_resolution_models' :
       pane === 'diagnostics' ? 'diagnostics_title' : 'settings_pane_' + pane + '_title')
   }
@@ -3303,6 +3310,8 @@ export struct SettingsPage {
       this.checkLibraryUpdates()
     } else if (row.key === 'local-library-refresh') {
       void this.checkLocalLibraryRefresh()
+    } else if (row.key === 'reader-presets') {
+      this.onOpenSettingsPane('reader-presets')
     } else if (row.key === 'reader-display-effects') {
       this.readerDisplaySheetShown = true
     } else if (row.key === 'reader-reset-defaults') {
@@ -3558,7 +3567,7 @@ export struct SettingsPage {
       return
     }
     const navigationRows: string[] = ['komga', 'kavita', 'suwayomi', 'opds', 'webdav', 'sources',
-      'translation', 'llm-sources', 'text-ai', 'chapter-order', 'enhancement-models', 'diagnostics',
+      'translation', 'llm-sources', 'text-ai', 'chapter-order', 'reader-presets', 'enhancement-models', 'diagnostics',
       'image-plugins', 'grid-column-width', 'library-categories', 'app-icon']
     // When a full-screen pane covers search, don't flash the root menu and
     // build both lists on the same frame. Wide sheets keep the root visible.
@@ -4020,6 +4029,11 @@ export struct SettingsPage {
   }
 
   private loadPanePreferences(): void {
+    if (this.pane === 'reader') {
+      void this.preferencesStore().layoutPresets().then(items => {
+        readerPresetCount.value = items.length
+      }).catch((): void => { readerPresetCount.value = -1 })
+    }
     if (this.pane === 'services') void new SourceBrowsePreferencesStore(this.context()).load().catch(() => {})
     if (this.pane === 'library' || this.pane === 'downloads') this.loadAutomationPolicy()
     if (this.pane === 'reader' || this.pane === 'enhancement-models' || this.pane === 'appearance') this.loadPreferences()
@@ -4098,6 +4112,8 @@ export struct SettingsPage {
   build() {
     if (this.embeddedTracking) {
       this.PaneSettings()
+    } else if (this.pane === 'reader-presets') {
+      ReaderPresetPanel({ management: true, scroller: this.scroller, inModal: this.inModal })
     } else if (this.pane === 'llm-sources' && this.modelSourcesTitleAction.page === 'models') {
       KomaTranslationSourcesContent({ inModal: this.inModal, titleAction: this.modelSourcesTitleAction,
         modelScroller: this.scroller, pushPage: this.onModelPage, popPage: this.onClosePane })

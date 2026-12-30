@@ -206,6 +206,42 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
  const legacySeries=mod.normalizeReaderSeriesPreferenceOverrides('{"ink":{"superResolutionMaxHeight":1000}}');
  assert.deepEqual([legacySeries.ink.superResolutionMaxHeight,legacySeries.ink.superResolutionInputPercent],[1000,-1]);
  assert.equal(mod.SERIES_OVERRIDES_KEY,'reader.seriesOverrides.v1');
+ const presets=new mod.ReaderPreferencesStore({filesDir:'/owned-memory/named-layouts'});
+ const equal=await presets.load();
+ const keys=['pageMode','readingDirection','spreadLayoutMode','wideImageMode','imageScaleType','zoomStart',
+  'pageGapMode','continuousPageGapMode','webtoonWidth','trimPageMarginsEnabled','cropStrength'];
+ const changed={...equal,pageMode:'double_page',readingDirection:ReadingDirection.RIGHT_TO_LEFT,spreadLayoutMode:'split',
+  wideImageMode:'split_wide_pages',imageScaleType:5,zoomStart:4,pageGapMode:'wide',continuousPageGapMode:'normal',
+  webtoonWidth:70,trimPageMarginsEnabled:true,cropStrength:'strong',autoPageSeconds:12};
+ await assert.rejects(presets.createPreset('   ',equal));
+ await assert.rejects(presets.createPreset('a'.repeat(33),equal));
+ const [first]=await presets.createPreset('  分页  ',{...equal,autoPageSeconds:9});
+ assert.equal(first.name,'分页');
+ assert.deepEqual(Object.keys(first.layout).sort(),keys.slice().sort());
+ const [,second]=await presets.createPreset('双页',changed);
+ for (const field of ['pageMode','readingDirection']) {
+  const partial=await presets.saveChangesForComic(field,equal,{...equal,[field]:changed[field]});
+  await presets.saveChangesForComic(field,partial,{...first.applyTo(partial),autoPageSeconds:8},
+   undefined,readerColumns.PRESET_LAYOUT_KEYS);
+ }
+ await presets.movePreset(second.id,0);
+ await presets.renamePreset(first.id,'改名');
+ assert.deepEqual((await presets.layoutPresets()).map(x=>[x.sortOrder,x.name]),[[0,'双页'],[1,'改名']]);
+ await presets.deletePreset(first.id);
+ await presets.save(changed);
+ const latest=await presets.load();
+ for (const field of ['pageMode','readingDirection']) {
+  const pinned=await presets.loadForComic(field);
+  for (const key of keys) {
+   assert.notEqual(latest[key],equal[key],key);
+   assert.equal(pinned[key],equal[key],key);
+  }
+  assert.equal(pinned.autoPageSeconds,latest.autoPageSeconds);
+  await presets.clearSeriesOverride(field);
+  assert.equal(await presets.hasBookOverride(field),false);
+  const reset=await presets.loadForComic(field);
+  for (const key of keys) assert.equal(reset[key],latest[key],key);
+ }
  const webtoonDefault=await store.load();
  assert.equal(webtoonDefault.continuousPageGapMode,'none');
  assert.equal(mod.normalizeReaderContinuousPageGapMode('unknown'),'none');

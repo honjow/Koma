@@ -273,6 +273,7 @@ export interface BackupLocalChoices {
 function settingPart(name: string, key: string): string {
   switch (name) {
     case 'koma_reader_preferences_v1':
+      if (key === 'reader.layoutPresets.v1') return 'reader'
       return key === 'reader.manualCrop.v1' ? 'crop' : key === 'reader.favoriteSettings.v1' ? 'favorites' : 'books'
     case 'koma_source_browse_destination_v1': return 'sources'
     case 'koma_manga_synopsis_v1': return 'books'

@@ -14,7 +14,9 @@ function createRdbPort(databasePath = ':memory:') {
     const store = {
       get version() { return db.prepare('PRAGMA user_version').get().user_version },
       set version(value) { db.exec('PRAGMA user_version = ' + value) },
-      executeSync: (sql, args = []) => db.prepare(sql).run(...args),
+      // Node 24 rejects omitted optional values (e.g. shelf_chapters.comic_id_override).
+      // Bind SQL NULL explicitly on both runtimes, as Node 26 already does for undefined.
+      executeSync: (sql, args = []) => db.prepare(sql).run(...args.map(value => value === undefined ? null : value)),
       execute: async (sql, args) => store.executeSync(sql, args),
       async close() {},
       backup: destination => backup(db, destination),
@@ -28,9 +30,17 @@ function createRdbPort(databasePath = ':memory:') {
         databases.set(filesDir, db)
       },
       querySqlSync(sql, args = []) {
-        const statement = db.prepare(sql)
+        // Node 24's SQLite TEXT accessor truncates an edit at U+0000. Preserve every
+        // byte for the draft conflict check, including changes after that character.
+        const binaryEdit = process.versions.node.startsWith('24.') && /, edit_value FROM reader_outbox_action_edits\b/.test(sql)
+        const statement = db.prepare(binaryEdit ? sql.replace(', edit_value FROM',
+          ', CAST(edit_value AS BLOB) AS edit_value FROM') : sql)
         statement.setReturnArrays(true)
         const rows = statement.all(...args)
+        if (binaryEdit) {
+          const index = statement.columns().findIndex(column => column.name === 'edit_value')
+          for (const row of rows) row[index] = Buffer.from(row[index]).toString('utf8')
+        }
         let index = -1
         return {
           rowCount: rows.length,

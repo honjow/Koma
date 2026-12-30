@@ -362,7 +362,8 @@
       "reader.seriesModeOverrides.v1",
       "reader.bookOverrides.v1",
       "reader.manualCrop.v1",
-      "reader.favoriteSettings.v1"
+      "reader.favoriteSettings.v1",
+      "reader.layoutPresets.v1"
     ],
     "koma_source_catalog_filters_v1": [
       "catalog.filters"
@@ -664,6 +665,7 @@
     "reader_chapter_states_local": "comic_id chapter_id is_read bookmarked updated_at source_id source_work_id has_position position_comic_id_override position_chapter_id_override page_id page_index total_pages progress_ratio completed saved_at column_mode",
     "reader_current_positions": "comic_id chapter_id page_id page_index total_pages progress_ratio completed saved_at column_mode",
     "reader_current_positions_local": "comic_id chapter_id page_id page_index total_pages progress_ratio completed saved_at column_mode",
+    "reader_layout_presets": "id name sort_order created_at updated_at page_mode reading_direction spread_layout_mode wide_image_mode image_scale_type zoom_start page_gap_mode continuous_page_gap_mode webtoon_width trim_page_margins_enabled crop_strength",
     "reader_page_bookmarks": "id comic_id chapter_id chapter_title chapter_index page_key page_url_hash entry_path source_index page_count dhash note created_at updated_at",
     "reader_preferences": "id page_mode theme_mode background_mode show_progress_controls keep_screen_awake screen_orientation fullscreen image_scaling_quality show_enhancement_indicator show_reader_clock show_reader_battery double_tap_zoom_enabled double_tap_interval_ms auto_page_seconds preload_pages preload_wifi_only spread_layout_mode column_mode tap_zone_preset tap_zone_invert page_gap_mode continuous_page_gap_mode webtoon_width image_scale_type zoom_start webtoon_turn_distance banner_filter trim_page_margins_enabled crop_strength super_resolution_enabled super_resolution_model super_resolution_backend super_resolution_max_height super_resolution_input_percent reader_implementation wide_image_mode volume_key_navigation_enabled eye_gaze_page_turn_enabled smart_key_page_turn_enabled volume_key_behavior display_brightness_enabled display_brightness display_hdr_brightness_enabled display_filter_enabled display_red display_green display_blue display_alpha display_blend_mode display_grayscale display_inverted display_paper_texture display_paper_texture_strength",
     "reader_remote_history": "comic_id remote_kind chapter_id server_id resource_id title chapter_title library_id has_path is_opds_root_feed opds_feed_path opds_search_query",
@@ -749,6 +751,7 @@
     "reader_chapter_states_local",
     "reader_current_positions",
     "reader_current_positions_local",
+    "reader_layout_presets",
     "reader_page_bookmarks",
     "reader_preferences",
     "reader_remote_history",

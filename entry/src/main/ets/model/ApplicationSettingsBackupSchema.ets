@@ -9,7 +9,7 @@ import { SEARCH_MATCH_MODES, SearchMatchMode } from './SearchMatchMode'
 import { DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME, DOWNLOAD_SAVE_AS_CBZ_KEY,
   DOWNLOAD_PAGE_CONCURRENCY_KEY, isDownloadPageConcurrency } from './DownloadFormatPreferences'
 import { decodePreferenceRecordMap, migratedBackupPreference, readerManualCropRecords } from './MigratedPreferenceRecords'
-import { BOOK_READER_PREFERENCES_KEY, READER_FAVORITE_SETTINGS_KEY } from './ReaderPreferenceColumns'
+import { PRESET_FIELDS, PRESET_NAME_LIMIT, READER_PRESETS_KEY, BOOK_READER_PREFERENCES_KEY, READER_FAVORITE_SETTINGS_KEY } from './ReaderPreferenceColumns'
 import { isValidHttpUrl, normalizeIndexUrl, parseSavedSourceIndexRepositories, SourceIndexRepository } from '../sourceRuntime/SourceIndexMetadata'
 
 export type ApplicationSettingValue = string | number | boolean
@@ -70,7 +70,7 @@ export const PORTABLE_FIELDS: Record<string, string[]> = {
   ],
   // Global ReaderPreferences stay in the existing settings field.
   'koma_reader_preferences_v1': ['reader.seriesModeOverrides.v1', BOOK_READER_PREFERENCES_KEY,
-    readerManualCropRecords.key, READER_FAVORITE_SETTINGS_KEY],
+    readerManualCropRecords.key, READER_FAVORITE_SETTINGS_KEY, READER_PRESETS_KEY],
   'koma_manga_migration_v1': ['migration.selectedSources', 'migration.matchOptions', 'migration.suwayomi'],
   'koma_source_package_manager_v1': ['source_index.repositories.v1', 'source_index.url'],
   'koma_search_history_v1': ['search.source.filter', 'search.results.only', 'search.match.mode'],
@@ -143,6 +143,33 @@ function checkPortableValue(name: string, key: string, value: ApplicationSetting
   } else if (name === SOURCE_BROWSE_PREFERENCES || name === 'koma_continuation_preferences_v1' ||
     name === DOWNLOAD_FORMAT_PREFERENCES_STORE_NAME) {
     if (typeof value !== 'boolean') throw new Error('backup_application_settings_invalid')
+  } else if (name === readerManualCropRecords.name && key === READER_PRESETS_KEY) {
+    const presets = decodePreferenceRecordMap(value)
+    const orders = new Set<number>()
+    presets?.forEach((raw: string, id: string): void => {
+      const item = JSON.parse(raw) as Record<string, Object>
+      if (!/^layout-[a-z0-9-]{1,80}$/.test(id) || !item || Object.keys(item).length !== PRESET_FIELDS.length ||
+        PRESET_FIELDS.some(field => typeof item[field.key] !== field.type)) throw new Error('backup_application_settings_invalid')
+      const nameValue = item['name'] as string
+      const order = item['sortOrder'] as number
+      const width = item['webtoonWidth'] as number
+      const scale = item['imageScaleType'] as number
+      const zoom = item['zoomStart'] as number
+      if (!nameValue || nameValue.trim() !== nameValue || nameValue.length > PRESET_NAME_LIMIT || /[\r\n\0]/.test(nameValue) ||
+        !Number.isSafeInteger(order) || order < 0 || order >= (presets?.size ?? 0) || orders.has(order) ||
+        !Number.isSafeInteger(item['createdAt'] as number) || !Number.isSafeInteger(item['updatedAt'] as number) ||
+        !['single_page', 'double_page', 'auto_page', 'continuous_scroll', 'horizontal_continuous_scroll',
+          'vertical_page'].includes(item['pageMode'] as string) ||
+        !['left_to_right', 'right_to_left', 'webtoon'].includes(item['readingDirection'] as string) ||
+        !['split', 'joined'].includes(item['spreadLayoutMode'] as string) ||
+        !['keep_single', 'split_wide_pages', 'rotate_wide_pages'].includes(item['wideImageMode'] as string) ||
+        !['compact', 'normal', 'wide'].includes(item['pageGapMode'] as string) ||
+        !['none', 'compact', 'normal', 'wide'].includes(item['continuousPageGapMode'] as string) ||
+        !['standard', 'conservative', 'strong'].includes(item['cropStrength'] as string) ||
+        width < 20 || width > 100 || width % 10 !== 0 || !Number.isInteger(scale) || scale < 1 || scale > 6 ||
+        !Number.isInteger(zoom) || zoom < 1 || zoom > 4) throw new Error('backup_application_settings_invalid')
+      orders.add(order)
+    })
   } else if (name === readerManualCropRecords.name && key === readerManualCropRecords.key) {
     for (const raw of decodePreferenceRecordMap(value)?.values() ?? []) {
       const serialized = JSON.parse(raw) as Object

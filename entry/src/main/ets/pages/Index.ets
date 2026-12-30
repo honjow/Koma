@@ -5111,7 +5111,7 @@ struct Index {
       pane === 'tracking' ||
       pane === 'backup' ||
       pane === 'storage' ||
-      pane === 'advanced' || pane === 'translation' || pane === 'llm-sources' || pane === 'chapter-order' || pane === 'text-ai' || pane === 'enhancement-models' ||
+      pane === 'advanced' || pane === 'translation' || pane === 'llm-sources' || pane === 'chapter-order' || pane === 'text-ai' || pane === 'reader-presets' || pane === 'enhancement-models' ||
       pane === 'about' || pane === 'diagnostics') {
       return pane
     }

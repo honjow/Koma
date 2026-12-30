@@ -62,6 +62,7 @@ import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeA
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { optionalColor } from '../theme/OptionalColor'
 import { appMembership, MembershipService } from '../membership/MembershipService'
+import { PRESET_LAYOUT_KEYS } from '../model/ReaderPreferenceColumns'
 import { ReaderColumnMode, ReaderEntryFormat, ReaderPreferences, ReaderPreferencesStore,
   continuousPageGapVp, normalizeReaderPreferences, normalizeReaderTapZonePreset, normalizeReaderTapZoneInvert,
   readerPreferencesAllowFormatDetection } from '../model/ReaderPreferencesStore'
@@ -1574,7 +1575,7 @@ export struct KomaReaderLabPage {
     this.persistObserved(position, policy.firstPageAlone ? 'even_left' : 'odd_left')
   }
 
-  private enqueuePreferenceWrite(next: ReaderPreferences): void {
+  private enqueuePreferenceWrite(next: ReaderPreferences, explicitFields?: string[]): void {
     const store = this.preferencesStore
     if (store === null) return
     const previous = this.hostPreferences
@@ -1591,7 +1592,10 @@ export struct KomaReaderLabPage {
     }
     this.preferenceWrites = this.preferenceWrites.then(async (): Promise<void> => {
       if (this.productionEntry && previous !== null) {
-        await store.saveChangesForComic(work, previous, next, format)
+        await store.saveChangesForComic(work, previous, next, format, explicitFields)
+        if (explicitFields && !this.readerClosed && this.unitKey.work === work && this.preferenceEditRevision === revision) {
+          komaShowToast(this.getUIContext(), komaToastOptions({ message: AppStrings.get('reader_preset_applied') }))
+        }
         const overridden = await store.hasBookOverride(work)
         if (!this.readerClosed && this.unitKey.work === work) this.seriesOverrideActive = overridden
       } else {
@@ -2541,14 +2545,15 @@ export struct KomaReaderLabPage {
     this.showEntryDirection()
   }
 
-  private onHostPreferencesChanged(next: ReaderPreferences, fromCoveredEditor: boolean = false): void {
+  private onHostPreferencesChanged(next: ReaderPreferences, fromCoveredEditor: boolean = false,
+    explicitFields?: string[]): void {
     const session = this.session
     if (!this.request.preferencesReadWrite || session === null || this.readerClosed || (!this.routeActive && !fromCoveredEditor) ||
       !this.labVisibility.foreground) return
     const previous = this.hostPreferences
     if (previous?.superResolutionEnabled !== next.superResolutionEnabled ||
       previous?.superResolutionModel !== next.superResolutionModel) this.sessionEnhancement = null
-    this.enqueuePreferenceWrite(next)
+    this.enqueuePreferenceWrite(next, explicitFields)
     this.applyHostPreferences(next, previous)
   }
 
@@ -2679,6 +2684,7 @@ export struct KomaReaderLabPage {
         onOpenManualCrop: (): void => { this.openManualCrop() },
         enhancementControlsAvailable: true,
         onResetSeriesOverride: (): void => { this.resetSeriesOverride() },
+        onApplyPreset: (next: ReaderPreferences): void => { this.onHostPreferencesChanged(next, false, PRESET_LAYOUT_KEYS) },
         onPreferencesChange: (next: ReaderPreferences): void => { this.onHostPreferencesChanged(next) },
         onFilterSheetHeightChange: (height: number): void => { this.filterSheetHeight = height },
         onFilterPreviewChange: (active: boolean): void => { this.readerFilterPreview = active },

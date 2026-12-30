@@ -64,6 +64,27 @@ const PAPER_TEXTURE_FIELDS: ReaderPreferenceField[] = [
   { key: 'paperTextureStrength', column: 'display_paper_texture_strength', type: 'number' },
 ]
 
+export const READER_PRESETS_KEY = 'reader.layoutPresets.v1'
+export const PRESET_NAME_LIMIT = 32
+// Only these values travel from a template to a book. New reader options stay inherited by default.
+export const PRESET_LAYOUT_KEYS: string[] = ['pageMode', 'readingDirection', 'spreadLayoutMode', 'wideImageMode',
+  'imageScaleType', 'zoomStart', 'pageGapMode', 'continuousPageGapMode', 'webtoonWidth',
+  'trimPageMarginsEnabled', 'cropStrength']
+export const PRESET_FIELDS: ReaderPreferenceField[] = [
+  { key: 'name', column: 'name', type: 'string' },
+  { key: 'sortOrder', column: 'sort_order', type: 'number' },
+  { key: 'createdAt', column: 'created_at', type: 'number' },
+  { key: 'updatedAt', column: 'updated_at', type: 'number' },
+]
+for (const key of PRESET_LAYOUT_KEYS) {
+  const source = fields.find((item: ReaderPreferenceField): boolean => item.key === 'reader.' + key)
+  if (source === undefined) throw new Error('missing_reader_layout_column')
+  PRESET_FIELDS.push({ key, column: source.column, type: source.type })
+}
+export const CREATE_READER_PRESETS = 'CREATE TABLE IF NOT EXISTS reader_layout_presets (' +
+  'id TEXT PRIMARY KEY NOT NULL, ' + PRESET_FIELDS.map((item: ReaderPreferenceField): string =>
+    item.column + ' ' + sqlType(item.type) + ' NOT NULL').join(', ') + ')'
+
 export const READER_FAVORITE_SETTINGS_KEY = 'reader.favoriteSettings.v1'
 export const BOOK_READER_PREFERENCES_KEY = 'reader.bookOverrides.v1'
 export const BOOK_READER_PREFERENCE_FIELDS: ReaderPreferenceField[] = fields.filter(

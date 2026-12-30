@@ -1,3 +1,4 @@
+import { ReaderPresetPanel } from './ReaderPresetPanel'
 import { ReaderScaleRow } from '../components/ReaderScaleRow'
 import { READER_INDICATOR_GROUP_TITLE, READER_INDICATOR_OPTIONS, ReaderIndicatorOption } from '../model/ReaderIndicatorSettings'
 import { common } from '@kit.AbilityKit'
@@ -134,6 +135,7 @@ export struct ReaderSettingsContent {
   @Event onSkipReadChaptersChange: (enabled: boolean) => void = () => {}
   @Param preferences: ReaderPreferences = DEFAULT_READER_PREFERENCES
   @Event onPreferencesChange: (preferences: ReaderPreferences) => void = (_preferences: ReaderPreferences) => {}
+  @Event onApplyPreset: (next: ReaderPreferences) => void = () => {}
   @Event onClose: () => void = () => {}
   @Event onRevealTapZones: () => void = () => {}
   // Status never changes the menu contents or the settings row structure.
@@ -832,6 +834,9 @@ export struct ReaderSettingsContent {
       ListItem() {
         Column({ space: ThemeConstants.SPACE_SM }) {
           if (index === 0) {
+            if (this.bookSettingsAvailable) {
+              ReaderPresetPanel({ preferences: this.preferences, onApply: this.onApplyPreset })
+            }
             this.PreferenceSection('settings_reader_group_layout', () => this.isWebtoonLayout() ? LAYOUT_SETTINGS : PAGED_LAYOUT_SETTINGS)
             if (this.verticalWebtoon) this.PreferenceSection('reader_webtoon_settings', () => WEBTOON_SETTINGS)
             this.ImageSettings('crop')

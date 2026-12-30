@@ -83,6 +83,7 @@ export struct KomaDialogTextAction {
 export struct KomaTextInputDialog {
   @Param title: string = ''
   @Param label: string = ''
+  @Param wrapLabel: boolean = false
   @Param placeholder: string = ''
   @Param value: string = ''
   @Param secondaryLabel: string = ''
@@ -100,7 +101,7 @@ export struct KomaTextInputDialog {
   @Builder
   private Field() {
     Column({ space: ThemeConstants.SPACE_SM }) {
-      KomaFormTextField({ label: this.label, placeholder: this.placeholder, value: this.value,
+      KomaFormTextField({ label: this.label, wrapLabel: this.wrapLabel, placeholder: this.placeholder, value: this.value,
         isEnabled: !this.busy, change: this.change,
         submit: (): void => { if (this.confirmEnabled && !this.busy) this.confirm() } })
       if (this.secondaryLabel.length > 0) {

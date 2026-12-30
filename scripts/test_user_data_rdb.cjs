@@ -1589,7 +1589,7 @@ test('v23 reader tables gain nullable local strip spacing without replacing exis
     before.version = 23
     const updated = fixture(new Map(), new Map(), rdb)
     const db = await updated.load('UserDataDatabase').openUserDataDatabase(context)
-    assert.equal(db.version, 25)
+    assert.equal(db.version, 26)
     const { PreferenceColumnRows } = updated.load('PreferenceColumnRows')
     const name = 'koma_reader_preferences_v1'
     const global = new PreferenceColumnRows(db, name, '')
@@ -3503,7 +3503,7 @@ test('v24 upgrades atomically, page marks survive retry, private restore and fai
     assert.throws(() => old.querySqlSync('SELECT * FROM reader_page_bookmarks'), /no such table/)
     const env = reopen()
     const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
-    assert.equal(db.version, 25)
+    assert.equal(db.version, 26)
     const { pageBookmarksFor, changePageBookmark } = env.load('PageBookmarkRows')
     const mark = { id: 'm1', comicId: 'book', chapterId: 'ch', chapterTitle: 'Chapter 1', chapterIndex: 0,
       pageKey: 'ch:page:4', sourceIndex: 3, pageCount: 6, pageUrlHash: '', entryPath: '04.png',
@@ -3516,6 +3516,16 @@ test('v24 upgrades atomically, page marks survive retry, private restore and fai
     assert.throws(() => changePageBookmark(db, {...mark, id:'duplicate'}, false, true, false), /UNIQUE/)
     db.version = 24 // interruption after DDL commit, before version publication
     await reopen().load('UserDataDatabase').openUserDataDatabase(context)
+    assert.deepEqual(read(), [mark])
+    db.executeSync('DROP TABLE reader_layout_presets')
+    db.version = 25
+    rdb.failNextCommit()
+    await assert.rejects(reopen().load('UserDataDatabase').openUserDataDatabase(context), /interrupted/)
+    assert.equal(db.version, 25)
+    assert.throws(() => db.querySqlSync('SELECT * FROM reader_layout_presets'), /no such table/)
+    await reopen().load('UserDataDatabase').openUserDataDatabase(context)
+    assert.equal(db.version, 26)
+    assert.equal(db.querySqlSync('SELECT * FROM reader_layout_presets').rowCount, 0)
     assert.deepEqual(read(), [mark])
     assert.equal(changePageBookmark(db, mark, true, true, true), false)
     assert.equal(changePageBookmark(db, mark, true, false, false), false)

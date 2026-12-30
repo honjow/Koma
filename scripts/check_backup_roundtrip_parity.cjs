@@ -29,6 +29,11 @@ async function seed(env, tag, active = false, keepServers = false) {
   await ports.SourceSubscriptionStorage.saveSourceSubscriptionPreferences(context, {
     url: structuredValues['source_index.url'], repositories: JSON.parse(structuredValues['source_index.repositories.v1']),
   }, true, true)
+  const layouts = JSON.parse(structuredValues['reader.layoutPresets.v1'])
+  layouts['layout-demo'].name = '分页-' + tag
+  layouts['layout-strip'] = { ...layouts['layout-demo'], name: '条漫-' + tag, sortOrder: 1,
+    pageMode: 'continuous_scroll', webtoonWidth: old ? 60 : 90, updatedAt: 140 }
+  settings.stores.get('koma_reader_preferences_v1')['reader.layoutPresets.v1'] = JSON.stringify(layouts)
   const values = await settings.backup.exportApplicationSettings(context)
   await settings.backup.importApplicationSettings(context, values)
   await env.reader.saveForBackupRestore({ ...ports.ReaderPreferencesStore.DEFAULT_READER_PREFERENCES,
@@ -479,10 +484,13 @@ async function matrix(create) {
   const file2 = await encode(a2, true)
   const expected2 = await canonicalDeviceSnapshot(a2)
   assert.ok(expected2.sensitive.webdav.active.password)
+  await a2.reader.renamePreset('layout-strip', '二次修改')
+  await a2.reader.movePreset('layout-strip', 0)
   await a2.reader.saveForBackupRestore({ ...expected2.reader, webtoonWidth: 75 })
   a2.db.executeSync("UPDATE reader_page_bookmarks SET note = '再次编辑' WHERE id = 'web-next'")
   const file3 = await encode(a2, true)
   const expected3 = await canonicalDeviceSnapshot(a2)
+  assert.notDeepEqual(expected3.tables.reader_layout_presets, expected2.tables.reader_layout_presets)
   assert.notDeepEqual(expected3.tables.reader_page_bookmarks, expected2.tables.reader_page_bookmarks)
   assert.notEqual(expected3.reader.webtoonWidth, expected2.reader.webtoonWidth)
   const b1 = await create()

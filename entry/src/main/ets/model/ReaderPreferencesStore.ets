@@ -4,7 +4,7 @@ import { BannerFilterMode, normalizeBannerFilter, normalizeBannerOverrides } fro
 import { ReaderDisplaySettings, normalizeReaderDisplaySettings, parseReaderDisplaySettings, rebaseReaderDisplaySettings } from './ReaderDisplaySettings'
 import { BackupRestoreActivity } from './BackupRestoreActivity'
 import { common, ConfigurationConstant } from '@kit.AbilityKit'
-import { decodePreferenceRecordMap, readerBannerRecords, readerBookRecords, readerEntryFormatRecords, readerFavoriteRecords, readerGlobalRecords,
+import { decodePreferenceRecordMap, readerBannerRecords, readerBookRecords, readerEntryFormatRecords, readerPresetRecords, readerFavoriteRecords, readerGlobalRecords,
   readerManualCropRecords, readerModeRecords } from './MigratedPreferenceRecords'
 import { KomaReaderCropEdits, KomaReaderManualCrop } from './ReaderManualCrop'
 import { openUserDataDatabase } from './UserDataDatabase'
@@ -15,7 +15,7 @@ import { DEFAULT_READER_PRELOAD_PAGES, READER_SUPER_RESOLUTION_AUTO_INPUT, Reade
   ReaderModeSnapshot, ReaderModeStateBridge } from '../state/ReaderModeState'
 import { connectAppearanceState } from '../state/AppearanceState'
 import {
-  BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode,
+  PRESET_LAYOUT_KEYS, PRESET_NAME_LIMIT, BOOK_READER_DISPLAY_FIELDS, BOOK_READER_MODE_FIELDS, BOOK_READER_PREFERENCE_FIELDS, isDeviceLocalReaderPageMode,
   READER_SHARED_KEYS, ReaderBookModeRow, readReaderBookModes, writeReaderBookModes,
 } from './ReaderPreferenceColumns'
 
@@ -987,6 +987,58 @@ export function rebaseReaderPreferenceChanges(base: ReaderPreferences, previous:
 // One ordering owner per persisted app resource, shared by every Store instance.
 const readerPreferenceOperations: Map<string, Promise<void>> = new Map()
 
+export class ReaderLayoutPreset {
+  id: string
+  name: string
+  sortOrder: number
+  createdAt: number
+  updatedAt: number
+  layout: Record<string, Object> = {}
+
+  constructor(id: string, name: string, order: number, created: number, updated: number, source: Record<string, Object>) {
+    this.id = id
+    this.name = name
+    this.sortOrder = order
+    this.createdAt = created
+    this.updatedAt = updated
+    for (const key of PRESET_LAYOUT_KEYS) this.layout[key] = source[key]
+  }
+
+  // Templates have no back-reference. Always copy into the current book, retaining its other controls.
+  applyTo(current: ReaderPreferences): ReaderPreferences {
+    const next = normalizeReaderPreferences(current)
+    const values = next as Object as Record<string, Object>
+    for (const key of PRESET_LAYOUT_KEYS) values[key] = this.layout[key]
+    return next
+  }
+
+  encode(): string {
+    const values: Record<string, Object> = {}
+    values['name'] = this.name
+    values['sortOrder'] = this.sortOrder
+    values['createdAt'] = this.createdAt
+    values['updatedAt'] = this.updatedAt
+    for (const key of PRESET_LAYOUT_KEYS) values[key] = this.layout[key]
+    return JSON.stringify(values)
+  }
+}
+
+function sortedPresets(rows: UserRecordValues | undefined): ReaderLayoutPreset[] {
+  const items: ReaderLayoutPreset[] = []
+  rows?.forEach((raw: string, id: string): void => {
+    const row = JSON.parse(raw) as Record<string, Object>
+    items.push(new ReaderLayoutPreset(id, row['name'] as string, row['sortOrder'] as number,
+      row['createdAt'] as number, row['updatedAt'] as number, row))
+  })
+  return items.sort((a, b) => a.sortOrder - b.sortOrder)
+}
+
+function presetName(input: string): string {
+  const name = input.trim()
+  if (!name || name.length > PRESET_NAME_LIMIT || /[\r\n\0]/.test(name)) throw new Error('invalid_preset_name')
+  return name
+}
+
 export class ReaderPreferencesStore {
   private context: common.UIAbilityContext
 
@@ -1304,6 +1356,64 @@ export class ReaderPreferencesStore {
     }))
   }
 
+  async layoutPresets(): Promise<ReaderLayoutPreset[]> {
+    return this.ordered(async (): Promise<ReaderLayoutPreset[]> =>
+      sortedPresets((await readerPresetRecords.prepare(this.context)).entries()))
+  }
+
+  private editPresets(change: (items: ReaderLayoutPreset[], now: number) => void): Promise<ReaderLayoutPreset[]> {
+    return BackupRestoreActivity.runWrite(() => this.ordered(async (): Promise<ReaderLayoutPreset[]> => {
+      const records = await readerPresetRecords.prepare(this.context)
+      const items = sortedPresets(records.entries())
+      const now = Date.now()
+      change(items, now)
+      const rows: UserRecordValues = new Map()
+      items.forEach((item: ReaderLayoutPreset, index: number): void => {
+        if (item.sortOrder !== index) {
+          item.sortOrder = index
+          item.updatedAt = now
+        }
+        rows.set(item.id, item.encode())
+      })
+      records.replace(rows)
+      return items
+    }))
+  }
+
+  createPreset(name: string, current: ReaderPreferences): Promise<ReaderLayoutPreset[]> {
+    const snapshot = normalizeReaderPreferences(current)
+    return this.editPresets((items, now): void => {
+      let id = 'layout-' + now
+      while (items.some(item => item.id === id)) id = 'layout-' + now + '-' + Math.floor(Math.random() * 1000000000)
+      items.push(new ReaderLayoutPreset(id, presetName(name), items.length, now, now,
+        snapshot as Object as Record<string, Object>))
+    })
+  }
+
+  renamePreset(id: string, name: string): Promise<ReaderLayoutPreset[]> {
+    return this.editPresets((items, now): void => {
+      const item = items.find(row => row.id === id)
+      if (item === undefined) throw new Error('missing_reader_preset')
+      item.name = presetName(name)
+      item.updatedAt = now
+    })
+  }
+
+  deletePreset(id: string): Promise<ReaderLayoutPreset[]> {
+    return this.editPresets((items): void => {
+      const index = items.findIndex(row => row.id === id)
+      if (index >= 0) items.splice(index, 1)
+    })
+  }
+
+  movePreset(id: string, to: number): Promise<ReaderLayoutPreset[]> {
+    return this.editPresets((items): void => {
+      const from = items.findIndex(row => row.id === id)
+      if (from < 0 || !Number.isInteger(to) || to < 0 || to >= items.length) throw new Error('invalid_preset_move')
+      items.splice(to, 0, items.splice(from, 1)[0])
+    })
+  }
+
   async favoriteSettingKeys(): Promise<string[]> {
     return this.ordered(async (): Promise<string[]> => {
       const records = await readerFavoriteRecords.prepare(this.context)
@@ -1423,7 +1533,9 @@ export class ReaderPreferencesStore {
   /** Keep untouched values inherited. A single edit touches only this book's rows.
    * @throws 偏好读取或写入抛错时由阅读器保存流程处理。 */
   async saveChangesForComic(comicId: string, previous: ReaderPreferences,
-    next: ReaderPreferences, format?: ReaderEntryFormat): Promise<ReaderPreferences> {
+    next: ReaderPreferences, format?: ReaderEntryFormat, explicitFields?: string[]): Promise<ReaderPreferences> {
+    // A preset pins even equal values. In whitelist mode never persist an unrelated stale UI difference.
+    const explicit = explicitFields?.filter(key => PRESET_LAYOUT_KEYS.includes(key))
     const before = normalizeReaderPreferences(previous)
     const requested = normalizeReaderPreferences(next)
     const key = comicId.trim()
@@ -1441,17 +1553,20 @@ export class ReaderPreferencesStore {
       const beforeValues = before as Object as Record<string, Object>
       const nextValues = requested as Object as Record<string, Object>
       for (const field of BOOK_READER_PREFERENCE_FIELDS) {
-        if (beforeValues[field.key] !== nextValues[field.key]) fields[field.key] = nextValues[field.key]
+        if (explicit ? explicit.includes(field.key) : beforeValues[field.key] !== nextValues[field.key]) {
+          fields[field.key] = nextValues[field.key]
+        }
       }
       const beforeDisplay = before.displaySettings as Object as Record<string, Object>
       const nextDisplay = requested.displaySettings as Object as Record<string, Object>
       for (const field of BOOK_READER_DISPLAY_FIELDS) {
-        if (beforeDisplay[field.key] !== nextDisplay[field.key]) fields[field.key] = nextDisplay[field.key]
+        if (!explicit && beforeDisplay[field.key] !== nextDisplay[field.key]) fields[field.key] = nextDisplay[field.key]
       }
-      const changedMode = before.pageMode !== requested.pageMode
-      const changedDirection = before.readingDirection !== requested.readingDirection
+      const changedMode = explicit ? explicit.includes('pageMode') : before.pageMode !== requested.pageMode
+      const changedDirection = explicit ? explicit.includes('readingDirection') :
+        before.readingDirection !== requested.readingDirection
       const changedLayout = changedMode || changedDirection
-      const changedBanner = before.bannerFilterOverride !== requested.bannerFilterOverride
+      const changedBanner = !explicit && before.bannerFilterOverride !== requested.bannerFilterOverride
       let mode = existingMode
       if (changedLayout) {
         const matchesProjection = existingMode !== undefined && fields['projectedMode'] === existingMode.pageMode &&
