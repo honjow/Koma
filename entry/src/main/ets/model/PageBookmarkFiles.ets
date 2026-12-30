@@ -7,11 +7,12 @@ export function validPageBookmarkId(id: string): boolean {
 // Separate the new JPEG from the decoder-sized legacy file. Both ArkUI's
 // image cache and the gallery row key must see a different URI after repair.
 export function bookmarkImageName(id: string): string {
-  return 'page-bookmarks/' + id + '.v2.jpg'
+  return 'page-bookmarks/' + id + '.v3.jpg'
 }
 
 export function matchesBookmarkImage(id: string, path: string | undefined): boolean {
-  return validPageBookmarkId(id) && (path === 'page-bookmarks/' + id + '.jpg' || path === bookmarkImageName(id))
+  return validPageBookmarkId(id) && (path === 'page-bookmarks/' + id + '.jpg' ||
+    path === 'page-bookmarks/' + id + '.v2.jpg' || path === bookmarkImageName(id))
 }
 
 export function hasBookmarkImage(filesDir: string, id: string, path: string | undefined): boolean {
@@ -29,7 +30,10 @@ export function bookmarkDirectory(filesDir: string): string {
 }
 
 export function removeLegacyBookmarkImage(filesDir: string, id: string): void {
-  if (validPageBookmarkId(id)) unlinkImage(bookmarkDirectory(filesDir) + '/' + id + '.jpg')
+  if (!validPageBookmarkId(id)) return
+  const base = bookmarkDirectory(filesDir) + '/' + id
+  unlinkImage(base + '.jpg')
+  unlinkImage(base + '.v2.jpg')
 }
 
 function unlinkImage(path: string): void {

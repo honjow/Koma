@@ -8,19 +8,10 @@ import { BackupRestoreActivity } from '../model/BackupRestoreActivity'
 
 const pending = new Set<string>()
 
-// Inspect only legacy JPEGs. A genuinely small original stays small and
-// the versioned name prevents repeated decoding on every position update.
-async function needsThumbnail(filesDir: string, mark: PageBookmark): Promise<boolean> {
-  if (!hasBookmarkImage(filesDir, mark.id, mark.thumbPath)) return true
-  if (mark.thumbPath === bookmarkImageName(mark.id)) return false
-  try {
-    const source = image.createImageSource(filesDir + '/' + mark.thumbPath)
-    try {
-      return (await source.getImageInfo()).size.width < 360
-    } finally { await source.release() }
-  } catch (_) {
-    return true
-  }
+// Both older versions may already have discarded dialogue at the sides.
+// Keep them readable until the replacement is linked successfully.
+function needsThumbnail(filesDir: string, mark: PageBookmark): boolean {
+  return mark.thumbPath !== bookmarkImageName(mark.id) || !hasBookmarkImage(filesDir, mark.id, mark.thumbPath)
 }
 
 /** @throws 取图或编码失败时保留旧图或占位。 */
@@ -30,13 +21,14 @@ async function encodeBookmarkImage(uri: string): Promise<ArrayBuffer> {
     const source = image.createImageSource(file.fd)
     try {
       const size = (await source.getImageInfo()).size
-      const w = Math.max(1, Math.min(size.width, Math.floor(size.height * 0.75)))
-      const h = Math.max(1, Math.min(size.height, Math.floor(size.width / 0.75)))
-      const ratio = Math.min(1, 1440 / h)
+      // Never trim the sides. Long strips start at the bookmark landing point.
+      const w = size.width
+      const h = w * 4 >= size.height * 3 ? size.height : Math.min(size.height, Math.floor(w / 0.75))
+      const y = size.height > Math.round(h * 1.5) ? 0 : Math.floor((size.height - h) / 2)
+      const ratio = Math.min(1, 1440 / Math.max(w, h))
       const pixels = await source.createPixelMap({
-        desiredRegion: { x: Math.floor((size.width - w) / 2), y: Math.floor((size.height - h) / 2),
-          size: { width: w, height: h } },
-        desiredSize: { width: Math.max(1, Math.round(w * ratio)), height: Math.round(h * ratio) },
+        desiredRegion: { x: 0, y: y, size: { width: w, height: h } },
+        desiredSize: { width: Math.max(1, Math.round(w * ratio)), height: Math.max(1, Math.round(h * ratio)) },
         cropAndScaleStrategy: image.CropAndScaleStrategy.CROP_FIRST,
       })
       let scaled: image.PixelMap | undefined
@@ -44,13 +36,12 @@ async function encodeBookmarkImage(uri: string): Promise<ArrayBuffer> {
         // Like CachedCoverImage, low-pass before JPEG encoding. Interpolation
         // at display time cannot recover screentones lost by a direct decode.
         const decoded = pixels.getImageInfoSync().size
-        const x = Math.min(w, decoded.width, 480) / decoded.width
-        const y = Math.min(h, decoded.height, 640) / decoded.height
-        if (x < 1 || y < 1) {
+        const scale = Math.min(1, Math.min(w, 480) / decoded.width, Math.min(h, 640) / decoded.height)
+        if (scale < 1) {
           try {
-            scaled = await pixels.createScaledPixelMap(x, y, image.AntiAliasingLevel.HIGH)
+            scaled = await pixels.createScaledPixelMap(scale, scale, image.AntiAliasingLevel.HIGH)
           } catch (_) {
-            scaled = await pixels.createScaledPixelMap(x, y, image.AntiAliasingLevel.MEDIUM)
+            scaled = await pixels.createScaledPixelMap(scale, scale, image.AntiAliasingLevel.MEDIUM)
           }
         }
         const packer = image.createImagePacker()
@@ -75,7 +66,7 @@ export async function fillBookmarkImage(store: relationalStore.RdbStore, filesDi
   const temp = path + '.' + util.generateRandomUUID(true) + '.tmp'
   pending.add(mark.id)
   try {
-    if (!await needsThumbnail(filesDir, mark) || !allowed()) return false
+    if (!needsThumbnail(filesDir, mark)) return false
     const data = await encodeBookmarkImage(uri)
     if (!allowed()) return false
     const dir = bookmarkDirectory(filesDir)
@@ -96,7 +87,7 @@ export async function fillBookmarkImage(store: relationalStore.RdbStore, filesDi
       if (!row.goToNextRow()) return false
     } finally { row.close() }
     // A stale observation must never overwrite a JPEG already linked by
-    // another observation, including a repair of a missing v2 file.
+    // another observation, including a repair of a missing current file.
     if (mark.thumbPath === name && hasBookmarkImage(filesDir, mark.id, name)) return false
     fs.renameSync(temp, path)
     try {

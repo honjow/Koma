@@ -68,6 +68,7 @@ export class ThemeConstants {
   static readonly READER_FOREGROUND_LIGHT: ResourceColor = '#FFFFFFFF'
   static readonly READER_FOREGROUND_DARK: ResourceColor = '#FF000000'
   static readonly READER_PAGE_NUMBER_TEXT: ResourceColor = '#99FFFFFF'
+  static readonly BOOKMARK_PAGE_BADGE_BG: ResourceColor = '#80000000'
   static readonly READER_PAGE_NUMBER_OUTLINE: ResourceColor = '#80000000'
   static readonly READER_PAGE_NUMBER_STROKE_WIDTH: number = 2.5
   static readonly READER_TEXT_UNSELECTED: ResourceColor = '#EDE2DA'

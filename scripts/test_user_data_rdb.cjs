@@ -3656,6 +3656,10 @@ test('page bookmark batch deletion respects access, rolls back and removes only 
         false, 'page-bookmarks/' + name)
       fs.writeFileSync(path.join(dir, 'page-bookmarks', name), name)
     }
+    for (const extra of ['one.v2.jpg', 'one.v3.jpg']) {
+      fs.writeFileSync(path.join(dir, 'page-bookmarks', extra), extra)
+      names.push(extra)
+    }
     const read = () => pageBookmarksFor(db, 'book', true)
     const marks = read().filter(row => row.id !== 'keep')
     const remove = (access, incognito) => removePageBookmarks(db, dir, 'book', marks, access, incognito)
@@ -3673,13 +3677,13 @@ test('page bookmark batch deletion respects access, rolls back and removes only 
 })
 
 test('page bookmark thumbnail upgrades legacy JPEGs with bounded crop and high quality filtering', async () => {
-  let oldWidth = 360, original = {width:4000,height:6000}, fail = false
+  let original = {width:4000,height:6000}, fail = false
   const calls = [], released = [], files = new Set(['/test/page-bookmarks/id.jpg'])
   const resource = (name, methods) => ({...methods, release: async () => released.push(name)})
   const image = {
     AntiAliasingLevel:{ HIGH:3, MEDIUM:2 }, CropAndScaleStrategy:{ CROP_FIRST:1 },
-    createImageSource: input => resource('source', {
-      getImageInfo: async () => ({size: input === 1 ? original : {width:oldWidth}}),
+    createImageSource: () => resource('source', {
+      getImageInfo: async () => ({size: original}),
       createPixelMap: async ({desiredSize,desiredRegion}) => {
         calls.push([desiredRegion,desiredSize])
         return resource('decoded', {
@@ -3707,11 +3711,9 @@ test('page bookmark thumbnail upgrades legacy JPEGs with bounded crop and high q
     const mark = {id:'id',thumbPath:'page-bookmarks/id.jpg'}
     const db = {querySqlSync:()=>({goToNextRow:()=>true,close(){}}),executeSync:(_,args)=> { mark.thumbPath=args[0] }}
     const fill = (allowed=true) => fillBookmarkImage(db,'/test',mark,'/original',()=>allowed)
-    assert.equal(await fill(), false)
-    oldWidth = 359
+    // A full-size legacy JPEG may already have lost both edges. Upgrade by URI.
     assert.equal(await fill(false), false)
     assert.deepEqual(calls, [])
-    oldWidth = 216
     fail = true
     assert.equal(await fill(), false)
     assert.deepEqual(released.slice(-4), ['packer','scaled','decoded','source'])
@@ -3721,7 +3723,28 @@ test('page bookmark thumbnail upgrades legacy JPEGs with bounded crop and high q
     assert(await fill())
     assert.deepEqual(calls, [[{x:0,y:333,size:{width:4000,height:5333}},{width:1080,height:1440}],[480,640,3],85])
     assert.equal(files.has('/test/page-bookmarks/id.jpg'), false)
+    assert.equal(mark.thumbPath, 'page-bookmarks/id.v3.jpg')
     assert(files.has('/test/' + mark.thumbPath))
+    const { matchesBookmarkImage } = env.load('PageBookmarkFiles')
+    for (const [width,height,regionHeight,decodedWidth,decodedHeight,outWidth,outHeight] of [
+      [2880,1440,1440,1440,720,480,240],
+      [960,960,960,960,960,480,480],
+      [900,1200,1200,900,1200,480,640],
+      [900,2400,1200,900,1200,480,640],
+    ]) {
+      files.clear()
+      calls.length = 0
+      original = {width,height}
+      mark.thumbPath = 'page-bookmarks/id.v2.jpg'
+      assert(matchesBookmarkImage(mark.id, mark.thumbPath))
+      files.add('/test/' + mark.thumbPath)
+      assert(await fill())
+      assert.deepEqual(calls, [[{x:0,y:0,size:{width,height:regionHeight}},
+        {width:decodedWidth,height:decodedHeight}], [outWidth,outHeight,3],85])
+      assert.equal(mark.thumbPath, 'page-bookmarks/id.v3.jpg')
+      assert(matchesBookmarkImage(mark.id, mark.thumbPath))
+      assert.deepEqual([...files], ['/test/' + mark.thumbPath])
+    }
     files.clear()
     calls.length = 0
     original = {width:240,height:320}

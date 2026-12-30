@@ -143,7 +143,7 @@ export struct PageBookmarkGallery {
       if (matchesBookmarkImage(mark.id, mark.thumbPath)) {
         Image('file://' + this.filesDir + '/' + mark.thumbPath)
           .interpolation(ImageInterpolation.Medium)
-          .objectFit(ImageFit.Cover).width('100%').height('100%').draggable(false)
+          .objectFit(ImageFit.Contain).width('100%').height('100%').draggable(false)
       }
       Column() {
         Row() {
@@ -159,14 +159,20 @@ export struct PageBookmarkGallery {
         Blank()
         Text('P' + (mark.sourceIndex + 1)).fontSize(ThemeConstants.FONT_SIZE_CAPTION)
           .fontWeight(FontWeight.Medium).fontColor(ThemeConstants.TEXT_ON_BRAND)
-          .backgroundColor(ThemeConstants.READER_BG_DARK).borderRadius(ThemeConstants.RADIUS_CHIP)
+          .backgroundColor(ThemeConstants.BOOKMARK_PAGE_BADGE_BG).borderRadius(ThemeConstants.RADIUS_CHIP)
           .padding({ left: ThemeConstants.SPACE_SM, right: ThemeConstants.SPACE_SM,
             top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS })
       }.width('100%').height('100%').padding(ThemeConstants.SPACE_XS).alignItems(HorizontalAlign.Start)
+      // Paint inside the clipped tile so outer columns keep all four corners
+      // without changing the image's bounds or intercepting taps.
+      if (this.selected.has(mark.id)) {
+        Column()
+          .width('100%').height('100%')
+          .border({ width: 2, color: ThemeConstants.BRAND_PRIMARY, radius: ThemeConstants.RADIUS_COVER })
+          .hitTestBehavior(HitTestMode.None)
+      }
     }.layoutWeight(1).aspectRatio(0.75).clip(true).borderRadius(ThemeConstants.RADIUS_COVER)
-      .backgroundColor(ThemeConstants.SOFT_TINT)
-      .outline({ width: this.selected.has(mark.id) ? 2 : 0, color: ThemeConstants.BRAND_PRIMARY,
-        radius: ThemeConstants.RADIUS_COVER })
+      .backgroundColor(ThemeConstants.COVER_PLACEHOLDER)
       .id('page-bookmark-' + mark.id)
       .accessibilityText('P' + (mark.sourceIndex + 1))
       .onClick((): void => { this.tap(mark) })
