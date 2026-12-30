@@ -1125,7 +1125,7 @@ function crossWebFixture(ids) {
       {view:{connected:false,selected:[]}},{loaded:true,pinnedSourceIds:[],showAdult:false})
   const page=new pageExports.Owner()
   const routes = {}
-  new Function('exports',compile(read('state/SearchRouteChromeState').replace(/@ObservedV2|@Trace/g,'')))(routes)
+  new Function('exports','Scroller',compile(read('state/SearchRouteChromeState').replace(/@ObservedV2|@Trace/g,'')))(routes,class {})
   const chrome = new routes.SearchRouteChromeState()
   chrome.setRouteVisibility(true)
   Object.assign(page,{service,routeEpoch:1,routeActive:true,chrome,searchSerial:0,sections:[],

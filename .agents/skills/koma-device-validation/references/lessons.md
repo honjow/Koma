@@ -49,3 +49,12 @@ After restoring a scrolled settings list, the first label still reported `visibl
 ## 2026-12-30 - A strip gap intercepted the toolbar check
 
 A tap between two continuous pages left the reader toolbar visible. For a toolbar check, choose an unobstructed point in the central tap zone inside a visible `rkit-continuous-page-*` rectangle. Recheck page bounds after spacing changes and verify the toolbar state.
+
+## 2026-12-30 - Check both sync services before a restore
+
+In Settings → Backup → Sync, “上次同步成功” requires an enabled service. A successful restore leaves an existing WebDAV space pending review and Huawei Cloud can schedule a transfer when the restore gate opens. A full encrypted backup does not reset either service's sync state. For offline restore validation, verify isolation before launching the app. The verification Want only applies to debug builds.
+
+## Encrypted restore and native dialogs
+
+Check the count and group summaries in the one-time scope sheet. The clear action appears for any nonempty draft. The confirm control can be an icon. Dismiss the input method and reacquire the next field after each password entry. In the system file picker a selected file can still require “完成”.
+If the app leaves the foreground after confirmation, check the original PID and filter its bounded HiLog in memory. A failed rollback can call terminateSelf before a dialog appears. Verify recovery and both sync switches before another write.

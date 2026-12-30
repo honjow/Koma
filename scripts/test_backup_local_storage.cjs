@@ -899,7 +899,11 @@ function indexedBackupFixture(fixture = backupEncryptionFixture(), read = fileIo
 }
 
 const { BackupRestoreAttachments } = evaluate('BackupRestoreAttachments', name => ({
- '@kit.CoreFileKit': { fileIo: fileIoBytes }, '@kit.ArkTS': arkTS,
+ // CoreFileKit can return EEXIST for the staging parent on the second restore.
+ '@kit.CoreFileKit': { fileIo: { ...fileIoBytes, async mkdir(p, recursive) {
+  if (fs.existsSync(p)) throw Object.assign(Error('already exists'),{code:13900015})
+  return fileIoBytes.mkdir(p,recursive)
+ } } }, '@kit.ArkTS': arkTS,
 })[name])
 
 test('encrypted snapshots protect gzip bytes and still decrypt the legacy envelope', async t => {
@@ -1726,4 +1730,217 @@ test('chapter orders and footprints map Suwayomi identities and reject corrupt r
  assert.throws(()=>store.restoreFromBackup({version:3,orders:[{...order,orderedIds:['a','a']}]}))
  store.invalidateAfterRollback()
  assert.deepEqual(store.exportForBackup(),doc.chapterOrders)
+})
+
+test('encrypted restore keeps stage diagnostics closed and rolls back ambiguous browser and asset writes', async t => {
+ const { environment, translation } = require('./backup_roundtrip_fixture.cjs')
+ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-restore-faults-'))
+ t.after(() => fs.rmSync(dir, {recursive:true, force:true}))
+ const e = environment(dir)
+ const events = []
+ e.ports.DiagnosticLogger.DiagnosticLogger.warn = (...args) => events.push(args)
+ const redactor = e.ports.DiagnosticsRedactor.DiagnosticsRedactor
+ const restore = (parts, undo) => e.sensitive.restoreBackupSensitiveData(e.context, {schemaVersion:1,...parts}, undo)
+ const rejected = async (parts, stage, detail) => {
+  const undo = e.undo()
+  events.length = 0
+  await assert.rejects(restore(parts,undo), err => {
+   const expected = 'stage=' + stage + ' detail=' + detail
+   assert.equal(err.message, 'backup_credential_write_failed:' + stage + ':' + detail)
+   assert.equal(redactor.errorSummary(err),'reason=backup_credential_write_failed ' + expected)
+   assert.deepEqual(events,[['backup_sensitive','restore_failed',expected]])
+   assert.doesNotMatch(JSON.stringify([events,err.message,redactor.errorSummary(err)]), /fixture|https?:|alias|sid=|apiKey|Bearer/i)
+   return true
+  })
+  assert.equal(await undo.rollback(),true)
+ }
+ const row = {sourceId:e.entry.sourceId,storageIdentity:'owner',origin:e.origin,url:e.origin+'/',userAgent:'fixture',cookie:'sid=a'}
+ const web = e.ports['@kit.ArkWeb'].webview.WebCookieManager
+ const original = web.configCookieSync
+ for (const code of [17100005,24000002,'alias',undefined]) {
+  web.configCookieSync = () => { throw Object.assign(Error('backup_content_invalid '+e.origin+' sid=fixture apiKey=fixture alias Bearer fixture'),{code}) }
+  await rejected({sourceWebSessions:[row]},'source_web_sessions',typeof code === 'number'?'code_'+code:'unknown')
+ }
+ web.configCookieSync = original
+ const account = {providerId:'bangumi',credentialAccountKey:'fixture',status:'invalid'}
+ await rejected({tracker:{accounts:[{account}]}},'tracker','backup_content_invalid')
+ const ai = translation(e)
+ ai.otherConfigurations[0].multimodal = 'false'
+ await rejected({translation:ai},'translation','backup_content_invalid')
+ await e.server.saveKomga({username:'fixture',password:'fixture',baseUrl:e.origin,authKind:'basic'})
+ const prior = (await e.server.exportBackupCredentials()).komga
+ const legacy = structuredClone(prior)
+ legacy.server.credentialRef = legacy.credential.credentialRef = 'komga-default-credential'
+ // Historical constant refs cannot identify a particular login (c1848f213).
+ await rejected({remoteServers:{komga:legacy}},'remote_servers','backup_content_invalid')
+ assert.deepEqual((await e.server.exportBackupCredentials()).komga,prior)
+ const savedAdd = e.asset.add
+ const draft = {active:{directory:e.origin,username:'',password:''}}
+ for (const [stage,parts] of [['translation',{translation:translation(e)}],
+   ['remote_servers',{remoteServers:{komga:prior}}],['webdav_connections',{webDavConnections:draft}]]) {
+  e.asset.add = async () => {
+   e.asset.add = savedAdd
+   throw Object.assign(Error('fixture '+e.origin+' alias'),{code:24000006})
+  }
+  await rejected(parts,stage,'code_24000006')
+ }
+ const count = e.secrets.size
+ const storage = e.ports.DeviceSyncRuntime.appDeviceSync.storage
+ let prepared = false
+ storage.prepare = async () => { prepared = true }
+ const load = storage.load
+ storage.load = () => { assert.equal(prepared,true);return load() }
+ await rejected({webDavConnections:draft,tracker:{accounts:null}},
+  'tracker','backup_content_invalid')
+ assert.equal(e.sync.pendingConfiguration,undefined)
+ assert.equal(e.secrets.size,count)
+ const undoDraft = e.undo()
+ await restore({webDavConnections:draft},undoDraft)
+ assert.equal(e.sync.pendingConfiguration.enabled,false)
+ assert.equal(e.sync.pendingConfiguration.automatic,false)
+ storage.updateInBackground = async () => {throw Error('offline rollback failed')}
+ assert.equal(await undoDraft.rollback(),false)
+ assert.ok(e.secrets.has('koma.device-sync.v1.'+e.sync.pendingConfiguration.credential))
+ const afterDraft = e.secrets.size
+ const item = {sourceId:e.entry.sourceId,sourceVersion:'1',storageIdentity:'owner',webToken:false,value:'片'.repeat(1500)}
+ const add = e.asset.add
+ e.asset.add = async attrs => {
+  await add(attrs)
+  if (Buffer.from(attrs.get('SECRET')).toString().startsWith('{"format":"private-v1"')) {
+   e.asset.add = add
+   throw Error('lost acknowledgement')
+  }
+ }
+ await rejected({sourceCredentials:[item]},'source_credentials','private_restore_failed')
+ assert.equal(e.secrets.size,afterDraft)
+ const host = e.ports.SourcePrivateSessionHost.SourcePrivateSessionHost
+ const undoRoot = e.undo()
+ await restore({sourceCredentials:[{...item,value:'before'}]},e.undo())
+ let publications = 0
+ e.asset.add = async attrs => {
+  if (Buffer.from(attrs.get('SECRET')).toString().startsWith('{"format":"private-v1"')) {
+   if (++publications===1) await add(attrs)
+   throw Error('lost or failed root acknowledgement')
+  }
+  await add(attrs)
+ }
+ await assert.rejects(restore({sourceCredentials:[item]},undoRoot),/source_credentials:private_restore_rollback_failed/)
+ e.asset.add = add
+ // If rollback could not verify the old root, both generations must remain readable.
+ assert.equal(await host.readBackupValue(item.sourceId,item.storageIdentity,false),item.value)
+ assert.equal(await undoRoot.rollback(),true)
+ assert.equal(await host.readBackupValue(item.sourceId,item.storageIdentity,false),'before')
+ const login = e.origin+'/auth/login'
+ e.entry.authentication = {loginUrl:login}
+ const jar = new Map()
+ let flipped = false
+ web.fetchCookieSync = url => {
+  const inherited = ['sid=parent','sid=another']
+  if (flipped) inherited.reverse()
+  return [jar.get(url),...(url===login?[jar.get(row.url)]:[]),...inherited,''].filter(v=>v!==undefined).join('; ')
+ }
+ web.configCookieSync = (url,line,incognito,httpOnly) => {
+  assert.equal(httpOnly,true)
+  assert.ok(line.endsWith('; Secure; HttpOnly; Path='+new URL(url).pathname))
+  if (line.includes('Max-Age=0')) jar.delete(url)
+  else jar.set(url,line.split(';')[0])
+ }
+ const config = web.configCookieSync
+ web.configCookieSync = () => {}
+ await rejected({sourceWebSessions:[row]},'source_web_sessions','backup_cookie_write_failed')
+ web.configCookieSync = config
+ const undo = e.undo()
+ await restore({sourceWebSessions:[{...row,url:login,cookie:'sid=b==; sid=a; sid=parent;; '},
+  {...row,cookie:'sid=a; sid=parent; '}]},undo)
+ assert.deepEqual([...jar.values()],['sid=a','sid=b=='])
+ flipped = true
+ assert.equal(await undo.rollback(),true)
+ assert.equal(jar.size,0)
+ // A parent domain can be listed first on a repeated restore. An inherited
+ // match alone must not hide a silent no-op from the browser.
+ web.fetchCookieSync = url => ['sid=parent', jar.get(url), 'sid=a'].filter(Boolean).join('; ')
+ web.configCookieSync = () => {}
+ await rejected({sourceWebSessions:[row]},'source_web_sessions','backup_cookie_write_failed')
+ web.configCookieSync = config
+ const first = e.undo()
+ await restore({sourceWebSessions:[row]},first)
+ const repeated = e.undo()
+ await restore({sourceWebSessions:[row]},repeated)
+ assert.equal(await repeated.rollback(),true)
+ assert.equal(jar.get(row.url),'sid=a')
+ assert.equal(await first.rollback(),true)
+ assert.equal(jar.size,0)
+ await rejected({sourceWebSessions:[{...row,url:login,cookie:'__Host-id=a'}]},'source_web_sessions','backup_content_invalid')
+ assert.equal(jar.size,0)
+})
+
+test('tracker restore leaves identical assets alone and can undo rejected or unacknowledged writes', async t => {
+ const { environment } = require('./backup_roundtrip_fixture.cjs')
+ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'koma-tracker-restore-'))
+ t.after(() => fs.rmSync(dir, {recursive:true, force:true}))
+ const e = environment(dir)
+ const account = {providerId:'bangumi',status:'connected',credentialAccountKey:'fixture'}
+ const restore = (accessToken, undo) => e.sensitive.restoreBackupSensitiveData(e.context,
+  {schemaVersion:1, tracker:{accounts:[{account,accessToken}]}},undo)
+ await restore('original',e.undo())
+ const add = e.asset.add
+ let writes = 0
+ e.asset.add = async () => {
+  writes++
+  throw Object.assign(Error('private platform error'),{code:24000006})
+ }
+ await restore('original',e.undo())
+ assert.equal(writes,0)
+ const blocked = e.undo()
+ await assert.rejects(restore('different',blocked),{message:'backup_credential_write_failed:tracker:code_24000006'})
+ assert.equal(await blocked.rollback(),true)
+ assert.equal(writes,1)
+ e.asset.add = add
+ e.asset.lostAck = [...e.secrets.keys()][0]
+ const uncertain = e.undo()
+ await assert.rejects(restore('new',uncertain),{message:'backup_credential_write_failed:tracker:tracker_credential_write_failed'})
+ assert.equal(await uncertain.rollback(),true)
+ assert.equal(Buffer.from([...e.secrets.values()][0].get('SECRET')).toString(),'original')
+ // On device the group store rejects critical labels in a mutation with 401.
+ // Keep another credential in the same group to catch any broad removal.
+ const remove = e.asset.remove
+ const strict = () => { throw Object.assign(Error('unsupported tag'),{code:401}) }
+ e.asset.remove = async q => {
+  if (q.has('DATA_LABEL_CRITICAL_1')) strict()
+  assert.ok(q.has('ALIAS') && q.has('GROUP_ID'))
+  return remove(q)
+ }
+ e.asset.add = async attrs => {
+  if (e.secrets.has(Buffer.from(attrs.get('ALIAS')).toString()) && attrs.has('DATA_LABEL_CRITICAL_1')) strict()
+  return add(attrs)
+ }
+ await restore('replacement',e.undo())
+ const other = {...account,providerId:'anilist',credentialAccountKey:'other'}
+ const both = [{account,accessToken:'replacement'},{account:other,accessToken:'x'.repeat(2500)}]
+ await e.sensitive.restoreBackupSensitiveData(e.context,{schemaVersion:1,tracker:{accounts:both}},e.undo())
+ const removed = e.undo()
+ await restore('replacement',removed)
+ // The old shards must remain until commit so rollback can reuse the immutable index.
+ assert.equal(e.secrets.size,3)
+ assert.equal([...e.secrets.keys()].some(k => k.endsWith('.other.access_token')),false)
+ assert.equal(Buffer.from([...e.secrets.values()][0].get('SECRET')).toString(),'replacement')
+ assert.equal(await removed.rollback(),true)
+ assert.equal((await e.sensitive.exportBackupSensitiveData(e.context)).tracker.accounts[1].accessToken,'x'.repeat(2500))
+ const changeLong = (value,undo) => e.sensitive.restoreBackupSensitiveData(e.context,
+  {schemaVersion:1,tracker:{accounts:[both[0],{account:other,accessToken:value}]}},undo)
+ const priorKeys = [...e.secrets.keys()].sort()
+ const otherKey = priorKeys.find(k=>k.includes('.anilist.') && k.endsWith('.access_token'))
+ for (const value of ['short','y'.repeat(3500)]) {
+  const lost = e.undo()
+  e.asset.lostAck = otherKey
+  await assert.rejects(changeLong(value,lost),/tracker_credential_write_failed/)
+  assert.equal(await lost.rollback(),true)
+  assert.deepEqual([...e.secrets.keys()].sort(),priorKeys)
+  assert.equal((await e.sensitive.exportBackupSensitiveData(e.context)).tracker.accounts[1].accessToken,'x'.repeat(2500))
+ }
+ const commit = e.undo()
+ await changeLong('z'.repeat(3500),commit)
+ await commit.finish()
+ assert.equal(e.secrets.size,5)
+ assert.equal((await e.sensitive.exportBackupSensitiveData(e.context)).tracker.accounts[1].accessToken,'z'.repeat(3500))
 })

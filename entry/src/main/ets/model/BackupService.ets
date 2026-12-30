@@ -1561,6 +1561,7 @@ export class BackupService {
           writeLiveReaderSnapshot(dir, mergeReading(current, prepared.reader, keys), keys)
         }
       }
+      stage = 'restore_local_failed'
       if (document.localChoices !== undefined && keys.includes('local')) {
         const choices = document.localChoices
         if (typeof choices.miniBar !== 'boolean' || !['sources', 'libraries'].includes(choices.section) ||
@@ -1574,6 +1575,7 @@ export class BackupService {
         await browse.put('sourceBrowse.rootSection', choices.section)
         await browse.flush()
       }
+      stage = 'restore_settings_failed'
       if (document.schemaVersion >= BACKUP_SCHEMA_VERSION) {
         this.importSourceSettings(document.sourceSettings)
         if (document.sourceSettingObservations !== undefined) {
@@ -1596,24 +1598,30 @@ export class BackupService {
         if (document.bannerFilters !== undefined) await new ReaderPreferencesStore(this.context).restoreBannerOverrides(document.bannerFilters)
         await importApplicationSettings(this.context, document.applicationSettings)
       }
+      stage = 'restore_chapter_orders_failed'
       if (keys.includes('chapterOrders') && document.chapterOrders !== undefined) {
         chapterOrderLocalStore.ensureDirectory(this.context.filesDir)
         chapterOrderLocalStore.restoreFromBackup(document.chapterOrders)
       }
+      stage = 'restore_footprints_failed'
       if (keys.includes('footprints') && document.footprints !== undefined) await restoreFootprints(this.context, document.footprints)
+      stage = 'restore_automation_failed'
       if (!partial || keys.includes('shelf') || keys.includes('library')) await resetGeneratedAutomationWork(this.context)
       // Rebuild disabled-address guards before opening the restore gate. A
       // successful restore must never expose a transient enabled subscription.
       await this.reloadSubscriptionRuntimeAfterRestore()
       const sensitive = allowEncryptedContentSchema === true && document.sensitiveData !== undefined &&
         keys.includes('credentials') ? document.sensitiveData : undefined
+      stage = 'restore_ai_failed'
       if (keys.includes('ai') && document.aiConfiguration !== undefined) {
         restoreAiBindings(this.context, document.aiConfiguration)
         if (sensitive?.translation === undefined) {
           await KomaTranslationSettings.restoreFromBackup(this.context, document.aiConfiguration.translation, undo, true)
         }
       }
+      stage = 'restore_credentials_failed'
       if (sensitive !== undefined) await restoreBackupSensitiveData(this.context, sensitive, undo, translate, sourcePlan)
+      stage = 'restore_commit_failed'
       checkpoint.commit()
       committed = true
       await undo.finish()

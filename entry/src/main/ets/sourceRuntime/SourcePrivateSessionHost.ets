@@ -134,6 +134,7 @@ export class SourcePrivateSessionHost {
       const token = webToken ? parseSourceWebAccessToken(value) : undefined
       if (webToken && !token) throw new Error('backup_content_invalid')
       const result = await SourcePrivateSessionHost.publish(state, value, (): boolean => true, token)
+      if (result.error === 'rollback_failed') throw new Error('private_restore_rollback_failed')
       if (result.error) throw new Error('private_restore_failed')
       if (result.previous !== null) await SourcePrivateSessionHost.removeChunks(state, result.previous)
     })
@@ -624,15 +625,30 @@ export class SourcePrivateSessionHost {
           bytes.slice(i * CHUNK_BYTES, Math.min(bytes.length, (i + 1) * CHUNK_BYTES)))
       }
       if (!current()) throw new Error('inactive')
-      await SourcePrivateSessionHost.write(state.root, SourcePrivateSessionHost.bytes(JSON.stringify(manifest)))
-      if (!current()) {
+      // A lost acknowledgement can leave the new root visible even on a
+      // failed first write. Never discard chunks it still references.
+      let acknowledged = false
+      try {
+        await SourcePrivateSessionHost.write(state.root, SourcePrivateSessionHost.bytes(JSON.stringify(manifest)))
+        acknowledged = true
+      } catch (_) {}
+      if (!acknowledged || !current()) {
         try {
           const currentRoot = await SourcePrivateSessionHost.read(state.root)
           const currentManifest = currentRoot === null ? null :
             JSON.parse(SourcePrivateSessionHost.text(currentRoot)) as PrivateManifest
-          if (currentManifest?.id !== manifest.id) throw new Error('generation_changed')
-          if (state.manifest === null) await asset.remove(SourcePrivateSessionHost.identity(state.root))
-          else await SourcePrivateSessionHost.write(state.root, SourcePrivateSessionHost.bytes(JSON.stringify(state.manifest)))
+          if (currentManifest?.id === manifest.id) {
+            if (state.manifest === null) await SourcePrivateSessionHost.removeExact(state.root)
+            else {
+              await SourcePrivateSessionHost.write(state.root, SourcePrivateSessionHost.bytes(JSON.stringify(state.manifest)))
+              const restored = await SourcePrivateSessionHost.read(state.root)
+              if (!restored || (JSON.parse(SourcePrivateSessionHost.text(restored)) as PrivateManifest).id !== state.manifest.id) {
+                throw new Error('private_restore_mismatch')
+              }
+            }
+          } else if (currentManifest?.id !== state.manifest?.id) {
+            throw new Error('generation_changed')
+          }
         } catch (_restoreError) {
           // Keep both sets of chunks if the index could not be restored.
           state.loaded = false; state.value = null; state.manifest = null

@@ -561,7 +561,7 @@ export class KomaTranslationSettings {
       publishing = true
       await KomaTranslationSettings.writeAsset(TRANSLATION_ASSET_ALIAS,
         KomaTranslationSettings.bytes(JSON.stringify(manifest)))
-    } catch (_error) {
+    } catch (error) {
       // A failed IPC acknowledgement can arrive after the root became visible.
       if (publishing && undo) {
         undo.add(async (): Promise<void> => {
@@ -569,6 +569,7 @@ export class KomaTranslationSettings {
           await KomaTranslationSettings.removeChunks(manifest.id, staged)
         })
       } else await KomaTranslationSettings.removeChunks(manifest.id, staged)
+      if (undo) throw undo.assetFailure('reader_translation_configuration_write_failed', error as Error)
       throw new Error('reader_translation_configuration_write_failed')
     }
     connectKomaTranslationSettings().revision = value.revision

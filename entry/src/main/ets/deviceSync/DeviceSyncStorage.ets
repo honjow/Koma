@@ -756,17 +756,20 @@ export class DeviceSyncStorage {
           throw new Error('backup_content_invalid')
         }
         undo.add((): Promise<void> => previous ? writeSyncCredential(ref, previous) : clearSyncCredential(ref))
-        await writeSyncCredential(ref, draft)
+        await writeSyncCredential(ref, draft, undo)
         used.add(ref)
       } else if (!staged && !state.pendingConfiguration && !state.active) {
         const credential = util.generateRandomUUID()
-        undo.add((): Promise<void> => clearSyncCredential(credential))
-        await writeSyncCredential(credential, draft)
-        undo.add((): Promise<void> => this.updateInBackground((next: SyncLocalDocument): boolean => {
-          if (next.pendingConfiguration?.credential !== credential) return false
-          next.pendingConfiguration = undefined
-          return true
-        }, (): void => {}))
+        // Never delete the secret while a failed rollback still references it.
+        undo.add(async (): Promise<void> => {
+          await this.updateInBackground((next: SyncLocalDocument): boolean => {
+            if (next.pendingConfiguration?.credential !== credential) return false
+            next.pendingConfiguration = undefined
+            return true
+          }, (): void => {})
+          await clearSyncCredential(credential)
+        })
+        await writeSyncCredential(credential, draft, undo)
         await this.updateInBackground((next: SyncLocalDocument): boolean => {
           if (next.active || next.pendingConfiguration) throw new Error('sync_connection_changed')
           next.pendingConfiguration = { credential, endpointIdentity, selected: next.syncContents?.slice() ?? [],
@@ -1166,7 +1169,7 @@ export function checkedSyncDraft(draft: SyncConnectionDraft): SyncConnectionDraf
   return result
 }
 
-export async function writeSyncCredential(ref: string, draft: SyncConnectionDraft): Promise<void> {
+export async function writeSyncCredential(ref: string, draft: SyncConnectionDraft, undo?: BackupUndo): Promise<void> {
   const payload = syncUtf8(JSON.stringify(checkedSyncDraft(draft)))
   const query = credentialQuery(ref)
   query.set(asset.Tag.SECRET, payload)
@@ -1174,7 +1177,8 @@ export async function writeSyncCredential(ref: string, draft: SyncConnectionDraf
   query.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE)
   try {
     await asset.add(query)
-  } catch (_error) {
+  } catch (error) {
+    if (undo) throw undo.assetFailure('sync_credential_write_failed', error as Error)
     throw new Error('sync_credential_write_failed')
   }
 }

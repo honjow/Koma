@@ -97,7 +97,9 @@ export async function restoreFootprints(context: common.Context, rows: BackupFoo
   const seen = new Set<string>()
   for (const event of rows) {
     if (!event || !isSyncReplica(event.id) || seen.has(event.id) || !isSyncReplica(event.visitId) ||
-      !isSyncReplica(event.origin) || !validFootprintForm(event.form) || !event.comicId || !event.sourceId ||
+      !isSyncReplica(event.origin) || !validFootprintForm(event.form) || !event.comicId ||
+      // Local books have no source. Only accept that shape for a permanently local event.
+      (event.sourceId === '' && (event.localOnly !== true || event.shareableAfterPrivacy === true)) ||
       [event.comicId, event.sourceId, event.mangaId, event.title, event.sourceName, event.coverUri, event.chapter]
         .some((value: string): boolean => typeof value !== 'string') ||
       (event.marketName !== undefined && typeof event.marketName !== 'string') ||

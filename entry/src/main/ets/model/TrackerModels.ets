@@ -825,13 +825,18 @@ function trackerCredentialAlias(ref: TrackerCredentialSecretRef): string {
   return `${TRACKER_ASSET_ALIAS_PREFIX}.${ref.providerId}.${ref.accountKey}.${ref.secretKind}`
 }
 
-function trackerAssetQuery(ref: TrackerCredentialSecretRef, suffix: string = ''): asset.AssetMap {
+function trackerAssetIdentity(ref: TrackerCredentialSecretRef, suffix: string = ''): asset.AssetMap {
   const query: asset.AssetMap = new Map<asset.Tag, asset.Value>()
   query.set(asset.Tag.ALIAS, trackerUtf8Encode(trackerCredentialAlias(ref) + suffix))
+  query.set(asset.Tag.GROUP_ID, trackerUtf8Encode(TRACKER_ASSET_GROUP_ID))
+  return query
+}
+
+function trackerAssetQuery(ref: TrackerCredentialSecretRef, suffix: string = ''): asset.AssetMap {
+  const query = trackerAssetIdentity(ref, suffix)
   query.set(asset.Tag.DATA_LABEL_CRITICAL_1, trackerUtf8Encode(ref.providerId))
   query.set(asset.Tag.DATA_LABEL_CRITICAL_2, trackerUtf8Encode(ref.accountKey))
   query.set(asset.Tag.DATA_LABEL_CRITICAL_3, trackerUtf8Encode(ref.secretKind))
-  query.set(asset.Tag.GROUP_ID, trackerUtf8Encode(TRACKER_ASSET_GROUP_ID))
   return query
 }
 
@@ -903,6 +908,15 @@ function trackerCredentialFailureResult(
   }
 }
 
+function sameTrackerBytes(a?: Uint8Array, b?: Uint8Array): boolean {
+  if (a === undefined || b === undefined) return a === b
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
 const TRACKER_ASSET_SECRET_LIMIT: number = 1024
 
 export class AssetStoreTrackerCredentialSecretStore implements TrackerCredentialSecretStore {
@@ -935,7 +949,7 @@ export class AssetStoreTrackerCredentialSecretStore implements TrackerCredential
     } catch (error) {
       for (let part = 1; part <= written; part++) {
         try {
-          await asset.remove(trackerAssetQuery(request, `.${generation}.${part}`))
+          await asset.remove(trackerAssetIdentity(request, `.${generation}.${part}`))
         } catch (_) {}
       }
       return trackerCredentialResult(false, 'write', request.providerId, error as BusinessError)
@@ -943,10 +957,10 @@ export class AssetStoreTrackerCredentialSecretStore implements TrackerCredential
   }
 
   /** @throws 安全凭据写入失败时由调用方清理分段并报告失败。 */
-  private async writeAsset(attributes: asset.AssetMap, secret: Uint8Array): Promise<void> {
+  private async writeAsset(attributes: asset.AssetMap, secret: Uint8Array, overwrite: boolean = true): Promise<void> {
     attributes.set(asset.Tag.SECRET, secret)
     attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED)
-    attributes.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE)
+    attributes.set(asset.Tag.CONFLICT_RESOLUTION, overwrite ? asset.ConflictResolution.OVERWRITE : asset.ConflictResolution.THROW_ERROR)
     await asset.add(attributes)
   }
 
@@ -998,6 +1012,87 @@ export class AssetStoreTrackerCredentialSecretStore implements TrackerCredential
     query.set(asset.Tag.RETURN_LIMIT, 1)
     const rows = await asset.query(query)
     return rows[0]
+  }
+
+  // Group assets can reject critical labels on mutation (401). Only a fresh
+  // add carries them. Scope updates/removals by the exact group and alias.
+  // Keep the old shards until commit: a rejected call may already have
+  // published a new root, and rollback must reuse the old immutable index.
+  async replaceForBackup(ref: TrackerCredentialSecretRef, next: Uint8Array | undefined, undo: BackupUndo): Promise<void> {
+    const previous = await this.readSavedToken(ref)
+    if (sameTrackerBytes(previous, next)) return
+    const limit = TRACKER_ASSET_SECRET_LIMIT
+    const count = next ? Math.ceil(next.length / limit) : 0
+    if (count > 64) throw new Error('backup_content_invalid')
+    const oldRoot = previous ? await this.readAsset(trackerAssetIdentity(ref)) : undefined
+    if (previous && !oldRoot) throw new Error('tracker_credential_read_failed')
+    const oldIndex = oldRoot?.get(asset.Tag.DATA_LABEL_CRITICAL_4) as Uint8Array | undefined
+    const generation = count > 1 ? util.generateRandomUUID() : ''
+    const newIndex = count > 1 ? trackerUtf8Encode(`${generation}:${count}`) : undefined
+    const added: string[] = []
+    const remove = async (suffix: string): Promise<void> => {
+      try { await asset.remove(trackerAssetIdentity(ref, suffix)) } catch (error) {
+        if (trackerCredentialErrorCode(error as BusinessError) !== 'not_found') throw error as Error
+      }
+    }
+    const publish = async (bytes?: Uint8Array, index?: Uint8Array): Promise<void> => {
+      if (!bytes) {
+        await remove('')
+        return
+      }
+      const current = await this.backupRoot(ref)
+      const first = bytes.slice(0, limit)
+      if (current && sameTrackerBytes(current.get(asset.Tag.DATA_LABEL_CRITICAL_4) as Uint8Array | undefined, index)) {
+        const values: asset.AssetMap = new Map<asset.Tag, asset.Value>()
+        values.set(asset.Tag.SECRET, first)
+        await asset.update(trackerAssetIdentity(ref), values)
+        return
+      }
+      if (current) await remove('')
+      const root = trackerAssetQuery(ref)
+      if (index) root.set(asset.Tag.DATA_LABEL_CRITICAL_4, index)
+      await this.writeAsset(root, first, false)
+    }
+    undo.add(async (): Promise<void> => {
+      let intact = false
+      try { intact = sameTrackerBytes(await this.readSavedToken(ref), previous) } catch (_) {}
+      if (!intact) {
+        try { await publish(previous, oldIndex) } catch (_) {
+          // An acknowledgement may be lost even when rollback succeeded.
+        }
+        if (!sameTrackerBytes(await this.readSavedToken(ref), previous)) throw new Error('tracker_credential_write_failed')
+      }
+      for (const suffix of added) await remove(suffix)
+    })
+    try {
+      if (next) {
+        for (let part = 1; part < count; part++) {
+          const suffix = `.${generation}.${part}`
+          added.push(suffix)
+          await this.writeAsset(trackerAssetQuery(ref, suffix), next.slice(part * limit, (part + 1) * limit), false)
+        }
+      }
+      await publish(next, newIndex)
+      if (!sameTrackerBytes(await this.readSavedToken(ref), next)) throw new Error('tracker_credential_write_failed')
+    } catch (error) {
+      console.warn('[Tracker] backup_asset_failed operation=' + (next ? 'write' : 'delete'))
+      throw undo.assetFailure(next ? 'tracker_credential_write_failed' : 'tracker_credential_delete_failed', error as Error)
+    }
+    if (oldIndex) {
+      const fields = decodeTrackerSecretBytes(oldIndex).split(':')
+      undo.afterCommit(async (): Promise<void> => {
+        for (let part = 1; part < Number(fields[1]); part++) await remove(`.${fields[0]}.${part}`)
+      })
+    }
+  }
+
+  private async backupRoot(ref: TrackerCredentialSecretRef): Promise<asset.AssetMap | undefined> {
+    try {
+      return await this.readAsset(trackerAssetIdentity(ref))
+    } catch (error) {
+      if (trackerCredentialErrorCode(error as BusinessError) === 'not_found') return undefined
+      throw error as Error
+    }
   }
 
   async deleteToken(ref: TrackerCredentialSecretRef): Promise<TrackerCredentialStoreResult> {
@@ -1112,8 +1207,12 @@ export class TrackerPreferencesStore {
     await this.ordered(async (): Promise<void> => {
       const store = await this.preferences()
       const secrets = new AssetStoreTrackerCredentialSecretStore()
+      if (!data || !Array.isArray(data.accounts) ||
+        (data.providerOAuthConfigs !== undefined && !Array.isArray(data.providerOAuthConfigs))) {
+        throw new Error('backup_content_invalid')
+      }
       const configs = normalizeTrackerProviderOAuthConfigs(data.providerOAuthConfigs ?? [])
-      if (!Array.isArray(data.accounts) || (data.providerOAuthConfigs && configs.length !== data.providerOAuthConfigs.length)) {
+      if (data.providerOAuthConfigs && configs.length !== data.providerOAuthConfigs.length) {
         throw new Error('backup_content_invalid')
       }
       const accounts: TrackerAccount[] = []
@@ -1122,17 +1221,10 @@ export class TrackerPreferencesStore {
           throw new Error('backup_content_invalid')
         }
         const ref: TrackerCredentialSecretRef = { providerId: account.providerId, accountKey: key, secretKind }
-        const previous = await secrets.readSavedToken(ref)
-        if (previous === undefined && value === undefined) return
-        const set = async (bytes?: Uint8Array): Promise<void> => {
-          const result = bytes === undefined ? await secrets.deleteToken(ref) :
-            await secrets.writeToken({ providerId: ref.providerId, accountKey: key, secretKind, secretBytes: bytes })
-          if (!result.ok) throw new Error('backup_credential_write_failed')
-        }
-        undo.add((): Promise<void> => set(previous))
-        await set(value === undefined ? undefined : trackerUtf8Encode(value))
+        await secrets.replaceForBackup(ref, value === undefined ? undefined : trackerUtf8Encode(value), undo)
       }
       for (const row of data.accounts) {
+        if (!row || !trackerAccountMemberValid(row.account)) throw new Error('backup_content_invalid')
         const account = normalizeTrackerAccount(row.account, true)
         const key = account?.credentialAccountKey
         if (!account || !key || key !== row.account.credentialAccountKey || account.status !== row.account.status ||

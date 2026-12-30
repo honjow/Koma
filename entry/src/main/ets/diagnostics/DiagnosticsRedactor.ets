@@ -19,10 +19,44 @@ export class DiagnosticsRedactor {
   // Weak keys do not retain events after the existing log ring releases them.
   private static safeEvents: WeakMap<DiagnosticLogEntry, DiagnosticLogEntry> = new WeakMap<DiagnosticLogEntry, DiagnosticLogEntry>()
 
+  // Providers may include URLs, cookies or asset aliases even in an error code.
+  // Share this closed set with the dialog. Never classify arbitrary backup_* suffixes here.
+  static credentialDetail(error: Error): string {
+    try {
+      const message = error.message
+      const code = (error as DiagnosticErrorFields).code
+      if (typeof code === 'number' && Number.isSafeInteger(code) && code > 0 && code <= 2147483647) return 'code_' + code
+      if (DiagnosticsRedactor.knownCredentialDetail(message)) return message
+    } catch (_) {}
+    return 'unknown'
+  }
+
+  private static knownCredentialDetail(message: string): boolean {
+    return ['backup_content_invalid', 'backup_cookie_write_failed', 'backup_cookie_rollback_failed',
+      'backup_restore_not_active', 'reader_translation_configuration_invalid',
+      'reader_translation_configuration_read_failed', 'reader_translation_configuration_write_failed',
+      'remote_server_credential_write_failed',
+      'remote_server_credential_read_failed', 'sync_local_state_not_prepared', 'sync_connection_changed',
+      'sync_credential_read_failed', 'sync_credential_write_failed', 'sync_credentials_too_long',
+      'sync_invalid_username', 'tracker_credential_read_failed', 'tracker_provider_configs_invalid',
+      'sync_local_state_invalid', 'sync_credential_remove_failed', 'remote_server_credential_delete_failed',
+      'tracker_credential_write_failed', 'tracker_credential_delete_failed', 'private_delete_failed',
+      'private_restore_rollback_failed', 'private_read_failed', 'private_restore_busy', 'private_restore_failed', 'backup_credential_write_failed'].includes(message)
+  }
+
   static errorSummary(error: Error): string {
     try {
       const fields = error as DiagnosticErrorFields
       const code = fields.code === undefined ? 'none' : DiagnosticsRedactor.safeToken(String(fields.code))
+      const parts = typeof error.message === 'string' && error.message.startsWith('backup_credential_write_failed:') ?
+        error.message.split(':') : []
+      if (parts.length === 3 &&
+        ['schema', 'package_identities', 'translation', 'remote_servers', 'webdav_connections', 'tracker',
+          'source_credentials', 'source_web_sessions'].includes(parts[1]) &&
+        (/^code_[1-9][0-9]{0,9}$/.test(parts[2]) || parts[2] === 'unknown' || DiagnosticsRedactor.knownCredentialDetail(parts[2]))) {
+        return 'reason=' + parts[0] + ' stage=' + parts[1] + ' detail=' + parts[2]
+      }
+      if (parts.length) return 'reason=backup_credential_write_failed'
       const syncReason = /^(?:sync_partial:)?sync_(?:[a-z_]+|server_http_[1-5][0-9]{2})$/.test(error.message)
       const reason = syncReason || /^(?:reader_|koma_reader_|source_|backup_|download_|offline_download_queue_|mihon_backup_|cache_|file_|search_)[a-z0-9_]+$/.test(error.message) || ['missing_chapter_page', 'network_error', 'http_error', 'timeout', 'unsupported', 'not_found', 'invalid_request', 'parse_error'].includes(error.message)
         ? error.message : 'unclassified'

@@ -1338,6 +1338,18 @@ test('v20 footprints keep original artwork locally and recheck private membershi
     assert.equal(footprintsById(db, [event])[0].coverUri, url)
     assert.equal(footprintsById(db, [local])[0].coverUri, 'file://sandbox')
 
+    const { exportFootprints, restoreFootprints } = current.load('BusinessBackupExport')
+    const backup = JSON.parse(JSON.stringify(exportFootprints(db)))
+    assert.equal(backup.find(row => row.id === local).localOnly, true)
+    await restoreFootprints(context, backup)
+    await prepareCloudFootprints(db)
+    assert.deepEqual(posted(), [[event, '']])
+    assert.equal(footprintsById(db, [local])[0].sourceId, '')
+    const unmarked = backup.map(row => row.id === local ? { ...row, localOnly: false, shareableAfterPrivacy: undefined } : row)
+    await assert.rejects(restoreFootprints(context, unmarked), /backup_content_invalid/)
+    await assert.rejects(restoreFootprints(context, backup.map(row => row.id === local ?
+      { ...row, shareableAfterPrivacy: true } : row)), /backup_content_invalid/)
+
     // A new named visit can identify old visits, but never copy the name
     // into them or reveal a name obtained only from a now-private work.
     const old = footprintsById(db, [event])[0]

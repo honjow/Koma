@@ -405,7 +405,8 @@ function remoteCredentialAssetQuery(kind: RemoteServerCredentialKind, credential
 
 function remoteCredentialFailureCode(error: Object): string {
   const businessError = error as BusinessError
-  return businessError.code === undefined ? 'unknown' : `${businessError.code}`
+  const code = businessError?.code
+  return Number.isSafeInteger(code) && code > 0 && code <= 2147483647 ? String(code) : 'unknown'
 }
 
 const REMOTE_SERVER_CONNECT_TIMEOUT_MS: number = 30000
@@ -681,7 +682,7 @@ export class RemoteServerStore {
         if (previous === undefined) await this.deleteCredentialAsset(kind, slot)
         else await this.writeCredentialAsset(kind, slot, previous)
       })
-      await this.writeCredentialAsset(kind, slot, payload)
+      await this.writeCredentialAsset(kind, slot, payload, undo)
     }
     const library = async (kind: RemoteServerCredentialKind, key: string, slot: string, server: LibraryEndpoint,
       login?: LibraryLogin): Promise<void> => {
@@ -1597,6 +1598,7 @@ export class RemoteServerStore {
     kind: RemoteServerCredentialKind,
     credentialRef: string,
     payload: string,
+    undo?: BackupUndo,
   ): Promise<void> {
     const attributes = remoteCredentialAssetQuery(kind, credentialRef)
     attributes.set(asset.Tag.SECRET, remoteCredentialUtf8Encode(payload))
@@ -1606,6 +1608,7 @@ export class RemoteServerStore {
       await asset.add(attributes)
     } catch (error) {
       DiagnosticLogger.warn('remote_server_store', 'credential_write_failed', `[RemoteServerStore] step=credential_write_failed provider=${kind} code=${remoteCredentialFailureCode(error as Object)}`)
+      if (undo) throw undo.assetFailure('remote_server_credential_write_failed', error as Error)
       throw new Error('remote_server_credential_write_failed')
     }
   }

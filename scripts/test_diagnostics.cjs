@@ -73,6 +73,23 @@ test('filtering and disabling apply to every sink; file and HiLog receive only r
   assert.equal(log.count(), 2)
 })
 
+test('credential failures never forward raw exception fields to the dialog, file or HiLog', () => {
+  const r = runtime(), { DiagnosticLogger: log } = r.load('DiagnosticLogger')
+  log.initializePersistentSink({ filesDir: '/sandbox' })
+  const prefix = 'backup_credential_write_failed:source_web_sessions:'
+  const unsafe = 'aliasFixture https://fixture.invalid Cookie: sid=fixture apiKey=fixture'
+  for (const detail of ['code_17100005', 'backup_cookie_write_failed', unsafe]) {
+    const error = Object.assign(new Error(prefix + detail), {code:unsafe, name:unsafe, stack:'  at '+unsafe})
+    log.exception('backup_management_page', 'restore_failed', error)
+    assert.equal(log.errorSummary(error),'reason=backup_credential_write_failed'+
+      (detail===unsafe?'':' stage=source_web_sessions detail='+detail))
+  }
+  for (const output of [log.exportText(),JSON.stringify(r.emitted),...r.files.values()]) {
+    assert.doesNotMatch(output,/fixture|https?:|alias|sid=|apiKey/i)
+  }
+  assert.match(JSON.stringify(r.emitted),/code_17100005/)
+})
+
 test('reused, copied and externally frozen events remain redacted through storage and export', () => {
   const r=runtime(), { DiagnosticsRedactor: redactor }=r.load('DiagnosticsRedactor')
   const { DiagnosticsStore: store }=r.load('DiagnosticsStore')

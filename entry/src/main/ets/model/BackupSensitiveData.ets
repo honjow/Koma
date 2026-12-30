@@ -1,3 +1,5 @@
+import { DiagnosticLogger } from '../diagnostics/DiagnosticLogger'
+import { DiagnosticsRedactor } from '../diagnostics/DiagnosticsRedactor'
 import { BackupUndo } from './BackupUndo'
 import type { SuwayomiBackupIds } from './BackupSelection'
 import { ChapterOrderSettings, ChapterOrderBinding } from '../readerTranslation/services/ChapterOrderSettings'
@@ -144,8 +146,10 @@ export function restoreAiBindings(context: common.Context, data: BackupAiConfigu
 
 export async function restoreBackupSensitiveData(context: common.Context, data: BackupSensitiveData,
   undo: BackupUndo, ids?: SuwayomiBackupIds, packages?: PreparedSourcePackageRestore): Promise<void> {
+  let stage = 'schema'
   try {
     if (!data || data.schemaVersion !== 1) throw new Error('backup_content_invalid')
+    stage = 'package_identities'
     const relocated = new Map<string, string>()
     if (packages && data.packageIdentities !== undefined) {
       if (!Array.isArray(data.packageIdentities)) throw new Error('backup_content_invalid')
@@ -157,18 +161,24 @@ export async function restoreBackupSensitiveData(context: common.Context, data: 
         if (packages.matchesBackupPackage(item.sourceId, item.wasmHash)) relocated.set(item.sourceId, item.storageIdentity)
       }
     }
+    stage = 'translation'
     if (data.translation !== undefined) await KomaTranslationSettings.restoreFromBackup(context, data.translation, undo)
+    stage = 'remote_servers'
     if (data.remoteServers !== undefined) {
       if (!data.remoteServers || Array.isArray(data.remoteServers) || typeof data.remoteServers !== 'object') {
         throw new Error('backup_content_invalid')
       }
       await new RemoteServerStore(context).importBackupCredentials(data.remoteServers, undo, ids)
     }
+    stage = 'webdav_connections'
     if (data.webDavConnections !== undefined) await appDeviceSync.restoreBackupCredentials(context, data.webDavConnections, undo)
+    stage = 'tracker'
     if (data.tracker !== undefined) await new TrackerPreferencesStore(context).importBackupCredentials(data.tracker, undo)
+    stage = 'source_credentials'
     if (data.sourceCredentials !== undefined && !Array.isArray(data.sourceCredentials)) throw new Error('backup_content_invalid')
     const seen = new Set<string>()
     for (const item of data.sourceCredentials ?? []) {
+      if (!item) throw new Error('backup_content_invalid')
       const key = JSON.stringify([item.sourceId, item.webToken])
       if (!item.sourceId || typeof item.sourceId !== 'string' || typeof item.sourceVersion !== 'string' ||
         typeof item.webToken !== 'boolean' || !item.value || typeof item.value !== 'string' ||
@@ -188,13 +198,20 @@ export async function restoreBackupSensitiveData(context: common.Context, data: 
       undo.add((): Promise<void> => SourcePrivateSessionHost.restoreBackupValue(item.sourceId, identity, item.webToken, previous))
       await SourcePrivateSessionHost.restoreBackupValue(item.sourceId, identity, item.webToken, item.value)
     }
+    stage = 'source_web_sessions'
     if (data.sourceWebSessions !== undefined) {
       if (!Array.isArray(data.sourceWebSessions)) throw new Error('backup_content_invalid')
+      if (data.sourceWebSessions.some((row: SourceWebBackupSession): boolean => !row ||
+        typeof row.sourceId !== 'string' || (row.storageIdentity !== undefined && typeof row.storageIdentity !== 'string'))) {
+        throw new Error('backup_content_invalid')
+      }
       const rows = data.sourceWebSessions.filter((row: SourceWebBackupSession): boolean =>
         row.storageIdentity !== undefined || packages?.matchesBackupPackage(row.sourceId) === true)
       appSourceWebSessionStore.restoreBackupSessions(rows, undo, relocated)
     }
-  } catch (_) {
-    throw new Error('backup_credential_write_failed')
+  } catch (error) {
+    const detail = DiagnosticsRedactor.credentialDetail(error as Error)
+    DiagnosticLogger.warn('backup_sensitive', 'restore_failed', 'stage=' + stage + ' detail=' + detail)
+    throw new Error('backup_credential_write_failed:' + stage + ':' + detail)
   }
 }

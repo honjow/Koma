@@ -1,4 +1,5 @@
 import { fileIo as fs } from '@kit.CoreFileKit'
+import type { BusinessError } from '@kit.BasicServicesKit'
 import type { BackupAttachmentSink } from './LegacyBackupPreview'
 import { util } from '@kit.ArkTS'
 
@@ -61,7 +62,13 @@ export class BackupRestoreAttachments implements BackupAttachmentSink {
   async write(field: string, chunks: string[]): Promise<void> {
     if (this.directory === undefined) {
       const parent = `${this.cacheDir}/${RESTORE_CACHE_DIRECTORY}`
-      await fs.mkdir(parent, true)
+      // discard() removes only our selection. A second restore can therefore
+      // see EEXIST even with recursive mkdir. mkdtemp still requires a directory.
+      if (!await fs.access(parent)) {
+        try { await fs.mkdir(parent, true) } catch (error) {
+          if ((error as BusinessError).code !== 13900015) throw error as Error
+        }
+      }
       this.directory = await fs.mkdtemp(`${parent}/selection-XXXXXX`)
     }
     const path = `${this.directory}/${this.nextId++}.json`

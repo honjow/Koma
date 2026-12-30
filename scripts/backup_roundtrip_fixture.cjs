@@ -22,6 +22,16 @@ function environment(dir) {
       secrets.set(key, new Map(attrs))
       if (asset.lostAck === key) { asset.lostAck = null; throw Error('ack failed') }
     },
+    async update(query, values) {
+      const key = alias(query)
+      const saved = secrets.get(key)
+      assert.ok(saved && query.has('GROUP_ID'))
+      assert.deepEqual([...values.keys()], ['SECRET'])
+      const next = new Map([...query,...values])
+      try { await asset.add(next) } finally {
+        if (secrets.get(key) !== saved) secrets.set(key,new Map([...saved,...values]))
+      }
+    },
     async query(attrs) {
       const row = secrets.get(alias(attrs))
       return row ? [new Map(row)] : []
@@ -79,13 +89,14 @@ function environment(dir) {
     '@kit.ArkWeb': { webview }, '@kit.BasicServicesKit': { deviceInfo: {sdkApiVersion: 25} },
     '@kit.PerformanceAnalysisKit': { hiTraceMeter: { traceByValue() {} } },
     '@kit.CoreFileKit': { fileIo: { accessSync: fs.existsSync, statSync: fs.statSync, readTextSync: f => fs.readFileSync(f,'utf8') } },
+    DiagnosticLogger: { DiagnosticLogger: { warn() {} } },
     AppStrings: { AppStrings: { get: x => x } }, BackupRestoreActivity: { BackupRestoreActivity: activity },
     AppFileTextPersistence: { writeAppTextFile: fs.writeFileSync }, RemoteServerStore: remote,
     SourceRuntimeAppRegistry: { appSourceRuntimeRegistry: registry },
     DeviceSyncWebDav: { canonicalSyncDirectory: v => new URL(v).href },
     DeviceSyncWire: { syncUtf8: s => Buffer.from(s), syncDigest: v => crypto.createHash('sha256').update(v).digest('hex') },
   }
-  const names = new Set(('BackupSensitiveData BackupUndo KomaTranslationSettings KomaTranslationLlmSource LlmSourceProfile ' +
+  const names = new Set(('DiagnosticsRedactor BackupSensitiveData BackupUndo KomaTranslationSettings KomaTranslationLlmSource LlmSourceProfile ' +
     'LlmSourceProfileCodec LlmSourceProfileContract LlmProviderPresets OpenAiEndpoint LlmModelRoutes CodexOAuth ' +
     'CodexOAuthTokenCodec KoharuServerEndpoint SecureRandom Sha256 TextAiSettings ChapterOrderSettings TrackerModels ' +
     'SourceWebSessionStore SourcePrivateSessionHost DeviceSyncRuntime DeviceSyncStorage DeviceSyncFacts BackupSelection ' +

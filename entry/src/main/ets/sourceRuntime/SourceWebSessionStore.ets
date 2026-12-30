@@ -167,6 +167,79 @@ export interface SourceWebBackupSession {
   cookie: string
 }
 
+function cookiePairs(header: string): string[] {
+  return header.split(';').map((pair: string): string => pair.trim()).filter((pair: string): boolean => pair.length > 0)
+}
+
+function cookiesNamed(target: string, name: string): string[] {
+  return cookiePairs(readSourceWebCookies(target)).filter((item: string): boolean => item.startsWith(name + '='))
+}
+
+// Header order can change between reads. Preserve duplicate counts.
+function sameCookieValues(a: string[], b: string[]): boolean {
+  return JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort())
+}
+
+// ArkWeb returns request order, without Domain or Path. Only one host-only
+// slot per name can be reconstructed here. Never infer a wider scope from
+// a duplicate, or promote a login-only __Host- value to the site root.
+function restoreCookieHeader(row: SourceWebBackupSession, path: string, undo: BackupUndo): void {
+  const pairs = cookiePairs(row.cookie)
+  if (!pairs.length) throw new Error('backup_content_invalid')
+  const names = new Set<string>()
+  const suffix = '; Secure; HttpOnly; Path=' + path
+  for (const pair of pairs) {
+    const equals = pair.indexOf('=')
+    const name = pair.slice(0, equals)
+    if (equals < 1 || !/^[a-zA-Z0-9!#$%&'*+.^_\x60|~-]+$/.test(name)) throw new Error('backup_content_invalid')
+    if (names.has(name)) continue
+    names.add(name)
+    const before = cookiesNamed(row.url, name)
+    if (before[0] === pair) continue
+    if (path !== '/' && name.toLowerCase().startsWith('__host-')) throw new Error('backup_content_invalid')
+    undo.add(async (): Promise<void> => {
+      // A rejected configCookieSync (e.g. 17100005) may leave the jar
+      // untouched. Do not turn it into a second failure by writing again.
+      const now = cookiesNamed(row.url, name)
+      if (sameCookieValues(now, before)) return
+      // A new host/path overlay leaves inherited cookies visible. Deleting
+      // it first reveals the original parent even on engines that hide it.
+      webview.WebCookieManager.configCookieSync(row.url, name + '=; Max-Age=0' + suffix, false, true)
+      const remaining = cookiesNamed(row.url, name)
+      const missing = before.slice()
+      for (const item of remaining) {
+        const index = missing.indexOf(item)
+        if (index >= 0) missing.splice(index, 1)
+      }
+      if (missing.length === 1) {
+        webview.WebCookieManager.configCookieSync(row.url, missing[0] + suffix, false, true)
+      }
+      webview.WebCookieManager.saveCookieSync()
+      if (!sameCookieValues(cookiesNamed(row.url, name), before)) {
+        throw new Error('backup_cookie_rollback_failed')
+      }
+    })
+    webview.WebCookieManager.configCookieSync(row.url, pair + suffix, false, true)
+    const after = cookiesNamed(row.url, name)
+    // An existing inherited value alone cannot prove that a write succeeded.
+    const copies = (values: string[]): number => values.filter((item: string): boolean => item === pair).length
+    if (after[0] !== pair && copies(after) <= copies(before)) {
+      // A parent-domain cookie may sort ahead of our already-restored
+      // host-only slot. Verify that exact slot by removing and republishing
+      // it. A no-op or an inherited match alone cannot pass either check.
+      if (!before.includes(pair) || !sameCookieValues(before, after)) {
+        throw new Error('backup_cookie_write_failed')
+      }
+      webview.WebCookieManager.configCookieSync(row.url, name + '=; Max-Age=0' + suffix, false, true)
+      const remaining = cookiesNamed(row.url, name)
+      if (copies(remaining) + 1 !== copies(before)) throw new Error('backup_cookie_write_failed')
+      webview.WebCookieManager.configCookieSync(row.url, pair + suffix, false, true)
+      if (!sameCookieValues(cookiesNamed(row.url, name), before)) throw new Error('backup_cookie_write_failed')
+    }
+  }
+  webview.WebCookieManager.saveCookieSync()
+}
+
 export class SourceWebSessionStore {
   private sessions: Map<string, SourceWebSession> = new Map<string, SourceWebSession>()
   private pending: Map<string, SourceWebSession> = new Map<string, SourceWebSession>()
@@ -239,38 +312,9 @@ export class SourceWebSessionStore {
         this.authorizationRevisions.set(key, ++this.nextAuthorizationRevision)
         this.persist()
       })
-      const before = readSourceWebCookies(row.url).split(/;\s*/)
       const path = new url.URL(row.url).pathname || '/'
       if (/[;\r\n]/.test(path)) throw new Error('backup_content_invalid')
-      // A parent path's cookie is visible here but doesn't occupy this slot.
-      // On rollback delete the overlay instead of duplicating that cookie.
-      const parent = path === '/' ? [] : readSourceWebCookies(row.origin +
-        (path.endsWith('/') ? path.slice(0, -1) : path.slice(0, path.lastIndexOf('/') + 1))).split(/;\s*/)
-      const names = new Set<string>()
-      for (const pair of row.cookie.split(/;\s*/)) {
-        const equals = pair.indexOf('=')
-        const name = pair.slice(0, equals)
-        if (equals < 1 || !/^[a-zA-Z0-9!#$%&'*+.^_\x60|~-]+$/.test(name)) throw new Error('backup_content_invalid')
-        if (names.has(name)) {
-          if (parent.includes(pair)) continue
-          throw new Error('backup_content_invalid')
-        }
-        names.add(name)
-        const previous = before.find((item: string): boolean => item.startsWith(name + '='))
-        if (previous === pair) continue
-        const own = previous !== undefined && !parent.includes(previous)
-        const suffix = '; Secure; HttpOnly; Path=' + path
-        undo.add(async (): Promise<void> => {
-          webview.WebCookieManager.configCookieSync(row.url, (own ? previous : name + '=; Max-Age=0') + suffix, false, true)
-          webview.WebCookieManager.saveCookieSync()
-          if (readSourceWebCookies(row.url).split(/;\s*/).find((item: string): boolean =>
-            item.startsWith(name + '=')) !== previous) throw new Error('backup_cookie_rollback_failed')
-        })
-        webview.WebCookieManager.configCookieSync(row.url, pair + suffix, false, true)
-        if (readSourceWebCookies(row.url).split(/;\s*/).find((item: string): boolean =>
-          item.startsWith(name + '=')) !== pair) throw new Error('backup_cookie_write_failed')
-      }
-      webview.WebCookieManager.saveCookieSync()
+      restoreCookieHeader(row, path, undo)
       this.sessions.delete(key)
       this.persisted.set(key, { sourceId: row.sourceId, sourceVersion: entry.manifestVersion,
         packageIdentity: identity, origin: row.origin, userAgent: row.userAgent })
