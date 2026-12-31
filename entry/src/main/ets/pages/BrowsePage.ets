@@ -843,6 +843,7 @@ export struct BrowsePage {
   build() {
     Stack() {
     PullRefreshListScaffold({
+      titleSearch: this.chrome.search,
       scroller: this.browseScroller,
       inertialSpring: true,
       onDidScroll: this.onRootScroll,

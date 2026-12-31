@@ -1,3 +1,4 @@
+import { dismissInputOnDrag, FormInputFocus } from '../state/ScrollInputFocus'
 import { CustomContentDialogV2, SymbolGlyphModifier } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { Comic, ComicSourceKind } from '../model/ComicModels'
@@ -16,6 +17,7 @@ function s(key: string): string {
 
 @ComponentV2
 export struct LocalMetadataDialog {
+  @Provider('koma.formInputFocus') private formFocus: FormInputFocus = new FormInputFocus()
   @Require @Param comic: Comic
   @Event cancel: () => void = () => {}
   @Event save: (metadata: LocalLibraryStoredMetadata) => string = () => ''
@@ -109,6 +111,7 @@ export struct LocalMetadataDialog {
       Scroll() {
         this.Form()
       }.width('100%').height('auto').flexShrink(1).edgeEffect(EdgeEffect.None)
+        .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), undefined, this.formFocus) })
       KomaDialogActionRow({ confirmLabel: s('common_save'), cancel: this.cancel,
         confirm: (): void => { this.confirm() } }).flexShrink(0)
     }.width('100%').height('auto')

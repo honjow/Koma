@@ -1,3 +1,4 @@
+import { dismissInputOnDrag, ScrollSearch } from '../state/ScrollInputFocus'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { PullRefresh, PullRefreshController } from './PullRefresh'
@@ -28,6 +29,7 @@ class SourceGridClipModifier implements AttributeModifier<GridAttribute> {
 @ComponentV2
 export struct SourceMangaGrid {
   @BuilderParam content: () => void
+  @Param titleSearch?: ScrollSearch = undefined
   @Param scroller: Scroller = new Scroller()
   @Param contentItemCount: number = 0
   @Param fullRowIndexes: number[] = []
@@ -107,6 +109,7 @@ export struct SourceMangaGrid {
     .columnsTemplate(this.singleColumn ? '1fr' : `repeat(${this.columnCount()}, 1fr)`)
     .columnsGap(libraryCoverGridGap(this.coverLayout.gridSpacing))
     .rowsGap(0)
+    .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), this.titleSearch) })
     .enableScrollInteraction(this.pullScrollEnabled)
     .backToTop(true)
     .scrollBar(BarState.Off)
@@ -146,6 +149,7 @@ export struct SourceMangaGrid {
         PullRefresh({
           scroller: this.scroller,
           controller: this.pullRefreshController,
+          onPullStart: (): void => { dismissInputOnDrag(this.getUIContext(), this.titleSearch) },
           indicatorTop: this.safeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT / 2 +
             this.pinnedOverlayHeight,
           bottomIndicatorBottom: this.safeArea.bottomAvoidHeight + ThemeConstants.SPACE_XL +

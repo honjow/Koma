@@ -1,3 +1,5 @@
+import { ScrollSearch } from './ScrollInputFocus'
+
 /**
  * Route-local query state for a pushed global search destination.
  *
@@ -7,9 +9,10 @@
 let searchRouteSequence: number = 0
 
 @ObservedV2
-export class SearchRouteChromeState {
+export class SearchRouteChromeState implements ScrollSearch {
   readonly autoFocus: boolean
   readonly scroller: Scroller = new Scroller()
+  dragRevision: number = 0
   searchFieldId: string = ''
   @Trace searchFocused: boolean = false
   readonly filterAnchorId: string

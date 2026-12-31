@@ -732,7 +732,7 @@ export struct KomaTranslationSourcesContent {
   @Builder
   private ProviderPicker() {
     KomaModalScaffold({ title: t('llm_provider_choose'), onClose: () => { this.providerSheet = false },
-      keepScrollInContent: true,
+      titleSearch: this.providerSearch, keepScrollInContent: true,
       titleBottom: { builder: () => {}, builderComponent: this.providerSearchContent,
         height: SEARCH_TITLE_BOTTOM_HEIGHT, showType: BottomBuilderShowType.DIRECTLY_SHOW } }) {
       this.ProviderSection(false)
@@ -1066,7 +1066,7 @@ export struct KomaTranslationSourcesContent {
   @Builder
   private ModelAccess() {
     // The HDS title owns search. Pull-to-refresh and virtual rows share its route scroller.
-    PullRefreshListScaffold({ scroller: this.modelScroller, listSpace: ThemeConstants.SPACE_MD,
+    PullRefreshListScaffold({ titleSearch: this.titleAction.search, scroller: this.modelScroller, listSpace: ThemeConstants.SPACE_MD,
       reserveSystemSafeArea: !this.inModal,
       surfaceColor: this.inModal ? Color.Transparent : ThemeConstants.BG_SUB,
       pinnedOverlayHeight: SEARCH_TITLE_BOTTOM_HEIGHT,

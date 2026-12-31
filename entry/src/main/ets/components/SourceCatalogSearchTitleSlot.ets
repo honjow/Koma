@@ -56,6 +56,7 @@ export struct SourceCatalogSearchTitleSlot {
     this.focusSearch = false
 
     // Implicit animation jumps to the endpoint in this HDS slot. Drive both layers from the native animator.
+    const dragRevision = this.chrome.search.dragRevision
     const end = expanded ? 1 : 0
     const previous = this.searchAnimator
     const animator = this.getUIContext().createAnimator({
@@ -73,7 +74,7 @@ export struct SourceCatalogSearchTitleSlot {
       this.searchProgress = end
       this.showSearch = expanded
       this.showSegments = !expanded
-      this.focusSearch = expanded
+      this.focusSearch = expanded && dragRevision === this.chrome.search.dragRevision
     }
     animator.play()
   }

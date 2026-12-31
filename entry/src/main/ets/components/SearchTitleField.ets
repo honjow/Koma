@@ -46,6 +46,7 @@ export struct SearchTitleField {
   build() {
     Row() {
       KomaSearchField({
+        titleSearch: this.chrome,
         value: this.fieldText,
         placeholder: this.placeholder,
         autoFocus: this.chrome.autoFocus || this.focusOnShow,

@@ -1,3 +1,4 @@
+import { dismissInputOnDrag, FormInputFocus } from '../state/ScrollInputFocus'
 import { appDateTime } from '../i18n/AppDateTime'
 import { KomaModalScaffold, komaModalSheetOptions } from '../components/KomaModalScaffold'
 import { BACKUP_GROUPS, STANDARD_PARTS, backupParts, contentForParts } from '../model/BackupSelection'
@@ -96,6 +97,8 @@ const BACKUP_SECTIONS: string[] = ['backup-actions', 'device-sync', 'backup-file
 
 @ComponentV2
 export struct BackupManagementPage {
+  private readonly saveFocus: FormInputFocus = new FormInputFocus()
+  private readonly restoreFocus: FormInputFocus = new FormInputFocus()
   @Param searchTarget: string = ''
   @Event onOpenDeviceSync: () => void = () => {}
   @Param libraryStore: LibraryStore = new InMemoryLibraryStore()
@@ -1261,9 +1264,9 @@ export struct BackupManagementPage {
         } })
       if (this.encryptBackup) {
         Column({ space: ThemeConstants.SPACE_SM }) {
-          KomaFormTextField({ label: t('backup_passphrase_label'), value: this.exportPassphrase, isPassword: true,
+          KomaFormTextField({ dialogFocus: this.saveFocus, label: t('backup_passphrase_label'), value: this.exportPassphrase, isPassword: true,
             change: (value: string) => { if (!this.busy) { this.exportPassphrase = value; this.passphraseError = '' } } })
-          KomaFormTextField({ label: t('backup_passphrase_confirm_label'), value: this.exportPassphraseConfirm, isPassword: true,
+          KomaFormTextField({ dialogFocus: this.saveFocus, label: t('backup_passphrase_confirm_label'), value: this.exportPassphraseConfirm, isPassword: true,
             validationError: this.passphraseError || undefined,
             change: (value: string) => { if (!this.busy) { this.exportPassphraseConfirm = value; this.passphraseError = '' } } })
           Text(t('backup_passphrase_too_short') + '\n' + t(this.backupDialog === 'automaticEncryption' ?
@@ -1296,6 +1299,7 @@ export struct BackupManagementPage {
       Scroll() {
         this.BackupSaveOptions()
       }
+      .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), undefined, this.saveFocus) })
       .width('100%')
       .height('auto')
       .flexShrink(1)
@@ -1499,7 +1503,7 @@ export struct BackupManagementPage {
   private RestorePassphraseCard() {
     GroupedListSection({ inset: ThemeConstants.SPACE_LG }) {
       KomaFormTextField({
-        label: t('backup_decrypt_passphrase_label'), value: this.importPassphrase,
+        dialogFocus: this.restoreFocus, label: t('backup_decrypt_passphrase_label'), value: this.importPassphrase,
         isPassword: true, change: (value: string) => { if (!this.busy) this.importPassphrase = value },
       })
     }
@@ -1548,6 +1552,7 @@ export struct BackupManagementPage {
       Scroll() {
         this.RestorePreviewContent()
       }
+      .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), undefined, this.restoreFocus) })
       .width('100%')
       .height('auto')
       .flexShrink(1)

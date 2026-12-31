@@ -49,6 +49,7 @@ export struct SourceBrowseTitleField {
   build() {
     Row() {
       KomaSearchField({
+        titleSearch: this.chrome,
         value: this.fieldText,
         placeholder: this.placeholder(),
         showSearchButton: true,

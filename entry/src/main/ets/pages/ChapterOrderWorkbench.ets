@@ -1297,7 +1297,7 @@ export struct ChapterOrderWorkbench {
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
       Stack() {
-        SecondaryListScaffold({ scroller: this.route.chrome.scroller,
+        SecondaryListScaffold({ titleSearch: this.route.chrome.search, scroller: this.route.chrome.scroller,
           reserveTitleBar: true, includeTopSafeArea: true, includeKeyboardPadding: true,
           pinnedOverlayHeight: this.route.chrome.inlineSections ? 0 : SOURCE_MANAGER_SECTIONS_HEIGHT,
           bottomPadding: ThemeConstants.SPACE_XL + (this.showsFloatingToolbar ? SELECTION_TOOLBAR_CLEARANCE : 0),
@@ -1305,7 +1305,7 @@ export struct ChapterOrderWorkbench {
       }.width('100%').height('100%')
         .visibility(this.route.chrome.tabs?.selected === 0 ? Visibility.Visible : Visibility.Hidden)
       Stack() {
-        SecondaryListScaffold({ scroller: this.route.chrome.availableScroller, listSpace: 0,
+        SecondaryListScaffold({ titleSearch: this.route.chrome.search, scroller: this.route.chrome.availableScroller, listSpace: 0,
           onVisibleContentChange: (start: VisibleListContentInfo): void => { this.firstManual = start.index },
           onScrollStart: (): void => { this.manualScrolling = true },
           onScrollStop: (): void => { this.manualScrolling = false },

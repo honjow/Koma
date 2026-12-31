@@ -1,3 +1,4 @@
+import { FormInputFocus } from '../state/ScrollInputFocus'
 import { komaControlMaterial } from '../theme/KomaMaterial'
 import { LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
@@ -38,6 +39,7 @@ const FAVORITE_RECOVER_MS: number = 160
 
 @ComponentV2
 export struct AppColorPicker {
+  @Consumer('koma.formInputFocus') private formFocus?: FormInputFocus = undefined
   @Param title: ResourceStr = ''
   @Param color: string = ''
   @Param disabled: boolean = false
@@ -126,6 +128,9 @@ export struct AppColorPicker {
           .fontColor($r('sys.color.font_secondary'))
         TextInput({ text: this.draftHex, placeholder: COLOR_PICKER_FALLBACK_HEX })
           .id('accent-picker-hex')
+          .onFocus((): void => { this.formFocus?.focus(this) })
+          .onBlur((): void => { this.formFocus?.blur(this) })
+          .onDisAppear((): void => { this.formFocus?.blur(this) })
           .layoutWeight(1)
           .height(COLOR_PICKER_HEX_INPUT_HEIGHT)
           .fontSize(ThemeConstants.FONT_SIZE_BODY)

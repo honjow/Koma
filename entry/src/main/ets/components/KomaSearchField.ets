@@ -1,3 +1,4 @@
+import { FormInputFocus, ScrollSearch } from '../state/ScrollInputFocus'
 import { KomaControlMaterial, komaControlMaterial, komaGlass, komaBlurDisabled } from '../theme/KomaMaterial'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { uiMaterial } from '@kit.ArkUI'
@@ -10,6 +11,8 @@ export struct KomaSearchField {
   @Param value: string = ''
   @Local private fieldText: string = ''
   @Param placeholder: ResourceStr = ''
+  @Consumer('koma.formInputFocus') private formFocus?: FormInputFocus = undefined
+  @Param titleSearch?: ScrollSearch = undefined
   @Param autoFocus: boolean = false
   @Param showSearchButton: boolean = false
   @Param searchButtonText: ResourceStr = ''
@@ -29,6 +32,7 @@ export struct KomaSearchField {
 
   aboutToDisappear(): void {
     this.mounted = false
+    this.updateFocus(false)
     this.cancelSearchFocus()
   }
 
@@ -38,10 +42,11 @@ export struct KomaSearchField {
     if (!this.mounted || !this.autoFocus) return
     // Keep the original wait for the expanding field. Its window may close
     // before ArkUI delivers the component's disappearance callback.
+    const dragRevision = this.titleSearch?.dragRevision
     const timer: number = setTimeout((): void => {
       if (this.focusTimer !== timer) return
       this.focusTimer = -1
-      if (!this.mounted || !this.autoFocus) return
+      if (!this.mounted || !this.autoFocus || dragRevision !== this.titleSearch?.dragRevision) return
       try {
         this.getUIContext().getFocusController().requestFocus(this.fieldId)
       } catch (_) {
@@ -55,6 +60,14 @@ export struct KomaSearchField {
     if (this.focusTimer === -1) return
     clearTimeout(this.focusTimer)
     this.focusTimer = -1
+  }
+
+  private updateFocus(focused: boolean): void {
+    if (!this.titleSearch) {
+      if (focused) this.formFocus?.focus(this)
+      else this.formFocus?.blur(this)
+    }
+    this.focusChange(this.fieldId, focused)
   }
 
   @Monitor('value')
@@ -91,8 +104,8 @@ export struct KomaSearchField {
   build() {
     Search({ value: this.fieldText, placeholder: this.placeholder })
       .id(this.fieldId)
-      .onFocus((): void => { this.focusChange(this.fieldId, true) })
-      .onBlur((): void => { this.focusChange(this.fieldId, false) })
+      .onFocus((): void => { this.updateFocus(true) })
+      .onBlur((): void => { this.updateFocus(false) })
       .width('100%')
       .height(ThemeConstants.INPUT_HEIGHT)
       .placeholderColor(ThemeConstants.TEXT_SECONDARY)

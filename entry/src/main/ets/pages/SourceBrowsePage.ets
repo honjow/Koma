@@ -1033,6 +1033,7 @@ export struct SourceBrowsePage {
               sourceWebSessionSheetOptions(() => { this.finishWebChallengeDismiss() }))
         }
         SourceMangaGrid({
+          titleSearch: this.chrome,
           scroller: this.chrome.scroller,
           layoutMotion: this.gridMotion,
           singleColumn: this.chrome.layout === 'list',

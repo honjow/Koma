@@ -1,3 +1,4 @@
+import { dismissInputOnDrag, FormInputFocus, ScrollSearch } from '../state/ScrollInputFocus'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { ThemeConstants } from '../theme/ThemeConstants'
@@ -9,6 +10,8 @@ export struct SecondaryListScaffold {
   @BuilderParam content: () => void
   @Local private safeArea: LayoutSafeAreaState = connectLayoutSafeArea()
   @Local private languageState: LanguageState = connectLanguageState()
+  @Provider('koma.formInputFocus') private formFocus: FormInputFocus = new FormInputFocus()
+  @Param titleSearch?: ScrollSearch = undefined
   @Param scroller: Scroller = new Scroller()
   @Param listSpace: number = ThemeConstants.SPACE_SM - 2
   @Param horizontalPadding: number = ThemeConstants.SPACE_MD
@@ -88,6 +91,7 @@ export struct SecondaryListScaffold {
         .padding(this.contentPadding())
         .onAreaChange((_old: Area, area: Area): void => { this.listViewport = viewportFromArea(area) })
         .clipContent(this.inModal ? ContentClipMode.SAFE_AREA : this.contentClipMode)
+        .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), this.titleSearch, this.formFocus) })
         .enableScrollInteraction(this.scrollEnabled)
         .edgeEffect(this.alwaysEnableEdgeSpring ? EdgeEffect.Spring : EdgeEffect.None, {
           alwaysEnabled: this.alwaysEnableEdgeSpring,

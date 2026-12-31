@@ -46,6 +46,9 @@ export struct PullRefresh {
   @Event onBottomRefresh: () => Promise<void> = async () => {}
   @Param canStartBottomRefresh: () => boolean = () => false
   @Event onScrollEnableChange: (enabled: boolean) => void = (_enabled: boolean) => {}
+  // 短内容可能先由刷新容器接管，原生 List/Grid 不再收到拖动开始。
+  // 仅在手动接管的瞬间通知，程序刷新同样会禁滚，不能据此判断用户拖动。
+  @Event onPullStart?: () => void
   @Event onTopPullOffsetChange?: (offset: number) => void
   @Param indicatorTop: number = 0
   @Param threshold: number = DEFAULT_PULL_REFRESH_THRESHOLD
@@ -414,6 +417,7 @@ export struct PullRefresh {
               this.isTracking = true
               this.topEdgeDragStartY = touch.y - PULL_START_DRAG_VP
               this.touchStartPullOffset = 0
+              this.onPullStart?.()
               this.onScrollEnableChange(false)
             } else if (
               verticalDominant &&
@@ -424,6 +428,7 @@ export struct PullRefresh {
               this.isBottomTracking = true
               this.bottomEdgeDragStartY = touch.y + PULL_START_DRAG_VP
               this.touchStartBottomPullOffset = 0
+              this.onPullStart?.()
               this.onScrollEnableChange(false)
             } else {
               return

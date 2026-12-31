@@ -1,3 +1,4 @@
+import { dismissInputOnDrag, FormInputFocus, ScrollSearch } from '../state/ScrollInputFocus'
 import { komaTitleBarStyle } from '../theme/KomaMaterial'
 import { CutoutRect, viewportFromArea } from '../utils/ContentCutout'
 import { KomaSheetOptions, komaModalContentBackground, komaSheetOptions } from '../theme/KomaPopupOptions'
@@ -88,6 +89,9 @@ export struct KomaModalScaffold {
   @Event onTabHeaderHeightChange: (height: number) => void = () => {}
   @Local private tabHeaderHeight: number = KOMA_MODAL_TABS_HEADER_HEIGHT
   @BuilderParam content: () => void
+  @Provider('koma.formInputFocus') private formFocus: FormInputFocus = new FormInputFocus()
+  @Param contentFocus?: FormInputFocus = undefined
+  @Param titleSearch?: ScrollSearch = undefined
   @Param scroller: Scroller = new Scroller()
   @Local private viewport?: CutoutRect = undefined
   @Local private layout: LayoutSafeAreaState = connectLayoutSafeArea()
@@ -190,6 +194,7 @@ export struct KomaModalScaffold {
               .scrollBar(BarState.Off)
               // Keep outgoing rows rendered while they pass beneath the HDS title bar.
               .clip(false)
+              .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), this.titleSearch, this.contentFocus ?? this.formFocus) })
               .cachedCount(3, true)
               .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
               .nestedScroll({

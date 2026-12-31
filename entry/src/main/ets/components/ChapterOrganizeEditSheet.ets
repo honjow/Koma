@@ -1,3 +1,4 @@
+import { FormInputFocus } from '../state/ScrollInputFocus'
 import { LengthMetrics } from '@kit.ArkUI'
 import { AppStrings } from '../i18n/AppStrings'
 import { ChapterCategory, ChapterEdition, ChapterOrganizationOverride, defaultSkipAutoContinue } from '../model/ReaderChapterSequence'
@@ -27,6 +28,7 @@ function t(key: string): string { return AppStrings.get(key) }
 
 @ComponentV2
 export struct ChapterOrganizeEditSheet {
+  private readonly positionFocus: FormInputFocus = new FormInputFocus()
   @Require @Param chapter: ChapterOrganizeEdit
   @Event onClose: () => void = () => {}
   @Event onSave: (changes: ChapterOrganizationOverride, position?: number) => string = () => ''
@@ -77,7 +79,7 @@ export struct ChapterOrganizeEditSheet {
   }
 
   build() {
-    KomaModalScaffold({ title: this.chapter.title, confirmLabel: t('chapter_organize_save_draft'),
+    KomaModalScaffold({ contentFocus: this.positionFocus, title: this.chapter.title, confirmLabel: t('chapter_organize_save_draft'),
       confirmPlacement: 'footer', onClose: () => { this.onClose() }, onConfirm: () => { this.save() } }) {
       ListItem() {
         Column({ space: ThemeConstants.SPACE_MD }) {
@@ -132,6 +134,9 @@ export struct ChapterOrganizeEditSheet {
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               TextInput({ text: this.draftPosition }).type(InputType.Number).width(72)
                 .id('chapter-organize-position')
+                .onFocus((): void => { this.positionFocus.focus(this) })
+                .onBlur((): void => { this.positionFocus.blur(this) })
+                .onDisAppear((): void => { this.positionFocus.blur(this) })
                 .accessibilityText(t('chapter_order_move_position'))
                 .onChange((value: string) => { this.draftPosition = value; this.error = '' })
             }.width('100%').padding(ThemeConstants.SPACE_MD)

@@ -47,7 +47,7 @@ struct SourceCatalogSections {
   private searchField(shouldFocus: () => boolean) {
     Row({ space: ThemeConstants.SPACE_SM }) {
       KomaSearchField({ value: this.chrome.search.query, placeholder: this.chrome.tabs?.placeholder || AppStrings.get('source_catalog_search_placeholder'),
-        autoFocus: shouldFocus(), useSystemMaterial: true,
+        titleSearch: this.chrome.search, autoFocus: shouldFocus(), useSystemMaterial: true,
         focusChange: (id: string, focused: boolean): void => {
           if (focused) {
             this.chrome.search.searchFieldId = id

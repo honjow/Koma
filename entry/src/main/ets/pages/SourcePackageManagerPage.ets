@@ -3535,6 +3535,7 @@ export struct SourcePackageManagerPage {
   @Builder
   private SourcePackageList(available: boolean) {
     SourceManagerList({
+      titleSearch: this.chrome.search,
       list: this.managerList(available), languageMotion: this.languageMotion,
       scroller: available ? this.chrome.availableScroller : this.chrome.scroller,
       visible: this.chrome.section === (available ? 'available' : 'sources'),

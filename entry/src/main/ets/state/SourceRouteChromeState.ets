@@ -1,5 +1,6 @@
 import { DEFAULT_SEARCH_MATCH_MODE, SearchMatchMode } from '../model/SearchMatchMode'
 import { SourceBrowseLayout } from '../model/SourceBrowseLayoutPreferences'
+import { ScrollSearch } from './ScrollInputFocus'
 
 /**
  * Route-local command state shared by the root HDS title bar and one source page.
@@ -9,7 +10,7 @@ import { SourceBrowseLayout } from '../model/SourceBrowseLayoutPreferences'
  * its NavPath param instead of creating a process-wide command bus.
  */
 @ObservedV2
-export class SourceBrowseRouteChromeState {
+export class SourceBrowseRouteChromeState implements ScrollSearch {
   private static nextMenuId: number = 0
   readonly sourceName: string
   readonly sourceId: string
@@ -66,6 +67,8 @@ export class SourceBrowseRouteChromeState {
   @Trace queryChangeSeq: number = 0
   @Trace querySubmitSeq: number = 0
   @Trace focusedSearchFieldId: string = ''
+  dragRevision: number = 0
+  get searchFocused(): boolean { return this.focusedSearchFieldId.length > 0 }
 
   constructor(sourceName: string = '', sourceId: string = '') {
     this.sourceName = sourceName
@@ -93,7 +96,7 @@ export class SourceBrowseRouteChromeState {
 }
 
 @ObservedV2
-export class SourceSearchRouteChromeState {
+export class SourceSearchRouteChromeState implements ScrollSearch {
   readonly scroller: Scroller = new Scroller()
   readonly sourceName: string
   readonly sourceId: string
@@ -102,6 +105,8 @@ export class SourceSearchRouteChromeState {
   @Trace visible: boolean = false
   @Trace formRouteActive: boolean = false
   @Trace focusedSearchFieldId: string = ''
+  dragRevision: number = 0
+  get searchFocused(): boolean { return this.focusedSearchFieldId.length > 0 }
   @Trace filtersAvailable: boolean = false
   @Trace webSessionAvailable: boolean = false
   @Trace webLoginAvailable: boolean = false

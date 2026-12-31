@@ -1,3 +1,4 @@
+import { ScrollSearch } from '../state/ScrollInputFocus'
 import type { InstalledSourcePackage } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import type { SourceIndexEntry } from '../sourceRuntime/SourceIndexService'
 import type { SourcePackageUpdateCandidate } from '../viewmodel/SourcePackageManagerCache'
@@ -75,6 +76,7 @@ export function appendCatalogSection(rows: SourceManagerRow[], section: string, 
 @ComponentV2
 export struct SourceManagerList {
   @Require @Param list: SourceCatalogRows<SourceManagerRow>
+  @Param titleSearch?: ScrollSearch = undefined
   @Require @Param scroller: Scroller
   @Require @Param languageMotion: ListDisclosureMotion
   @Require @Param styleState: SourceCatalogStyle
@@ -201,6 +203,7 @@ export struct SourceManagerList {
 
   build() {
     PullRefreshListScaffold({
+      titleSearch: this.titleSearch,
       horizontalPadding: this.inModal ? 0 : ThemeConstants.SPACE_MD,
       reserveTitleBar: !this.inModal, reserveSystemSafeArea: !this.inModal,
       surfaceColor: this.inModal ? Color.Transparent : ThemeConstants.BG_SUB,

@@ -818,6 +818,7 @@ export struct SuwayomiSourceCatalog {
   @Builder
   private List(available: boolean) {
     SourceManagerList({ list: available ? this.offers : this.installed, languageMotion: this.disclosure,
+      titleSearch: this.route.catalog.search,
       scroller: available ? this.route.catalog.availableScroller : this.route.catalog.scroller,
       styleState: this.styleState, twoColumns: this.wide, visible: available === this.available,
       pinnedOverlayHeight: this.extensions ? (this.route.catalog.inlineSections ? 0 : SOURCE_MANAGER_SECTIONS_HEIGHT) :

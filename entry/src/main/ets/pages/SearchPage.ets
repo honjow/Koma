@@ -67,6 +67,7 @@ import { AppStrings } from '../i18n/AppStrings'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectIncognitoState, IncognitoState } from '../state/IncognitoState'
 import { SearchRouteChromeState } from '../state/SearchRouteChromeState'
+import { dismissInputOnDrag } from '../state/ScrollInputFocus'
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { SourceRuntimeRegistryInstalledSourceSummary } from '../sourceRuntime/SourceRuntimeRegistry'
 import { SourceManga } from '../model/SourceModels'
@@ -1467,6 +1468,7 @@ export struct SearchPage {
     .opacity(this.entrance.entering(row.section.id) ? 0 : 1)
     .translate({ y: this.entrance.entering(row.section.id) ? 8 : 0 })
     .listDirection(Axis.Horizontal)
+    .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), this.chrome) })
     .scrollBar(BarState.Off)
     .contentStartOffset(SEARCH_SIDE_INSET)
     .contentEndOffset(SEARCH_SIDE_INSET)
@@ -1539,6 +1541,7 @@ export struct SearchPage {
       .padding(SEARCH_SIDE_PADDING)
     }
     .scrollable(ScrollDirection.Horizontal)
+    .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), this.chrome) })
     .scrollBar(BarState.Off)
     .width('100%')
   }
@@ -1673,6 +1676,7 @@ export struct SearchPage {
         }))
       SourceAuthenticationSheetHost({ request: this.authentication, active: this.routeActive && this.chrome.formRouteActive })
       SecondaryListScaffold({
+        titleSearch: this.chrome,
         scroller: this.chrome.scroller,
         listSpace: ThemeConstants.SPACE_MD,
         // Horizontal result rows own their end insets inside the scrollable

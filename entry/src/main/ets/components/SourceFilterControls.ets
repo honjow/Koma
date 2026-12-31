@@ -1,3 +1,4 @@
+import { FormInputFocus } from '../state/ScrollInputFocus'
 import { komaControlMaterial } from '../theme/KomaMaterial'
 import { komaMenuOptions } from '../theme/KomaPopupOptions'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
@@ -18,6 +19,7 @@ function s(name: string): string {
 
 @ComponentV2
 export struct SourceFilterControls {
+  @Consumer('koma.formInputFocus') private formFocus?: FormInputFocus = undefined
   @Param filters: SourceFilter[] = []
   @Param values: SourceFilterControlValues = {}
   @Param busy: boolean = false
@@ -284,6 +286,9 @@ export struct SourceFilterControls {
           .height(ThemeConstants.INPUT_HEIGHT)
           .fontSize(ThemeConstants.FONT_SIZE_BODY)
           .enterKeyType(EnterKeyType.Done)
+          .onFocus((): void => { this.formFocus?.focus(filter.id) })
+          .onBlur((): void => { this.formFocus?.blur(filter.id) })
+          .onDisAppear((): void => { this.formFocus?.blur(filter.id) })
           .backgroundColor($r('sys.color.comp_background_tertiary'))
           .borderRadius(ThemeConstants.RADIUS_CHIP)
           .onChange((value: string) => {
@@ -399,6 +404,9 @@ export struct SourceFilterControls {
                 text: this.pendingTextFilterValue(filter),
               })
                 .width(180)
+                .onFocus((): void => { this.formFocus?.focus(filter.id) })
+                .onBlur((): void => { this.formFocus?.blur(filter.id) })
+                .onDisAppear((): void => { this.formFocus?.blur(filter.id) })
                 .height(ThemeConstants.ACTION_CHIP_HEIGHT)
                 .fontSize(ThemeConstants.FONT_SIZE_TAG)
                 .backgroundColor(ThemeConstants.CARD)

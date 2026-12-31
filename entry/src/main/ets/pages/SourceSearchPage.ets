@@ -690,6 +690,7 @@ export struct SourceSearchPage {
               sourceWebSessionSheetOptions(() => { this.finishWebChallengeDismiss() }))
         }
         SourceMangaGrid({
+          titleSearch: this.chrome,
           scroller: this.chrome.scroller,
           useSharedColumnWidth: true,
           contentItemCount: this.gridProjection.rows.length,

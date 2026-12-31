@@ -1,3 +1,4 @@
+import { dismissInputOnDrag, ScrollSearch } from '../state/ScrollInputFocus'
 import { ListModifier } from '@kit.ArkUI'
 import { connectLanguageState, LanguageState } from '../state/LanguageState'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
@@ -17,6 +18,7 @@ export struct PullRefreshListScaffold {
   @Local private languageState: LanguageState = connectLanguageState()
   @Local private pullScrollEnabled: boolean = true
   @Local private listViewport?: CutoutRect = undefined
+  @Param titleSearch?: ScrollSearch = undefined
   @Param scroller: Scroller = new Scroller()
   @Param controller: PullRefreshController = new PullRefreshController()
   @Param listSpace: number = ThemeConstants.SPACE_SM - 2
@@ -77,6 +79,7 @@ export struct PullRefreshListScaffold {
       PullRefresh({
       scroller: this.scroller,
       controller: this.controller,
+      onPullStart: (): void => { dismissInputOnDrag(this.getUIContext(), this.titleSearch) },
       indicatorTop: this.resolvedIndicatorTop(),
       bottomIndicatorBottom: (this.reserveSystemSafeArea ? this.safeArea.bottomAvoidHeight : 0) + this.bottomPadding + this.floatingTabTailPadding + this.keyboardPadding(),
       onRefresh: async () => {
@@ -137,6 +140,7 @@ export struct PullRefreshListScaffold {
           })
         }
         .attributeModifier(this.retainLayoutRows ? this.layoutRows() : this.listModifier)
+        .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), this.titleSearch) })
         .enableScrollInteraction(this.scrollEnabled && this.pullScrollEnabled)
         .maintainVisibleContentPosition(true)
         .backToTop(this.backToTop)

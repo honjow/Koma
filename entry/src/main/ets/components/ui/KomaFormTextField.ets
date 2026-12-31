@@ -1,7 +1,10 @@
+import { FormInputFocus } from '../../state/ScrollInputFocus'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 
 @ComponentV2
 export struct KomaFormTextField {
+  @Consumer('koma.formInputFocus') private formFocus?: FormInputFocus = undefined
+  @Param dialogFocus?: FormInputFocus = undefined
   @Param label: ResourceStr = ''
   // Source settings opt in; other forms retain their existing single-line label.
   @Param wrapLabel: boolean = false
@@ -44,8 +47,15 @@ export struct KomaFormTextField {
         .enabled(this.isEnabled)
         .enableAutoFill(this.automaticInputFill)
         .showError(this.validationError)
-        .onFocus(() => { this.onInputFocus?.() })
-        .onBlur(() => { this.onInputBlur?.() })
+        .onFocus(() => {
+          (this.dialogFocus ?? this.formFocus)?.focus(this)
+          this.onInputFocus?.()
+        })
+        .onBlur(() => {
+          (this.dialogFocus ?? this.formFocus)?.blur(this)
+          this.onInputBlur?.()
+        })
+        .onDisAppear(() => { (this.dialogFocus ?? this.formFocus)?.blur(this) })
         .onChange((next: string) => {
           this.change(next)
         })

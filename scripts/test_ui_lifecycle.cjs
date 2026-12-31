@@ -115,6 +115,40 @@ test('a delayed search focus belongs only to the live auto-focus request', t => 
   assert.equal(requests, 1)
 })
 
+test('a list drag cancels its pending focus and dismisses only its own input', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const source = readFileSync(resolve(__dirname, '../entry/src/main/ets/state/ScrollInputFocus.ets'), 'utf8')
+  const api = {}
+  new Function('exports', ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(api)
+  let clears = 0, requests = 0
+  const ui = { getFocusController: () => ({ clearFocus: () => clears++, requestFocus: () => requests++ }) }
+  const Field = component('components/KomaSearchField', 'KomaSearchField', { komaSearchFieldSeq: 0 })
+  const field = new Field()
+  field.getUIContext = () => ui
+  field.autoFocus = true
+  field.titleSearch = { searchFocused: false, dragRevision: 0 }
+  field.aboutToAppear()
+  api.dismissInputOnDrag(ui, field.titleSearch)
+  t.mock.timers.tick(80)
+  assert.equal(requests, 0)
+  assert.equal(clears, 0)
+  field.titleSearch.searchFocused = true
+  const form = new api.FormInputFocus()
+  api.dismissInputOnDrag(ui, undefined, form)
+  assert.equal(clears, 0)
+  api.dismissInputOnDrag(ui, field.titleSearch)
+  assert.equal(clears, 1)
+  form.focus('first')
+  form.focus('second')
+  form.blur('first')
+  api.dismissInputOnDrag(ui, undefined, form)
+  form.blur('second')
+  api.dismissInputOnDrag(ui, undefined, form)
+  assert.equal(clears, 2)
+})
+
 test('missing layout children respect minimums and the next populated layout measures normally', () => {
   const List = component('components/ui/ListDisclosureContent', 'ListDisclosureContent')
   const Title = component('components/MangaDetailHeader', 'MangaDetailHeaderText', {
