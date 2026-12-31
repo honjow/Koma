@@ -1704,6 +1704,14 @@
       "value": "無効のとき、タップ間の最大間隔"
     },
     {
+      "name": "reader_image_long_press_menu_title",
+      "value": "画像の長押しでメニューを表示"
+    },
+    {
+      "name": "reader_image_long_press_menu_detail",
+      "value": "オフにすると画像の長押しを無視します。画像の操作は右上のメニューから行えます。"
+    },
+    {
       "name": "reader_show_page_number_title",
       "value": "ページ番号を表示"
     },

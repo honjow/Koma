@@ -122,6 +122,7 @@ export struct TitleAliasRail {
       }
     }.width('100%').align(Alignment.Start)
       .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(16) })
   }
 }

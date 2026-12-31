@@ -29,6 +29,7 @@ const fields: ReaderPreferenceField[] = [
   { key: 'reader.showReaderBattery', column: 'show_reader_battery', type: 'boolean' },
   { key: 'reader.pageTurnAnimation', column: 'page_turn_animation', type: 'boolean' },
   { key: 'reader.doubleTapZoomEnabled', column: 'double_tap_zoom_enabled', type: 'boolean' },
+  { key: 'reader.imageLongPressMenuEnabled', column: 'image_long_press_menu_enabled', type: 'boolean' },
   { key: 'reader.doubleTapIntervalMs', column: 'double_tap_interval_ms', type: 'number' },
   { key: 'reader.autoPageSeconds', column: 'auto_page_seconds', type: 'number' },
   { key: 'reader.preloadPages', column: 'preload_pages', type: 'number' },
@@ -128,7 +129,7 @@ export const CREATE_BOOK_READER_PREFERENCES = 'CREATE TABLE IF NOT EXISTS book_r
 /** @throws 读取或扩展偏好表失败时向迁移事务所有者传播。 */
 export async function addLocalReaderPreferenceColumns(transaction: relationalStore.Transaction): Promise<void> {
   const addedFields = fields.filter((field: ReaderPreferenceField): boolean =>
-    field.key === 'reader.continuousPageGapMode' ||
+    field.key === 'reader.imageLongPressMenuEnabled' || field.key === 'reader.continuousPageGapMode' ||
     field.key === 'reader.webtoonWidth' || field.key === 'reader.webtoonTurnDistance' ||
     field.key === 'reader.imageScaleType' || field.key === 'reader.zoomStart' ||
     field.key === 'reader.superResolutionInputPercent' ||

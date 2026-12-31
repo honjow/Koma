@@ -208,6 +208,7 @@ export struct ReadingStatisticsPage {
             .virtualScroll()
         }
         .listDirection(Axis.Horizontal).scrollBar(BarState.Off).width('100%')
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .height(CALENDAR_DAY_SIZE * CALENDAR_DAYS_PER_WEEK + CALENDAR_DAY_GAP * (CALENDAR_DAYS_PER_WEEK - 1))
         .onAttach((): void => {
           const lastWeek = Math.ceil(this.calendar.length / CALENDAR_DAYS_PER_WEEK) - 1

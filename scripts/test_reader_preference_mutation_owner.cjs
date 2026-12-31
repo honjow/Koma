@@ -289,6 +289,18 @@ const ctx={filesDir:'/owned-memory/preferences'}, store=new mod.ReaderPreference
 
  await store.savePreloadWifiOnly(true);
  assert.equal((await new mod.ReaderPreferencesStore(ctx).load()).preloadWifiOnly,true);
+ assert.equal((await store.load()).imageLongPressMenuEnabled,true);
+ await other.saveImageLongPressMenuEnabled(false);
+ const holdInherited=await store.loadForComic('hold-book');
+ assert.equal(holdInherited.imageLongPressMenuEnabled,false);
+ await store.saveChangesForComic('hold-book',holdInherited,{...holdInherited,imageLongPressMenuEnabled:true});
+ assert.equal((await other.loadForComic('hold-book')).imageLongPressMenuEnabled,true);
+ assert.equal((await store.loadForComic('other-book')).imageLongPressMenuEnabled,false);
+ await store.clearSeriesOverride('hold-book');
+ assert.equal((await other.loadForComic('hold-book')).imageLongPressMenuEnabled,false);
+ failCommit();await assert.rejects(()=>store.saveImageLongPressMenuEnabled(true),/fixture_database_commit_failed/);
+ assert.equal((await other.load()).imageLongPressMenuEnabled,false);
+ await store.saveImageLongPressMenuEnabled(true);
  await Promise.all([store.saveDoubleTapZoomEnabled(false),other.saveDoubleTapIntervalMs(200)]);
  const tapPrefs=await new mod.ReaderPreferencesStore(ctx).load();
  assert.equal(tapPrefs.doubleTapZoomEnabled,false);assert.equal(tapPrefs.doubleTapIntervalMs,200);

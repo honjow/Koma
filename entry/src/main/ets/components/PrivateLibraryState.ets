@@ -111,6 +111,7 @@ export struct PrivateLibraryState {
       }
       .width('100%')
       .height('100%')
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .align(Alignment.Center)
       .padding({ top: this.safeArea.topAvoidHeight + ThemeConstants.TITLE_BAR_HEIGHT,
         bottom: this.safeArea.bottomAvoidHeight, left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD })

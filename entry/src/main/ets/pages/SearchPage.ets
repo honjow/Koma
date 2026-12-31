@@ -1468,6 +1468,7 @@ export struct SearchPage {
     .opacity(this.entrance.entering(row.section.id) ? 0 : 1)
     .translate({ y: this.entrance.entering(row.section.id) ? 8 : 0 })
     .listDirection(Axis.Horizontal)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), this.chrome) })
     .scrollBar(BarState.Off)
     .contentStartOffset(SEARCH_SIDE_INSET)
@@ -1541,6 +1542,7 @@ export struct SearchPage {
       .padding(SEARCH_SIDE_PADDING)
     }
     .scrollable(ScrollDirection.Horizontal)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), this.chrome) })
     .scrollBar(BarState.Off)
     .width('100%')

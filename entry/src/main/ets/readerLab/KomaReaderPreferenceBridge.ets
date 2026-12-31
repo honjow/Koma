@@ -23,6 +23,7 @@ export class KomaReaderPreferenceBridge {
       showReaderBattery: current.showReaderBattery,
       pageTurnAnimation: current.pageTurnAnimation,
       doubleTapZoomEnabled: current.doubleTapZoomEnabled,
+      imageLongPressMenuEnabled: current.imageLongPressMenuEnabled,
       doubleTapIntervalMs: current.doubleTapIntervalMs,
       autoPageSeconds: current.autoPageSeconds,
       preloadPages: current.preloadPages,
@@ -71,6 +72,7 @@ export class KomaReaderPreferenceBridge {
       left.showReaderBattery === right.showReaderBattery &&
       left.pageTurnAnimation === right.pageTurnAnimation &&
       left.doubleTapZoomEnabled === right.doubleTapZoomEnabled &&
+      left.imageLongPressMenuEnabled === right.imageLongPressMenuEnabled &&
       left.doubleTapIntervalMs === right.doubleTapIntervalMs &&
       left.autoPageSeconds === right.autoPageSeconds &&
       left.preloadPages === right.preloadPages &&

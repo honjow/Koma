@@ -300,6 +300,7 @@ struct ReleaseNotesVersionTrack {
         }
       }
       .listDirection(Axis.Horizontal)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .onDidScroll((_scrollOffset: number, _scrollState: ScrollState) => {
         this.updateScrollOffset()
       })
@@ -475,6 +476,7 @@ export struct ReleaseNotesPager {
       .width('100%')
       .height('100%')
       .align(Alignment.TopStart)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .scrollBar(BarState.Off)
       .nestedScroll({
         scrollForward: NestedScrollMode.PARALLEL,

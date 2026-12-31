@@ -319,7 +319,7 @@ function seedSettings({ stores, backup }) {
       webtoonWidth: 80, trimPageMarginsEnabled: true, cropStrength: 'strong',
     } }),
     'reader.favoriteSettings.v1': '{"reader_screen_orientation_title":true}',
-    'reader.bookOverrides.v1': '{"work":{"superResolutionEnabled":false,"red":91}}',
+    'reader.bookOverrides.v1': '{"work":{"imageLongPressMenuEnabled":false,"superResolutionEnabled":false,"red":91}}',
     // Per-work crop settings now outlive the reader session and round-trip with other reader settings.
     'reader.manualCrop.v1': JSON.stringify({ work: JSON.stringify([{ id: 'chapter-a', pages: [{ id: 'page-a',
       rule: { bounds: { left: 0.1, top: 0, right: 0, bottom: 0 }, pageRatio: 0.7 } }] }]) }),
@@ -762,10 +762,12 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   readerSettings.showEnhancementIndicator = false
   readerSettings.showReaderClock = true
   readerSettings.showReaderBattery = true
-  const legacyIndicatorDefaults = {
+  readerSettings.imageLongPressMenuEnabled = false
+  const legacyReaderDefaults = {
     showEnhancementIndicator: true,
     showReaderClock: false,
     showReaderBattery: false,
+    imageLongPressMenuEnabled: true,
   }
   const { DEFAULT_WEBTOON_WIDTH, DEFAULT_WEBTOON_TURN_DISTANCE } =
     evaluate(read('model/ReaderWebtoonSettings.ets'), {})
@@ -932,7 +934,7 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
       exportLocalLibraryMetadataBackupEntries: () => [], restoreLocalLibraryMetadataBackupEntries() {},
     },
     './ReaderPreferencesStore': { DEFAULT_READER_PREFERENCES: {
-      ...legacyIndicatorDefaults,
+      ...legacyReaderDefaults,
       pageGapMode: 'normal', continuousPageGapMode: 'none', imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
     }, ReaderPreferencesStore: class {
       async load() { return readerSettings }
@@ -1053,11 +1055,11 @@ async function verifyBackupDocument(ports, applicationSettings, stores, setResto
   delete legacySettings.continuousPageGapMode
   delete legacySettings.webtoonWidth
   delete legacySettings.webtoonTurnDistance
-  for (const key of Object.keys(legacyIndicatorDefaults)) delete legacySettings[key]
+  for (const key of Object.keys(legacyReaderDefaults)) delete legacySettings[key]
   await service.import(JSON.stringify({ ...document, settings: legacySettings, pageBookmarks: undefined }))
   assert.equal(pageExport.exportPageBookmarks(pageDatabase).length, 1)
   assert.deepEqual(restoredReader, {
-    ...legacySettings, ...legacyIndicatorDefaults,
+    ...legacySettings, ...legacyReaderDefaults,
     pageGapMode: 'normal', continuousPageGapMode: 'none', imageScaleType: 1, zoomStart: 1, webtoonWidth: DEFAULT_WEBTOON_WIDTH, webtoonTurnDistance: DEFAULT_WEBTOON_TURN_DISTANCE,
   })
   // Use the actual selective worker and restore service with distinct source and destination rows.

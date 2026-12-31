@@ -2189,6 +2189,7 @@ export class BackupService {
       showReaderBattery: settings.showReaderBattery ?? DEFAULT_READER_PREFERENCES.showReaderBattery,
       pageTurnAnimation: settings.pageTurnAnimation ?? DEFAULT_READER_PREFERENCES.pageTurnAnimation,
       doubleTapZoomEnabled: settings.doubleTapZoomEnabled ?? DEFAULT_READER_PREFERENCES.doubleTapZoomEnabled,
+      imageLongPressMenuEnabled: settings.imageLongPressMenuEnabled ?? DEFAULT_READER_PREFERENCES.imageLongPressMenuEnabled,
       doubleTapIntervalMs: settings.doubleTapIntervalMs ?? DEFAULT_READER_PREFERENCES.doubleTapIntervalMs,
       autoPageSeconds: settings.autoPageSeconds ?? DEFAULT_READER_PREFERENCES.autoPageSeconds,
       preloadPages: settings.preloadPages ?? DEFAULT_READER_PREFERENCES.preloadPages,

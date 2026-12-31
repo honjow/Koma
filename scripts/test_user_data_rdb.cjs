@@ -1576,6 +1576,36 @@ test('keyed migration retries atomically and a cleared domain never reloads reta
   }
 })
 
+test('v26 reader scopes keep inheritance and explicit false after the image hold migration', async () => {
+  const rdb = createRdbPort()
+  const context = { filesDir: '/reader-hold-v26' }
+  try {
+    const before = await fixture(new Map(), new Map(), rdb).load('UserDataDatabase').openUserDataDatabase(context)
+    for (const table of ['reader_preferences', 'book_reader_preferences']) {
+      before.executeSync(`ALTER TABLE ${table} DROP COLUMN image_long_press_menu_enabled`)
+    }
+    before.executeSync('INSERT INTO reader_preferences (id, double_tap_zoom_enabled) VALUES (1, 0)')
+    before.executeSync("INSERT INTO book_reader_preferences (comic_id, double_tap_zoom_enabled) VALUES ('a', 1)")
+    before.version = 26
+    const updated = fixture(new Map(), new Map(), rdb)
+    const db = await updated.load('UserDataDatabase').openUserDataDatabase(context)
+    assert.equal(db.version, 27)
+    const { PreferenceColumnRows } = updated.load('PreferenceColumnRows')
+    const global = new PreferenceColumnRows(db, 'koma_reader_preferences_v1', '')
+    const books = new PreferenceColumnRows(db, 'koma_reader_preferences_v1', 'reader.bookOverrides.v1')
+    const key = 'reader.imageLongPressMenuEnabled'
+    assert.equal(global.get(key), undefined)
+    assert.equal(global.get('reader.doubleTapZoomEnabled'), 'false')
+    assert.deepEqual(JSON.parse(books.get('a')), { doubleTapZoomEnabled: true })
+    global.put(key, 'false')
+    books.put('a', JSON.stringify({ imageLongPressMenuEnabled: false }))
+    assert.equal(global.get(key), 'false')
+    assert.equal(JSON.parse(books.get('a')).imageLongPressMenuEnabled, false)
+  } finally {
+    rdb.close()
+  }
+})
+
 test('v23 reader tables gain nullable local strip spacing without replacing existing page gaps', async () => {
   const rdb = createRdbPort()
   const context = { filesDir: '/strip-spacing-v23' }
@@ -1589,7 +1619,7 @@ test('v23 reader tables gain nullable local strip spacing without replacing exis
     before.version = 23
     const updated = fixture(new Map(), new Map(), rdb)
     const db = await updated.load('UserDataDatabase').openUserDataDatabase(context)
-    assert.equal(db.version, 26)
+    assert.equal(db.version, 27)
     const { PreferenceColumnRows } = updated.load('PreferenceColumnRows')
     const name = 'koma_reader_preferences_v1'
     const global = new PreferenceColumnRows(db, name, '')
@@ -3503,7 +3533,7 @@ test('v24 upgrades atomically, page marks survive retry, private restore and fai
     assert.throws(() => old.querySqlSync('SELECT * FROM reader_page_bookmarks'), /no such table/)
     const env = reopen()
     const db = await env.load('UserDataDatabase').openUserDataDatabase(context)
-    assert.equal(db.version, 26)
+    assert.equal(db.version, 27)
     const { pageBookmarksFor, changePageBookmark } = env.load('PageBookmarkRows')
     const mark = { id: 'm1', comicId: 'book', chapterId: 'ch', chapterTitle: 'Chapter 1', chapterIndex: 0,
       pageKey: 'ch:page:4', sourceIndex: 3, pageCount: 6, pageUrlHash: '', entryPath: '04.png',
@@ -3524,7 +3554,7 @@ test('v24 upgrades atomically, page marks survive retry, private restore and fai
     assert.equal(db.version, 25)
     assert.throws(() => db.querySqlSync('SELECT * FROM reader_layout_presets'), /no such table/)
     await reopen().load('UserDataDatabase').openUserDataDatabase(context)
-    assert.equal(db.version, 26)
+    assert.equal(db.version, 27)
     assert.equal(db.querySqlSync('SELECT * FROM reader_layout_presets').rowCount, 0)
     assert.deepEqual(read(), [mark])
     assert.equal(changePageBookmark(db, mark, true, true, true), false)

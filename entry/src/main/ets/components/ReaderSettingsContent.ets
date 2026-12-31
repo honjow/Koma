@@ -98,6 +98,7 @@ const TAP_ZONES_SETTINGS: string[] = [
   'settings_row_reader_tap_zone_invert_title',
   'reader_double_tap_zoom_title',
   'reader_double_tap_interval_title',
+  'reader_image_long_press_menu_title',
 ]
 
 const DISPLAY_SETTINGS: string[] = [
@@ -228,6 +229,7 @@ export struct ReaderSettingsContent {
       showReaderBattery: p.showReaderBattery,
       pageTurnAnimation: p.pageTurnAnimation,
       doubleTapZoomEnabled: p.doubleTapZoomEnabled,
+      imageLongPressMenuEnabled: p.imageLongPressMenuEnabled,
       doubleTapIntervalMs: p.doubleTapIntervalMs,
       autoPageSeconds: p.autoPageSeconds,
       preloadPages: p.preloadPages,
@@ -381,6 +383,7 @@ export struct ReaderSettingsContent {
     if (key === 'fullscreen') next.fullscreen = value
     if (key === 'page-animation') next.pageTurnAnimation = value
     if (key === 'double-tap-zoom') next.doubleTapZoomEnabled = value
+    if (key === 'image-long-press-menu') next.imageLongPressMenuEnabled = value
     if (key === 'awake') next.keepScreenAwake = value
     if (key === 'volume') next.volumeKeyNavigationEnabled = value
     if (key === 'eye-gaze') next.eyeGazePageTurnEnabled = value
@@ -715,6 +718,12 @@ export struct ReaderSettingsContent {
       ConciseListRow({ title: s('reader_double_tap_zoom_title'), hasSwitch: true, checked: this.preferences.doubleTapZoomEnabled, showChevron: false, switchAction: (value: boolean) => { this.setToggle('double-tap-zoom', value) } })
     } else if (key === 'reader_double_tap_interval_title') {
       ConciseListRow({ title: s('reader_double_tap_interval_title'), trailingText: `${this.preferences.doubleTapIntervalMs} ms`, trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.DoubleTapIntervalMenu(select) } })
+    } else if (key === 'reader_image_long_press_menu_title') {
+      ConciseListRow({
+        title: s('reader_image_long_press_menu_title'), subtitle: s('reader_image_long_press_menu_detail'),
+        hasSwitch: true, checked: this.preferences.imageLongPressMenuEnabled, showChevron: false,
+        switchAction: (value: boolean) => { this.setToggle('image-long-press-menu', value) }
+      })
     } else if (key === 'settings_row_reader_page_gap_title') {
       ConciseListRow({ title: s('settings_row_reader_page_gap_title'), subtitle: s('settings_row_reader_page_gap_detail'), subtitleMaxLines: 5,
         trailingText: getReaderPageGapModeLabel(this.preferences.pageGapMode), trailingDropdown: true, dropdownMenuEnabled: true, dropdownMenuBuilder: (select: (action: () => void) => void) => { this.GapMenu(select) } })

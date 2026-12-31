@@ -61,6 +61,7 @@ export class ReaderModeSnapshot {
   showReaderBattery: boolean
   pageTurnAnimation: boolean
   doubleTapZoomEnabled: boolean
+  imageLongPressMenuEnabled: boolean
   doubleTapIntervalMs: number
   autoPageSeconds: number
   preloadPages: number
@@ -132,6 +133,7 @@ export class ReaderModeSnapshot {
     showReaderBattery: boolean = false,
     imageScaleType: number = 1,
     zoomStart: number = 1,
+    imageLongPressMenuEnabled: boolean = true,
   ) {
     this.pageMode = pageMode
     this.readingDirection = readingDirection
@@ -149,6 +151,7 @@ export class ReaderModeSnapshot {
     this.showReaderBattery = showReaderBattery
     this.pageTurnAnimation = pageTurnAnimation
     this.doubleTapZoomEnabled = doubleTapZoomEnabled
+    this.imageLongPressMenuEnabled = imageLongPressMenuEnabled
     this.doubleTapIntervalMs = doubleTapIntervalMs
     this.autoPageSeconds = autoPageSeconds
     this.preloadPages = preloadPages
@@ -200,6 +203,7 @@ export class ReaderModeState {
   @Trace showReaderBattery: boolean = false
   @Trace pageTurnAnimation: boolean = true
   @Trace doubleTapZoomEnabled: boolean = true
+  @Trace imageLongPressMenuEnabled: boolean = true
   @Trace doubleTapIntervalMs: number = 300
   @Trace autoPageSeconds: number = 3
   @Trace preloadPages: number = DEFAULT_READER_PRELOAD_PAGES
@@ -260,6 +264,7 @@ export class ReaderModeStateBridge {
       state.showReaderBattery !== next.showReaderBattery ||
       state.pageTurnAnimation !== next.pageTurnAnimation ||
       state.doubleTapZoomEnabled !== next.doubleTapZoomEnabled ||
+      state.imageLongPressMenuEnabled !== next.imageLongPressMenuEnabled ||
       state.doubleTapIntervalMs !== next.doubleTapIntervalMs ||
       state.autoPageSeconds !== next.autoPageSeconds ||
       state.preloadPages !== next.preloadPages ||
@@ -303,6 +308,7 @@ export class ReaderModeStateBridge {
     state.showReaderBattery = next.showReaderBattery
     state.pageTurnAnimation = next.pageTurnAnimation
     state.doubleTapZoomEnabled = next.doubleTapZoomEnabled
+    state.imageLongPressMenuEnabled = next.imageLongPressMenuEnabled
     state.doubleTapIntervalMs = next.doubleTapIntervalMs
     state.autoPageSeconds = next.autoPageSeconds
     state.preloadPages = next.preloadPages
@@ -381,6 +387,7 @@ export class ReaderModeStateBridge {
       state.showReaderBattery,
       state.imageScaleType,
       state.zoomStart,
+      state.imageLongPressMenuEnabled,
     )
   }
 }

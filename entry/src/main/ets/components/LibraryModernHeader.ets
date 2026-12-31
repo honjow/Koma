@@ -600,14 +600,19 @@ export struct LibraryModernHeader {
     .width('100%')
     .height(LIBRARY_CHIP_ROW_HEIGHT + PAINT_ROOM)
     .listDirection(Axis.Horizontal)
-    .edgeEffect(EdgeEffect.None) // Preserve Scroll's original edge behavior.
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .scrollBar(BarState.Off)
     .fadingEdge(this.state.edgeProgress > 0, { fadingEdgeLength: LengthMetrics.vp(EDGE_FADE * this.state.edgeProgress) })
     .onScrollStart((): void => {
       this.railScrolling = true
       this.revealTicket++
     })
-    .onScrollStop((): void => { this.railScrolling = false })
+    .onScrollStop((): void => {
+      this.railScrolling = false
+      // Spring can consume less than the proposed delta. Recheck the settled viewport
+      // without moving the rail or changing the selection.
+      this.updateChipAppearances(this.chipRailOffset())
+    })
     .onWillScroll((xOffset: number): void => {
       if (xOffset !== 0 && !this.chipRailMirrored) this.updateChipAppearances(this.chipRailOffset() + xOffset)
     })

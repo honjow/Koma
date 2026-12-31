@@ -481,6 +481,7 @@ export struct CollapsingCategoriesLabPage {
     .height(PILL_PAINT_HEIGHT)
     .align(Alignment.TopStart)
     .scrollable(ScrollDirection.Horizontal)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .scrollBar(BarState.Off)
     .fadingEdge(this.searchEdgeProgress > 0, {
       fadingEdgeLength: LengthMetrics.vp(PILL_EDGE_FADE_LENGTH * this.searchEdgeProgress),

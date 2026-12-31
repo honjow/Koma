@@ -1196,6 +1196,7 @@ export struct ChapterOrderWorkbench {
         }
         .id('chapter-order-filter-rail')
         .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(FILTER_EDGE_FADE) })
         .layoutWeight(1).align(Alignment.Start)
         KomaActionButton({ componentId: 'chapter-order-batch', kind: this.batch ? 'primary' : 'secondary',

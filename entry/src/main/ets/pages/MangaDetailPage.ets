@@ -11,7 +11,7 @@ import { deviceInfo } from '@kit.BasicServicesKit'
 import { MangaDetailTransitionCoverSource, comicTransitionCoverSource } from '../state/MangaDetailTransitionCoverSource'
 import { MangaDetailTransitionCoordinator } from '../navigation/MangaDetailTransitionCoordinator'
 import { DetailTranslationSession, DetailTranslationView } from '../readerTranslation/services/DetailTranslationSession'
-import { controlTransition, controlFeedback } from '../components/ui/KomaChangingText'
+import { controlTransition, controlFeedback, CONTROL_CHANGE_MS } from '../components/ui/KomaChangingText'
 import { connectLibraryCoverLayout, LibraryCoverLayoutState } from '../state/LibraryCoverLayoutState'
 import { TitleAliasEmpty, TitleAliasSearch, TitleAliasRail, aliasAction } from '../components/TitleAliasSearch'
 import { TextAiContentMotion, textAiFailure } from '../components/TextAiActions'
@@ -84,7 +84,7 @@ import { localFolderArchiveCoverChapter, repairLocalFolderArchiveCover, repairLo
 import { isEpubArchivePath, isPdfArchivePath } from '../import/ImageSortUtils'
 import { selectComicCover, saveComicPersonalization, discardUncommittedComicCover, saveComicCoverEnhancement } from '../model/ComicPersonalization'
 import { appMotion } from '../state/AppMotion'
-import { ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, LoadingDialogV2, PathShape, UIUtils, window } from '@kit.ArkUI'
+import { AnimatorResult, ColorMetrics, ComponentContent, FrameCallback, LengthMetrics, LoadingDialogV2, PathShape, UIUtils, window } from '@kit.ArkUI'
 import { common } from '@kit.AbilityKit'
 import { privateLibraryCategoryIds, showLibraryComic } from '../model/LibraryPrivacyVisibility'
 import { connectLibraryPrivacyState, LibraryPrivacyAuthResult, libraryPrivacyAuthMessage } from '../state/LibraryPrivacyState'
@@ -431,6 +431,117 @@ struct DetailReadActionSlot {
     if (this.shown) {
       this.content()
     }
+  }
+}
+
+// Only an already visible download row can shrink. Skeleton, cached and local
+// entries mount in their final layout. The native download button stays in its Row.
+@ComponentV2
+struct DetailSecondaryActions {
+  @Require @Param sourceId: string
+  @Require @Param workId: string
+  @Require @Param ready: boolean
+  @Require @Param foreground: boolean
+  @Require @Param motionOff: boolean
+  @Require @Param gap: number
+  @Require @Param server: boolean
+  @BuilderParam fixedActions: () => void
+  @BuilderParam libraryActions: () => void
+  @Local private showLibrary: boolean = false
+  @Local private progress: number = 0
+  private animator?: AnimatorResult
+  private mounted: boolean = false
+  private previousSource: string = ''
+  private previousWork: string = ''
+  private wasForeground: boolean = false
+
+  aboutToAppear(): void {
+    this.updateActions()
+    this.mounted = true
+  }
+
+  private stopReveal(): void {
+    const previous = this.animator
+    this.animator = undefined
+    previous?.cancel()
+  }
+
+  aboutToDisappear(): void {
+    this.mounted = false
+    this.stopReveal()
+  }
+
+  @Monitor('sourceId', 'workId', 'ready', 'foreground', 'motionOff')
+  private updateActions(): void {
+    const sameView = this.mounted && this.wasForeground && this.foreground && !this.motionOff &&
+      this.sourceId === this.previousSource && this.workId === this.previousWork
+    this.previousSource = this.sourceId
+    this.previousWork = this.workId
+    this.wasForeground = this.foreground
+    if (sameView && this.ready && this.animator !== undefined) return
+    this.stopReveal()
+    if (!sameView || !this.ready || this.showLibrary) {
+      this.showLibrary = this.ready
+      this.progress = this.ready ? 1 : 0
+      return
+    }
+
+    // A conditional child inserted inside the parent's layout pass can take its
+    // final width in one frame. Reserve its space explicitly, frame by frame.
+    const ui = this.getUIContext()
+    const animator = ui.createAnimator({
+      duration: appMotion().duration(CONTROL_CHANGE_MS), easing: 'ease-in-out',
+      delay: 0, fill: 'forwards', direction: 'normal', iterations: 1, begin: 0, end: 1,
+    })
+    this.animator = animator
+    animator.onFrame = (value: number): void => {
+      if (this.animator !== animator) return
+      if (!this.showLibrary) {
+        ui.animateTo(controlFeedback(), (): void => { this.showLibrary = true })
+      }
+      this.progress = value
+    }
+    animator.onFinish = (): void => {
+      if (this.animator !== animator) return
+      this.animator = undefined
+      this.showLibrary = true
+      this.progress = 1
+    }
+    animator.play()
+  }
+
+  private reservedWidth(): number {
+    return (this.server ? 3 : 2) * (ThemeConstants.ACTION_CHIP_HEIGHT + this.gap)
+  }
+
+  private actionInset(): number {
+    return this.reservedWidth() * this.progress
+  }
+
+  private entryEffect(): TransitionEffect {
+    if (this.animator === undefined || this.motionOff) return TransitionEffect.IDENTITY
+    return TransitionEffect.asymmetric(
+      TransitionEffect.scale({ x: 0.92, y: 0.92 }).combine(TransitionEffect.OPACITY),
+      TransitionEffect.IDENTITY)
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.End }) {
+      Row({ space: this.gap }) {
+        this.fixedActions()
+      }
+      .width('100%')
+      .padding({ right: this.actionInset() })
+      if (this.showLibrary) {
+        Row({ space: this.gap }) {
+          this.libraryActions()
+        }
+        .translate({ x: this.reservedWidth() - this.actionInset() })
+        .transition(this.entryEffect())
+      }
+    }
+    .width('100%')
+    .clip(true)
   }
 }
 
@@ -4873,67 +4984,81 @@ export struct MangaDetailPage {
 
   @Builder
   private SecondaryActions() {
-    Row({ space: this.chrome.suwayomi ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_MD }) {
-      KomaActionButton({
-        componentId: this.downloadButtonId,
-        label: this.downloadActionTitle(),
-        kind: 'secondary',
-        icon: this.chrome.suwayomi ? undefined : $r('sys.symbol.arrow_down_to_line'),
-        horizontalPadding: this.chrome.suwayomi ? ThemeConstants.SPACE_XS : undefined,
-        fill: true,
-        compact: true,
-        controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
-        isEnabled: this.chrome.chapterDownloadAvailable && this.chapters.length > 0 && !this.downloadBusy &&
-          (!this.chrome.suwayomi || !this.chapterPresentation.selectionMode),
-        action: () => {
-          // Attach to the native Button. A modifier on the custom component
-          // wraps it and loses the layout weight used by this action row.
-          this.downloadMenu.open(this.getUIContext(), this.downloadButtonId, () => this.detailDownloadMenuGroups(),
-            () => { DiagnosticLogger.warn('manga_detail_page', 'download_menu_open_failed', 'result=failed') })
-        },
-      })
-      if (this.chrome.suwayomi) {
-        this.ServerDownloadButton(this.chrome.suwayomi)
-      }
-      if (this.sourceCommentsAvailable('manga')) {
-        KomaIconButton({
-          icon: $r('sys.symbol.topic_message'),
-          accessibilityLabel: s('source_comments_manga'),
-          kind: 'secondary',
-          controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
-          iconSize: ThemeConstants.FONT_SIZE_TITLE,
-          iconWeight: FontWeight.Bold,
-          action: () => { this.openSourceComments() },
-        })
-      }
-      if (this.canAddCurrentMangaToLibrary()) {
-        KomaIconButton({
-          icon: $r('sys.symbol.arrow_2_circlepath'),
-          kind: this.trackingButtonHighlighted() ? 'primary' : 'secondary',
-          controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
-          iconSize: ThemeConstants.FONT_SIZE_TITLE,
-          iconWeight: FontWeight.Bold,
-          isEnabled: !this.trackerMappingBusy,
-          action: () => { void this.openTrackingSheet() },
-        })
-          .accessibilityText(s('settings_pane_tracking_title'))
-        KomaIconButton({
-          icon: this.isInLibrary ? $r('sys.symbol.bookmark_fill') : $r('sys.symbol.bookmark'),
-          replaceIcon: true,
-          kind: this.isInLibrary ? 'primary' : 'secondary',
-          controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
-          iconSize: ThemeConstants.FONT_SIZE_TITLE,
-          // Match the adjacent tracking glyph's weight while the bookmark is outlined.
-          iconWeight: this.isInLibrary ? FontWeight.Normal : FontWeight.Bold,
-          accessibilityLabel: s(this.isInLibrary ? 'library_action_categories' : 'common_add_to_library'),
-          action: () => { this.handleLibraryBookmark() },
-        })
-        if (this.chrome.suwayomi) {
-          this.ServerBookmarkButton(this.chrome.suwayomi)
-        }
-      }
+    DetailSecondaryActions({
+      sourceId: this.params.sourceId ?? '',
+      workId: this.params.mangaId ?? this.manga?.id ?? '',
+      ready: this.canAddCurrentMangaToLibrary(),
+      foreground: this.chrome.visible && this.detailForeground.active,
+      motionOff: this.textLayout.layoutMotion === 'off',
+      gap: this.chrome.suwayomi ? ThemeConstants.SPACE_SM : ThemeConstants.SPACE_MD,
+      server: !!this.chrome.suwayomi,
+      fixedActions: (): void => { this.DownloadAndCommentActions() },
+      libraryActions: (): void => { this.LibraryActions() },
+    })
+  }
+
+  @Builder
+  private DownloadAndCommentActions() {
+    KomaActionButton({
+      componentId: this.downloadButtonId,
+      label: this.downloadActionTitle(),
+      kind: 'secondary',
+      icon: this.chrome.suwayomi ? undefined : $r('sys.symbol.arrow_down_to_line'),
+      horizontalPadding: this.chrome.suwayomi ? ThemeConstants.SPACE_XS : undefined,
+      fill: true,
+      compact: true,
+      controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
+      isEnabled: this.chrome.chapterDownloadAvailable && this.chapters.length > 0 && !this.downloadBusy &&
+        (!this.chrome.suwayomi || !this.chapterPresentation.selectionMode),
+      action: () => {
+        // Attach to the native Button. A modifier on the custom component
+        // wraps it and loses the layout weight used by this action row.
+        this.downloadMenu.open(this.getUIContext(), this.downloadButtonId, () => this.detailDownloadMenuGroups(),
+          () => { DiagnosticLogger.warn('manga_detail_page', 'download_menu_open_failed', 'result=failed') })
+      },
+    })
+    if (this.chrome.suwayomi) {
+      this.ServerDownloadButton(this.chrome.suwayomi)
     }
-    .width('100%')
+    if (this.sourceCommentsAvailable('manga')) {
+      KomaIconButton({
+        icon: $r('sys.symbol.topic_message'),
+        accessibilityLabel: s('source_comments_manga'),
+        kind: 'secondary',
+        controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
+        iconSize: ThemeConstants.FONT_SIZE_TITLE,
+        iconWeight: FontWeight.Bold,
+        action: () => { this.openSourceComments() },
+      })
+    }
+  }
+
+  @Builder
+  private LibraryActions() {
+    KomaIconButton({
+      icon: $r('sys.symbol.arrow_2_circlepath'),
+      kind: this.trackingButtonHighlighted() ? 'primary' : 'secondary',
+      controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
+      iconSize: ThemeConstants.FONT_SIZE_TITLE,
+      iconWeight: FontWeight.Bold,
+      isEnabled: !this.trackerMappingBusy,
+      action: () => { void this.openTrackingSheet() },
+    })
+      .accessibilityText(s('settings_pane_tracking_title'))
+    KomaIconButton({
+      icon: this.isInLibrary ? $r('sys.symbol.bookmark_fill') : $r('sys.symbol.bookmark'),
+      replaceIcon: true,
+      kind: this.isInLibrary ? 'primary' : 'secondary',
+      controlSize: ThemeConstants.ACTION_CHIP_HEIGHT,
+      iconSize: ThemeConstants.FONT_SIZE_TITLE,
+      // Match the adjacent tracking glyph's weight while the bookmark is outlined.
+      iconWeight: this.isInLibrary ? FontWeight.Normal : FontWeight.Bold,
+      accessibilityLabel: s(this.isInLibrary ? 'library_action_categories' : 'common_add_to_library'),
+      action: () => { this.handleLibraryBookmark() },
+    })
+    if (this.chrome.suwayomi) {
+      this.ServerBookmarkButton(this.chrome.suwayomi)
+    }
   }
 
   private trackingSheetHeight(): number {

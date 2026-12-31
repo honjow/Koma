@@ -2823,6 +2823,7 @@ export struct KomaReaderLabPage {
               imageScaleType: this.hostPreferences?.imageScaleType ?? this.readerMode.imageScaleType,
               zoomStart: this.hostPreferences?.zoomStart ?? this.readerMode.zoomStart,
               doubleTapEnabled: this.hostPreferences?.doubleTapZoomEnabled ?? this.readerMode.doubleTapZoomEnabled,
+              imageLongPressEnabled: this.hostPreferences?.imageLongPressMenuEnabled ?? this.readerMode.imageLongPressMenuEnabled,
               doubleTapIntervalMs: this.hostPreferences?.doubleTapIntervalMs ?? this.readerMode.doubleTapIntervalMs,
               chromeAppearance: this.chromeAppearance,
               chromeSuppressed: this.readerFilterPreview,

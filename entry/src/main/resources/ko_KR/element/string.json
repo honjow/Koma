@@ -1704,6 +1704,14 @@
       "value": "두 번의 터치 사이의 최대 간격"
     },
     {
+      "name": "reader_image_long_press_menu_title",
+      "value": "이미지를 길게 눌러 메뉴 표시"
+    },
+    {
+      "name": "reader_image_long_press_menu_detail",
+      "value": "끄면 이미지를 길게 눌러도 반응하지 않습니다. 오른쪽 위 더보기 메뉴에서 이미지 작업을 이용할 수 있습니다."
+    },
+    {
       "name": "reader_show_page_number_title",
       "value": "페이지 번호 표시"
     },

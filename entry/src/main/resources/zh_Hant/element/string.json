@@ -713,6 +713,8 @@
     { "name": "reader_double_tap_zoom_detail", "value": "關閉後單擊立即響應" },
     { "name": "reader_double_tap_interval_title", "value": "雙擊檢測間隔" },
     { "name": "reader_double_tap_interval_detail", "value": "兩次點擊之間的最長間隔" },
+    { "name": "reader_image_long_press_menu_title", "value": "長按圖片顯示操作選單" },
+    { "name": "reader_image_long_press_menu_detail", "value": "關閉後將忽略圖片長按，仍可從右上角「更多」進入「圖片操作」。" },
     { "name": "reader_show_page_number_title", "value": "顯示頁碼" },
     { "name": "reader_indicators_title", "value": "閱讀標示" },
     { "name": "reader_show_enhancement_indicator_title", "value": "顯示圖像增強標示" },

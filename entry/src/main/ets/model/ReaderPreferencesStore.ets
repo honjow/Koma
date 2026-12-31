@@ -74,6 +74,7 @@ export interface ReaderPreferences extends ReaderIndicatorValues {
   imageScalingQuality: ReaderImageScalingQuality
   pageTurnAnimation: boolean
   doubleTapZoomEnabled: boolean
+  imageLongPressMenuEnabled: boolean
   doubleTapIntervalMs: number
   autoPageSeconds: number
   preloadPages: number
@@ -183,6 +184,7 @@ export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
   showReaderBattery: false,
   pageTurnAnimation: true,
   doubleTapZoomEnabled: true,
+  imageLongPressMenuEnabled: true,
   doubleTapIntervalMs: 300,
   autoPageSeconds: 3,
   preloadPages: DEFAULT_READER_PRELOAD_PAGES,
@@ -424,6 +426,7 @@ export function normalizeReaderPreferences(value: ReaderPreferences): ReaderPref
     showReaderBattery: value.showReaderBattery === true,
     pageTurnAnimation: value.pageTurnAnimation !== false,
     doubleTapZoomEnabled: value.doubleTapZoomEnabled !== false,
+    imageLongPressMenuEnabled: value.imageLongPressMenuEnabled !== false,
     doubleTapIntervalMs: normalizeReaderDoubleTapIntervalMs(value.doubleTapIntervalMs),
     autoPageSeconds: normalizeReaderAutoPageSeconds(value.autoPageSeconds),
     preloadPages: normalizeReaderPreloadPages(value.preloadPages),
@@ -482,6 +485,7 @@ export function readerPreferencesFromRuntimeState(columnMode: ReaderColumnMode, 
     showReaderBattery: runtime.showReaderBattery,
     pageTurnAnimation: runtime.pageTurnAnimation,
     doubleTapZoomEnabled: runtime.doubleTapZoomEnabled,
+    imageLongPressMenuEnabled: runtime.imageLongPressMenuEnabled,
     doubleTapIntervalMs: normalizeReaderDoubleTapIntervalMs(runtime.doubleTapIntervalMs),
     autoPageSeconds: normalizeReaderAutoPageSeconds(runtime.autoPageSeconds),
     preloadPages: normalizeReaderPreloadPages(runtime.preloadPages),
@@ -560,6 +564,7 @@ function publishReaderModeState(preferences: ReaderPreferences): void {
     preferences.showReaderBattery,
     preferences.imageScaleType,
     preferences.zoomStart,
+    preferences.imageLongPressMenuEnabled,
   ))
 }
 
@@ -604,6 +609,7 @@ function preferencesFromRecord(record: Record<string, Object>, fallback: ReaderP
     showReaderBattery: booleanField(record, 'showReaderBattery', fallback.showReaderBattery),
     pageTurnAnimation: booleanField(record, 'pageTurnAnimation', fallback.pageTurnAnimation),
     doubleTapZoomEnabled: booleanField(record, 'doubleTapZoomEnabled', fallback.doubleTapZoomEnabled),
+    imageLongPressMenuEnabled: booleanField(record, 'imageLongPressMenuEnabled', fallback.imageLongPressMenuEnabled),
     doubleTapIntervalMs: normalizeReaderDoubleTapIntervalMs(Number(record['doubleTapIntervalMs'] ?? fallback.doubleTapIntervalMs)),
     autoPageSeconds: normalizeReaderAutoPageSeconds(Number(record['autoPageSeconds'] ?? fallback.autoPageSeconds)),
     preloadPages: normalizeReaderPreloadPages(Number(record['preloadPages'] ?? fallback.preloadPages)),
@@ -735,6 +741,7 @@ export function applyReaderSeriesModeOverride(
     showReaderBattery: preferences.showReaderBattery,
     pageTurnAnimation: preferences.pageTurnAnimation,
     doubleTapZoomEnabled: preferences.doubleTapZoomEnabled,
+    imageLongPressMenuEnabled: preferences.imageLongPressMenuEnabled,
     doubleTapIntervalMs: preferences.doubleTapIntervalMs,
     autoPageSeconds: preferences.autoPageSeconds,
     preloadPages: preferences.preloadPages,
@@ -961,6 +968,7 @@ export function rebaseReaderPreferenceChanges(base: ReaderPreferences, previous:
   if (previous.showReaderBattery !== next.showReaderBattery) rebased.showReaderBattery = next.showReaderBattery
   if (previous.pageTurnAnimation !== next.pageTurnAnimation) rebased.pageTurnAnimation = next.pageTurnAnimation
   if (previous.doubleTapZoomEnabled !== next.doubleTapZoomEnabled) rebased.doubleTapZoomEnabled = next.doubleTapZoomEnabled
+  if (previous.imageLongPressMenuEnabled !== next.imageLongPressMenuEnabled) rebased.imageLongPressMenuEnabled = next.imageLongPressMenuEnabled
   if (previous.doubleTapIntervalMs !== next.doubleTapIntervalMs) rebased.doubleTapIntervalMs = next.doubleTapIntervalMs
   if (previous.autoPageSeconds !== next.autoPageSeconds) rebased.autoPageSeconds = next.autoPageSeconds
   if (previous.preloadPages !== next.preloadPages) rebased.preloadPages = next.preloadPages
@@ -1215,6 +1223,7 @@ export class ReaderPreferencesStore {
     const showPageNumber = field('reader.showPageNumber', DEFAULT_READER_PREFERENCES.showPageNumber) as boolean
     const pageTurnAnimation = field('reader.pageTurnAnimation', DEFAULT_READER_PREFERENCES.pageTurnAnimation) as boolean
     const doubleTapZoomEnabled = field('reader.doubleTapZoomEnabled', DEFAULT_READER_PREFERENCES.doubleTapZoomEnabled) as boolean
+    const imageLongPressMenuEnabled = field('reader.imageLongPressMenuEnabled', DEFAULT_READER_PREFERENCES.imageLongPressMenuEnabled) as boolean
     const doubleTapIntervalMs = field('reader.doubleTapIntervalMs', DEFAULT_READER_PREFERENCES.doubleTapIntervalMs) as number
     const autoPageSeconds = field('reader.autoPageSeconds', DEFAULT_READER_PREFERENCES.autoPageSeconds) as number
     const preloadPages = field('reader.preloadPages', DEFAULT_READER_PREFERENCES.preloadPages) as number
@@ -1261,6 +1270,7 @@ export class ReaderPreferencesStore {
       showReaderBattery: field('reader.showReaderBattery', false) === true,
       pageTurnAnimation,
       doubleTapZoomEnabled,
+      imageLongPressMenuEnabled,
       doubleTapIntervalMs: normalizeReaderDoubleTapIntervalMs(doubleTapIntervalMs),
       autoPageSeconds: normalizeReaderAutoPageSeconds(autoPageSeconds),
       preloadPages: normalizeReaderPreloadPages(preloadPages),
@@ -1485,6 +1495,7 @@ export class ReaderPreferencesStore {
     values.set('reader.showReaderBattery', JSON.stringify(normalized.showReaderBattery))
     values.set('reader.pageTurnAnimation', JSON.stringify(normalized.pageTurnAnimation))
     values.set('reader.doubleTapZoomEnabled', JSON.stringify(normalized.doubleTapZoomEnabled))
+    values.set('reader.imageLongPressMenuEnabled', JSON.stringify(normalized.imageLongPressMenuEnabled))
     values.set('reader.doubleTapIntervalMs', JSON.stringify(normalized.doubleTapIntervalMs))
     values.set('reader.autoPageSeconds', JSON.stringify(normalized.autoPageSeconds))
     values.set('reader.preloadPages', JSON.stringify(normalized.preloadPages))
@@ -1814,6 +1825,10 @@ export class ReaderPreferencesStore {
 
   async saveDoubleTapZoomEnabled(enabled: boolean): Promise<ReaderPreferences> {
     return this.mutatePreferences((next: ReaderPreferences): void => { next.doubleTapZoomEnabled = enabled })
+  }
+
+  async saveImageLongPressMenuEnabled(enabled: boolean): Promise<ReaderPreferences> {
+    return this.mutatePreferences((next: ReaderPreferences): void => { next.imageLongPressMenuEnabled = enabled })
   }
 
   async saveDoubleTapIntervalMs(interval: number): Promise<ReaderPreferences> {

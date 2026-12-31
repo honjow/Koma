@@ -401,6 +401,8 @@ function createSettingsSections(): SettingsSection[] {
           leadingIcon: $r('sys.symbol.magnifyingglass') },
         { key: 'reader-double-tap-interval', titleKey: 'reader_double_tap_interval_title', detailKey: 'reader_double_tap_interval_detail',
           leadingIcon: $r('sys.symbol.timer') },
+        { key: 'reader-image-long-press-menu', titleKey: 'reader_image_long_press_menu_title',
+          detailKey: 'reader_image_long_press_menu_detail', leadingIcon: $r('sys.symbol.picture') },
         { key: 'reader-auto-page', titleKey: 'reader_auto_page_title', detailKey: 'reader_auto_page_detail',
           leadingIcon: $r('sys.symbol.clock') },
         { key: 'reader-preload-pages', titleKey: 'reader_preload_pages_title', detailKey: '',
@@ -877,6 +879,7 @@ export struct SettingsPage {
   @Local private readerFullscreen: boolean = true
   @Local private readerPageTurnAnimation: boolean = true
   @Local private readerDoubleTapZoomEnabled: boolean = true
+  @Local private readerImageLongPressMenuEnabled: boolean = true
   @Local private readerDoubleTapIntervalMs: number = DEFAULT_READER_PREFERENCES.doubleTapIntervalMs
   @Local private readerAutoPageSeconds: number = DEFAULT_READER_PREFERENCES.autoPageSeconds
   @Local private readerPreloadPages: number = DEFAULT_READER_PREFERENCES.preloadPages
@@ -1069,6 +1072,7 @@ export struct SettingsPage {
       return this.readerPageTurnAnimation ? this.t('common_on') : this.t('common_off')
     }
     if (row.key === 'reader-double-tap-zoom') return this.readerDoubleTapZoomEnabled ? this.t('common_on') : this.t('common_off')
+    if (row.key === 'reader-image-long-press-menu') return this.readerImageLongPressMenuEnabled ? this.t('common_on') : this.t('common_off')
     if (row.key === 'reader-double-tap-interval') return `${this.readerDoubleTapIntervalMs} ms`
     if (row.key === 'reader-auto-page') {
       return `${this.readerAutoPageSeconds}s`
@@ -1253,7 +1257,8 @@ export struct SettingsPage {
           READER_INDICATOR_OPTIONS.map((option: ReaderIndicatorOption): string => option.rowKey)) },
         { key: 'reader-images', titleKey: 'settings_reader_group_image_enhancement', rows: this.rowsByKeys(['image-plugins', 'reader-trim-margins', 'reader-crop-strength', 'reader-images', 'reader-super-resolution', 'reader-super-resolution-model', 'reader-super-resolution-max-height', 'reader-super-resolution-input-percent', 'enhancement-models']) },
         { key: 'reader-operation', titleKey: 'settings_reader_group_navigation', rows: this.rowsByKeys([
-          'reader-tap-zone-preset', 'reader-tap-zone-invert', 'reader-double-tap-zoom', 'reader-double-tap-interval', 'reader-auto-page', 'reader-eye-gaze-page-turn', 'reader-volume-key-navigation', 'reader-volume-key-behavior', 'reader-smart-key']) },
+          'reader-tap-zone-preset', 'reader-tap-zone-invert', 'reader-double-tap-zoom', 'reader-double-tap-interval',
+          'reader-image-long-press-menu', 'reader-auto-page', 'reader-eye-gaze-page-turn', 'reader-volume-key-navigation', 'reader-volume-key-behavior', 'reader-smart-key']) },
         { key: 'reader-loading', titleKey: 'settings_reader_group_loading', rows: this.rowsByKeys(['reader-preload-pages', 'reader-preload-wifi-only']) },
         { key: 'reader-defaults', titleKey: 'settings_reader_group_defaults', rows: this.rowsByKeys(['reader-reset-defaults']) },
       ]
@@ -1620,6 +1625,7 @@ export struct SettingsPage {
     this.readerFullscreen = preferences.fullscreen
     this.readerPageTurnAnimation = preferences.pageTurnAnimation
     this.readerDoubleTapZoomEnabled = preferences.doubleTapZoomEnabled
+    this.readerImageLongPressMenuEnabled = preferences.imageLongPressMenuEnabled
     this.readerDoubleTapIntervalMs = preferences.doubleTapIntervalMs
     this.readerAutoPageSeconds = preferences.autoPageSeconds
     this.readerPreloadPages = preferences.preloadPages
@@ -2040,6 +2046,13 @@ export struct SettingsPage {
     this.readerDoubleTapZoomEnabled = enabled
     void this.preferencesStore().saveDoubleTapZoomEnabled(enabled).catch((error: Error) => {
       DiagnosticLogger.warn('settings_page', 'save_reader_double_tap_zoom_failed', safeSettingsErrorCode(error))
+    })
+  }
+
+  private saveReaderImageLongPressMenuEnabled(enabled: boolean): void {
+    this.readerImageLongPressMenuEnabled = enabled
+    void this.preferencesStore().saveImageLongPressMenuEnabled(enabled).catch((error: Error) => {
+      DiagnosticLogger.warn('settings_page', 'save_reader_image_long_press_menu_failed', safeSettingsErrorCode(error))
     })
   }
 
@@ -2781,6 +2794,7 @@ export struct SettingsPage {
       row.key === 'reader-fullscreen' ||
       row.key === 'reader-page-animation' ||
       row.key === 'reader-double-tap-zoom' ||
+      row.key === 'reader-image-long-press-menu' ||
       row.key === 'reader-preload-wifi-only' ||
       row.key === 'reader-keep-screen-awake' ||
       row.key === 'reader-volume-key-navigation' ||
@@ -2840,6 +2854,7 @@ export struct SettingsPage {
       return this.readerPageTurnAnimation
     }
     if (row.key === 'reader-double-tap-zoom') return this.readerDoubleTapZoomEnabled
+    if (row.key === 'reader-image-long-press-menu') return this.readerImageLongPressMenuEnabled
     if (row.key === 'reader-preload-wifi-only') return this.readerPreloadWifiOnly
     return false
   }
@@ -2934,6 +2949,8 @@ export struct SettingsPage {
       this.saveReaderPageTurnAnimation(value)
     } else if (row.key === 'reader-double-tap-zoom') {
       this.saveReaderDoubleTapZoomEnabled(value)
+    } else if (row.key === 'reader-image-long-press-menu') {
+      this.saveReaderImageLongPressMenuEnabled(value)
     }
   }
 
@@ -3441,7 +3458,7 @@ export struct SettingsPage {
         subtitle: row.key === 'download-notifications' && this.downloadNotificationsEnabled && this.downloadNotificationStatus === 'disabled'
           ? s('settings_download_notification_system_hint') :
           row.key === 'download-notifications' ? s('settings_row_download_notifications_detail') :
-          row.key === 'source-auto-health' ||
+          row.key === 'reader-image-long-press-menu' || row.key === 'source-auto-health' ||
           row.key === 'continuation-enabled' || row.key === 'continuation-auto-install-source' ||
           row.key === 'library-chapter-count' ||
           row.key === 'library-uncategorized' || row.key === 'library-independent-private-shelf' ? this.rowBaseDetail(row) :
