@@ -1,4 +1,4 @@
-import { ReaderImageEffects } from '@reader-kit/ui'
+import { applyReaderPaperTone, ReaderImageEffects } from '@reader-kit/ui'
 import { READER_PAPER_TEXTURE_MAX_STRENGTH, ReaderDisplaySettings, readerDisplayDimOpacity } from '../model/ReaderDisplaySettings'
 import { READER_PAPER_TEXTURES } from '../model/ReaderPaperTextures'
 
@@ -18,17 +18,7 @@ export function komaReaderImageEffects(settings: ReaderDisplaySettings, hdrAvail
   const strength = settings.paperTextureStrength / READER_PAPER_TEXTURE_MAX_STRENGTH
   effects.paperTexture = paper?.texture
   effects.paperTextureOpacity = strength
-  if (paper?.tone !== undefined && strength > 0) {
-    // Multiplying each channel makes white read as paper without adding light to ink.
-    const red = 1 - strength * (1 - paper.tone[0] / 255)
-    const green = 1 - strength * (1 - paper.tone[1] / 255)
-    const blue = 1 - strength * (1 - paper.tone[2] / 255)
-    effects.paperColorFilter = new ColorFilter([
-      red, 0, 0, 0, 0,
-      0, green, 0, 0, 0,
-      0, 0, blue, 0, 0,
-      0, 0, 0, 1, 0,
-    ])
-  }
+  // Match the canvas and page tone. The same zero strength also disables per-image fibers.
+  applyReaderPaperTone(effects, paper?.tone, strength)
   return effects
 }
