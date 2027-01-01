@@ -1,0 +1,276 @@
+{
+  "settingsVersion": 2,
+  "settings": [
+    {
+      "id": "main",
+      "kind": "section",
+      "label": "阅读",
+      "children": [
+        "caption",
+        "custom",
+        "topics",
+        "display",
+        "filters"
+      ]
+    },
+    {
+      "id": "caption",
+      "kind": "string",
+      "label": "页脚",
+      "default": "灯塔",
+      "validation": {
+        "kind": "non_blank",
+        "message": "请输入页脚"
+      }
+    },
+    {
+      "id": "custom",
+      "kind": "boolean",
+      "label": "自定义显示",
+      "default": true
+    },
+    {
+      "id": "topics",
+      "kind": "multiselect",
+      "label": "内容",
+      "options": [
+        {
+          "id": "sea",
+          "label": "海边"
+        },
+        {
+          "id": "town",
+          "label": "小镇"
+        }
+      ],
+      "default": [
+        "sea"
+      ]
+    },
+    {
+      "id": "display",
+      "kind": "subpage",
+      "label": "版式",
+      "children": [
+        "scale",
+        "spacing",
+        "lines",
+        "mode",
+        "explain"
+      ],
+      "visibleWhen": {
+        "settingId": "custom",
+        "equals": true
+      },
+      "recomputeOnChange": [
+        "topics"
+      ]
+    },
+    {
+      "id": "scale",
+      "kind": "slider",
+      "label": "字号",
+      "minValue": 12,
+      "maxValue": 30,
+      "step": 2,
+      "unit": "pt",
+      "default": 16
+    },
+    {
+      "id": "spacing",
+      "kind": "stepper",
+      "label": "行距",
+      "minValue": 1,
+      "maxValue": 3,
+      "step": 0.25,
+      "unit": "倍",
+      "default": 1.5
+    },
+    {
+      "id": "lines",
+      "kind": "number",
+      "label": "预读行数",
+      "minValue": 0,
+      "maxValue": 20,
+      "step": 2,
+      "unit": "行",
+      "default": 6
+    },
+    {
+      "id": "mode",
+      "kind": "select",
+      "label": "排版",
+      "options": [
+        {
+          "id": "auto",
+          "label": "自动"
+        },
+        {
+          "id": "book",
+          "label": "书页"
+        }
+      ],
+      "default": "auto"
+    },
+    {
+      "id": "explain",
+      "kind": "notice",
+      "label": "书页模式",
+      "description": "按页显示正文",
+      "visibleWhen": {
+        "settingId": "mode",
+        "values": [
+          "book"
+        ]
+      }
+    },
+    {
+      "id": "filters",
+      "kind": "subpage",
+      "label": "偏好",
+      "children": [
+        "groups",
+        "words",
+        "order",
+        "syncHint"
+      ]
+    },
+    {
+      "id": "groups",
+      "kind": "token_list",
+      "label": "分组",
+      "storageFormat": "array",
+      "itemValidator": "identifier",
+      "caseSensitive": false,
+      "default": [
+        "East"
+      ],
+      "options": [
+        {
+          "id": "East",
+          "displayLabel": "东岸"
+        }
+      ],
+      "description": "打开一次作品详情后可选用目录建议"
+    },
+    {
+      "id": "words",
+      "kind": "token_list",
+      "label": "关键词",
+      "storageFormat": "delimited_string",
+      "delimiter": ",",
+      "itemValidator": "text",
+      "caseSensitive": true,
+      "default": "海风,船"
+    },
+    {
+      "id": "order",
+      "kind": "priority_list",
+      "label": "优先顺序",
+      "options": [
+        {
+          "id": "coast",
+          "label": "海岸"
+        },
+        {
+          "id": "harbor",
+          "label": "港湾"
+        },
+        {
+          "id": "island",
+          "label": "小岛"
+        }
+      ],
+      "default": [
+        "p1:+coast",
+        "p1:-harbor",
+        "p1:+island"
+      ]
+    },
+    {
+      "id": "syncHint",
+      "kind": "status_card",
+      "label": "海边内容已选",
+      "description": "建议只在点选后加入草稿",
+      "visibleWhen": {
+        "settingId": "topics",
+        "contains": "sea"
+      },
+      "recomputeOnChange": [
+        "groups"
+      ]
+    },
+    {
+      "id": "service",
+      "kind": "section",
+      "label": "连接",
+      "children": [
+        "endpoint",
+        "headers",
+        "demoAccount",
+        "member",
+        "legacy",
+        "note"
+      ]
+    },
+    {
+      "id": "endpoint",
+      "kind": "url",
+      "label": "服务地址",
+      "options": [
+        {
+          "id": "https://example.invalid/sea",
+          "label": "海边"
+        },
+        {
+          "id": "https://example.invalid/town",
+          "label": "小镇"
+        }
+      ],
+      "default": "https://example.invalid/sea"
+    },
+    {
+      "id": "headers",
+      "kind": "key_value_list",
+      "label": "公开请求头",
+      "default": [
+        "k1:accept-language=zh"
+      ],
+      "enabledWhen": {
+        "settingId": "topics",
+        "contains": "sea"
+      },
+      "disabledReason": "请先选择海边"
+    },
+    {
+      "id": "demoAccount",
+      "kind": "boolean",
+      "label": "模拟已登录",
+      "default": false,
+      "description": "保存并重新打开后生效，无需真实账号"
+    },
+    {
+      "id": "member",
+      "kind": "boolean",
+      "label": "会员标注",
+      "default": false,
+      "enabledWhen": {
+        "authenticated": true
+      },
+      "disabledReason": "请先启用模拟登录并保存"
+    },
+    {
+      "id": "legacy",
+      "kind": "boolean",
+      "label": "使用旧编辑器",
+      "default": false,
+      "description": "保存后重开，在偏好中输入旧关键词，在版式中输入旧字号，再关闭此项并保存"
+    },
+    {
+      "id": "note",
+      "kind": "notice",
+      "label": "离线演示",
+      "description": "不会发出网络请求，请勿输入真实登录信息"
+    }
+  ]
+}

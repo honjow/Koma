@@ -1,3 +1,5 @@
+import { sameSetting } from './SourceSettingsV2'
+import type { SettingsFieldDescriptor } from '../model/SettingsFormFields'
 import { sha256Hex } from '../Sha256'
 import { util } from '@kit.ArkTS'
 import { SourceSettingsRecord } from './SourceSettingsStore'
@@ -29,4 +31,10 @@ export function sourcePagePlanFingerprint(values: SourceSettingsRecord, packageI
     console.warn('[Source] page_plan_digest_failed')
     throw error as Error
   }
+}
+
+/** Compare ordered raw values. Display labels, suggestions and language are not edits. */
+export function sourceFieldChanged(field: SettingsFieldDescriptor, initial: SourceSettingsRecord,
+  draft: SourceSettingsRecord): boolean {
+  return !sameSetting(initial[field.id], draft[field.id])
 }

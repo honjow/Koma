@@ -52,7 +52,12 @@ export class SourceSettingObservationStore {
     this.allSourcesLoaded = false
     this.readFailed = false
     this.revisions.clear()
+    this.suggestions.clear()
   }
+
+  // V2 candidates are advisory and ephemeral. Existing ABI observations alone
+  // retain their original RDB and backup semantics.
+  private suggestions: Map<string, SourceSettingObservations> = new Map<string, SourceSettingObservations>()
 
   tokenForSource(sourceId: string): string {
     return `${this.scope}:${this.revisions.get(sourceId) ?? 0}`
@@ -128,7 +133,8 @@ export class SourceSettingObservationStore {
 
   snapshotForSource(sourceId: string): SourceSettingObservations {
     const values: SourceSettingObservations = this.document?.[sourceId] ?? {}
-    return checkedSourceSettingObservations(values)
+    const local = this.suggestions.get(sourceId)
+    return checkedSourceSettingObservations(local === undefined ? values : mergedSourceSettingObservations(values, local))
   }
 
   loadForSource(sourceId: string): Promise<SourceSettingObservations> {
@@ -138,12 +144,17 @@ export class SourceSettingObservationStore {
     })
   }
 
-  observe(sourceId: string, values: Object, token: string, isCurrent: () => boolean): Promise<void> {
+  observe(sourceId: string, values: Object, token: string, isCurrent: () => boolean, localOnly: boolean = false): Promise<void> {
     const incoming = checkedSourceSettingObservations(values)
     const current = (): boolean => this.path.length > 0 && !this.removing.has(sourceId) &&
       !BackupRestoreActivity.isRestoring() && token === this.tokenForSource(sourceId) && isCurrent()
     return this.enqueue(async (): Promise<void> => {
       if (!current()) return
+      if (localOnly) {
+        if (!this.suggestions.has(sourceId) && this.suggestions.size >= 256) return
+        this.suggestions.set(sourceId, mergedSourceSettingObservations(this.suggestions.get(sourceId) ?? {}, incoming))
+        return
+      }
       await BackupRestoreActivity.runWrite(async (): Promise<void> => {
         const document = await this.readSourceDocument(sourceId)
         if (!current()) return
@@ -186,7 +197,9 @@ export class SourceSettingObservationStore {
         Object.keys(original).forEach((id: string): void => { if (id !== sourceId) next[id] = original[id] })
         if (original[sourceId] !== undefined) await this.writeDocument(next, sourceId)
         try {
-          return await mutation()
+          const result = await mutation()
+          this.suggestions.delete(sourceId)
+          return result
         } catch (error) {
           if (original[sourceId] !== undefined) await this.writeDocument(original, sourceId)
           throw error as Error

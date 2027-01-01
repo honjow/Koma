@@ -10,7 +10,7 @@ function load(file, imports = {}) {
   const js = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
-  new Function('exports', 'require', js)(exports, name => imports[name] ?? {})
+  new Function('exports', 'require', js)(exports, name => name === './SourceSettingsV2' ? load('sourceRuntime/SourceSettingsV2.ets') : imports[name] ?? {})
   return exports
 }
 function fixture() {
@@ -46,6 +46,10 @@ test('real owner unions public candidates per source, keeps cold copies and publ
   const f = fixture()
   try {
     const token = f.store.tokenForSource('source.A')
+    await f.store.observe('source.C', groups(['suggestion']), f.store.tokenForSource('source.C'), () => true, true)
+    assert.deepEqual(await f.store.loadForSource('source.C'), groups(['suggestion']))
+    assert.equal((await f.store.exportAll())['source.C'], undefined)
+    assert.deepEqual(f.values.checkedSourceSettingObservations(groups(['North', 'sessionid=example'])), groups(['North']))
     await Promise.all([
       f.store.observe('source.A', groups([' Alpha ', '乙组']), token, () => true),
       f.store.observe('source.A', groups(['乙组', 'Beta']), token, () => true),

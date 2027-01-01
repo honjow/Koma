@@ -522,16 +522,23 @@ function registeredSourceResponse(
 ): SourceRuntimeServiceRunRequestByIdSummary {
   const operation = admission.operation ?? ''
   const responseOk = sourceRuntimeRequestResponseOk(operation, response)
+  // The package controls the error JSON. Never copy arbitrary settings text
+  // into diagnostics, including error codes disguised as credential strings.
+  let reason = responseReasonCode(response) ?? 'operation_response_mismatch'
+  if (operation === 'get_settings' && !['unsupported_operation', 'unsupported', 'not_implemented',
+    'not_supported', 'source_settings_invalid_schema', 'source_settings_export_missing'].includes(reason)) {
+    reason = 'operation_response_mismatch'
+  }
   if (responseOk) {
     DiagnosticLogger.info('source', operation, 'completed=true source=' + sourceId)
   } else {
-    DiagnosticLogger.warn('source', operation, 'source=' + sourceId + ' reason=' + (responseReasonCode(response) ?? 'operation_response_mismatch'))
+    DiagnosticLogger.warn('source', operation, 'source=' + sourceId + ' reason=' + reason)
   }
   return {
     ok: responseOk,
     sourceId,
     operation,
-    reasonCode: responseOk ? undefined : (responseReasonCode(response) ?? 'operation_response_mismatch'),
+    reasonCode: responseOk ? undefined : reason,
     sourceCount: admission.sourceCount,
     response,
     responseOk,
@@ -556,7 +563,10 @@ export function runRegisteredSourceRequestById(
     const result = registeredSourceResponse(admission, admission.entry.sourceId, response)
     trace.finish(result.ok ? 'completed' : 'failed', 'operation=' + admission.operation + ' reason=' + (result.reasonCode ?? 'none'))
     return result
-  } catch (error) { trace.fail(error as Error); throw error as Error }
+  } catch (error) {
+    trace.fail(admission.operation === 'get_settings' ? new Error('source_settings_invalid_schema') : error as Error)
+    throw error as Error
+  }
 }
 
 /** Run already validated package bytes without publishing a temporary registry entry. */
@@ -604,7 +614,7 @@ export async function runRegisteredSourceRequestByIdAsync(
     trace.finish(result.ok ? 'completed' : 'failed', 'operation=' + admission.operation + ' reason=' + (result.reasonCode ?? 'none'))
     return result
   } catch (_error) {
-    trace.fail(_error as Error)
+    trace.fail(admission.operation === 'get_settings' ? new Error('source_settings_invalid_schema') : _error as Error)
     DiagnosticLogger.warn('source', admission.operation ?? 'request', 'reason=source_worker_failed')
     return { ok: false, sourceId, operation: admission.operation, sourceCount: admission.sourceCount,
       reasonCode: 'source_worker_failed', responseOk: false, attemptedWamrExecution: true }

@@ -128,7 +128,9 @@ async function seed(env, tag, active = false, keepServers = false) {
     packs: [], disabled: old, manifestHashes: { fixture: 'a'.repeat(64) } }],
     installations: [{ origin: url, name: tag, packs: [], plugins: [], disabledRules: ['hidden'],
       pluginSettings: { one: { channels: ['blue', tag], threshold: 2 } } }] })
-  ports.SourceSettingsStore.appSourceSettingsStore.importAll({ fixture: { language: tag, columns: 3 } })
+  ports.SourceSettingsStore.appSourceSettingsStore.importAll({ fixture: { language: tag, columns: 3,
+    priority: ['p1:-later', 'p1:+unknown'], headers: ['k1:accept=text/plain'], legacy: 'one,,two', future: ['x', 'y'],
+    signatureLink: 'https://example.invalid?signature=example', unsafe: ['k1:cookie=example'] } })
   ports.SourceFilterPreferencesStore.appSourceFilterPreferencesStore.importAll({
     fixture: { search: { genres: ['adventure', tag] }, browse: { completed: true } },
   })
@@ -311,6 +313,15 @@ function checkRestoredBookmarks(env) {
 function checkSource(snapshot, encrypted) {
   const { tables, sensitive, ai, orders } = snapshot
   checkBookmarkExport(encrypted)
+  const saved = encrypted.sourceSettings.fixture
+  assert.deepEqual(saved.priority, ['p1:-later', 'p1:+unknown'])
+  assert.deepEqual(saved.headers, ['k1:accept=text/plain'])
+  assert.deepEqual(saved.future, ['x', 'y'])
+  assert.equal(saved.legacy, 'one,,two')
+  assert.equal(saved.unsafe, undefined)
+  assert.equal(saved.signatureLink, undefined)
+  assert.equal(policy.sourceSettings.observations, 'legacy-only')
+  assert.ok(encrypted.sourceSettingObservations.fixture.genres.includes('adventure'))
   assert.equal(tables.work_footprints_local[0].source_id, '')
   assert.equal(tables.work_footprints_local[0].shareable, 0)
   assert.ok(encrypted.footprints.some(row => row.sourceId === '' && row.localOnly === true))

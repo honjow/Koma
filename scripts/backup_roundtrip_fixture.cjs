@@ -157,7 +157,7 @@ function environment(dir, settings) {
     DeviceSyncWebDav: { canonicalSyncDirectory: v => new URL(v).href },
     DeviceSyncWire: { syncUtf8: s => Buffer.from(s), syncDigest: v => crypto.createHash('sha256').update(v).digest('hex') },
   }
-  const names = new Set(('DiagnosticsRedactor BackupSensitiveData BackupUndo KomaTranslationSettings KomaTranslationLlmSource LlmSourceProfile ' +
+  const names = new Set(('SourceSettingsV2 DiagnosticsRedactor BackupSensitiveData BackupUndo KomaTranslationSettings KomaTranslationLlmSource LlmSourceProfile ' +
     'LlmSourceProfileCodec LlmSourceProfileContract LlmProviderPresets OpenAiEndpoint LlmModelRoutes CodexOAuth ' +
     'CodexOAuthTokenCodec KoharuServerEndpoint SecureRandom Sha256 TextAiSettings ChapterOrderSettings TrackerModels ' +
     'SourceWebToken JwtExpiry SourceWebSessionStore SourcePrivateSessionHost DeviceSyncRuntime DeviceSyncStorage DeviceSyncFacts BackupSelection ' +

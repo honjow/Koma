@@ -203,7 +203,8 @@ async function fetchSourceChapterList(
       try {
         void appSourceSettingObservationStore.observe(entry.sourceId, response.data.settingObservations,
           observationToken, (): boolean => current() && entry.enabled &&
-            appSourceRuntimeRegistry.lookup(entry.sourceId).entry === entry).catch((): void => {
+            appSourceRuntimeRegistry.lookup(entry.sourceId).entry === entry,
+          entry.optionalHostFeatures?.includes('source_settings_v2') || entry.requiredHostFeatures?.includes('source_settings_v2')).catch((): void => {
           DiagnosticLogger.warn('source_settings', 'observations_not_saved', 'reason=source_setting_observations_write_failed')
         })
       } catch (_error) {

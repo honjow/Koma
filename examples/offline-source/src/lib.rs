@@ -21,6 +21,9 @@ fn book() -> Value {
            "description":"海边的一天。", "contentRating":"safe"})
 }
 
+#[cfg(feature = "capabilities-v2")]
+mod settings;
+
 fn run(op: &str, req: &Value) -> Result<Value, &'static str> {
     let args = &req["args"];
     let end = json!({"hasMore":false, "nextCursor":null});
@@ -29,9 +32,17 @@ fn run(op: &str, req: &Value) -> Result<Value, &'static str> {
             .as_array()
             .is_some_and(|features| features.iter().any(|v| v == feature))
     };
+    #[cfg(feature = "capabilities-v2")]
+    if let Some(data) = settings::response(op, req, supports("source_settings_v2")) {
+        return Ok(data);
+    }
     match op {
         "source_info" => {
             let mut info: Value = serde_json::from_str(include_str!("../manifest.json")).unwrap();
+            #[cfg(feature = "capabilities-v2")]
+            for (key, value) in settings::manifest().as_object().unwrap() {
+                info[key] = value.clone();
+            }
             info["language"] = info["lang"].take();
             info["apiVersion"] = json!("0.2");
             info.as_object_mut().unwrap().retain(|k, _| {
@@ -42,7 +53,7 @@ fn run(op: &str, req: &Value) -> Result<Value, &'static str> {
             });
             Ok(json!({"sourceInfo":info, "capabilities":{
                 "listings":true,"mangaList":true,"search":true,"mangaDetail":true,
-                "chapters":true,"pages":true,"filters":false,"settings":false,
+                "chapters":true,"pages":true,"filters":false,"settings":cfg!(feature = "capabilities-v2"),
                 "home":false,"imageRequest":false}}))
         }
         "get_listings" => {
@@ -75,6 +86,10 @@ fn run(op: &str, req: &Value) -> Result<Value, &'static str> {
                     row
                 })
                 .collect();
+            #[cfg(feature = "capabilities-v2")]
+            if supports("source_setting_observations_v1") && supports("source_settings_v2") {
+                return Ok(json!({"items":rows,"page":end,"settingObservations":{"groups":["Harbor","Coast","North"]}}));
+            }
             Ok(json!({"items":rows,"page":end}))
         }
         "get_pages" => {
@@ -85,6 +100,8 @@ fn run(op: &str, req: &Value) -> Result<Value, &'static str> {
             if !supports("text_page_image_v1") {
                 return Err("host_feature_required");
             }
+            #[cfg(feature = "capabilities-v2")]
+            let line = settings::page(req, line);
             Ok(
                 json!({"pages":[{"id":format!("{id}:1"),"index":0,"image":{"kind":"text",
                 "text":{"template":"webtoon-author-notes","heading":title,"paragraphs":[line]}}}]}),
@@ -166,3 +183,9 @@ export!(koma_source_get_filters, "get_filters");
 export!(koma_source_get_settings, "get_settings");
 export!(koma_source_get_home, "get_home");
 export!(koma_source_get_image_request, "get_image_request");
+#[cfg(feature = "capabilities-v2")]
+export!(koma_source_get_authentication, "get_authentication");
+#[cfg(feature = "capabilities-v2")]
+export!(koma_source_authenticate, "authenticate");
+#[cfg(feature = "capabilities-v2")]
+export!(koma_source_logout, "logout");

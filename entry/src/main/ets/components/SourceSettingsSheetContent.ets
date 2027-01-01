@@ -1,14 +1,25 @@
+import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit'
+import { KomaModalNavigation, KomaModalNavigationScaffold } from './KomaModalNavigation'
+import { KomaModalContent, komaModalCloseAction, komaModalTitleBarOptions } from './KomaModalScaffold'
+import { SourceSettingsEditor, SourceSettingsFooter } from './SourceSettingsEditor'
+import { KomaEmptyState } from './ui/KomaEmptyState'
+import { controlFeedback } from './ui/KomaChangingText'
+import { dismissInputOnDrag, FormInputFocus } from '../state/ScrollInputFocus'
+import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
+import { sourceFieldChanged } from '../sourceRuntime/SourceSettingsIdentity'
+import { sourceSettingSummaries, sourceSettingsDraft, sameSetting, copySetting, formChildren, priorityReset, priorityRows, settingCondition, settingInput, tokensFor,
+  validRichValue } from '../sourceRuntime/SourceSettingsV2'
 import { komaToastOptions, komaAlertOptions } from '../theme/KomaPopupOptions'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { sourceDisplayName } from '../sourceRuntime/SourceRuntimeAppRegistry'
-import { SourceAuthenticationRequest } from '../sourceRuntime/SourceAuthenticationService'
+import { SourceAuthenticationRequest, SourceAuthenticationService } from '../sourceRuntime/SourceAuthenticationService'
 import { SourceSettingDescriptor, SourceSettingOption, SourceSettingValue, SourceSettingsRecord,
   appSourceSettingsStore, sourceSettingIsVisible, sourceSettingValidationError } from '../sourceRuntime/SourceSettingsStore'
 import { KomaModalScaffold } from './KomaModalScaffold'
 import { SourceAuthenticationSheetHost } from './SourceAuthenticationSheetHost'
 import { ConciseListRow } from './ui/ConciseListRow'
-import { GroupedListSection, ListDivider } from './ui/GroupedListSection'
+import { GroupedListSection, ListDivider, SectionHeader } from './ui/GroupedListSection'
 import { KomaActionButton } from './ui/KomaActionButton'
 import { SettingsFieldRow } from './ui/SettingsFieldRow'
 import { NativeSourceRuntime } from '../sourceRuntime/NativeSourceRuntime'
@@ -21,20 +32,23 @@ import { loadSourceSettingsDescriptorsAsync, sourceSettingsDescriptorsCurrent,
 function t(name: string): string { return AppStrings.get(name) }
 function tf(name: string, ...args: Array<string | number>): string { return AppStrings.format(name, ...args) }
 
-export function sourceSettingsDraft(descriptors: SourceSettingDescriptor[], saved: SourceSettingsRecord): SourceSettingsRecord {
-  const draft: SourceSettingsRecord = {}
-  descriptors.forEach((descriptor: SourceSettingDescriptor) => {
-    if (!descriptor.supported || descriptor.sensitive) return
-    const value = saved[descriptor.id]
-    if (value !== undefined) draft[descriptor.id] = value
-    else if (descriptor.defaultValue !== undefined) draft[descriptor.id] = descriptor.defaultValue
-  })
-  return draft
+export { sourceSettingsDraft } from '../sourceRuntime/SourceSettingsV2'
+
+interface SettingsGroup {
+  id: string
+  heading?: SourceSettingDescriptor
+  fields: SourceSettingDescriptor[]
 }
 
 /** The same form is used by the manager and the current source route. */
 @ComponentV2
 export struct SourceSettingsSheetContent {
+  @Require @Param navigation: KomaModalNavigation
+  @Provider('koma.formInputFocus') private focus: FormInputFocus = new FormInputFocus()
+  @Local private layout: LayoutSafeAreaState = connectLayoutSafeArea()
+  @Local private authenticated: boolean = false
+  private status?: SourceAuthenticationService = undefined
+  private revision?: string = undefined
   @Param settingsSourceId: string = ''
   @Param settingsSourceName: string = ''
   @Param settingDescriptors: SourceSettingDescriptor[] = []
@@ -54,7 +68,6 @@ export struct SourceSettingsSheetContent {
   private regexCheckRunning: boolean = false
   private regexCheckFailed: boolean = false
   private regexCheckDescriptor: SourceSettingDescriptor | undefined = undefined
-  private regexCheckValue: string = ''
   private regexValidatedSourceId: string = ''
   private regexValidatedStoreRevision: string = ''
   private mounted: boolean = false
@@ -99,19 +112,43 @@ export struct SourceSettingsSheetContent {
 
   aboutToAppear(): void {
     this.mounted = true
-    this.settingDraft = this.initialDraft
+    this.revision = appSourceSettingsStore.revisionForSource(this.settingsSourceId)
+    this.settingDraft = sourceSettingsDraft(this.displayDescriptors, this.initialDraft)
+    void this.refreshAccount()
     const descriptor = this.displayDescriptors.find((item: SourceSettingDescriptor): boolean =>
       item.supported && !item.sensitive && item.validation?.kind === 'java_regex')
-    if (descriptor !== undefined) this.queueRegexCheck(descriptor, this.settingStringValue(descriptor))
+    if (descriptor !== undefined) this.queueRegexCheck(descriptor)
   }
 
   aboutToDisappear(): void {
     this.mounted = false
+    this.status?.cancel()
     this.textRefreshRevision += 1
     // Do not save a stale draft when native validation finishes after dismissal.
     this.regexCheckToken += 1
-    this.regexCheckValue = ''
     this.regexCheckPending = false
+  }
+
+  private async refreshAccount(): Promise<void> {
+    if (!this.authenticationAvailable || !this.displayDescriptors.some((f: SourceSettingDescriptor): boolean =>
+      f.visibleWhen?.authenticated !== undefined || f.enabledWhen?.authenticated !== undefined)) return
+    this.status?.cancel()
+    const sourceId = this.settingsSourceId
+    let service: SourceAuthenticationService
+    try {
+      service = new SourceAuthenticationService(sourceId, (): boolean =>
+        this.mounted && this.active && this.settingsSourceId === sourceId)
+    } catch (_error) {
+      if (this.mounted && this.active && this.settingsSourceId === sourceId) this.authenticated = false
+      return
+    }
+    this.status = service
+    let value = false
+    try { value = await service.localStatus() } catch (_error) { value = false }
+    // A cancelled lookup can reject after the account page finished a newer login.
+    if (this.mounted && this.active && this.status === service && service.isCurrent()) {
+      this.getUIContext().animateTo(controlFeedback(), (): void => { this.authenticated = value })
+    }
   }
 
   private openAuthentication(): void {
@@ -134,7 +171,7 @@ export struct SourceSettingsSheetContent {
   }
 
   private saveSettings(): void {
-    if (this.settingsSourceId.length === 0 || this.hasInvalidSettings() || this.regexCheckPending) {
+    if (this.active === false || this.settingsSourceId.length === 0 || this.hasInvalidSettings() || this.regexCheckPending) {
       return
     }
     if (this.regexCheckFailed) {
@@ -149,20 +186,33 @@ export struct SourceSettingsSheetContent {
       this.showSettingsToast(t('source_pkg_reason_runtime_response_not_ok'))
       return
     }
-    appSourceSettingsStore.saveForSource(this.settingsSourceId, this.settingDraft, this.displayDescriptors)
+    try {
+      appSourceSettingsStore.saveForSource(this.settingsSourceId, this.settingDraft, this.displayDescriptors,
+        this.initialDraft, this.revision)
+    } catch (_error) {
+      this.showSettingsToast(t('source_form_save_failed'))
+      return
+    }
     this.showSettingsToast(t('source_pkg_settings_saved'))
     this.onSaved(false)
     this.onClose()
   }
 
   private clearSavedSettings(): void {
-    if (this.settingsSourceId.length === 0) {
+    if (this.active === false || this.settingsSourceId.length === 0) {
+      return
+    }
+    try {
+      if (this.revision !== undefined && this.revision !== appSourceSettingsStore.revisionForSource(this.settingsSourceId)) {
+        throw new Error('source_settings_stale')
+      }
+      appSourceSettingsStore.removeSource(this.settingsSourceId)
+    } catch (_error) {
+      this.showSettingsToast(t('source_form_save_failed'))
       return
     }
     this.regexCheckToken += 1
-    this.regexCheckValue = ''
     this.regexCheckPending = false
-    appSourceSettingsStore.removeSource(this.settingsSourceId)
     this.showSettingsToast(t('source_pkg_settings_cleared'))
     this.onSaved(true)
     this.onClose()
@@ -197,62 +247,50 @@ export struct SourceSettingsSheetContent {
       nextDraft[key] = this.settingDraft[key]
     })
     nextDraft[id] = value
-    this.settingDraft = nextDraft
+    if (this.displayDescriptors[0]?.settingsVersion === 2) {
+      this.getUIContext().animateTo(controlFeedback(), (): void => { this.settingDraft = nextDraft })
+    } else this.settingDraft = nextDraft
     const descriptor = this.displayDescriptors.find((item: SourceSettingDescriptor): boolean => item.id === id)
     if (descriptor?.validation?.kind === 'java_regex' && typeof value === 'string') {
-      this.queueRegexCheck(descriptor, value)
+      this.queueRegexCheck(descriptor)
     }
   }
 
-  private queueRegexCheck(descriptor: SourceSettingDescriptor, value: string): void {
+  private queueRegexCheck(descriptor: SourceSettingDescriptor): void {
     this.regexCheckToken += 1
     this.regexCheckDescriptor = descriptor
-    this.regexCheckValue = value
     this.regexCheckFailed = false
-    this.regexCheckPending = value.length > 0
+    this.regexCheckPending = true
     this.regexValidatedSourceId = this.settingsSourceId
     this.regexValidatedStoreRevision = appSourceSettingsStore.revisionForSource(this.settingsSourceId)
-    if (value.length > 0 && !this.regexCheckRunning) this.validateRegexDraft()
+    if (!this.regexCheckRunning) void this.validateRegexDraft()
   }
 
   private async validateRegexDraft(): Promise<void> {
     this.regexCheckRunning = true
     try {
-      while (this.regexCheckValue.length > 0 && this.regexCheckDescriptor !== undefined) {
-        const descriptor = this.regexCheckDescriptor
-        const value = this.regexCheckValue
+      while (this.mounted && this.regexCheckPending) {
         const token = this.regexCheckToken
-        const sourceId = this.settingsSourceId
-        const storeRevision = appSourceSettingsStore.revisionForSource(sourceId)
-        try {
-          const result = await NativeSourceRuntime.javaRegex(value, [])
-          if (token !== this.regexCheckToken) continue
-          if (sourceId !== this.settingsSourceId || storeRevision !== appSourceSettingsStore.revisionForSource(sourceId)) {
-            this.regexCheckFailed = true
-            this.regexCheckPending = false
-            return
-          }
-          this.regexCheckFailed = !result.ok
-          this.regexValidatedSourceId = sourceId
-          this.regexValidatedStoreRevision = storeRevision
-          if (result.ok && !result.data.valid) {
-            const current = this.displayDescriptors.find((item: SourceSettingDescriptor): boolean => item.id === descriptor.id)
-            this.setRegexError(descriptor.id, current?.validation?.message ?? '')
-          }
-        } catch (_error) {
-          if (token !== this.regexCheckToken) continue
-          if (sourceId !== this.settingsSourceId || storeRevision !== appSourceSettingsStore.revisionForSource(sourceId)) {
-            this.regexCheckFailed = true
-            this.regexCheckPending = false
-            return
-          }
-          this.regexCheckFailed = true
+        const errors: Record<string, string> = {}
+        let failed = false
+        for (const field of this.displayDescriptors) {
+          if (!settingInput(field) || field.validation?.kind !== 'java_regex') continue
+          const value = this.settingStringValue(field)
+          if (!value) continue
+          try {
+            const result = await NativeSourceRuntime.javaRegex(value, [])
+            if (token !== this.regexCheckToken) break
+            if (!result.ok) failed = true
+            else if (!result.data.valid) errors[field.id] = field.validation.message
+          } catch (_error) { failed = true }
+          if (failed) break
         }
-        if (token === this.regexCheckToken) { this.regexCheckPending = false; return }
+        if (token !== this.regexCheckToken) continue
+        this.regexErrors = errors
+        this.regexCheckFailed = failed
+        this.regexCheckPending = false
       }
-    } finally {
-      this.regexCheckRunning = false
-    }
+    } finally { this.regexCheckRunning = false }
   }
 
   private setRegexError(id: string, message: string): void {
@@ -270,15 +308,18 @@ export struct SourceSettingsSheetContent {
   }
 
   private settingValidationError(descriptor: SourceSettingDescriptor): string | undefined {
-    if (descriptor.validation?.kind === 'java_regex') return this.regexErrors[descriptor.id]
+    if (descriptor.validation?.kind === 'java_regex' && this.regexErrors[descriptor.id]) return this.regexErrors[descriptor.id]
     const error = sourceSettingValidationError(descriptor, this.settingDraft[descriptor.id])
     if (error === undefined) return undefined
+    if (error === 'source_settings_invalid_value') return t('source_form_invalid')
     return descriptor.validation?.kind === 'uuid_list' ? t('source_pkg_invalid_uuid_list') : error
   }
 
   private hasInvalidSettings(): boolean {
     return this.displayDescriptors.some((descriptor: SourceSettingDescriptor): boolean =>
-      descriptor.supported && !descriptor.sensitive && this.settingValidationError(descriptor) !== undefined)
+      descriptor.supported && !descriptor.sensitive && this.settingValidationError(descriptor) !== undefined &&
+      (descriptor.settingsVersion !== 2 || descriptor.validation !== undefined || descriptor.kind === 'key_value_list' ||
+        sourceFieldChanged(descriptor, this.initialDraft, this.settingDraft)))
   }
 
   @Computed
@@ -305,7 +346,6 @@ export struct SourceSettingsSheetContent {
       onConfirm: () => { this.saveSettings() },
       onClose: () => {
         this.regexCheckToken += 1
-        this.regexCheckValue = ''
         this.regexCheckPending = false
         this.onClose()
       },
@@ -354,11 +394,215 @@ export struct SourceSettingsSheetContent {
     }
   }
 
+  private field(id: string): SourceSettingDescriptor {
+    return this.displayDescriptors.find((field: SourceSettingDescriptor): boolean => field.id === id)!
+  }
+
+  private children(owner?: SourceSettingDescriptor): SourceSettingDescriptor[] {
+    return formChildren(this.displayDescriptors, owner).filter((field: SourceSettingDescriptor): boolean =>
+      sourceSettingIsVisible(field, this.settingDraft, this.authenticated))
+  }
+
+  private groups(owner?: SourceSettingDescriptor): SettingsGroup[] {
+    const result: SettingsGroup[] = []
+    let section: SettingsGroup | undefined = undefined
+    for (const child of this.children(owner)) {
+      if (child.kind === 'section') {
+        result.push(...this.groups(child))
+        section = undefined
+      } else {
+        if (!section) {
+          section = { id: child.id, heading: owner?.kind === 'section' ? owner : undefined, fields: [] }
+          result.push(section)
+        }
+        section.fields.push(child)
+      }
+    }
+    return result
+  }
+
+  private fieldEnabled(field: SourceSettingDescriptor): boolean {
+    if (!settingCondition(field.enabledWhen, this.settingDraft, this.authenticated)) return false
+    const parent = this.displayDescriptors.find((item: SourceSettingDescriptor): boolean =>
+      item.children?.includes(field.id) === true)
+    return parent === undefined || this.fieldEnabled(parent)
+  }
+
+  @Computed
+  private get derivedText(): Record<string, string> {
+    return sourceSettingSummaries(this.displayDescriptors, this.settingDraft)
+  }
+
+  private subtitle(field: SourceSettingDescriptor): string {
+    const text = field.description ?? this.summary(field)
+    const derived = this.derivedText[field.id] ?? ''
+    if (derived.length === 0) return text
+    return text.length ? text + '\n' + derived : derived
+  }
+
+  private summary(field: SourceSettingDescriptor): string {
+    const value = this.settingDraft[field.id]
+    if (field.kind === 'status_card' || field.kind === 'notice') return ''
+    if (field.kind === 'subpage') {
+      return this.children(field).map((child: SourceSettingDescriptor): string => child.label).join(' · ')
+    }
+    if (field.kind === 'token_list') return tokensFor(field, value).join(' · ')
+    if (field.kind === 'priority_list') {
+      return priorityRows(field, value).filter((item: string): boolean => item.startsWith('p1:+'))
+        .map((item: string): string => field.options?.find((option: SourceSettingOption): boolean =>
+          option.id === item.slice(4))?.label ?? item.slice(4)).join(' · ')
+    }
+    return Array.isArray(value) ? value.map((item: string): string => item.slice(3).split('=')[0]).join(' · ') : ''
+  }
+
+  private resetField(field: SourceSettingDescriptor): void {
+    if (field.defaultValue === undefined || !this.fieldEnabled(field)) return
+    const value = field.kind === 'priority_list' ?
+      priorityReset(field, this.settingDraft[field.id]) : copySetting(field.defaultValue)
+    if (value !== undefined) this.updateSettingValue(field.id, value)
+  }
+
+  @Builder
+  private RichRow(field: SourceSettingDescriptor) {
+    Column() {
+      Column() {
+        if (field.kind === 'notice' || field.kind === 'status_card') {
+          ConciseListRow({ title: field.label, subtitle: this.subtitle(field), showChevron: false, wrapTitle: true,
+            subtitleMaxLines: 2147483647 })
+        } else if (['subpage', 'priority_list', 'token_list', 'key_value_list'].includes(field.kind)) {
+          ConciseListRow({ title: field.label, subtitle: this.subtitle(field), wrapTitle: true,
+            showChevron: true, action: (): void => {
+              if (this.active && this.fieldEnabled(field)) this.navigation.stack.pushPath({ name: 'Setting/' + field.id, param: new Scroller() })
+            } })
+        } else {
+          SettingsFieldRow({ descriptor: field, value: this.settingDraft[field.id],
+            errorMessage: this.settingValidationError(field),
+            onChange: (value: SourceSettingValue): void => {
+              if (this.fieldEnabled(field)) this.updateSettingValue(field.id, value)
+            } })
+        }
+      }.width('100%').enabled(this.fieldEnabled(field)).opacity(this.fieldEnabled(field) ? 1 : 0.5)
+      if (!this.fieldEnabled(field) && field.disabledReason) {
+        Text(field.disabledReason).width('100%').fontColor(ThemeConstants.TEXT_SECONDARY)
+          .fontSize(ThemeConstants.FONT_SIZE_META).padding(ThemeConstants.SPACE_SM)
+      }
+      if (settingInput(field) && (sourceFieldChanged(field, this.initialDraft, this.settingDraft) ||
+        !sameSetting(field.defaultValue, this.settingDraft[field.id]))) {
+        Row({ space: ThemeConstants.SPACE_SM }) {
+          if (field.kind === 'priority_list' && priorityReset(field, this.settingDraft[field.id]) === undefined) {
+            Text(t('source_form_order_locked')).fontSize(ThemeConstants.FONT_SIZE_META)
+              .fontColor(ThemeConstants.TEXT_SECONDARY).layoutWeight(1)
+          } else if (!validRichValue(field, this.settingDraft[field.id]) &&
+            !['string', 'url', 'number', 'stepper', 'slider', 'range'].includes(field.kind)) {
+            // SettingsFieldRow already shows inline errors for text and numeric inputs, including invalid sliders.
+            Text(t('source_form_invalid')).fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.DANGER)
+              .layoutWeight(1)
+          } else if (sourceFieldChanged(field, this.initialDraft, this.settingDraft)) {
+            Text(t('source_form_dirty')).fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.BRAND_PRIMARY)
+          }
+          KomaActionButton({ label: t('common_reset'), kind: 'ghost', compact: true,
+            controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT, horizontalPadding: ThemeConstants.SPACE_SM,
+            isEnabled: this.fieldEnabled(field) && (field.kind !== 'priority_list' ||
+              priorityReset(field, this.settingDraft[field.id]) !== undefined),
+            action: (): void => { this.resetField(field) } })
+        }.width('100%').alignItems(VerticalAlign.Center).justifyContent(FlexAlign.End)
+          .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_XS })
+      }
+    }.width('100%')
+  }
+
+  @Builder
+  private FormPage(scroller: Scroller, owner?: SourceSettingDescriptor) {
+    Column() {
+      KomaModalContent({ content: (): void => { this.FormScroll(scroller, owner) } }).layoutWeight(1)
+      if (owner === undefined) {
+        SourceSettingsFooter() {
+          KomaActionButton({ label: t('source_pkg_save_settings'), kind: 'primary', fullWidth: true,
+            isEnabled: !this.hasInvalidSettings() && !this.regexCheckPending, action: (): void => { this.saveSettings() } })
+        }
+      }
+    }.width('100%').height('100%')
+  }
+
+  @Builder
+  private FormScroll(scroller: Scroller, owner?: SourceSettingDescriptor) {
+    Scroll(scroller) {
+      Column({ space: ThemeConstants.SPACE_MD }) {
+        if (owner === undefined && this.authenticationAvailable) {
+          GroupedListSection({ inModal: true }) {
+            ConciseListRow({ title: t('source_account_settings'), leadingIcon: $r('sys.symbol.person'),
+              action: (): void => { this.openAuthentication() } })
+          }
+        }
+        if (!this.groups(owner).length) {
+          KomaEmptyState({ title: t('source_pkg_no_settings') })
+        }
+        ForEach(this.groups(owner), (group: SettingsGroup) => {
+          Column({ space: ThemeConstants.SPACE_XS }) {
+            if (group.heading !== undefined) {
+              SectionHeader({ title: group.heading.label, subtitle: group.heading.description })
+            }
+            GroupedListSection({ inModal: true, inset: ThemeConstants.SPACE_SM }) {
+              ForEach(group.fields, (field: SourceSettingDescriptor, index: number) => {
+                this.RichRow(this.field(field.id))
+                if (index < group.fields.length - 1) { ListDivider() }
+              }, (field: SourceSettingDescriptor): string => field.id)
+            }
+          }.width('100%')
+        }, (group: SettingsGroup): string => group.id + '/' + group.fields.map((item: SourceSettingDescriptor): string =>
+          item.id).join('/') + '/' + this.languageState.revision)
+        if (owner === undefined) {
+          KomaActionButton({ label: t('source_pkg_clear_settings'), kind: 'ghost', fullWidth: true,
+            accentColor: ThemeConstants.DANGER, action: (): void => { this.confirmClearSavedSettings() } })
+        }
+      }.width('100%').padding({ top: ThemeConstants.SPACE_MD,
+        bottom: owner === undefined ? ThemeConstants.SPACE_LG : this.layout.bottomAvoidHeight + ThemeConstants.SPACE_MD })
+    }.layoutWeight(1).width('100%').align(Alignment.Top).scrollBar(BarState.Off)
+      .clip(false)
+      .onWillStartDragging((): void => { dismissInputOnDrag(this.getUIContext(), undefined, this.focus) })
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
+  }
+
+  private destinationSubtitle(name: string): string | undefined {
+    if (name === 'SourceSettings') return sourceDisplayName(this.settingsSourceId, this.settingsSourceName)
+    const field = this.field(name.slice(8))
+    return field.kind === 'priority_list' && priorityReset(field, this.settingDraft[field.id]) !== undefined ?
+      t('library_category_drag_to_sort') : undefined
+  }
+
+  @Builder
+  private Destination(name: string, scroller: Scroller) {
+    HdsNavDestination() {
+      if (name === 'SourceSettings') {
+        this.FormPage(scroller)
+      } else if (this.field(name.slice(8)).kind === 'subpage') {
+        this.FormPage(scroller, this.field(name.slice(8)))
+      } else {
+        SourceSettingsEditor({ field: this.field(name.slice(8)), value: this.settingDraft[name.slice(8)], scroller,
+          change: (value: SourceSettingValue): void => {
+            if (this.active && this.fieldEnabled(this.field(name.slice(8)))) this.updateSettingValue(name.slice(8), value)
+          } })
+      }
+    }
+    .titleBar(komaModalTitleBarOptions(name === 'SourceSettings' ? t('source_pkg_settings_title') :
+      this.field(name.slice(8)).label, [komaModalCloseAction((): void => { this.onClose() })],
+      this.destinationSubtitle(name)))
+    .titleMode(HdsNavDestinationTitleMode.MODAL)
+    .hideBackButton(name === 'SourceSettings')
+    .bindToScrollable([scroller])
+    .backgroundColor(Color.Transparent)
+    .translate({ x: this.navigation.offset(name, scroller) })
+  }
+
   build() {
     if (this.authentication !== null) {
       // Keep the draft in this owner while authentication uses the same sheet and the saved settings snapshot.
       SourceAuthenticationSheetHost({ request: this.authentication, active: this.active, inSettings: true,
-        onAuthenticationChanged: () => { this.onAuthenticationChanged() } })
+        onAuthenticationChanged: () => { this.onAuthenticationChanged(); void this.refreshAccount() } })
+    } else if (this.displayDescriptors[0]?.settingsVersion === 2) {
+      KomaModalNavigationScaffold({ navigation: this.navigation,
+        destination: (name: string, param: Object): void => { this.Destination(name, param as Scroller) } })
     } else {
       this.SettingsContent()
     }

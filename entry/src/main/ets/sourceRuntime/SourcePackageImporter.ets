@@ -1,3 +1,4 @@
+import { declaresRichSettings, checkedSettingsManifest } from './SourceSettingsV2'
 import {
   ZIP_END_SIGNATURE, ZIP_CENTRAL_HEADER_SIGNATURE,
   ZIP_END_MIN_BYTES, ZIP_MAX_COMMENT_BYTES,
@@ -185,7 +186,9 @@ interface SourceRepoPackageContentPolicy {
 export function sourceRepoManifestForShare(manifest: LocalSourcePackageManifest, iconName: string): string {
   const capabilities: SourceRepoPackageCapabilities = {
     network: manifest.permissions.network,
-    operations: manifest.operationCapabilities,
+    // A package with discovery-only operations must remain importable after sharing.
+    operations: declaresRichSettings(manifest.package.requiredHostFeatures, manifest.package.optionalHostFeatures) &&
+      !manifest.operationCapabilities?.includes('settings') ? undefined : manifest.operationCapabilities,
   }
   const policy: SourceRepoPackageContentPolicy = {
     publicIndex: manifest.contentPolicy.publicIndex,
@@ -741,6 +744,8 @@ function parseSourceRepoPackageManifest(raw: string, wasmSize: number): LocalSou
     return undefined
   }
 
+  if (declaresRichSettings(parsed.requiredHostFeatures, parsed.optionalHostFeatures) &&
+    !checkedSettingsManifest(parsed.capabilities)) return undefined
   const capabilities = isPlainObject(parsed.capabilities as Object | null) ? parsed.capabilities : undefined
   const contentPolicy = isPlainObject(parsed.contentPolicy as Object | null) ? parsed.contentPolicy : undefined
   if (!validSourceWebSessionOrigins(parsed.webSessionOrigins) ||

@@ -296,6 +296,7 @@ export struct SourcePackageManagerPage {
   @Local private catalogSourceSheet: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private installedSourceNavigation: KomaModalNavigation = new KomaModalNavigation()
   @Local private catalogSourceNavigation: KomaModalNavigation = new KomaModalNavigation()
+  @Local private sourceSettingsNavigation: KomaModalNavigation = new KomaModalNavigation()
   @Local private sourceSettingsSheet: KomaSheetPresentation = createKomaSheetPresentation()
   private settingsAuthenticationChanged: boolean = false
   @Local private settingsDescriptorSnapshot: Record<string, SourceSettingDescriptor[]> = {}
@@ -866,6 +867,7 @@ export struct SourcePackageManagerPage {
   }
 
   private finishSourceSettingsSheetDismissal(): void {
+    this.sourceSettingsNavigation.reset()
     this.closeSettings()
     if (this.settingsRouteActive && this.settingsAuthenticationChanged) this.onSettingsSaved()
     this.settingsAuthenticationChanged = false
@@ -2441,13 +2443,14 @@ export struct SourcePackageManagerPage {
   }
 
   private openSettings(source: InstalledSourcePackage, descriptors: SourceSettingDescriptor[]): void {
-    const saved = appSourceSettingsStore.loadForSource(source.id)
+    const saved = appSourceSettingsStore.editorValues(source.id, descriptors)
     this.savedSettingsReadFailed = false
     this.settingsAuthenticationChanged = false
     this.settingsSourceId = source.id
     this.settingsSourceName = source.name
     this.settingDescriptors = descriptors
     this.settingDraft = sourceSettingsDraft(descriptors, saved)
+    this.sourceSettingsNavigation.open({ name: 'SourceSettings', param: new Scroller() }, true)
   }
 
   private closeSettings(): void {
@@ -3312,6 +3315,7 @@ export struct SourcePackageManagerPage {
   @Builder
   private SourceSettingsSheetContent() {
     SourceSettingsForm({
+      navigation: this.sourceSettingsNavigation,
       settingsSourceId: this.settingsSourceId,
       settingsSourceName: this.settingsSourceName,
       settingDescriptors: this.settingDescriptors,
@@ -3666,7 +3670,7 @@ export struct SourcePackageManagerPage {
           onClosed: (): void => { this.catalogSourceNavigation.reset() } }) {
           this.CatalogSourceInfoSheet()
         }
-        KomaManagedSheet({ presentation: this.sourceSettingsSheet,
+        KomaManagedSheet({ presentation: this.sourceSettingsSheet, navigation: this.sourceSettingsNavigation,
           keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL,
           onClosed: (): void => { this.finishSourceSettingsSheetDismissal() } }) {
           this.SourceSettingsSheetContent()

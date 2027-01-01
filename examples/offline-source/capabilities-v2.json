@@ -1,0 +1,16 @@
+{
+  "id": "org.example.koma.capabilities",
+  "name": "离线设置示例",
+  "optionalHostFeatures": [
+    "source_settings_v2",
+    "source_authentication_v1",
+    "source_setting_observations_v1"
+  ],
+  "authentication": {
+    "kind": "credentials",
+    "loginUrl": "https://example.invalid/demo",
+    "credentialStorage": "memory",
+    "usernameLabel": "仅离线演示，请勿输入真实账号",
+    "passwordLabel": "无需密码，请返回设置切换身份"
+  }
+}

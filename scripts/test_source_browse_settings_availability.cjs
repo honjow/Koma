@@ -166,6 +166,9 @@ test('SourceSettingsSheetHost probes immediately on appear, retries stale locale
   let localeCurrent = true
   let hasAuth = false
   const changes = []
+  const sheets = {}
+  const presentationCode = readEts('components/KomaManagedSheet.ets').split('@ComponentV2')[0]
+  vm.runInNewContext(transpile(stripArkUiDecorators(presentationCode)), { exports: sheets, require: () => ({}) })
   const host = classMembers('components/SourceSettingsSheetHost.ets', 'SourceSettingsSheetHost',
     ['aboutToAppear', 'prepareAvailability', 'loadAvailability', 'aboutToDisappear'], {
       appSourceRuntimeRegistry: {},
@@ -181,7 +184,7 @@ test('SourceSettingsSheetHost probes immediately on appear, retries stale locale
     mounted: false,
     availabilityEpoch: 0,
     epoch: 0,
-    shown: false,
+    presentation: sheets.createKomaSheetPresentation(),
     onAvailabilityChanged: value => changes.push(value),
   })
 

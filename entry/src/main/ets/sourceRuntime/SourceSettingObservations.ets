@@ -1,3 +1,5 @@
+import { publicSettingKey, publicSettingText } from './SourceSettingsV2'
+
 /** Public option candidates learned from successful source responses. They are
  * neither the user's selected settings nor a page/content cache identity. */
 export type SourceSettingObservations = Record<string, string[]>
@@ -15,7 +17,7 @@ export function checkedSourceSettingObservations(value: Object): SourceSettingOb
     // Only bounded public strings. Credentials/session keys never enter this
     // channel, including when importing a backup from another host.
     if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) ||
-      /password|token|cookie|authorization|api_?key|secret|credential|session/i.test(key)) {
+      !publicSettingKey(key)) {
       throw new Error('source_setting_observations_invalid')
     }
     const values = record[key]
@@ -27,7 +29,8 @@ export function checkedSourceSettingObservations(value: Object): SourceSettingOb
       }
       // The reference remembers raw names; trimming/lowercasing belongs only
       // to its blacklist comparison. Candidates are opaque labels and values.
-      if (item.trim().length > 0 && !strings.includes(item)) strings.push(item)
+      // Never propagate private data from a legacy candidate into a public request or backup.
+      if (publicSettingText(item) && item.trim().length > 0 && !strings.includes(item)) strings.push(item)
     })
     result[key] = strings
   })

@@ -1,3 +1,5 @@
+import { appMotion } from '../state/AppMotion'
+import { connectLibraryCoverLayout } from '../state/LibraryCoverLayoutState'
 import { FrameCallback } from '@kit.ArkUI'
 import { HdsNavigation } from '@kit.UIDesignKit'
 import { KomaModalScaffold } from './KomaModalScaffold'
@@ -30,12 +32,15 @@ export class KomaModalNavigation {
   @Trace private motion?: ModalNavigationMotion = undefined
   @Trace private progress: number = 1
 
-  open(home: NavPathInfo): void {
+  private followAppMotion: boolean = false
+
+  open(home: NavPathInfo, followAppMotion: boolean = false): void {
+    this.followAppMotion = followAppMotion
     const stack = new NavPathStack()
     stack.setInterception({
       interception: (from: NavPathInfo | NavBar, to: NavPathInfo | NavBar, _stack: NavPathStack,
         operation: NavigationOperation, animated: boolean): void => {
-        if (from === 'navBar' || to === 'navBar' || !animated) {
+        if (from === 'navBar' || to === 'navBar' || !animated || (followAppMotion && connectLibraryCoverLayout().layoutMotion === 'off')) {
           this.top = to === 'navBar' ? undefined : to
           this.motion = undefined
           return
@@ -91,7 +96,7 @@ export class KomaModalNavigation {
             proxy.finishTransition()
             return
           }
-          ui.animateTo({ duration: 300, curve: Curve.FastOutSlowIn,
+          ui.animateTo({ duration: this.followAppMotion ? appMotion().duration(300) : 300, curve: Curve.FastOutSlowIn,
             onFinish: (): void => { proxy.finishTransition() } },
             (): void => { this.progress = 1 })
         }))

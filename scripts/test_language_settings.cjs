@@ -126,8 +126,8 @@ test('presentation survives real registry SQL, index cache projection and shared
     const js = ts.transpileModule(method.getText(importer), { compilerOptions: {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText
     const exports = {}
-    new Function('exports', 'normalizeSourcePresentation', 'normalizeSourceCommentsCapability', js)(
-      exports, p.normalizeSourcePresentation, () => undefined)
+    new Function('exports', 'normalizeSourcePresentation', 'normalizeSourceCommentsCapability', 'declaresRichSettings', js)(
+      exports, p.normalizeSourcePresentation, () => undefined, load('sourceRuntime/SourceSettingsV2.ets').declaresRichSettings)
     const shared = JSON.parse(exports.sourceRepoManifestForShare({ package: { id: 'test', name: 'Example',
       version: '1', presentation, description: '' }, permissions: { authentication },
       runtime: {}, contentPolicy: {} }, 'icon.png'))

@@ -1,4 +1,11 @@
 {
+  "sourceSettings": {
+    "schemaVersion": 1,
+    "orderedStringPrefixes": ["p1:+", "p1:-", "k1:"],
+    "preserveUnknownPublicValues": true,
+    "observations": "legacy-only",
+    "excluded": ["credentials", "forbiddenHeaders", "v2Suggestions", "status_card", "notice"]
+  },
   "legacyApplicationSettings": {
     "koma_download_notifications_v1": [
       "download.notifications.sound"

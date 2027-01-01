@@ -22,7 +22,7 @@ export function sourceHostFeatures(): string[] {
     'source_related_manga_v1', 'source_manga_list_info_v1', 'source_image_response_errors_v1', 'source_web_document_handoff_v1',
     'source_web_fetch_bridge_v1', 'source_web_http_v1', 'source_comments_v1', SOURCE_IMAGE_PROCESSOR_FEATURE, 'source_image_input_v1',
     'source_public_cover_user_agent_v1', 'source_public_cover_client_headers_v1',
-    'source_filter_search_without_query_v1', 'source_listing_filter_scope_v1']
+    'source_settings_v2', 'source_filter_search_without_query_v1', 'source_listing_filter_scope_v1']
   if ((deviceInfo?.sdkApiVersion ?? 0) >= SOURCE_FRESH_HTTP_MIN_SDK) features.push('source_http_profiles_v1')
   return features
 }

@@ -1091,7 +1091,8 @@ function settingsCapability(response, capabilities = ['settings'], onRequest = (
   const source = fs.readFileSync(path.join(root,'sourceRuntime/SourceSettingsStore.ets'),'utf8')
   const tree = ts.createSourceFile('settings.ets',source,ts.ScriptTarget.Latest,true)
   const functions = tree.statements.filter(n=>ts.isFunctionDeclaration(n) &&
-    ['loadSourceSettingsDescriptorsAsync','loadSourceSettingsDescriptorsForLocale'].includes(n.name.text))
+    ['loadSourceSettingsDescriptorsAsync','loadSourceSettingsDescriptorsForLocale',
+      'isRuntimeRecord','negotiatedSettingsV2','checkedSettingsResponse'].includes(n.name.text))
   // The real registry preserves the admitted object until a package changes.
   const entry = { capabilities }
   const output={}
@@ -1099,7 +1100,9 @@ function settingsCapability(response, capabilities = ['settings'], onRequest = (
     exports:output, runRegisteredSourceRequestByIdAsync:async()=>{onRequest();return {response}},
     normalizeSourceSettingDescriptors:r=>r.data?.settings ?? r.data?.items ?? [], Date, JSON, Array,
     appSourceSettingObservationStore: { loadForSource: async () => ({}) },
-    appSourceSettingsStore: { descriptorValuesForSource: () => ({}) },
+    ...productionModule('sourceRuntime/SourceSettingsV2.ets', {}),
+    ...productionModule('sourceRuntime/SourceHostFeatures.ets', { deviceInfo: { sdkApiVersion: 23 } }),
+    appSourceSettingsStore: { descriptorValuesForSource: () => ({}), revisionForSource: () => 'same' },
     sourceRuntimeLocaleRevision: () => 'fixture-locale',
   })
   return output.loadSourceSettingsDescriptorsAsync({lookup:()=>({entry})},'source')
@@ -1745,7 +1748,7 @@ test('a real saved-settings read failure retains its known settings action and r
     ['sourceHasAuthentication'])
   const host=subject('components/SourceSettingsSheetHost.ets','SourceSettingsSheetHost',
     ['openSettings'],{appSourceRuntimeRegistry:registry,sourceHasAuthentication,loadSourceSettingsDescriptorsAsync:async()=>({ready:true,descriptors:[{id:'region'}]}),
-      sourceSettingsDraft:()=>{},appSourceSettingsStore:{loadForSource(){throw Error('read failed')}},AppStrings:{get:x=>x},
+      sourceSettingsDraft:()=>{},appSourceSettingsStore:{editorValues(){throw Error('read failed')}},AppStrings:{get:x=>x},
       komaToastOptions:options=>options, komaShowToast:(context,options)=>context.getPromptAction().showToast(options)})
   Object.assign(host,{mounted:true,active:true,epoch:0,sourceId:'A',onAvailabilityChanged:x=>visible.push(x),
     getUIContext:()=>({getPromptAction:()=>({showToast:x=>toast.push(x.message)})})})

@@ -1,3 +1,6 @@
+import { KomaActionButton } from './KomaActionButton'
+import { KomaMenuAction, KomaMenuController, KomaMenuGroup } from './KomaMenuController'
+import { validRichValue } from '../../sourceRuntime/SourceSettingsV2'
 import { komaControlMaterial } from '../../theme/KomaMaterial'
 import { SymbolGlyphModifier } from '@kit.ArkUI'
 import { AppStrings } from '../../i18n/AppStrings'
@@ -16,6 +19,81 @@ export struct SettingsFieldRow {
   @Param errorMessage: string | undefined = undefined
   @Event onChange: (value: SettingsFieldValue) => void = () => {}
   private updateSettingValue(_id: string, value: SettingsFieldValue): void { this.onChange(value) }
+  private presets: KomaMenuController = new KomaMenuController()
+  @Local private numberText?: string = undefined
+  private lastEdit?: SettingsFieldValue = undefined
+
+  aboutToDisappear(): void { this.presets.close() }
+
+  @Monitor('value')
+  private valueChanged(): void {
+    if (this.value !== this.lastEdit) this.numberText = undefined
+  }
+
+  private showPresets(): void {
+    this.presets.open(this.getUIContext(), 'source-url-' + this.descriptor.id, (): KomaMenuGroup[] => [{
+      id: 'presets', items: (this.descriptor.options ?? []).map((option: SettingsFieldOption): KomaMenuAction => ({
+        label: option.label, selected: this.value === option.id,
+        action: (): void => { this.onChange(option.id) },
+      })),
+    }], (): void => { this.presets.close() })
+  }
+
+  private changeNumber(text: string): void {
+    this.numberText = text
+    this.lastEdit = /^-?(?:\d+\.?\d*|\.\d+)$/.test(text) && Number.isFinite(Number(text)) ? Number(text) : text
+    this.onChange(this.lastEdit)
+  }
+
+  private adjusted(direction: number): number {
+    return Number((Number(this.value) + direction * (this.descriptor.step ?? 1)).toPrecision(14))
+  }
+
+  @Builder
+  private StepButton(direction: number) {
+    KomaActionButton({ label: direction > 0 ? '+' : '−', compact: true,
+      accessibilityLabel: t(direction > 0 ? 'source_form_increment' : 'source_form_decrement'),
+      isEnabled: validRichValue(this.descriptor, this.adjusted(direction)),
+      action: (): void => { this.numberText = undefined; this.onChange(this.adjusted(direction)) } })
+  }
+
+  @Builder
+  private FieldLabel(label: string) {
+    Text(label).fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor($r('sys.color.font_secondary'))
+  }
+
+  @Builder
+  private NumericRange(field: SettingsFieldDescriptor) {
+    Text(String(field.minValue) + ' – ' + String(field.maxValue) + ' · ' + t('source_form_step') + ' ' + String(field.step))
+      .fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
+  }
+
+  private numericTitle(field: SettingsFieldDescriptor): string {
+    return field.label + (field.unit ? ' (' + field.unit + ')' : '')
+  }
+
+  @Builder
+  private NumericField(field: SettingsFieldDescriptor) {
+    Column({ space: ThemeConstants.SPACE_XS }) {
+      if (field.kind === 'stepper') {
+        this.FieldLabel(this.numericTitle(field))
+        this.NumericRange(field)
+      }
+      Row({ space: ThemeConstants.SPACE_SM }) {
+        if (field.kind === 'stepper') { this.StepButton(-1) }
+        KomaFormTextField({ label: this.numericTitle(field), wrapLabel: true,
+          inlineLabel: field.kind === 'stepper' ? this.numericTitle(field) : undefined,
+          value: this.numberText ?? String(this.value ?? ''), change: (text: string): void => { this.changeNumber(text) },
+          automaticInputFill: false, validationError: this.errorMessage }).layoutWeight(1)
+        if (field.kind === 'stepper') { this.StepButton(1) }
+      }.width('100%').alignItems(VerticalAlign.Top)
+      if (field.kind !== 'stepper') { this.NumericRange(field) }
+      if (field.description) {
+        Text(field.description).fontSize(ThemeConstants.FONT_SIZE_META).fontColor(ThemeConstants.TEXT_SECONDARY)
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(ThemeConstants.SPACE_MD)
+  }
+
   private settingStringValue(descriptor: SettingsFieldDescriptor): string {
     const value = this.value
     return typeof value === 'string' ? value : ''
@@ -161,7 +239,7 @@ export struct SettingsFieldRow {
             .fontSize(ThemeConstants.FONT_SIZE_META)
             .fontColor(ThemeConstants.TEXT_SECONDARY)
         }
-        Text(`${this.settingNumberValue(descriptor)}`)
+        Text(String(this.settingNumberValue(descriptor)) + (descriptor.unit ? ' ' + descriptor.unit : ''))
           .width('100%')
           .fontSize(ThemeConstants.FONT_SIZE_META)
           .fontColor(ThemeConstants.TEXT_SECONDARY)
@@ -249,7 +327,11 @@ export struct SettingsFieldRow {
             this.SettingMultiSelectMenu(descriptor)
           },
         })
-      } else if (descriptor.kind === 'range') {
+      } else if (descriptor.kind === 'number' || descriptor.kind === 'stepper' ||
+        (descriptor.settingsVersion === 2 && (descriptor.kind === 'slider' || descriptor.kind === 'range') &&
+          !validRichValue(descriptor, this.value))) {
+        this.NumericField(descriptor)
+      } else if (descriptor.kind === 'range' || descriptor.kind === 'slider') {
         this.SettingRangeRow(descriptor)
       } else if (descriptor.kind === 'group') {
         ConciseListRow({
@@ -259,8 +341,17 @@ export struct SettingsFieldRow {
         })
       } else {
         Column({ space: ThemeConstants.SPACE_XS }) {
+          if (descriptor.kind === 'url' && (descriptor.options?.length ?? 0) > 0) {
+            Row({ space: ThemeConstants.SPACE_SM }) {
+              Column() { this.FieldLabel(descriptor.label) }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+              KomaActionButton({ componentId: 'source-url-' + descriptor.id, label: t('source_form_presets'),
+                trailingContent: $r('sys.symbol.chevron_down'), controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
+                kind: 'ghost', compact: true, action: (): void => { this.showPresets() } })
+            }.width('100%').alignItems(VerticalAlign.Center)
+          }
           KomaFormTextField({
             label: descriptor.label,
+            inlineLabel: descriptor.kind === 'url' && (descriptor.options?.length ?? 0) > 0 ? descriptor.label : undefined,
             wrapLabel: true,
             value: this.settingStringValue(descriptor),
             validationError: this.errorMessage,

@@ -1,30 +1,30 @@
+import { sourceHostFeatures } from './SourceHostFeatures'
+import { SETTINGS_V2, copySetting, decodeRichSettings, declaresRichSettings, publicSettingKey, publicSettingValue,
+  settingInput, settingCondition, sourceSettingValidationError, sameSetting, tokenValue, settingsExportPresent, validRichValue } from './SourceSettingsV2'
 import { writeAppTextFile } from '../model/AppFileTextPersistence'
 import { SourcePreferencePersistence, SOURCE_SETTINGS_PATH } from './SourcePreferencePersistence'
 import { common } from '@kit.AbilityKit'
 import { fileIo as fs } from '@kit.CoreFileKit'
-import { SourceRuntimeCallResponse } from './NativeSourceRuntime'
+import { NativeSourceRuntime, SourceRuntimeCallResponse } from './NativeSourceRuntime'
 import { runRegisteredSourceRequestById, runRegisteredSourceRequestByIdAsync } from './SourceRuntimeService'
 import { SourceRuntimeRegistry } from './SourceRuntimeRegistry'
 import { appSourceSettingObservationStore } from './SourceSettingObservationStore'
 import { SourceSettingObservations } from './SourceSettingObservations'
 import { sourceRuntimeLocaleRevision } from './SourceRuntimeEnvironment'
 import { SettingsFieldValue, SettingsFieldValues, SettingsFieldOption, SettingsFieldValidation,
-  SettingsFieldDescriptor } from '../model/SettingsFormFields'
+  SettingsCondition, SettingsFieldDescriptor } from '../model/SettingsFormFields'
 
+export { sourceSettingValidationError } from './SourceSettingsV2'
 export type SourceSettingValue = SettingsFieldValue
 export type SourceSettingsRecord = SettingsFieldValues
 export type SourceSettingOption = SettingsFieldOption
 export type SourceSettingValidation = SettingsFieldValidation
-interface SourceSettingVisibility { settingId: string; values: string[] }
-export interface SourceSettingDescriptor extends SettingsFieldDescriptor {
-  visibleWhen?: SourceSettingVisibility
-}
+type SourceSettingVisibility = SettingsCondition
+export type SourceSettingDescriptor = SettingsFieldDescriptor
 
-export function sourceSettingIsVisible(descriptor: SourceSettingDescriptor, draft: SourceSettingsRecord): boolean {
-  const visibility = descriptor.visibleWhen
-  if (visibility === undefined) return true
-  const current = draft[visibility.settingId]
-  return typeof current === 'string' && visibility.values.includes(current)
+export function sourceSettingIsVisible(descriptor: SourceSettingDescriptor, draft: SourceSettingsRecord,
+  authenticated: boolean = false): boolean {
+  return settingCondition(descriptor.visibleWhen, draft, authenticated)
 }
 
 export interface SourceSettingsDescriptorResult {
@@ -44,6 +44,10 @@ export function sourceSettingDisplayDescriptors(current: SourceSettingDescriptor
     const text = translated.find((item: SourceSettingDescriptor): boolean => item.id === descriptor.id)
     if (text === undefined) return descriptor
     return {
+      settingsVersion: descriptor.settingsVersion, unit: text.unit ?? descriptor.unit, storageFormat: descriptor.storageFormat,
+      caseSensitive: descriptor.caseSensitive, itemValidator: descriptor.itemValidator, delimiter: descriptor.delimiter,
+      suggestions: descriptor.suggestions, enabledWhen: descriptor.enabledWhen, disabledReason: text.disabledReason ?? descriptor.disabledReason,
+      recomputeOnChange: descriptor.recomputeOnChange,
       id: descriptor.id, kind: descriptor.kind, label: text.label, description: text.description,
       validation: descriptor.validation === undefined ? undefined : {
         kind: descriptor.validation.kind,
@@ -156,7 +160,7 @@ function normalizeSourceSettingKind(kind: string): string {
 }
 
 function descriptorIsCredentialLike(id: string, kind: string): boolean {
-  if (CREDENTIAL_SETTING_KINDS.includes(kind)) {
+  if (!publicSettingKey(id) || CREDENTIAL_SETTING_KINDS.includes(kind)) {
     return true
   }
   const normalized = id.toLocaleLowerCase().replace(/[-.]/g, '_')
@@ -197,44 +201,6 @@ function normalizedDefaultValue(value: RuntimeValue | undefined, kind: string): 
 
 function settingOptionIds(descriptor: SourceSettingDescriptor): string[] {
   return (descriptor.options ?? []).map((option: SourceSettingOption): string => option.id)
-}
-
-// Kotlin/JVM toIntOrNull uses UTF-16 decimal digits, not trimmed text or
-// JavaScript's ASCII/float coercion. WNACG's adopted save rule is Int >= 1;
-// preserve the text itself and keep its getter's default separate from saving.
-function isPositiveIntegerSetting(value: string): boolean {
-  const zeros: number[] = [0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6,
-    0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946,
-    0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0,
-    0xa9f0, 0xaa50, 0xabf0, 0xff10]
-  let index = value.startsWith('+') ? 1 : 0
-  if (index === value.length) return false
-  let number = 0
-  for (; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    const zero = zeros.find((start: number): boolean => code >= start && code < start + 10)
-    if (zero === undefined) return false
-    number = number * 10 + code - zero
-    if (number > 2147483647) return false
-  }
-  return number >= 1
-}
-
-/** Text validators are synchronous; Java regex uses the native async worker in the sheet. */
-export function sourceSettingValidationError(
-  descriptor: SourceSettingDescriptor, value: SourceSettingValue | undefined,
-): string | undefined {
-  if (descriptor.validation?.kind === 'non_blank' && value !== undefined) {
-    return typeof value === 'string' && value.trim().length > 0 ? undefined : descriptor.validation.message
-  }
-  if (descriptor.validation?.kind === 'positive_integer' && value !== undefined) {
-    return typeof value === 'string' && isPositiveIntegerSetting(value) ? undefined : descriptor.validation.message
-  }
-  if (descriptor.validation?.kind !== 'uuid_list' || value === undefined) return undefined
-  if (typeof value !== 'string') return descriptor.validation.message
-  if (value.trim().length === 0) return undefined
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-  return value.split(',').every((part: string): boolean => uuid.test(part.trim())) ? undefined : descriptor.validation.message
 }
 
 function normalizeSettingValidation(value: RuntimeValue | undefined, kind: string): SourceSettingValidation | undefined {
@@ -357,6 +323,10 @@ export function normalizeSourceSettingDescriptors(response: SourceRuntimeCallRes
     return []
   }
   const data = response.data as RuntimeRecord | undefined
+  if (data === undefined || !isRuntimeRecord(data)) return []
+  if (data['settingsVersion'] !== undefined) {
+    try { return decodeRichSettings(data) } catch (_error) { return [] }
+  }
   const rawSettings = data?.['settings'] ?? data?.['items']
   if (!Array.isArray(rawSettings)) {
     return []
@@ -471,6 +441,22 @@ export class SourceSettingsStore {
   }
 
   loadForSource(sourceId: string): SourceSettingsRecord {
+    return this.filterSafeValues(this.savedRecord(sourceId), [])
+  }
+
+  /** A blocked old header must require explicit replacement without exposing the secret. */
+  editorValues(sourceId: string, descriptors: SourceSettingDescriptor[]): SourceSettingsRecord {
+    const raw = this.savedRecord(sourceId)
+    const result = this.filterSafeValues(raw, [])
+    for (const field of descriptors) {
+      if (field.kind === 'key_value_list' && raw[field.id] !== undefined && !validRichValue(field, raw[field.id])) {
+        result[field.id] = ''
+      }
+    }
+    return result
+  }
+
+  private savedRecord(sourceId: string): SourceSettingsRecord {
     const normalizedSourceId = sourceId.trim()
     if (normalizedSourceId.length === 0 || !this.isConfigured()) {
       return {}
@@ -489,7 +475,7 @@ export class SourceSettingsStore {
   descriptorValuesForSource(sourceId: string): SourceSettingsRecord | undefined {
     if (!this.isConfigured() || sourceId.trim().length === 0) return undefined
     try {
-      return this.filterSafeValues(this.loadForSource(sourceId), [])
+      return this.loadForSource(sourceId)
     } catch (_error) {
       // This optional context must not turn a saved-file read failure into a
       // schema failure. The existing form owns that read error and keeps its entry.
@@ -498,18 +484,44 @@ export class SourceSettingsStore {
     }
   }
 
-  saveForSource(sourceId: string, values: SourceSettingsRecord, descriptors: SourceSettingDescriptor[] = []): void {
+  saveForSource(sourceId: string, values: SourceSettingsRecord, descriptors: SourceSettingDescriptor[] = [],
+    initial?: SourceSettingsRecord, revision?: string): void {
     const normalizedSourceId = sourceId.trim()
     if (normalizedSourceId.length === 0 || !this.isConfigured()) {
       return
     }
-    for (const descriptor of descriptors) {
-      if (descriptor.supported && sourceSettingValidationError(descriptor, values[descriptor.id]) !== undefined) {
-        // Reject the entire edit before any write; never silently drop a bad field.
-        throw new Error('source_settings_invalid_value')
-      }
+    if (revision !== undefined && revision !== this.revisionForSource(normalizedSourceId)) {
+      throw new Error('source_settings_stale')
     }
-    const safeValues = this.filterSafeValues(values, descriptors)
+    const rich = descriptors.some((field: SourceSettingDescriptor): boolean => field.settingsVersion === 2)
+    const saved = this.savedRecord(normalizedSourceId)
+    const safeValues: SourceSettingsRecord = {}
+    if (descriptors.length > 0) {
+      const prior = this.filterSafeValues(saved, [])
+      const excluded = new Set<string>()
+      for (const field of descriptors) {
+        // A read-only node cannot write a value or erase an older input with the same ID.
+        if (field.sensitive) excluded.add(field.id)
+      }
+      Object.keys(prior).forEach((key: string): void => {
+        if (!excluded.has(key)) safeValues[key] = prior[key]
+      })
+    }
+    for (const descriptor of descriptors) {
+      const id = descriptor.id
+      if (!settingInput(descriptor)) continue
+      const value = values[id]
+      const original = initial?.[id] ?? saved[id] ?? descriptor.defaultValue
+      const unchanged = sameSetting(value, original)
+      if (rich && unchanged && descriptor.kind !== 'key_value_list' && descriptor.validation === undefined) continue
+      if (sourceSettingValidationError(descriptor, value) !== undefined ||
+        (value !== undefined && !publicSettingValue(value))) throw new Error('source_settings_invalid_value')
+      if (rich && !unchanged) safeValues[id] = copySetting(value)
+    }
+    if (!rich) {
+      const updates = this.filterSafeValues(values, descriptors)
+      Object.keys(updates).forEach((key: string): void => { safeValues[key] = updates[key] })
+    }
     const database = sourceSettingsPersistence.database(this.storagePath)
     if (database !== undefined) {
       database.put(normalizedSourceId, safeValues)
@@ -549,7 +561,7 @@ export class SourceSettingsStore {
   exportAll(): Record<string, SourceSettingsRecord> {
     const current = this.readDocument()
     const copy: Record<string, SourceSettingsRecord> = {}
-    Object.keys(current.sources).forEach((id: string): void => { copy[id] = copySettingsRecord(current.sources[id]) })
+    Object.keys(current.sources).forEach((id: string): void => { copy[id] = this.filterSafeValues(current.sources[id], []) })
     return copy
   }
 
@@ -557,9 +569,18 @@ export class SourceSettingsStore {
     if (sources === undefined || !this.isConfigured()) {
       return
     }
-    const sanitized: Record<string, SourceSettingsRecord> = {}
+    // Restore overlays only the supplied keys. Explicit removal and checkpoint
+    // rollback use separate paths and must still replace their exact records.
+    const sanitized = this.exportAll()
+    const known = new Set<string>(Object.keys(sanitized))
     Object.keys(sources).forEach((sourceId: string) => {
-      sanitized[sourceId] = this.filterSafeValues(sources[sourceId] ?? {}, [])
+      const record = sources[sourceId]
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,191}$/.test(sourceId) || ['constructor', 'prototype'].includes(sourceId) ||
+        record === null || Array.isArray(record) || typeof record !== 'object') throw new Error('source_settings_invalid')
+      const existing: SourceSettingsRecord = known.has(sourceId) ? sanitized[sourceId] : {}
+      const incoming = this.filterSafeValues(record, [])
+      Object.keys(incoming).forEach((key: string): void => { existing[key] = incoming[key] })
+      sanitized[sourceId] = existing
     })
     this.writeDocument({
       schemaVersion: SOURCE_SETTINGS_SCHEMA_VERSION,
@@ -577,6 +598,7 @@ export class SourceSettingsStore {
     })
     const safeValues: SourceSettingsRecord = {}
     Object.keys(values).forEach((key: string) => {
+      if (!publicSettingKey(key) || !publicSettingValue(values[key])) return
       const descriptor = descriptorById[key]
       if (descriptor !== undefined && (!descriptor.supported || descriptor.sensitive)) {
         return
@@ -661,9 +683,33 @@ export function configureSourceSettingsStore(context: common.Context): void {
   appSourceSettingsStore.configure(context)
 }
 
+// The same host feature set is attached to get_settings by SourceHostFeatures.
+// A package declaration alone cannot upgrade an old host's flat response.
+function negotiatedSettingsV2(required?: string[], optional?: string[]): boolean {
+  return declaresRichSettings(required, optional) && sourceHostFeatures().includes(SETTINGS_V2)
+}
+
+function checkedSettingsResponse(response: SourceRuntimeCallResponse, rich: boolean,
+  responseOk?: boolean): SourceSettingsDescriptorResult {
+  const data = response.data as RuntimeRecord | undefined
+  const fields: SourceSettingDescriptor[] = responseOk === false ? [] : normalizeSourceSettingDescriptors(response)
+  if (responseOk === false || data === undefined || !isRuntimeRecord(data) || (rich ?
+    data['settingsVersion'] !== 2 || fields.length === 0 :
+    data['settingsVersion'] !== undefined || !Array.isArray(data['settings'] ?? data['items']))) {
+    console.warn('[Source] source_settings_invalid_schema')
+    return { ready: false, descriptors: [] }
+  }
+  return { ready: true, descriptors: fields }
+}
+
 export function fetchSourceSettingDescriptors(registry: SourceRuntimeRegistry, sourceId: string): SourceSettingDescriptor[] {
   const source = registry.lookup(sourceId).entry
   if (source === undefined || !source.capabilities.includes('settings')) return []
+  const rich = negotiatedSettingsV2(source.requiredHostFeatures, source.optionalHostFeatures)
+  if (rich && !settingsExportPresent(source.wasmBytes)) {
+    console.warn('[Source] source_settings_export_missing')
+    return []
+  }
   const args: SourceSettingsRequestArgs = { settingObservations: appSourceSettingObservationStore.snapshotForSource(sourceId) }
   args.settingValues = appSourceSettingsStore.descriptorValuesForSource(sourceId)
   const settings: SourceSettingsRequestSettings = {}
@@ -679,7 +725,10 @@ export function fetchSourceSettingDescriptors(registry: SourceRuntimeRegistry, s
     hostHints,
   }
   const summary = runRegisteredSourceRequestById(registry, sourceId, JSON.stringify(request))
-  return normalizeSourceSettingDescriptors(summary.response)
+  if (!summary.response?.ok) return []
+  const fields = checkedSettingsResponse(summary.response, rich, summary.responseOk).descriptors
+  if (rich && fields.some((f: SourceSettingDescriptor): boolean => f.validation?.kind === 'java_regex')) return []
+  return fields
 }
 
 export async function loadSourceSettingsDescriptorsAsync(registry: SourceRuntimeRegistry, sourceId: string): Promise<SourceSettingsDescriptorResult> {
@@ -694,6 +743,12 @@ async function loadSourceSettingsDescriptorsForLocale(registry: SourceRuntimeReg
   // A source which declares no settings is not a failed settings operation.
   // Never call its absent export or advertise an optimistic settings entry.
   if (!source.capabilities.includes('settings')) return { ready: true, descriptors: [] }
+  const rich = negotiatedSettingsV2(source.requiredHostFeatures, source.optionalHostFeatures)
+  if (rich && !settingsExportPresent(source.wasmBytes)) {
+    console.warn('[Source] source_settings_export_missing')
+    return { ready: true, descriptors: [] }
+  }
+  const revision = appSourceSettingsStore.revisionForSource(sourceId)
   const args: SourceSettingsRequestArgs = {}
   try {
     args.settingObservations = await appSourceSettingObservationStore.loadForSource(sourceId)
@@ -722,9 +777,27 @@ async function loadSourceSettingsDescriptorsForLocale(registry: SourceRuntimeReg
     const code = response.error?.['code'] ?? response.reasonCode
     return { ready: code === 'unsupported_operation' || code === 'unsupported' || code === 'not_implemented' || code === 'not_supported', descriptors: [] }
   }
-  const data = response.data as RuntimeRecord | undefined
-  const rawSettings = data?.['settings'] ?? data?.['items']
-  return { ready: Array.isArray(rawSettings), descriptors: normalizeSourceSettingDescriptors(response) }
+  const checked = checkedSettingsResponse(response, rich, summary.responseOk)
+  if (!checked.ready) return checked
+  const descriptors = checked.descriptors
+  if (rich) {
+    for (const field of descriptors) {
+      if (field.kind === 'token_list') {
+        field.suggestions = args.settingObservations?.[field.id]?.filter((item: string): boolean =>
+          tokenValue(field, [item]) !== undefined && publicSettingValue(item)).slice(0, 128)
+      }
+      if (field.validation?.kind === 'java_regex' && field.defaultValue !== '') {
+        try {
+          const result = await NativeSourceRuntime.javaRegex(field.defaultValue as string, [])
+          if (!result.ok || !result.data.valid) return { ready: false, descriptors: [] }
+        } catch (_error) { return { ready: false, descriptors: [] } }
+      }
+    }
+  }
+  if (registry.lookup(sourceId).entry !== source || appSourceSettingsStore.revisionForSource(sourceId) !== revision) {
+    return { ready: false, descriptors: [] }
+  }
+  return checked
 }
 
 export async function fetchSourceSettingDescriptorsAsync(registry: SourceRuntimeRegistry, sourceId: string): Promise<SourceSettingDescriptor[]> {

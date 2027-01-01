@@ -1,5 +1,7 @@
+import { KomaModalNavigation } from './KomaModalNavigation'
+import { KomaManagedSheet, KomaSheetPresentation, createKomaSheetPresentation } from './KomaManagedSheet'
 import { AppStrings } from '../i18n/AppStrings'
-import { komaSheetOptions, komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
+import { komaToastOptions, komaShowToast } from "../theme/KomaPopupOptions"
 import { appSourceRuntimeRegistry } from '../sourceRuntime/SourceRuntimeAppRegistry'
 import { sourceHasAuthentication } from '../sourceRuntime/SourceAuthenticationService'
 import { SourceSettingDescriptor, SourceSettingsRecord, appSourceSettingsStore,
@@ -17,7 +19,8 @@ export struct SourceSettingsSheetHost {
   @Param sourceRevision: number = 0
   @Event onSettingsSaved: () => void = () => {}
   @Event onAvailabilityChanged: (available: boolean) => void = () => {}
-  @Local private shown: boolean = false
+  @Local private navigation: KomaModalNavigation = new KomaModalNavigation()
+  @Local private presentation: KomaSheetPresentation = createKomaSheetPresentation()
   @Local private descriptors: SourceSettingDescriptor[] = []
   @Local private draft: SourceSettingsRecord = {}
   @Local private authenticationAvailable: boolean = false
@@ -65,21 +68,21 @@ export struct SourceSettingsSheetHost {
     this.mounted = false
     this.availabilityEpoch += 1
     this.epoch += 1
-    this.shown = false
+    this.presentation.requestClose()
   }
 
   @Monitor('active')
   private visibilityChanged(): void {
     if (this.active) return
     this.epoch += 1
-    this.shown = false
+    this.presentation.requestClose()
   }
 
   @Monitor('requestSeq')
   private requestSettings(): void {
     if (this.requestSeq <= this.handledRequestSeq) return
     this.handledRequestSeq = this.requestSeq
-    if (!this.mounted || !this.active || this.shown) return
+    if (!this.mounted || !this.active || !this.presentation.canOpen) return
     void this.openSettings()
   }
 
@@ -97,11 +100,12 @@ export struct SourceSettingsSheetHost {
       this.onAvailabilityChanged(descriptors.length > 0 || this.authenticationAvailable)
       if (descriptors.length === 0 && !this.authenticationAvailable) return
       schemaReady = true
-      this.draft = sourceSettingsDraft(descriptors, appSourceSettingsStore.loadForSource(sourceId))
+      this.draft = sourceSettingsDraft(descriptors, appSourceSettingsStore.editorValues(sourceId, descriptors))
       this.descriptors = descriptors
       this.saved = false
       this.authenticationChanged = false
-      this.shown = true
+      this.navigation.open({ name: 'SourceSettings', param: new Scroller() }, true)
+      this.presentation.open()
     } catch (_error) {
       if (!this.mounted || !this.active || epoch !== this.epoch) return
       if (schemaReady) {
@@ -113,7 +117,7 @@ export struct SourceSettingsSheetHost {
   }
 
   private finishDismissal(): void {
-    this.shown = false
+    this.navigation.reset()
     if ((this.saved || this.authenticationChanged) && this.mounted && this.active) this.onSettingsSaved()
     this.saved = false
     this.authenticationChanged = false
@@ -122,31 +126,24 @@ export struct SourceSettingsSheetHost {
   @Builder
   private SettingsContent() {
     SourceSettingsSheetContent({
+      navigation: this.navigation,
       settingsSourceId: this.sourceId,
       settingsSourceName: this.sourceName,
       settingDescriptors: this.descriptors,
       initialDraft: this.draft,
       authenticationAvailable: this.authenticationAvailable,
-      active: this.active && this.shown,
+      active: this.active && this.presentation.isOpen,
       onSaved: () => { this.saved = true },
       onAuthenticationChanged: () => { this.authenticationChanged = true },
-      onClose: () => { this.shown = false },
+      onClose: () => { this.presentation.requestClose() },
     })
   }
 
   build() {
-    Column() {}
-      .width(0)
-      .height(0)
-      .hitTestBehavior(HitTestMode.None)
-      .bindSheet($$this.shown, this.SettingsContent, komaSheetOptions({
-        detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-        showClose: false,
-        enableOutsideInteractive: false,
-        scrollSizeMode: ScrollSizeMode.CONTINUOUS,
-        enableFloatingDragBar: true,
-        keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL,
-        onDisappear: () => { this.finishDismissal() },
-      }))
+    KomaManagedSheet({ presentation: this.presentation, navigation: this.navigation, anchorSize: 0,
+      keyboardAvoidMode: SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL,
+      onClosed: (): void => { this.finishDismissal() } }) {
+      this.SettingsContent()
+    }
   }
 }

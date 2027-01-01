@@ -2,8 +2,9 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
+const ts = require(process.env.KOMA_TYPESCRIPT_PATH || '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
 const root = path.join(__dirname, '../entry/src/main/ets')
+const settingsV2 = evaluate('sourceRuntime/SourceSettingsV2.ets', () => ({}))
 function functions(file, names, globals) {
   const source = (file.endsWith('SourcePackageImporter.ets') ? fs.readFileSync(path.join(root,'sourceRuntime/SourcePackageMetadata.ets'),'utf8')+'\n' : '') + fs.readFileSync(path.join(root, file), 'utf8')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
@@ -16,6 +17,7 @@ function functions(file, names, globals) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   const exports = {}
+  globals = { ...settingsV2, ...globals }
   const bindings = file.endsWith('SourcePackageImporter.ets') ?
     { ...evaluate('utils/ZipRecordLayout.ets', () => ({})), ...globals } : globals
   new Function('exports', ...Object.keys(bindings), code)(exports, ...Object.values(bindings))
@@ -26,7 +28,7 @@ function evaluate(file, requireModule, globals = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   const exports = {}
-  new Function('exports', 'require', ...Object.keys(globals), code)(exports, requireModule, ...Object.values(globals))
+  new Function('exports', 'require', ...Object.keys(globals), code)(exports, name => name === './SourceSettingsV2' ? settingsV2 : requireModule(name), ...Object.values(globals))
   return exports
 }
 const registryFile = 'sourceRuntime/SourceRuntimeAppRegistry.ets'
@@ -221,9 +223,9 @@ function installFixture(appVersionSupported = true, minAppVersion = '0', install
       return { ok:true, manifest:{package:{id:'one',name:'One',minAppVersion},permissions:{webSessionOrigins:[]},...manifest},
         wasmBytes:new Uint8Array([1,2]), hashOk:true }
     },
-    removeAppSourcePackageDir:async(_c,p)=>{events.push('delete:'+p)},isSourcePackageCompatible:()=>appVersionSupported,
+    removeAppSourcePackageDir:async(_c,p)=>{events.push('delete:'+p)},isSourcePackageCompatible: typeof appVersionSupported === 'function' ? appVersionSupported : () => appVersionSupported,
     runSourceOperationFromValidatedBytesAsync:async(request,bytes)=>{const r=JSON.parse(request);assert.equal(r.operation,'source_info');assert.deepEqual(r.settings,{});assert.equal(r.hostHints.network,false);assert.equal(registry.lookup('one').entry,old);events.push('probe');return probe.promise},
-    IMPORTED_SOURCE_ROUTE:'imported', DiagnosticLogger:{error(){},info(){},exception(){}},persistInstalledSources:()=>{events.push('persist');if(persistFails)throw Error('disk')},
+    IMPORTED_SOURCE_ROUTE:'imported', DiagnosticLogger:{error(){},info(){},warn(){},exception(){}},persistInstalledSources:()=>{events.push('persist');if(persistFails)throw Error('disk')},
     restoreRuntimeRegistryEntry:(entry,index)=>{events.push('restore');if(entry&&!entries.some(e=>e.sourceId===entry.sourceId))entries.splice(index,0,entry)},
     appSourceSettingsStore:{sourcePackageChanged(){}},
     fs:fileIo,readInstalledSourcePackageManifest:()=>manifest,
@@ -242,6 +244,24 @@ function installFixture(appVersionSupported = true, minAppVersion = '0', install
     {...globals,BackupRestoreActivity:{runWrite:async work=>work()}})
   return {api,probe,events,old,registry,set persistFails(v){persistFails=v},set registerFails(v){registerFails=v},set notifyFails(v){notifyFails=v},get next(){return next}}
 }
+test('a missing settings export disables only settings and an unknown required feature keeps the installation', async () => {
+  const compatible = functions(registryFile, ['isSourcePackageCompatible'], { installFeatures: new Set(['source_settings_v2']) })
+  const manifest = { package: { id:'one', name:'One', optionalHostFeatures:['source_settings_v2'] },
+    operationCapabilities: ['pages', 'settings'] }
+  const f = installFixture(compatible.isSourcePackageCompatible, '0', {}, manifest)
+  const run = f.api.registerSourcePackageArchive({}, new Uint8Array([1]), 'source.koma', 'one', '/packages/new')
+  f.probe.resolve({ ok: true, operation: 'source_info', data: { capabilities: { settings:true, pages:true } } })
+  assert.equal((await run).ok, true)
+  assert.deepEqual(f.next.capabilities, ['sourceInfo', 'pages'])
+  const refused = installFixture(compatible.isSourcePackageCompatible, '0', {}, {
+    package: { id:'one', name:'One', requiredHostFeatures:['future_required_v9'] },
+  })
+  const result = await refused.api.registerSourcePackageArchive({}, new Uint8Array([1]), 'source.koma', 'one', '/packages/new')
+  assert.equal(result.reasonCode, 'app_version_unsupported')
+  assert.equal(refused.registry.lookup('one').entry, refused.old)
+  assert.equal(refused.events.includes('probe'), false)
+})
+
 test('a registry notification error keeps the saved source and its archive', async () => {
   const f=installFixture()
   f.notifyFails=true
@@ -954,4 +974,42 @@ test('required features gate the actual package through cold reload and backup, 
  assert.equal(supported(raw.requiredHostFeatures.slice(1),'9.0.0')(p.minAppVersion,p.requiredHostFeatures),false)
  assert.equal(supported(raw.requiredHostFeatures)(p.minAppVersion,parse({requiredHostFeatures:undefined}).package.requiredHostFeatures),false)
  assert.equal(supported([])('1.8.2'),true)
+})
+
+if (process.env.KOMA_OFFLINE_MATRIX === '1') test('offline archive registration, manifest validation and share roundtrip', async () => {
+  const f = persistenceFixture()
+  const target = path.resolve(__dirname, '../examples/offline-source/target')
+  const extract = (file, name) => require('node:child_process').execFileSync('unzip', ['-p', path.join(target, file), name])
+  for (const file of ['offline-example.koma', 'offline-capabilities-v2.koma']) {
+    const raw = JSON.parse(extract(file, 'manifest.json'))
+    const wasmBytes = new Uint8Array(extract(file, 'source.wasm'))
+    const manifestPath = '/packages/manifest.json', wasmPath = '/packages/source.wasm'
+    const read = text => {
+      f.files.set(manifestPath, text)
+      return f.importer.readInstalledSourcePackageManifest(manifestPath, wasmPath, wasmBytes, raw.id, raw.version)
+    }
+    const manifest = read(JSON.stringify(raw))
+    assert.ok(manifest, file)
+    assert.equal(f.importer.validateRestoredSourcePackage(manifest, wasmBytes), undefined)
+    assert.ok(read(f.importer.sourceRepoManifestForShare(manifest, raw.icon)))
+    assert.equal(read(JSON.stringify({ ...raw, requiredHostFeatures: [false] })), undefined)
+    if (raw.optionalHostFeatures?.includes(settingsV2.SETTINGS_V2)) {
+      assert.equal(read(JSON.stringify({ ...raw, capabilities: { operations: ['pages'] } })), undefined)
+    }
+    const { instance: { exports: wasm } } = await WebAssembly.instantiate(wasmBytes)
+    const ptr = wasm.koma_source_info()
+    const size = new DataView(wasm.memory.buffer, ptr).getUint32(8, true)
+    const response = JSON.parse(Buffer.from(wasm.memory.buffer, ptr + 16, size))
+    wasm.koma_source_free(ptr)
+    const probe = functions(registryFile, ['detectSourceRuntimeCapabilities', 'sourceInfoCapabilityToken'], {
+      runSourceOperationFromValidatedBytesAsync: async () => response, Date,
+    })
+    const capabilities = await probe.detectSourceRuntimeCapabilities(raw.id, wasmBytes)
+    assert.ok(capabilities.includes('pages'))
+    assert.equal(f.registry.register({ sourceId: raw.id, route:'source', importStatus:'imported', enabled:true,
+      hashOk:true, network:false, wasmBytes, wasmPath, manifest, capabilities }).ok, true)
+    const installed = f.registry.lookup(raw.id).entry
+    assert.equal(installed.capabilities.includes('settings'), response.data.capabilities.settings)
+    assert.equal(installed.capabilities.includes('home'), false)
+  }
 })

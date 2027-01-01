@@ -6,6 +6,8 @@ export struct KomaFormTextField {
   @Consumer('koma.formInputFocus') private formFocus?: FormInputFocus = undefined
   @Param dialogFocus?: FormInputFocus = undefined
   @Param label: ResourceStr = ''
+  // Inline controls share a baseline. Keep their name on the input without a second label row.
+  @Param inlineLabel: string | undefined = undefined
   // Source settings opt in; other forms retain their existing single-line label.
   @Param wrapLabel: boolean = false
   @Param placeholder: ResourceStr = ''
@@ -26,16 +28,19 @@ export struct KomaFormTextField {
 
   build() {
     Column({ space: ThemeConstants.SPACE_XS }) {
-      Text(this.label)
-        .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
-        .fontWeight(FontWeight.Regular)
-        .fontColor($r('sys.color.font_secondary'))
-        .maxLines(this.wrapLabel ? 2147483647 : 1)
-        .textOverflow({ overflow: this.wrapLabel ? TextOverflow.Clip : TextOverflow.Ellipsis })
-        .width('100%')
+      if (this.inlineLabel === undefined) {
+        Text(this.label)
+          .fontSize(ThemeConstants.FONT_SIZE_CAPTION)
+          .fontWeight(FontWeight.Regular)
+          .fontColor($r('sys.color.font_secondary'))
+          .maxLines(this.wrapLabel ? 2147483647 : 1)
+          .textOverflow({ overflow: this.wrapLabel ? TextOverflow.Clip : TextOverflow.Ellipsis })
+          .width('100%')
+      }
 
       TextInput({ placeholder: this.placeholder, text: this.value })
         .id(this.inputId)
+        .accessibilityDescription(this.inlineLabel ?? '')
         .type(this.isUsername ? InputType.USER_NAME : this.isPassword ? InputType.Password : InputType.Normal)
         .showPassword(false)
         .height(ThemeConstants.BUTTON_HEIGHT)

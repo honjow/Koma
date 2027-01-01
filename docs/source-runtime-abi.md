@@ -167,6 +167,21 @@
 
 ### 书源设置
 
+#### source_settings_v2（第一版线协议）
+
+沿用 v1 请求包络和 get_settings。manifest 在 requiredHostFeatures 或 optionalHostFeatures 中列一次 source_settings_v2（各最多 128 个互异的小写特性名，最长 96）。可选 capabilities.operations 如存在须含 settings 或 get_settings。source_info 的 capabilities.settings 必须为 true 且有函数导出 koma_source_get_settings。未声明时保持原入口，缺导出或探测失败禁用相应设置，记录 source_settings_export_missing。缺必需特性返回 app_version_unsupported，安装前拒绝并保留旧包。未知可选字段忽略。旧宿主没有该 hostFeatures 项时新包返回原扁平 settings；新宿主可以读取旧包，两种宿主均不得将未知键当删除指令。
+
+双方协商后，空对象、null 和缺版本的扁平响应均按 source_settings_invalid_schema 拒绝。合法响应 data 为 {"settingsVersion":2,"settings":[{"id":"general","kind":"section","label":"通用","children":["count"]},{"id":"count","kind":"stepper","label":"数量","minValue":1,"maxValue":9,"step":2,"default":3}]}。字符串上限以 UTF-16 计。data 序列化至多 131072，1–128 个字段，每项 id 唯一（字母开头，后接字母数字、点、下划线或短横，最多 64），label 1–128，description 及 disabledReason 最多 512。下列规则整体校验，非法类型、缺省值非法、未知 kind 或未知版本返回 source_settings_invalid_schema，不渲染部分表单。读写均不执行包表达式。
+
+* section、subpage 的 children 为 1–64 个已定义 ID，每个孩子全局只属于一个父节点，按数组顺序展示；未引用项按声明顺序组成根。树含叶最多 6 层。status_card、notice 只展示公开标题和说明。这四种节点无 default，不产生设置值。
+* 普通字段必须有同类型 default。string 最多 2048，沿用现有 validation。boolean、select、multiselect、range 保持原类型。options 为 1–128 个唯一 {id,label}，id 最多 128，label 最多 128；单选允许显式空 ID。number、slider、stepper、range 使用有限数 minValue < maxValue、正 step 和可选 unit（最多 16），绝对值至多一亿，区间最多十万步，按 minValue 对齐（步数误差至多 1e-8）。旧数值不钳位。
+* url 和可选 options 预设 id 只允许不含用户信息、查询、片段、转义或控制字符的 HTTPS 主机和路径，最长 2048。只作为偏好，绝不扩展网络和重定向权限。
+* token_list 明示 storageFormat 为 array 或 delimited_string，后者 delimiter 从 , ; | 、 ， ； 中选一个，caseSensitive 为布尔，itemValidator 为 text 或 identifier（字母数字点下划线短横）。最多 128 项，单项 1–128，不含分隔符或首尾空白。按比较方式去重，保留首个原值。可选 options 的 displayLabel 或 label 仅显示。args.settingObservations 同 ID 项仅作建议。无法无损往返的旧值保留原文，用户确认后才转换。
+* priority_list 的 options 定义全部已知项。default 为按默认顺序排列的字符串数组，每项 p1:+ID 或 p1:-ID，正负表示启停，ID 符合字段 ID 规则。旧裸 ID 视为启用，缺项按默认追加，重置保留未知项及启停。旧 ID 不合法、重复或补齐后超过 128 项时，保留原文并禁用排序与重置，不影响其他字段保存。key_value_list 为字符串数组，每项 k1:小写键=值，按第一个等号拆分，最多 3 个不同键。仅接受 accept、accept-language、cache-control，值为 1–128 个字符，按键分别校验媒体类型列表、语言范围列表（均可附 q 权重）或 no-cache、no-store、no-transform、only-if-cached 和带整数秒的 max-age、min-fresh、max-stale，禁止 Cookie、Authorization、Host、Origin 及变体、凭据和换行。非法旧头隔离，禁止发送、导出和重存。未识别的非敏感旧编码原样保留。沿用原设置记录和 RDB 数组顺序，不写对象或额外列。
+* visibleWhen、enabledWhen 各允许一个条件，分别为 {settingId,equals:boolean}、{settingId,values:string[]}（单选）、{settingId,contains:string}（多选）或 {authenticated:boolean}。认证只读宿主当前会话。recomputeOnChange 为最多 16 个不同输入 ID，变化时仅在本地重算显示、可用性与摘要。子页和状态说明按依赖顺序显示选中项标签、有效数值或列表计数，最多 8 段共 512 字符，不拼接自由输入。依赖含条件和父级，拒绝环、悬空、错类型或超过 16 层。每次编辑最多遍历 128 个节点，不递归写值或调用源。
+* 打开表单时复制已保存值和默认值。恢复默认只改该字段草稿，隐藏和禁用保留值，取消不落盘。校验失败 source_settings_invalid_value，过期编辑 source_settings_stale，保留原记录。单次原子提交，仅覆盖用户更改；恢复只合并备份中存在的安全字段，缺失的源、未知安全键和与只读节点同名的旧值均保留，凭据仅走安全会话。错误只传固定码，不记录输入。
+
+
 - 源设置须有真实 schema 及实际消费。schema 空/失败不显示空入口，也不污染已保存设置的全局状态；存储读取失败保留有效入口并报告具体阶段，不使用“设置验证失败”泛化提示。cookies、userId、token 不因存在导出而开放普通明文持久。
 - 文本输入设置的 `description` 是源提供的格式说明，表单在输入框下完整显示；已有输入值时仍保留，不用 placeholder 替代。没有说明的字段沿用原布局。
 
@@ -180,7 +195,7 @@
 
 `source_setting_observations_v1` 允许书源从章节目录收集公开的设置候选值，例如扫描组名称。`get_chapters` 成功时可返回 `data.settingObservations: { key: string[] }`。宿主核对安装和设置仍有效后，按源合并去重，在 `get_settings` 的 `args.settingObservations` 中回传。宿主跳过全空白项，保留其他字符串原文。书源负责排序、去除首尾空白和大小写比较。候选值不得包含凭据、Cookie、HTML 或执行指令。
 
-候选值独立保存，不改变用户选择、设置版本、页表缓存或书源列表。写入失败时保留旧候选，目录仍然可用。清除设置时保留候选，卸载时删除。备份包含候选，恢复时兼容缺少该字段的旧备份。
+候选值独立保存，不改变用户选择、设置版本、页表缓存或书源列表。写入失败时保留旧候选，目录仍然可用。清除设置时保留候选，卸载时删除。原版候选随备份恢复，兼容缺少该字段的旧备份。声明 source_settings_v2 的包新增候选仅在本进程的同源观测仓合并，卸载、恢复或失效时清理，不写入旧候选备份，既有备份内容不因升级删除。
 
 ### 作品详情
 

@@ -1,3 +1,4 @@
+import { settingsExportPresent, declaresRichSettings } from './SourceSettingsV2'
 import { sourceHostFeatures } from './SourceHostFeatures'
 import { relationalStore } from '@kit.ArkData'
 import { hiTraceMeter } from '@kit.PerformanceAnalysisKit'
@@ -1271,7 +1272,16 @@ async function registerSourcePackageArchive(
     }
     // Keep the installed entry available while the worker probes the new bytes.
     // Read its latest position/enabled state only after the asynchronous boundary.
-    const detectedCapabilities = await detectSourceRuntimeCapabilities(sourceId, imported.wasmBytes)
+    let detectedCapabilities = await detectSourceRuntimeCapabilities(sourceId, imported.wasmBytes)
+    if (declaresRichSettings(imported.manifest.package.requiredHostFeatures, imported.manifest.package.optionalHostFeatures) ||
+      detectedCapabilities?.includes('settings')) {
+      if (!detectedCapabilities?.includes('settings') || !settingsExportPresent(imported.wasmBytes)) {
+        DiagnosticLogger.warn('source_runtime_app_registry', 'settings', 'source_settings_export_missing')
+        imported.manifest.operationCapabilities = imported.manifest.operationCapabilities?.filter((name: string): boolean =>
+          name !== 'settings' && name !== 'get_settings')
+        detectedCapabilities = detectedCapabilities?.filter((name: string): boolean => name !== 'settings')
+      }
+    }
     if (isCurrent !== undefined && !isCurrent()) {
       await removeAppSourcePackageDir(context, packageDir)
       return { ok: false, reasonCode: 'subscription_unavailable' }

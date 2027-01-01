@@ -2,54 +2,9 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const ts = require('/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
-const { createRdbPort } = require('./user_data_rdb_fixture.cjs')
+const ts = require(process.env.KOMA_TYPESCRIPT_PATH || '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript')
+const { fixture } = require('./source_settings_fixture.cjs')
 const root = path.join(__dirname, '../entry/src/main/ets/sourceRuntime')
-function fixture() {
-  const file = '/app/source-runtime/source-settings.json'
-  const original = JSON.stringify({ schemaVersion: 1, sources: { A: { tags: ['one'], enabled: false } } })
-  const disk = new Map([[file, original]])
-  let reads = 0, failWrite = false
-  const requests = []
-  const run = (_registry, _sourceId, json) => {
-    requests.push(JSON.parse(json))
-    return { response: { ok: true, data: { settings: [] } } }
-  }
-  const io = { accessSync: p => !p.endsWith('.json') || disk.has(p), mkdirSync() {},
-    readTextSync: p => { reads++; return disk.get(p) }, unlinkSync: p => disk.delete(p) }
-  const writeAppTextFile = (p, value) => { if (failWrite) throw Error('write failed'); disk.set(p, value) }
-  function load(file, port) {
-    const exports = {}
-    const js = ts.transpileModule(fs.readFileSync(path.join(root, file + '.ets'), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-    }).outputText
-    new Function('exports', 'require', js)(exports, port)
-    return exports
-  }
-  const rdb = createRdbPort()
-  const database = load('../model/UserDataDatabase', () => rdb)
-  const keyed = load('../model/UserKeyedRecords', () => ({}))
-  const sourcePersistence = load('SourcePreferencePersistence', name =>
-    name === '../model/UserDataDatabase' ? database : keyed)
-  function dependencies(name) {
-    if (name === './SourcePreferencePersistence') return sourcePersistence
-    if (name === '@kit.CoreFileKit') return { fileIo: io }
-    if (name === '../model/AppFileTextPersistence') return { writeAppTextFile }
-    if (name === './SourceSettingObservationStore') return { appSourceSettingObservationStore: {
-      configure() {}, snapshotForSource: () => ({}), loadForSource: async () => ({}),
-    } }
-    if (name === './SourceRuntimeService') return { runRegisteredSourceRequestById: run,
-      runRegisteredSourceRequestByIdAsync: async (...args) => run(...args) }
-    if (name === './SourceRuntimeEnvironment') return { sourceRuntimeLocaleRevision: () => 'fixture-locale' }
-    return {}
-  }
-  const exports = load('SourceSettingsStore', dependencies)
-  const store = new exports.SourceSettingsStore(); store.configure({ filesDir: '/app' })
-  return { file, original, disk, io, writeAppTextFile, store, exports, requests, rdb,
-    filters: () => load('SourceFilterPreferencesStore', dependencies).appSourceFilterPreferencesStore,
-    reads: () => reads, failWrite: value => { failWrite = value } }
-}
-
 test('restored source filters keep supported choices and reject unknown saved formats', t => {
   const f = fixture()
   t.after(() => f.rdb.close())
@@ -112,18 +67,51 @@ test('positive-integer text settings follow Kotlin Int parsing and reject the en
   assert.equal(api.sourceSettingValidationError({ ...descriptor, validation: undefined }, 'arbitrary text'), undefined)
 })
 
-test('the source settings form disables saving when either UUID field is invalid', () => {
-  const f = fixture(), api = f.exports
+function formMethods(names) {
   const input = fs.readFileSync(path.join(root, '../components/SourceSettingsSheetContent.ets'), 'utf8')
     .replace('export struct SourceSettingsSheetContent', 'export class SourceSettingsSheetContent')
   const tree = ts.createSourceFile('settings-form', input, ts.ScriptTarget.Latest, true)
   const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'SourceSettingsSheetContent')
-  const methods = ['displayDescriptors', 'settingValidationError', 'hasInvalidSettings', 'showSettingsToast', 'saveSettings', 'clearSavedSettings'].map(name =>
+  const methods = names.map(name =>
     owner.members.find(node => node.name?.text === name).getText(tree)).join('\n')
     .replace(/@Computed\s*/g, '')
-  const js = ts.transpileModule(`export class Form { ${methods} }`, {
+  return ts.transpileModule(`export class Form { ${methods} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
+}
+
+test('a cancelled account lookup cannot undo a newer login or update a dismissed sheet', async () => {
+  const pending = []
+  class Account {
+    localStatus() { return new Promise((resolve, reject) => pending.push({ resolve, reject })) }
+    cancel() { this.cancelled = true }
+    isCurrent() { return !this.cancelled }
+  }
+  const exports = {}
+  new Function('exports', 'SourceAuthenticationService', 'controlFeedback', formMethods(['refreshAccount']))(
+    exports, Account, () => ({}))
+  const form = Object.assign(new exports.Form(), { mounted: true, active: true, authenticationAvailable: true,
+    settingsSourceId: 'A', displayDescriptors: [{ enabledWhen: { authenticated: true } }],
+    getUIContext: () => ({ animateTo: (_opts, change) => change() }) })
+  const first = form.refreshAccount()
+  const second = form.refreshAccount()
+  pending[1].resolve(true)
+  await second
+  assert.equal(form.authenticated, true)
+  pending[0].reject(Error('cancelled'))
+  await first
+  assert.equal(form.authenticated, true)
+  const last = form.refreshAccount()
+  form.active = false
+  pending[2].reject(Error('closed'))
+  await last
+  assert.equal(form.authenticated, true)
+})
+
+test('the source settings form disables saving when either UUID field is invalid', () => {
+  const f = fixture(), api = f.exports
+  const js = formMethods(['displayDescriptors', 'settingValidationError', 'hasInvalidSettings', 'showSettingsToast',
+    'saveSettings', 'clearSavedSettings'])
   const exports = {}, events = []
   const popupExports = {}
   const popupJs = ts.transpileModule(fs.readFileSync(path.join(root, '../theme/KomaPopupOptions.ets'), 'utf8'), {
@@ -223,6 +211,10 @@ test('settings readers reuse one committed snapshot, cannot mutate it, and faile
   assert.notEqual(f.store.revisionForSource('A'), revision)
   assert.deepEqual(f.store.loadForSource('A'), { enabled: true }); assert.equal(f.reads(), 1)
   f.store.importAll({ B: { enabled: false, api_token: 'fixture-only' } })
+  // An older partial backup cannot authorize deletion of A. Only explicit
+  // removal should produce the original B-only snapshot, still without secrets.
+  assert.deepEqual(f.store.exportAll(), { A: { enabled: true }, B: { enabled: false } })
+  f.store.removeSource('A')
   assert.deepEqual(f.store.exportAll(), { B: { enabled: false } })
 })
 

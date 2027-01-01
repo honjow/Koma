@@ -127,6 +127,13 @@ export class SourceAuthenticationService {
     return { authenticated: snapshot.authenticated, loginUrl: snapshot.loginUrl,
       needsRefresh: Date.now() - snapshot.checkedAt >= AUTHENTICATION_REFRESH_MS }
   }
+  /** @throws Local status failed. Conditions never start renewal or accept credentials. */
+  async localStatus(): Promise<boolean> {
+    const cached = this.cachedStatus()
+    if (cached !== undefined && !cached.needsRefresh) return cached.authenticated
+    return await this.execute('get_authentication', '', '') === true
+  }
+
   /** @throws 授权检查、登录或退出失败时向交互入口传播。 */
   async run(operation: 'get_authentication' | 'authenticate' | 'logout', username: string = '', password: string = ''): Promise<boolean> {
     const status = await this.execute(operation, username, password)
@@ -138,6 +145,7 @@ export class SourceAuthenticationService {
     return renewed
   }
 
+  /** @throws 登录状态、授权或会话变更失败时交由调用者处理。 */
   private async execute(operation: 'get_authentication' | 'refresh_authentication' | 'authenticate' | 'logout',
     username: string, password: string): Promise<boolean | undefined> {
     if (operation === 'logout' && this.descriptor.webToken !== undefined) {

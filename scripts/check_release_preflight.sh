@@ -16,6 +16,9 @@ if [[ -z "${KOMA_TYPESCRIPT_PATH:-}" && -n "${COMMANDLINE_TOOLS_HOME:-}" ]]; the
   export KOMA_TYPESCRIPT_PATH="$(dirname "$compiler_package")"
 fi
 
+node scripts/check_source_specialization.cjs
+node --test scripts/test_source_settings_cache.cjs scripts/test_source_settings_v2.cjs
+
 # Each group owns its temporary stores. Wait for every group and propagate
 # failures even when another process finishes successfully afterwards.
 node --test scripts/test_backup_local_storage.cjs &
