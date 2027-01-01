@@ -33,7 +33,14 @@ export struct SourceSettingsFooter {
   }
 
   build() {
-    Column() { this.content() }
+    Column() {
+      // The system secondary and disabled fills are translucent. Back only the
+      // button footprint so scrolling content still shows through the outer fade.
+      Column() { this.content() }
+        .width('100%')
+        .backgroundColor(ThemeConstants.BG_SUB)
+        .borderRadius(ThemeConstants.BUTTON_HEIGHT / 2)
+    }
       .width('100%')
       .onAreaChange((_old: Area, area: Area): void => { this.viewport = viewportFromArea(area) })
       .padding({ left: this.layout.sidePadding(ThemeConstants.SPACE_LG, this.viewport).left,
