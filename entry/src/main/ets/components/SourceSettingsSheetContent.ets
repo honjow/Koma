@@ -75,7 +75,7 @@ export struct SourceSettingsSheetContent {
 
   @Computed
   private get displayDescriptors(): SourceSettingDescriptor[] {
-    return this.localizedDescriptors.length > 0 ? this.localizedDescriptors : this.settingDescriptors
+    return this.localizedDescriptors.length > 0 ? this.localizedDescriptors : (this.settingDescriptors ?? [])
   }
 
   @Monitor('languageState.revision')
@@ -394,13 +394,25 @@ export struct SourceSettingsSheetContent {
     }
   }
 
-  private field(id: string): SourceSettingDescriptor {
-    return this.displayDescriptors.find((field: SourceSettingDescriptor): boolean => field.id === id)!
+  // Closing the whole sheet can still redraw a nested destination after its field is gone.
+  // Resolve each render and late event against the current form, never a cached editable row.
+  private findField(id: string): SourceSettingDescriptor | undefined {
+    return this.displayDescriptors.find((field: SourceSettingDescriptor): boolean => field.id === id)
+  }
+
+  private editableField(id: string): SourceSettingDescriptor | undefined {
+    if (!this.mounted || !this.active) return undefined
+    const field = this.findField(id)
+    return field !== undefined && this.fieldEnabled(field) ? field : undefined
+  }
+
+  private changeField(id: string, value: SourceSettingValue): void {
+    if (this.editableField(id) !== undefined) this.updateSettingValue(id, value)
   }
 
   private children(owner?: SourceSettingDescriptor): SourceSettingDescriptor[] {
     return formChildren(this.displayDescriptors, owner).filter((field: SourceSettingDescriptor): boolean =>
-      sourceSettingIsVisible(field, this.settingDraft, this.authenticated))
+      field !== undefined && sourceSettingIsVisible(field, this.settingDraft, this.authenticated))
   }
 
   private groups(owner?: SourceSettingDescriptor): SettingsGroup[] {
@@ -455,8 +467,9 @@ export struct SourceSettingsSheetContent {
     return Array.isArray(value) ? value.map((item: string): string => item.slice(3).split('=')[0]).join(' · ') : ''
   }
 
-  private resetField(field: SourceSettingDescriptor): void {
-    if (field.defaultValue === undefined || !this.fieldEnabled(field)) return
+  private resetField(id: string): void {
+    const field = this.editableField(id)
+    if (field === undefined || field.defaultValue === undefined) return
     const value = field.kind === 'priority_list' ?
       priorityReset(field, this.settingDraft[field.id]) : copySetting(field.defaultValue)
     if (value !== undefined) this.updateSettingValue(field.id, value)
@@ -472,14 +485,14 @@ export struct SourceSettingsSheetContent {
         } else if (['subpage', 'priority_list', 'token_list', 'key_value_list'].includes(field.kind)) {
           ConciseListRow({ title: field.label, subtitle: this.subtitle(field), wrapTitle: true,
             showChevron: true, action: (): void => {
-              if (this.active && this.fieldEnabled(field)) this.navigation.stack.pushPath({ name: 'Setting/' + field.id, param: new Scroller() })
+              if (this.editableField(field.id) !== undefined) {
+                this.navigation.stack.pushPath({ name: 'Setting/' + field.id, param: new Scroller() })
+              }
             } })
         } else {
           SettingsFieldRow({ descriptor: field, value: this.settingDraft[field.id],
             errorMessage: this.settingValidationError(field),
-            onChange: (value: SourceSettingValue): void => {
-              if (this.fieldEnabled(field)) this.updateSettingValue(field.id, value)
-            } })
+            onChange: (value: SourceSettingValue): void => { this.changeField(field.id, value) } })
         }
       }.width('100%').enabled(this.fieldEnabled(field)).opacity(this.fieldEnabled(field) ? 1 : 0.5)
       if (!this.fieldEnabled(field) && field.disabledReason) {
@@ -504,7 +517,7 @@ export struct SourceSettingsSheetContent {
             controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT, horizontalPadding: ThemeConstants.SPACE_SM,
             isEnabled: this.fieldEnabled(field) && (field.kind !== 'priority_list' ||
               priorityReset(field, this.settingDraft[field.id]) !== undefined),
-            action: (): void => { this.resetField(field) } })
+            action: (): void => { this.resetField(field.id) } })
         }.width('100%').alignItems(VerticalAlign.Center).justifyContent(FlexAlign.End)
           .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_XS })
       }
@@ -544,8 +557,10 @@ export struct SourceSettingsSheetContent {
             }
             GroupedListSection({ inModal: true, inset: ThemeConstants.SPACE_SM }) {
               ForEach(group.fields, (field: SourceSettingDescriptor, index: number) => {
-                this.RichRow(this.field(field.id))
-                if (index < group.fields.length - 1) { ListDivider() }
+                if (this.findField(field.id) !== undefined) {
+                  this.RichRow(this.findField(field.id)!)
+                  if (index < group.fields.length - 1) { ListDivider() }
+                }
               }, (field: SourceSettingDescriptor): string => field.id)
             }
           }.width('100%')
@@ -564,29 +579,32 @@ export struct SourceSettingsSheetContent {
       .nestedScroll({ scrollForward: NestedScrollMode.SELF_FIRST, scrollBackward: NestedScrollMode.SELF_FIRST })
   }
 
+  private destinationTitle(name: string): string {
+    if (name === 'SourceSettings') return t('source_pkg_settings_title')
+    return this.findField(name.slice(8))?.label ?? t('source_pkg_settings_title')
+  }
+
   private destinationSubtitle(name: string): string | undefined {
     if (name === 'SourceSettings') return sourceDisplayName(this.settingsSourceId, this.settingsSourceName)
-    const field = this.field(name.slice(8))
-    return field.kind === 'priority_list' && priorityReset(field, this.settingDraft[field.id]) !== undefined ?
+    const field = this.findField(name.slice(8))
+    return field !== undefined && field.kind === 'priority_list' && priorityReset(field, this.settingDraft[field.id]) !== undefined ?
       t('library_category_drag_to_sort') : undefined
   }
 
+  // Resolve fields here so an open editor follows language changes and skips missing fields on dismissal.
   @Builder
   private Destination(name: string, scroller: Scroller) {
     HdsNavDestination() {
       if (name === 'SourceSettings') {
         this.FormPage(scroller)
-      } else if (this.field(name.slice(8)).kind === 'subpage') {
-        this.FormPage(scroller, this.field(name.slice(8)))
-      } else {
-        SourceSettingsEditor({ field: this.field(name.slice(8)), value: this.settingDraft[name.slice(8)], scroller,
-          change: (value: SourceSettingValue): void => {
-            if (this.active && this.fieldEnabled(this.field(name.slice(8)))) this.updateSettingValue(name.slice(8), value)
-          } })
+      } else if (this.findField(name.slice(8))?.kind === 'subpage') {
+        this.FormPage(scroller, this.findField(name.slice(8)))
+      } else if (this.findField(name.slice(8)) !== undefined) {
+        SourceSettingsEditor({ field: this.findField(name.slice(8))!, value: this.settingDraft[name.slice(8)], scroller,
+          change: (value: SourceSettingValue): void => { this.changeField(name.slice(8), value) } })
       }
     }
-    .titleBar(komaModalTitleBarOptions(name === 'SourceSettings' ? t('source_pkg_settings_title') :
-      this.field(name.slice(8)).label, [komaModalCloseAction((): void => { this.onClose() })],
+    .titleBar(komaModalTitleBarOptions(this.destinationTitle(name), [komaModalCloseAction((): void => { this.onClose() })],
       this.destinationSubtitle(name)))
     .titleMode(HdsNavDestinationTitleMode.MODAL)
     .hideBackButton(name === 'SourceSettings')

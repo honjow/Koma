@@ -1,6 +1,19 @@
 import { FormInputFocus } from '../../state/ScrollInputFocus'
 import { ThemeConstants } from '../../theme/ThemeConstants'
 
+class FormInputPaddingModifier implements AttributeModifier<TextInputAttribute> {
+  private contentPadding: Padding | undefined
+
+  constructor(contentPadding: Padding | undefined) {
+    this.contentPadding = contentPadding
+  }
+
+  applyNormalAttribute(instance: TextInputAttribute): void {
+    // Leave ArkUI's native padding untouched unless the caller opts in.
+    if (this.contentPadding !== undefined) instance.padding(this.contentPadding)
+  }
+}
+
 @ComponentV2
 export struct KomaFormTextField {
   @Consumer('koma.formInputFocus') private formFocus?: FormInputFocus = undefined
@@ -11,6 +24,7 @@ export struct KomaFormTextField {
   // Source settings opt in; other forms retain their existing single-line label.
   @Param wrapLabel: boolean = false
   @Param placeholder: ResourceStr = ''
+  @Param contentPadding: Padding | undefined = undefined
   @Param value: string = ''
   @Param inputId: string | undefined = undefined
   @Param isPassword: boolean = false
@@ -44,8 +58,10 @@ export struct KomaFormTextField {
         .type(this.isUsername ? InputType.USER_NAME : this.isPassword ? InputType.Password : InputType.Normal)
         .showPassword(false)
         .height(ThemeConstants.BUTTON_HEIGHT)
+        .attributeModifier(new FormInputPaddingModifier(this.contentPadding))
         .fontSize(ThemeConstants.FONT_SIZE_BODY)
         .fontColor($r('sys.color.font_primary'))
+        .placeholderFont({ size: ThemeConstants.FONT_SIZE_BODY })
         .placeholderColor($r('sys.color.font_tertiary'))
         .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
         .borderRadius(ThemeConstants.LIST_ROW_RADIUS)

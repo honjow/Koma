@@ -76,6 +76,24 @@ export function tokensFor(field: Field, value: Value): string[] {
   if (Array.isArray(value)) return value.slice()
   return typeof value === 'string' && value.length ? value.split(field.delimiter ?? ',') : []
 }
+export function isTextTokenList(field: Field): boolean {
+  return field.kind === 'token_list' && field.itemValidator === 'text'
+}
+
+// Only explicit submission splits input. Preserve spaces, punctuation and invalid
+// entries for tokenValue to check as one batch. Stored values and suggestions are already tokens.
+export function appendTokenInput(field: Field, rows: string[], input: string): Value | undefined {
+  if (!isTextTokenList(field)) return tokenValue(field, rows.concat([input]))
+  // Clipboard text may end in line breaks. Strip them before converting delimiters
+  // so a trailing delimiter still creates an invalid empty item.
+  const normalized = input.replace(/\r\n?/g, '\n')
+  let end = normalized.length
+  while (end > 0 && normalized.charCodeAt(end - 1) === 10) end -= 1
+  const lines = normalized.slice(0, end)
+  const items = field.delimiter === undefined ? lines : lines.split(field.delimiter).join('\n')
+  return tokenValue(field, rows.concat(items.split('\n')))
+}
+
 export function tokenValue(field: Field, tokens: string[]): Value | undefined {
   const result: string[] = []
   const seen = new Set<string>()

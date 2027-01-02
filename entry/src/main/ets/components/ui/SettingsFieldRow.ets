@@ -30,6 +30,10 @@ export struct SettingsFieldRow {
     if (this.value !== this.lastEdit) this.numberText = undefined
   }
 
+  private hasPresets(descriptor: SettingsFieldDescriptor): boolean {
+    return descriptor.kind === 'url' && (descriptor.options?.length ?? 0) > 0
+  }
+
   private showPresets(): void {
     this.presets.open(this.getUIContext(), 'source-url-' + this.descriptor.id, (): KomaMenuGroup[] => [{
       id: 'presets', items: (this.descriptor.options ?? []).map((option: SettingsFieldOption): KomaMenuAction => ({
@@ -340,18 +344,23 @@ export struct SettingsFieldRow {
           showChevron: false,
         })
       } else {
-        Column({ space: ThemeConstants.SPACE_XS }) {
-          if (descriptor.kind === 'url' && (descriptor.options?.length ?? 0) > 0) {
+        // The 22 vp row leaves the same 4 vp below the caption as a plain label.
+        // Extend the preset target upwards only, keeping it clear of the input.
+        Column({ space: this.hasPresets(descriptor) ? 0 : ThemeConstants.SPACE_XS }) {
+          if (this.hasPresets(descriptor)) {
             Row({ space: ThemeConstants.SPACE_SM }) {
               Column() { this.FieldLabel(descriptor.label) }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               KomaActionButton({ componentId: 'source-url-' + descriptor.id, label: t('source_form_presets'),
-                trailingContent: $r('sys.symbol.chevron_down'), controlHeight: ThemeConstants.ACTION_CHIP_HEIGHT,
-                kind: 'ghost', compact: true, action: (): void => { this.showPresets() } })
+                trailingContent: $r('sys.symbol.chevron_down'), controlHeight: ThemeConstants.LINE_HEIGHT_TITLE,
+                hitRegion: { x: 0, y: ThemeConstants.LINE_HEIGHT_TITLE - ThemeConstants.ACTION_CHIP_HEIGHT,
+                  width: '100%', height: ThemeConstants.ACTION_CHIP_HEIGHT },
+                kind: 'ghost', horizontalPadding: 0, action: (): void => { this.showPresets() } })
             }.width('100%').alignItems(VerticalAlign.Center)
+              .padding({ top: ThemeConstants.ACTION_CHIP_HEIGHT - ThemeConstants.LINE_HEIGHT_TITLE })
           }
           KomaFormTextField({
             label: descriptor.label,
-            inlineLabel: descriptor.kind === 'url' && (descriptor.options?.length ?? 0) > 0 ? descriptor.label : undefined,
+            inlineLabel: this.hasPresets(descriptor) ? descriptor.label : undefined,
             wrapLabel: true,
             value: this.settingStringValue(descriptor),
             validationError: this.errorMessage,
@@ -364,6 +373,7 @@ export struct SettingsFieldRow {
           if ((descriptor.description?.length ?? 0) > 0) {
             Text(descriptor.description ?? '')
               .width('100%')
+              .padding({ top: this.hasPresets(descriptor) ? ThemeConstants.SPACE_XS : 0 })
               .fontSize(ThemeConstants.FONT_SIZE_META)
               .fontColor(ThemeConstants.TEXT_SECONDARY)
           }

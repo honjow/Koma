@@ -8699,6 +8699,8 @@
     {"name": "source_form_step", "value": "刻み幅"},
     {"name": "source_form_presets", "value": "プリセット"},
     {"name": "source_form_order_locked", "value": "以前のリストは安全に並べ替えやリセットができないため、元の値を保持しています。"},
+    {"name": "source_form_lines", "value": "1行に1件"},
+    {"name": "source_form_delimited", "value": "改行または「%s」で区切る"},
     {"name": "source_form_invalid", "value": "値を確認してください"},
     {"name": "source_form_bad_header", "value": "ヘッダーの値と形式を確認してください"},
     {"name": "source_form_convert", "value": "元のテキストを変換"},

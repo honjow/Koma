@@ -1,16 +1,17 @@
 import { KomaModalContent } from './KomaModalScaffold'
 import { CutoutRect, viewportFromArea } from '../utils/ContentCutout'
-import { ColorMetrics } from '@kit.ArkUI'
+import { ColorMetrics, LengthMetrics } from '@kit.ArkUI'
 import { componentColor } from '../theme/OptionalColor'
 import { AppStrings } from '../i18n/AppStrings'
 import { ThemeConstants } from '../theme/ThemeConstants'
 import { KomaChipSize, komaTagStyle } from '../theme/KomaChipSize'
 import { komaAlertOptions, komaModalCardSurface } from '../theme/KomaPopupOptions'
 import { SettingsFieldDescriptor, SettingsFieldOption, SettingsFieldValue } from '../model/SettingsFormFields'
-import { priorityId, priorityReset, priorityRows, settingPair, tokensFor, tokenValue, validRichValue } from '../sourceRuntime/SourceSettingsV2'
+import { appendTokenInput, isTextTokenList, priorityId, priorityReset, priorityRows, settingPair, tokensFor, tokenValue, validRichValue } from '../sourceRuntime/SourceSettingsV2'
 import { dismissInputOnDrag, FormInputFocus } from '../state/ScrollInputFocus'
 import { connectLayoutSafeArea, LayoutSafeAreaState } from '../state/LayoutSafeAreaState'
 import { KomaActionButton } from './ui/KomaActionButton'
+import { controlTransition } from './ui/KomaChangingText'
 import { KomaEmptyState } from './ui/KomaEmptyState'
 import { KomaFormTextField } from './ui/KomaFormTextField'
 import { KomaMenuAction, KomaMenuController, KomaMenuGroup } from './ui/KomaMenuController'
@@ -83,13 +84,14 @@ export struct SourceSettingsEditor {
     return this.field.options?.find((item: SettingsFieldOption): boolean => item.id === id)?.label ?? id
   }
 
-  private publish(value?: SettingsFieldValue): void {
+  private publish(value?: SettingsFieldValue, keepInput: boolean = false): void {
     if (value === undefined || !validRichValue(this.field, value)) {
       this.error = t('source_form_invalid')
       return
     }
+    // Removing a chip or choosing a suggestion keeps only the pending text.
     this.error = ''
-    this.input = ''
+    if (!keepInput) this.input = ''
     this.change(value)
   }
 
@@ -107,7 +109,7 @@ export struct SourceSettingsEditor {
 
   private add(text: string): void {
     if (this.field.kind === 'token_list') {
-      this.publish(tokenValue(this.field, this.rows.concat([text])))
+      this.publish(appendTokenInput(this.field, this.rows, text))
       return
     }
     const pair = settingPair(this.headerKey, text)
@@ -118,7 +120,7 @@ export struct SourceSettingsEditor {
 
   private remove(item: string): void {
     const next = this.rows.filter((row: string): boolean => row !== item)
-    this.publish(this.field.kind === 'token_list' ? tokenValue(this.field, next) : next)
+    this.publish(this.field.kind === 'token_list' ? tokenValue(this.field, next) : next, isTextTokenList(this.field))
   }
 
   private move(from: number, to: number): void {
@@ -148,12 +150,45 @@ export struct SourceSettingsEditor {
             .backgroundColor(ThemeConstants.BG_SUB)
             .borderRadius(ThemeConstants.RADIUS_CARD)
             .accessibilityText(t('source_form_add') + ' ' + this.title(item))
-            .onClick((): void => { this.add(item) })
+            .onClick((): void => { this.publish(tokenValue(this.field, this.rows.concat([item])), isTextTokenList(this.field)) })
         }, (item: string): string => item)
       }.padding({ left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG,
         top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_SM })
     }.width('100%').align(Alignment.Start).scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+  }
+
+  // Single-line TextInput discards pasted line breaks. Keep editing and selection
+  // native, including insertion into pending text. Only Add or Done consumes it.
+  @Builder
+  private KeywordInput() {
+    // TextArea has no showError. Match the native TextInput error gap and inset.
+    Column({ space: ThemeConstants.SPACE_SM }) {
+      TextArea({ text: this.input, placeholder: this.field.delimiter === undefined ?
+        t('source_form_lines') : AppStrings.format('source_form_delimited', this.field.delimiter) })
+        .accessibilityDescription(this.field.label)
+        .width('100%')
+        .align(Alignment.Center)
+        .constraintSize({ minHeight: ThemeConstants.BUTTON_HEIGHT, maxHeight: ThemeConstants.BUTTON_HEIGHT * 3 })
+        .padding({ left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD, top: 10, bottom: 10 })
+        .fontSize(ThemeConstants.FONT_SIZE_BODY)
+        .fontColor($r('sys.color.font_primary'))
+        .placeholderFont({ size: ThemeConstants.FONT_SIZE_BODY })
+        .placeholderColor($r('sys.color.font_tertiary'))
+        .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
+        .borderRadius(ThemeConstants.LIST_ROW_RADIUS)
+        .enableAutoFill(false)
+        .enterKeyType(EnterKeyType.Done)
+        .onFocus((): void => { this.focus.focus(this) })
+        .onBlur((): void => { this.focus.blur(this) })
+        .onDisAppear((): void => { this.focus.blur(this) })
+        .onChange((next: string): void => { this.input = next; this.error = '' })
+        .onSubmit((): void => { this.add(this.input) })
+      if (this.error) {
+        Text(this.error).fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontColor($r('sys.color.warning'))
+          .width('100%').padding({ left: ThemeConstants.SPACE_LG }).transition(controlTransition())
+      }
+    }.layoutWeight(1)
   }
 
   @Builder
@@ -165,12 +200,19 @@ export struct SourceSettingsEditor {
         ListDivider()
       }
       Row({ space: ThemeConstants.SPACE_SM }) {
-        KomaFormTextField({ inlineLabel: this.field.kind === 'key_value_list' ? this.headerKey : this.field.label,
-          value: this.input, automaticInputFill: false,
-          placeholder: this.field.kind === 'key_value_list' ? this.headerKey === 'accept' ? 'text/plain' :
-            this.headerKey === 'accept-language' ? 'zh' : 'no-cache' : '',
-          validationError: this.error || undefined, change: (value: string): void => { this.input = value; this.error = '' },
-          submit: (): void => { this.add(this.input) } }).layoutWeight(1)
+        if (isTextTokenList(this.field)) {
+          this.KeywordInput()
+        } else {
+          KomaFormTextField({ inlineLabel: this.field.kind === 'key_value_list' ? this.headerKey : this.field.label,
+            value: this.input, automaticInputFill: false,
+            // Latin header examples sit about 1 vp low. Keep the baseline fixed when typing.
+            contentPadding: this.field.kind === 'key_value_list' ?
+              { left: ThemeConstants.SPACE_LG, right: ThemeConstants.SPACE_LG, top: 0, bottom: 2 } : undefined,
+            placeholder: this.field.kind === 'key_value_list' ? this.headerKey === 'accept' ? 'text/plain' :
+              this.headerKey === 'accept-language' ? 'zh' : 'no-cache' : '',
+            validationError: this.error || undefined, change: (value: string): void => { this.input = value; this.error = '' },
+            submit: (): void => { this.add(this.input) } }).layoutWeight(1)
+        }
         KomaActionButton({ label: t('source_form_add'), compact: true, isEnabled: this.input.length > 0,
           action: (): void => { this.add(this.input) } })
       }.alignItems(VerticalAlign.Top).padding(ThemeConstants.SPACE_MD).width('100%')
@@ -180,6 +222,46 @@ export struct SourceSettingsEditor {
   private itemTitle(item: string): string {
     // Only the first '=' separates the header name. Values such as max-age=60 keep the rest.
     return this.field.kind === 'token_list' ? this.title(item) : item.slice(3, item.indexOf('='))
+  }
+
+  @Builder
+  private Keywords() {
+    GroupedListSection({ inModal: true }) {
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start, alignItems: ItemAlign.Center,
+        space: { main: LengthMetrics.vp(ThemeConstants.SPACE_SM) } }) {
+        ForEach(this.rows, (item: string) => {
+          // Reserve touch padding in layout so a wrapped keyword keeps its full hit area.
+          Column() {
+            // Row can measure a wrapping Text at the entire inner width even
+            // with flexShrink. Reserve the trailing glyph within the text box.
+            Stack({ alignContent: Alignment.End }) {
+              Text(this.title(item))
+                .fontSize(ThemeConstants.FONT_SIZE_CAPTION).fontWeight(FontWeight.Medium)
+                .fontColor(ThemeConstants.BRAND_PRIMARY).wordBreak(WordBreak.BREAK_ALL)
+                .padding({ right: ThemeConstants.SPACE_LG + ThemeConstants.SPACE_XS })
+              SymbolGlyph($r('sys.symbol.xmark'))
+                .fontSize(ThemeConstants.FONT_SIZE_TAG).fontWeight(FontWeight.Medium)
+                .fontColor([ThemeConstants.BRAND_PRIMARY]).width(ThemeConstants.SPACE_LG).accessibilityLevel('no')
+            }
+            .constraintSize({ minHeight: KomaChipSize.COMPACT_HEIGHT, maxWidth: '100%' })
+            .padding({ left: KomaChipSize.COMPACT_REMOVABLE_START_PADDING, right: ThemeConstants.SPACE_SM,
+              top: ThemeConstants.SPACE_XS, bottom: ThemeConstants.SPACE_XS })
+            .borderRadius(KomaChipSize.COMPACT_HEIGHT / 2)
+            .backgroundColor(ThemeConstants.SOFT_TINT)
+          }
+          .constraintSize({ maxWidth: '100%' })
+          .padding({ top: KomaChipSize.COMPACT_STRIP_HIT_EXTENSION, bottom: KomaChipSize.COMPACT_STRIP_HIT_EXTENSION })
+          .focusable(true).accessibilityGroup(true).accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityText(t('common_remove') + ' ' + this.title(item))
+          .transition(controlTransition())
+          .onClick((): void => { this.remove(item) })
+        }, (item: string): string => item)
+      }.width('100%').padding({
+        left: ThemeConstants.SPACE_MD, right: ThemeConstants.SPACE_MD,
+        top: ThemeConstants.SPACE_MD - KomaChipSize.COMPACT_STRIP_HIT_EXTENSION,
+        bottom: ThemeConstants.SPACE_MD - KomaChipSize.COMPACT_STRIP_HIT_EXTENSION,
+      })
+    }
   }
 
   @Builder
@@ -291,6 +373,8 @@ export struct SourceSettingsEditor {
           }
           if (!this.rows.length) {
             ListItem() { KomaEmptyState({ title: t('source_form_empty') }) }
+          } else if (isTextTokenList(this.field)) {
+            ListItem() { this.Keywords() }
           } else {
             ListItem() { this.AddedItems() }
           }

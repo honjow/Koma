@@ -8699,6 +8699,8 @@
     {"name": "source_form_step", "value": "간격"},
     {"name": "source_form_presets", "value": "프리셋"},
     {"name": "source_form_order_locked", "value": "이전 목록은 안전하게 정렬하거나 초기화할 수 없어 원래 값을 유지합니다."},
+    {"name": "source_form_lines", "value": "한 줄에 하나씩"},
+    {"name": "source_form_delimited", "value": "줄바꿈 또는 ‘%s’로 구분"},
     {"name": "source_form_invalid", "value": "값을 확인하세요"},
     {"name": "source_form_bad_header", "value": "헤더 값과 형식을 확인하세요"},
     {"name": "source_form_convert", "value": "원문 변환"},

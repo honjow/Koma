@@ -5534,6 +5534,7 @@ export struct MangaDetailPage {
       ListItem() {
         TextArea({ text: this.notesDraft, placeholder: s('manga_notes_placeholder') })
           .height(240).fontSize(ThemeConstants.FONT_SIZE_BODY)
+          .placeholderFont({ size: ThemeConstants.FONT_SIZE_BODY })
           .fontColor(ThemeConstants.TEXT_PRIMARY).backgroundColor($r('sys.color.ohos_id_color_button_normal'))
           .borderRadius(ThemeConstants.LIST_ROW_RADIUS)
           .onChange((value: string): void => { this.notesDraft = value })

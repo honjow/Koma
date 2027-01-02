@@ -2456,7 +2456,8 @@ export struct SourcePackageManagerPage {
   private closeSettings(): void {
     this.settingsSourceId = ''
     this.settingsSourceName = ''
-    this.settingDescriptors = []
+    // Like SourceSettingsSheetHost, retain the descriptors for outgoing HDS destinations.
+    // openSettings replaces them before opening the next form.
     this.settingDraft = {}
   }
 

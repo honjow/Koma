@@ -2543,6 +2543,8 @@
     {"name": "source_form_step", "value": "Step"},
     {"name": "source_form_presets", "value": "Presets"},
     {"name": "source_form_order_locked", "value": "The previous list cannot be reordered or reset safely. Its values are preserved."},
+    {"name": "source_form_lines", "value": "One per line"},
+    {"name": "source_form_delimited", "value": "Separate by line or “%s”"},
     {"name": "source_form_invalid", "value": "Check this value"},
     {"name": "source_form_bad_header", "value": "Check the format for this header"},
     {"name": "source_form_convert", "value": "Convert original text"},

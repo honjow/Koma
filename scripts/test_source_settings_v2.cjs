@@ -90,6 +90,62 @@ test('descriptor loading waits for native Java regex validation and fails closed
   assert.equal((await f.exports.loadSourceSettingsDescriptorsAsync(registry, 'A')).ready, true)
 })
 
+test('rejecting interior blank lines scales linearly for large keyword pastes', t => {
+  const f = fixture()
+  t.after(() => f.rdb.close())
+  const field = { kind: 'token_list', itemValidator: 'text', storageFormat: 'array' }
+  function elapsed(count) {
+    const input = 'a' + '\n'.repeat(count) + 'b'
+    const start = performance.now()
+    assert.equal(f.rich.appendTokenInput(field, [], input), undefined)
+    return performance.now() - start
+  }
+  // Allow scheduling noise and twice the linear growth for a fourfold increase.
+  const small = Math.min(elapsed(5000), elapsed(5000))
+  const large = Math.min(elapsed(20000), elapsed(20000))
+  assert.ok(large < Math.max(40, small * 8), `5k: ${small}ms, 20k: ${large}ms`)
+})
+
+test('explicit keyword submission validates the whole batch without rewriting prior entries', t => {
+  const f = fixture()
+  t.after(() => f.rdb.close())
+  const { appendTokenInput, decodeRichSettings } = f.rich
+  const [words, tags, groups] = decodeRichSettings({ settingsVersion: 2, settings: [
+    { id: 'a', kind: 'token_list', label: 'A', itemValidator: 'text', caseSensitive: true,
+      storageFormat: 'delimited_string', delimiter: '|', default: '' },
+    { id: 'b', kind: 'token_list', label: 'B', itemValidator: 'text', caseSensitive: false,
+      storageFormat: 'array', default: [] },
+    wire.settings.find(field => field.id === 'groups'),
+  ] })
+  const rows = ['Sea']
+  assert.equal(appendTokenInput(words, rows, 'sea|Sea\r\nA, B\rC；D\nsea'), 'Sea|sea|A, B|C；D')
+  assert.deepEqual(appendTokenInput(tags, rows, 'sea\nA | B, C\na | b, c'), ['Sea', 'A | B, C'])
+  assert.equal(appendTokenInput(words, [], 'a\nb\n'), 'a|b')
+  for (const delimiter of ',;、，；') {
+    const [field] = decodeRichSettings({ settingsVersion: 2, settings: [
+      { id: 'a', kind: 'token_list', label: 'A', itemValidator: 'text', caseSensitive: true,
+        storageFormat: 'delimited_string', delimiter, default: '' },
+    ] })
+    assert.equal(appendTokenInput(field, ['a'], 'a' + delimiter + 'b\nc'), ['a', 'b', 'c'].join(delimiter))
+  }
+  assert.deepEqual(appendTokenInput(tags, [], 'a\r\nb\r\r\n'), ['a', 'b'])
+  const limit = Array.from({ length: 128 }, (_, i) => String(i))
+  assert.equal(appendTokenInput(words, [], limit.join('\n')), limit.join('|'))
+  assert.deepEqual(appendTokenInput(tags, [], limit.join('\n')), limit)
+  assert.deepEqual(appendTokenInput(tags, limit, '0\n127'), limit)
+  assert.deepEqual(appendTokenInput(groups, rows, 'East_1'), ['Sea', 'East_1'])
+  assert.equal(appendTokenInput(groups, rows, 'East\nWest'), undefined)
+  for (const input of [' East', 'East ', ...Array.from(',;|、，；', separator => 'East' + separator + 'West')]) {
+    assert.equal(appendTokenInput(groups, rows, input), undefined)
+  }
+  for (const input of ['', ' ', '\n', '\na', '|a', 'a\n\nb', 'a|b|', 'a|b|\n', 'a \nb', 'a\nb ',
+    'one||two', 'one\n two', 'one|a\tb', 'one\n' + 'x'.repeat(129),
+    limit.join('|')]) {
+    assert.equal(appendTokenInput(words, rows, input), undefined)
+  }
+  assert.deepEqual(rows, ['Sea'])
+})
+
 test('rich drafts preserve opaque data, isolate edits and reject invalid, stale and failed writes', t => {
   const f = fixture()
   t.after(() => f.rdb.close())

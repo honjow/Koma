@@ -72,13 +72,63 @@ function formMethods(names) {
     .replace('export struct SourceSettingsSheetContent', 'export class SourceSettingsSheetContent')
   const tree = ts.createSourceFile('settings-form', input, ts.ScriptTarget.Latest, true)
   const owner = tree.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'SourceSettingsSheetContent')
-  const methods = names.map(name =>
-    owner.members.find(node => node.name?.text === name).getText(tree)).join('\n')
+  const methods = names.map(name => {
+    const method = owner.members.find(node => node.name?.text === name)
+    // Execute the destination content without the ArkUI shell or any by-value builder helpers.
+    if (name === 'Destination') return `Destination(name, scroller) ${method.body.statements.find(ts.isBlock).getText(tree)}`
+    return method.getText(tree)
+  }).join('\n')
     .replace(/@Computed\s*/g, '')
   return ts.transpileModule(`export class Form { ${methods} }`, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
 }
+
+test('an open settings editor reads the current localized field until it disappears', () => {
+  const exports = {}, rendered = []
+  new Function('exports', 'SourceSettingsEditor', formMethods(['displayDescriptors', 'findField', 'destinationTitle', 'Destination']))(
+    exports, ({ field }) => rendered.push([field.label, field.options[0].label]))
+  const field = { id: 'keywords', kind: 'token_list', label: 'Keywords', options: [{ id: 'sea', label: 'Sea' }] }
+  const form = Object.assign(new exports.Form(), { settingDescriptors: [], localizedDescriptors: [field], settingDraft: {} })
+  const route = 'Setting/keywords', scroller = {}
+  form.Destination(route, scroller)
+  form.localizedDescriptors = [{ ...field, label: '关键词', options: [{ id: 'sea', label: '海' }] }]
+  assert.equal(form.destinationTitle(route), '关键词')
+  form.Destination(route, scroller)
+  form.localizedDescriptors = []
+  form.Destination(route, scroller)
+  assert.deepEqual(rendered, [['Keywords', 'Sea'], ['关键词', '海']])
+})
+
+test('outgoing settings pages tolerate missing fields and ignore late edits', t => {
+  const f = fixture()
+  t.after(() => f.rdb.close())
+  const exports = {}
+  const js = formMethods(['displayDescriptors', 'findField', 'destinationTitle', 'destinationSubtitle',
+    'children', 'fieldEnabled', 'editableField', 'changeField', 'resetField'])
+  new Function('exports', 't', 'formChildren', 'sourceSettingIsVisible', 'settingCondition', js)(
+    exports, key => key, f.rich.formChildren, f.exports.sourceSettingIsVisible, f.rich.settingCondition)
+  const page = { id: 'prefs', kind: 'subpage', label: 'Preferences', children: ['keywords'] }
+  const words = { id: 'keywords', kind: 'token_list', label: 'Keywords', defaultValue: [] }
+  const form = Object.assign(new exports.Form(), { mounted: true, active: true, localizedDescriptors: [],
+    settingDescriptors: [page, words], settingDraft: {}, updateSettingValue(id, value) { this.settingDraft[id] = value } })
+  const route = 'Setting/keywords'
+  assert.equal(form.destinationTitle(route), 'Keywords')
+  assert.deepEqual(form.children(page), [words])
+  form.changeField('keywords', ['kept'])
+  for (const remaining of [[page], [], undefined]) {
+    form.settingDescriptors = remaining
+    assert.equal(form.destinationTitle(route), 'source_pkg_settings_title')
+    assert.equal(form.destinationSubtitle(route), undefined)
+    assert.deepEqual(form.children(page), [])
+    form.changeField('keywords', ['late'])
+    form.resetField('keywords')
+  }
+  form.active = false
+  form.settingDescriptors = [page, words]
+  form.changeField('keywords', ['closed'])
+  assert.deepEqual(form.settingDraft, { keywords: ['kept'] })
+})
 
 test('a cancelled account lookup cannot undo a newer login or update a dismissed sheet', async () => {
   const pending = []

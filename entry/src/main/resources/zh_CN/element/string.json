@@ -2543,6 +2543,8 @@
     {"name": "source_form_step", "value": "步长"},
     {"name": "source_form_presets", "value": "预设"},
     {"name": "source_form_order_locked", "value": "旧列表无法安全排序或重置，已保留原值。"},
+    {"name": "source_form_lines", "value": "每行一个"},
+    {"name": "source_form_delimited", "value": "用换行或“%s”分隔"},
     {"name": "source_form_invalid", "value": "请检查此值"},
     {"name": "source_form_bad_header", "value": "请检查请求头的值和格式"},
     {"name": "source_form_convert", "value": "转换原文"},
